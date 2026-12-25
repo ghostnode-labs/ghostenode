@@ -127,7 +127,12 @@ require_once __DIR__ . '/../../inc/core/widgets.php';
 $wm = ['permission' => 'budget.access', 'owner' => true];
 $as($OWNER); $wo = widget_allowed($wm); $as($ADMIN2); $wa = widget_allowed($wm); $as($RICH); $wr = widget_allowed($wm);
 t($wo && !$wa && !$wr, 'Widgets Budget/Con: nur für die Besitzerin (nicht zweite Admin, nicht Mitglied mit Recht)');
-foreach (['budget.php', 'conplan.php'] as $pf) { $src = (string)file_get_contents(__DIR__ . '/../../' . $pf); t(preg_match('/require_permission\([^)]*\);\s*\n[^\n]*\n[^\n]*page_is_site_owner\(\)\) render_notice_page\(403/', $src) === 1, $pf . ': direkter Aufruf nur für die Besitzerin (403 sonst)'); }
+$src = (string)file_get_contents(__DIR__ . '/../../budget.php');
+t(preg_match('/require_permission\([^)]*\);\s*\n[^\n]*\n[^\n]*page_is_site_owner\(\)\) render_notice_page\(403/', $src) === 1, 'budget.php: direkter Aufruf nur für die Besitzerin (403 sonst)');
+// Con-Rechner: die eine Zugangsprüfung liegt in inc/modules/conplan/access.php
+require_once __DIR__ . '/../../inc/modules/conplan/access.php';
+$as($OWNER); $ao = con_access(); $as($ADMIN2); $aa = con_access(); $as($RICH); $ar = con_access(); $as($OWNER);
+t($ao === $OWNER && $aa === 0 && $ar === 0, 'conplan.php: Zugang nur für die Besitzerin (con_access)');
 t(page_is_site_owner(user_load($OWNER)) && !page_is_site_owner(user_load($ADMIN2)) && !page_is_site_owner(null), 'page_is_site_owner: nur das erste Administrator-Konto');
 $as($ADMIN2);
 t(!in_array('budget.php', array_column(admin_quick_actions(), 2), true), 'Zentrale-Schnellaktionen: Budget nur für die Besitzerin');

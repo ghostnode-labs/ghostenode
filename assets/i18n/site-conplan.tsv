@@ -1,0 +1,379 @@
+// Con-Rechner (conplan.php) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch. Bauen: php tools/i18n-build.php
+vorbei	over	terminée	終了
+Hinfahrt	Outbound	Aller	行き
+Rückfahrt	Return	Retour	帰り
+Teilungsart	Split type	Mode de partage	分担方式
+Danach	Afterwards	Ensuite	変更後
+Beginn um	Starts at	Début à	開始時刻
+Ende um	Ends at	Fin à	終了時刻
+Ausgabe eintragen	Add expense	Ajouter une dépense	支出を記録
+Ausgleich	Settlement	Remboursements	精算
+Con-Rechner //	Con planner //	Calculateur de convention //	コン計算ツール //
+In Planung	Planning	En préparation	計画中
+# Tage / # Nächte	# days / # nights	# jours / # nuits	#日間 / #泊
+noch # Tage	# days to go	encore # jours	あと#日
+morgen geht's los!	it starts tomorrow!	c'est demain !	明日開始！
+läuft – Tag # von #	running – day # of #	en cours – jour # sur #	開催中 – #日目／全#日
+Als Vorlage +1 Jahr	Copy as template +1 year	Copier comme modèle +1 an	テンプレートとして＋1年
+Als Haupt-Con zeigen	Show as main convention	Afficher comme convention principale	メインのコンにする
+Countdown anlegen	Create countdown	Créer un compte à rebours	カウントダウンを作成
+In den Kalender	Add to calendar	Ajouter au calendrier	カレンダーに追加
+Ins Budget übernehmen	Copy to budget	Reporter dans le budget	家計簿に反映
+CSV (Excel)	CSV (Excel)	CSV (Excel)	CSV（Excel）
+Diese Con als JSON	This convention as JSON	Cette convention en JSON	このコンをJSONで
+Alles als JSON	Everything as JSON	Tout en JSON	すべてをJSONで
+JSON importieren	Import JSON	Importer un JSON	JSONを取り込む
+Drucken	Print	Imprimer	印刷
+Diese Con mit allen Ausgaben, Zeitplan und Listen wirklich löschen?	Really delete this convention with all expenses, schedule and lists?	Supprimer vraiment cette convention avec dépenses, programme et listes ?	このコンを支出・予定・リストごと削除しますか？
+# Ausgabe(n): Kurs fehlt	# expense(s): exchange rate missing	# dépense(s) : taux manquant	支出#件：レート未設定
+Sie sind in keiner Summe enthalten.	They are not included in any total.	Elles ne sont comprises dans aucun total.	どの合計にも含まれていません。
+Kurs eintragen	Enter rate	Saisir le taux	レートを入力
+Du brauchst noch	You still need	Il te faut encore	あと必要な金額
+bis #	by #	d'ici le #	#まで
+# €/Monat	# €/month	# €/mois	月# €
+Heute noch	Left for today	Reste aujourd'hui	今日の残り
+Heute drüber	Over for today	Dépassement aujourd'hui	今日の超過
+Heute ausgegeben	Spent today	Dépensé aujourd'hui	今日の支出
+Tagesbudget # €	Daily budget # €	Budget du jour # €	1日の予算 # €
+# Tage übrig	# days left	# jours restants	残り#日
+Mit einem Budget gibt es ein Tagesbudget.	Set a budget to get a daily allowance.	Avec un budget, tu obtiens un budget par jour.	予算を設定すると1日の予算が出ます。
+Gekostet	Total cost	Coût total	かかった費用
+unter Plan # €	# € under plan	# € sous le plan	計画より# €少ない
+über Plan # €	# € over plan	# € au-dessus du plan	計画より# €超過
+Ausgleich erledigt	Settled up	Comptes soldés	精算済み
+du schuldest noch # €	you still owe # €	tu dois encore # €	あと# €支払う
+du bekommst noch # €	you are still owed # €	on te doit encore # €	あと# €受け取る
+Alles bezahlt	All paid	Tout est payé	支払い完了
+Noch nichts geplant	Nothing planned yet	Rien de prévu	まだ予定なし
+Für diese Con ist nichts mehr offen.	Nothing left to pay for this convention.	Plus rien à payer pour cette convention.	このコンの未払いはありません。
+Der Schnellstart schätzt, was die Con kostet.	The quick start estimates what the convention costs.	Le démarrage rapide estime le coût de la convention.	クイックスタートで費用を見積もれます。
+für diese Con	for this convention	pour cette convention	このコンのために
+Was kostet mich die Con? – Schnellstart	What will the con cost me? – Quick start	Combien me coûte la con ? – Démarrage rapide	コンの費用は？ – クイックスタート
+Bezahlt	Paid	Payé	支払済み
+vom Budget	of budget	du budget	（予算比）
+Gruppe gesamt # €	Group total # €	Total du groupe # €	グループ合計 # €
+inklusive geplanter	including planned	prévisions comprises	予定を含む
+Schon bezahlt	Already paid	Déjà payé	支払済み
+mein Anteil	my share	ma part	自分の分
+Pfand hinterlegt # €	Deposit held # €	Caution versée # €	保証金 # € 預け中
+Noch offen	Still open	Reste à payer	未払い
+nächste Fälligkeit #	next due #	prochaine échéance #	次の期限 #
+gebucht, nicht bezahlt	booked, not paid	réservé, non payé	予約済み・未払い
+Budget-Rest	Budget left	Reste du budget	予算の残り
+pro Con-Tag # €	per con day # €	par jour de con # €	1日あたり # €
+Budget unter „Bearbeiten“ setzen	Set a budget under “Edit”	Définis un budget sous « Modifier »	「編集」で予算を設定
+Als Nächstes	Up next	À venir	次にやること
+Nichts Dringendes.	Nothing urgent.	Rien d'urgent.	急ぎはありません。
+überfällig seit #	overdue since #	en retard depuis le #	#から期限超過
+fällig #	due #	échéance #	期限 #
+kostenlos stornierbar bis #	free cancellation until #	annulation gratuite jusqu'au #	#まで無料キャンセル
+# Punkte noch offen	# items still to pack	encore # éléments	残り#項目
+Ausgleichszahlung offen	settlement pending	remboursement en attente	精算待ち
+Zur Packliste	Go to packing list	Aller à la liste	持ち物リストへ
+Zum Ausgleich	Go to settlement	Aller aux remboursements	精算へ
+Als bezahlt markieren	Mark as paid	Marquer comme payé	支払済みにする
+Plan und Wirklichkeit	Plan vs. actual	Prévu et réel	計画と実績
+von # € geplant	of # € planned	sur # € prévus	計画 # €
+# € noch geschätzt	# € still estimated	# € encore estimés	見積もり # €
+# € drüber	# € over	# € de trop	# € 超過
+Balken: gebucht oder bezahlt. Strich: Plan.	Bar: booked or paid. Line: plan.	Barre : réservé ou payé. Trait : prévu.	棒：予約済みまたは支払済み。線：計画。
+Alle Personen, gebucht oder bezahlt.	All people, booked or paid.	Toutes les personnes, réservé ou payé.	全員分の予約・支払済み。
+Prognose	Forecast	Prévision	予測
+Gebucht und bezahlt	Booked and paid	Réservé et payé	予約・支払済み
+Noch geschätzt	Still estimated	Encore estimé	見積もり分
+Puffer # %	Buffer # %	Marge # %	予備 # %
+Budget minus Prognose	Budget minus forecast	Budget moins prévision	予算－予測
+Wunschliste offen	Open wishlist	Liste d'envies restante	未購入の欲しい物
+Sparziel pro Woche	Weekly savings goal	Objectif d'épargne par semaine	週の貯金目標
+Anreise	Travel	Trajet	交通
+Ticket / Badge	Ticket / badge	Billet / badge	チケット・バッジ
+Essen & Trinken	Food & drinks	Repas et boissons	飲食
+Dealers Den / Merch	Dealers Den / merch	Dealers Den / produits	ディーラーズ・物販
+Kunst / Commissions	Art / commissions	Art / commandes	アート・依頼
+Fursuit / Kostüm	Fursuit / costume	Fursuit / costume	ファースーツ・衣装
+Party & Events	Parties & events	Soirées et événements	パーティー・イベント
+Gebucht, noch offen	Booked, not paid yet	Réservé, pas encore payé	予約済み・未払い
+Gebucht	Booked	Réservé	予約済み
+Läuft	Running	En cours	開催中
+Vorbei	Over	Terminée	終了
+Ausgaben durchsuchen	Search expenses	Rechercher des dépenses	支出を検索
+Ausgabe mit allen Details	Expense with all details	Dépense détaillée	詳細な支出を追加
+Summe:	Total:	Total :	合計：
+Kurse dieser Con (1 Einheit = … €)	Exchange rates of this con (1 unit = … €)	Taux de cette con (1 unité = … €)	このコンのレート（1単位＝… €）
+Kurse speichern	Save rates	Enregistrer les taux	レートを保存
+Vorschlag der EZB holen	Get ECB suggestion	Proposer les taux BCE	ECBの参考レートを取得
+Bezahlte Ausgaben behalten ihren Kurs vom Zahltag.	Paid expenses keep the rate of their payment day.	Les dépenses payées gardent le taux du jour de paiement.	支払済みの支出は支払日のレートのままです。
+Kurs fehlt	Rate missing	Taux manquant	レート未設定
+Vorschlag der EZB eingetragen – zum Übernehmen noch speichern.	ECB suggestion filled in – save to apply.	Taux BCE saisis – enregistre pour appliquer.	ECBのレートを入力しました。保存で反映されます。
+Für diese Währungen gibt es keinen Vorschlag.	No suggestion for these currencies.	Pas de proposition pour ces devises.	これらの通貨の参考レートはありません。
+Der Kursdienst ist gerade nicht erreichbar.	The rate service is currently unavailable.	Le service de taux est indisponible.	レート取得サービスに接続できません。
+Betrag	Amount	Montant	金額
+Fällig am	Due on	Échéance	支払期限
+Bar	Cash	Espèces	現金
+PayPal	PayPal	PayPal	PayPal
+Überweisung	Bank transfer	Virement	銀行振込
+Revolut	Revolut	Revolut	Revolut
+Kurs am Zahltag (1 = … €)	Rate on payment day (1 = … €)	Taux du jour de paiement (1 = … €)	支払日のレート（1＝… €）
+Con-Kurs	Con rate	Taux de la con	コンのレート
+Wiederkehrend, Storno, Pfand	Recurring, cancellation, deposit	Récurrence, annulation, caution	繰り返し・キャンセル・保証金
+einmalig	once	une fois	1回のみ
+je Nacht	per night	par nuit	1泊ごと
+je Tag	per day	par jour	1日ごと
+Anzahl (leer = Con-Dauer)	Count (empty = con length)	Nombre (vide = durée de la con)	数（空欄＝開催期間）
+Einzelpreis	Unit price	Prix unitaire	単価
+Bei „je Nacht“ oder „je Tag“ gilt Anzahl × Einzelpreis, der Betrag oben wird dann berechnet.	With “per night” or “per day”, count × unit price applies and the amount above is calculated.	Avec « par nuit » ou « par jour », nombre × prix unitaire s'applique et le montant est calculé.	「1泊ごと」「1日ごと」の場合は数×単価で金額を計算します。
+Kostenlos stornierbar bis	Free cancellation until	Annulation gratuite jusqu'au	無料キャンセル期限
+Pfand zurück am	Deposit returned on	Caution rendue le	保証金の返却日
+Pfand oder Kaution (kommt zurück, zählt nicht zu den Kosten)	Deposit (returned, not counted as cost)	Caution (rendue, non comptée dans les coûts)	保証金（返却されるため費用に含めない）
+Pfand/Kaution	Deposit	Caution	保証金
+zurück am #	returned on #	rendue le #	#に返却
+Aufteilung	Split	Répartition	分担
+Gleich	Equal	À parts égales	均等
+Anteile	Shares	Parts	口数
+Feste Beträge	Fixed amounts	Montants fixes	固定額
+Prozent	Percent	Pourcentage	割合
+Anteil	Share	Part	分担
+Gleich: Häkchen setzen. Anteile, feste Beträge und Prozent: Zahlen eintragen (leer = nicht beteiligt). Restcent gehen zuerst an die zahlende Person.	Equal: tick the boxes. Shares, fixed amounts and percent: enter numbers (empty = not taking part). Leftover cents go to the payer first.	Parts égales : coche les cases. Parts, montants fixes et pourcentage : saisis des nombres (vide = ne participe pas). Les centimes restants vont d'abord au payeur.	均等：チェックを入れる。口数・固定額・割合：数値を入力（空欄は対象外）。端数の1セントはまず支払者に割り当てます。
+Änderungen speichern	Save changes	Enregistrer les modifications	変更を保存
+# × # €	# × # €	# × # €	# × # €
+≈ # €	≈ # €	≈ # €	≈ # €
+mein Anteil # €	my share # €	ma part # €	自分の分 # €
+Teilzahlung # €	Partial payment # €	Paiement partiel # €	一部支払 # €
+Wieder offen	Reopen	Rouvrir	未払いに戻す
+Als offen markieren	Mark as open	Marquer comme à payer	未払いにする
+Noch nicht zurück	Not returned yet	Pas encore rendue	未返却に戻す
+Pfand zurück	Deposit returned	Caution rendue	保証金が戻った
+Zahlungen	Payments	Paiements	支払い
+Zahlung löschen	Delete payment	Supprimer le paiement	支払いを削除
+Zahlung löschen?	Delete payment?	Supprimer le paiement ?	支払いを削除しますか？
+Anzahlung / Teilzahlung	Down payment / partial payment	Acompte / paiement partiel	手付金・一部支払い
+Kurs am Zahltag	Rate on payment day	Taux du jour de paiement	支払日のレート
+Zahlung eintragen	Record payment	Enregistrer le paiement	支払いを記録
+(ich)	(me)	(moi)	（自分）
+Anteil # €	Share # €	Part # €	分担 # €
+bezahlt # €	paid # €	payé # €	支払 # €
+bekommt # €	gets back # €	récupère # €	# € 受け取り
+schuldet # €	owes # €	doit # €	# € 支払い
+ausgeglichen	settled	à jour	精算済み
+Neuer Name:	New name:	Nouveau nom :	新しい名前：
+Person entfernen? Ausgaben, die sie bezahlt hat, zählen dann für mich.	Remove this person? Expenses they paid then count as mine.	Retirer cette personne ? Ses dépenses payées seront comptées pour moi.	この人を削除しますか？この人が払った支出は自分の分になります。
+z. B. Fuchs Felix	e.g. Felix Fox	p. ex. Félix Renard	例：フォックス
+Person hinzufügen	Add person	Ajouter une personne	人を追加
+Wer schuldet wem?	Who owes whom?	Qui doit à qui ?	誰が誰に払う？
+Nur wirklich Bezahltes zählt, auch Teilzahlungen. Geplantes und offene Buchungen nicht. Pfand bleibt außen vor.	Only money actually paid counts, partial payments too. Planned items and open bookings do not. Deposits are left out.	Seul ce qui est réellement payé compte, paiements partiels compris. Pas les prévisions ni les réservations non payées. Les cautions sont exclues.	実際に支払った分（一部支払い含む）だけを計算します。予定や未払いの予約、保証金は含みません。
+Text zum Verschicken (nur Namen und Beträge)	Text to send (names and amounts only)	Texte à envoyer (noms et montants seulement)	送信用テキスト（名前と金額のみ）
+Nach allen offenen Zahlungen (Vorschau)	After all open payments (preview)	Après tous les paiements en attente (aperçu)	未払いをすべて支払った後（プレビュー）
+Dann wäre alles ausgeglichen.	Then everything would be settled.	Tout serait alors réglé.	その場合はすべて精算されます。
+Noch keine Ausgleichszahlung eingetragen.	No settlement recorded yet.	Aucun remboursement enregistré.	精算の記録はまだありません。
+Ausgleich aus dem Verlauf löschen?	Delete this settlement from history?	Supprimer ce remboursement de l'historique ?	この精算を履歴から削除しますか？
+Was kostet mich die Con?	What will the con cost me?	Combien me coûte la con ?	このコンはいくらかかる？
+Con (aus der Liste oder frei)	Convention (from the list or your own)	Convention (de la liste ou libre)	コン（一覧または自由入力）
+Nächte (ohne Daten)	Nights (without dates)	Nuits (sans dates)	泊数（日付なし）
+Personen je Zimmer	People per room	Personnes par chambre	1部屋の人数
+Zimmerpreis je Nacht (€)	Room price per night (€)	Prix de la chambre par nuit (€)	1泊の部屋代（€）
+Vorschlag # € aus	Suggestion # € from	Proposition # € de	参考 # €（出典：
+Bahn	Train	Train	鉄道
+Flug	Flight	Avion	飛行機
+Auto	Car	Voiture	車
+Bahn/Flug je Person, hin und zurück (€)	Train/flight per person, round trip (€)	Train/avion par personne, aller-retour (€)	鉄道・飛行機の1人往復（€）
+Auto: km einfach	Car: km one way	Voiture : km aller simple	車：片道km
+Verbrauch l/100 km	Consumption l/100 km	Consommation l/100 km	燃費 l/100km
+Preis je Liter (€)	Price per litre (€)	Prix au litre (€)	1リットルの価格（€）
+Maut, Parken (€)	Tolls, parking (€)	Péage, parking (€)	高速代・駐車場（€）
+Ticket je Person (€)	Ticket per person (€)	Billet par personne (€)	1人のチケット（€）
+Essen je Person und Tag (€)	Food per person per day (€)	Repas par personne et par jour (€)	1人1日の食費（€）
+Dealers-Den-Limit (€)	Dealers Den limit (€)	Limite Dealers Den (€)	ディーラーズの上限（€）
+Puffer (%)	Buffer (%)	Marge (%)	予備（%）
+Ausrechnen	Calculate	Calculer	計算する
+Werte eintragen – die Summe erscheint sofort.	Enter values – the total appears right away.	Saisis des valeurs – le total s'affiche aussitôt.	入力するとすぐに合計が表示されます。
+Noch keine Kosten eingetragen.	No costs entered yet.	Aucun coût saisi.	費用はまだ入力されていません。
+Mein Anteil insgesamt	My total share	Ma part au total	自分の合計
+Je Tag (# Tage	Per day (# days	Par jour (# jours	1日あたり（#日
+Gruppe gesamt (# Personen	Group total (# people	Total du groupe (# personnes	グループ合計（#人
+Je Person	Per person	Par personne	1人あたり
+Hotel (# Nächte	Hotel (# nights	Hôtel (# nuits	ホテル（#泊
+Hotel (# Nächte, #/# Zimmer	Hotel (# nights, #/# room	Hôtel (# nuits, #/# chambre	ホテル（#泊、#/#部屋
+Anreise Auto (# km	Travel by car (# km	Trajet en voiture (# km	車の移動（#km
+Flug hin und zurück	Return flight	Vol aller-retour	往復航空券
+Bahn hin und zurück	Return train	Train aller-retour	往復鉄道
+Ticket	Ticket	Billet	チケット
+Übernehmen in	Add to	Ajouter à	追加先
+Als geplante Ausgaben übernehmen	Add as planned expenses	Ajouter comme dépenses prévues	予定支出として追加
+Gebucht wird nur mein Anteil, als „geplant“.	Only my share is added, as “planned”.	Seule ma part est ajoutée, en « prévu ».	自分の分だけを「予定」として追加します。
+Was wäre wenn?	What if?	Et si ?	もしも？
+Personen im Zimmer mehr oder weniger	More or fewer people in the room	Plus ou moins de personnes dans la chambre	部屋の人数の増減
+Nächte mehr oder weniger	More or fewer nights	Plus ou moins de nuits	泊数の増減
+Durchspielen	Simulate	Simuler	試算する
+Jetzt	Now	Maintenant	現在
+Unterschied	Difference	Différence	差額
+Grob geschätzt: Hotel wird je Nacht und Zimmerbelegung umgelegt, Essen je Tag, der Rest bleibt. Es wird nichts gespeichert.	Rough estimate: hotel is scaled by nights and room occupancy, food by days, the rest stays. Nothing is saved.	Estimation grossière : l'hôtel selon les nuits et l'occupation, les repas par jour, le reste inchangé. Rien n'est enregistré.	概算です。ホテルは泊数と人数、食費は日数で調整し、他はそのまま。保存はされません。
+Kurtaxe pro Person & Nacht (€)	City tax per person & night (€)	Taxe de séjour par personne et nuit (€)	宿泊税 1人1泊（€）
+Als Ausgabe übernehmen	Add as expense	Ajouter comme dépense	支出に追加
+ja	yes	oui	はい
+nein	no	non	いいえ
+Elektroauto (kWh/100 km, Preis pro kWh)	Electric car (kWh/100 km, price per kWh)	Voiture électrique (kWh/100 km, prix au kWh)	電気自動車（kWh/100km、1kWhの価格）
+Meinen Anteil übernehmen	Add my share	Ajouter ma part	自分の分を追加
+Schon gespart (€)	Already saved (€)	Déjà épargné (€)	貯金済み（€）
+Kurs: 1 Fremdwährung = … €	Rate: 1 foreign unit = … €	Taux : 1 devise = … €	レート：外貨1＝… €
+z. B. 0,92	e.g. 0.92	p. ex. 0,92	例：0.92
+Hotel	Hotel	Hôtel	ホテル
+Anreise Auto	Travel by car	Trajet en voiture	車の移動
+Strom	Electricity	Électricité	電気
+Bahn/Flug	Train/flight	Train/avion	鉄道・飛行機
+Pro Tag	Per day	Par jour	1日あたり
+Reserve	Reserve	Réserve	予備
+Verbleibende Tage	Days left	Jours restants	残り日数
+davon Gebühr	of which fee	dont frais	うち手数料
+Trinkgeld # %	Tip # %	Pourboire # %	チップ # %
+Gesamt mit Trinkgeld	Total with tip	Total avec pourboire	チップ込み合計
+Aufgerundet pro Person	Rounded up per person	Arrondi par personne	1人（切り上げ）
+Danach übrig	Left afterwards	Reste ensuite	差し引き残り
+Fehlt für alle Wünsche	Missing for all wishes	Manque pour toutes les envies	全部買うには不足
+nur Favoriten	favorites only	favoris seulement	お気に入りのみ
+Jetzt:	Now:	En ce moment :	現在：
+Als Nächstes:	Next:	Ensuite :	次：
+Con-Tag #	Con day #	Jour #	#日目
+ganztags	all day	toute la journée	終日
+Überschneidung	Overlap	Chevauchement	時間が重複
+Favorit entfernen	Remove favorite	Retirer des favoris	お気に入りを解除
+Als Favorit markieren	Mark as favorite	Ajouter aux favoris	お気に入りにする
+Programmpunkt löschen?	Delete schedule item?	Supprimer cet élément ?	この予定を削除しますか？
+Hinreise	Outbound	Aller	行き
+Rückreise	Return	Retour	帰り
+Kleidung	Clothing	Vêtements	衣類
+Fursuit	Fursuit	Fursuit	ファースーツ
+Hygiene	Hygiene	Hygiène	衛生用品
+Con-Kram	Con stuff	Affaires de con	コン用品
+Aus Vorlage	From template	Depuis un modèle	テンプレートから
+Haken Hinreise weg	Clear outbound ticks	Effacer les coches aller	行きのチェックを外す
+Haken Rückreise weg	Clear return ticks	Effacer les coches retour	帰りのチェックを外す
+Alle Punkte mit Haken auf der Hinreise löschen?	Delete all items ticked for the outbound trip?	Supprimer tous les éléments cochés à l'aller ?	行きでチェックした項目をすべて削除しますか？
+Hinreise gepackt	Packed for outbound	Emballé pour l'aller	行きの準備済み
+Rückreise gepackt	Packed for return	Emballé pour le retour	帰りの準備済み
+Menge:	Quantity:	Quantité :	数量：
+Menge ändern	Change quantity	Modifier la quantité	数量を変更
+Noch leer – Gruppen auswählen und „Aus Vorlage“ klicken oder eigene Punkte eintragen.	Still empty – pick groups and click “From template”, or add your own items.	Encore vide – choisis des groupes puis « Depuis un modèle », ou ajoute tes propres éléments.	まだ空です。グループを選んで「テンプレートから」を押すか、項目を追加してください。
+Eigene Punkte	Your own items	Tes éléments	自分の項目
+Gruppe	Group	Groupe	グループ
+z. B. Fursuit	e.g. Fursuit	p. ex. Fursuit	例：ファースーツ
+Menge	Quantity	Quantité	数量
+Was muss mit? (mehrere Zeilen = mehrere Punkte)	What to bring? (one item per line)	Que faut-il emporter ? (une ligne par élément)	持ち物（1行に1項目）
+Eigene Vorlagen	Your templates	Tes modèles	自分のテンプレート
+Vorlage löschen	Delete template	Supprimer le modèle	テンプレートを削除
+Vorlage löschen?	Delete template?	Supprimer le modèle ?	テンプレートを削除しますか？
+# Punkte	# items	# éléments	#項目
+Jetzige Liste als Vorlage speichern	Save current list as template	Enregistrer la liste comme modèle	現在のリストをテンプレート保存
+Name der Vorlage	Template name	Nom du modèle	テンプレート名
+# Wünsche offen	# wishes open	# envies restantes	未購入#件
+Rest-Budget danach	Budget left afterwards	Budget restant ensuite	購入後の予算残り
+Gekauft	Bought	Acheté	購入済み
+Tatsächlicher Preis in € (leer = geschätzter Preis, 0 = keine Ausgabe eintragen):	Actual price in € (empty = estimated price, 0 = no expense):	Prix réel en € (vide = prix estimé, 0 = pas de dépense) :	実際の価格（€）。空欄は見積額、0は支出を記録しない：
+Wunsch löschen?	Delete wish?	Supprimer l'envie ?	削除しますか？
+Noch keine Wünsche – Art, Badges, Sticker, Plüschis … mit Preis eintragen und vor Ort abhaken.	No wishes yet – add art, badges, stickers, plushies … with a price and tick them off on site.	Pas encore d'envies – ajoute art, badges, autocollants, peluches … avec leur prix.	欲しい物はまだありません。アートやバッジ、ぬいぐるみを価格と一緒に登録しましょう。
+Notizen	Notes	Notes	メモ
+Hotel:	Hotel:	Hôtel :	ホテル：
+Mein Anteil gesamt	My total share	Ma part au total	自分の合計
+Schnitt je Nacht	Average per night	Moyenne par nuit	1泊平均
+Schnitt je Tag	Average per day	Moyenne par jour	1日平均
+Kosten je Con	Cost per convention	Coût par convention	コンごとの費用
+von # € Budget	of # € budget	sur # € de budget	予算 # €
+Je Con, je Nacht, je Tag	Per convention, night and day	Par convention, nuit et jour	コン別・1泊・1日
+Con	Convention	Convention	コン
+Je Nacht	Per night	Par nuit	1泊あたり
+Je Tag	Per day	Par jour	1日あたり
+Je Kategorie (mein Anteil)	Per category (my share)	Par catégorie (ma part)	カテゴリ別（自分の分）
+Tabelle je Con	Table per convention	Tableau par convention	コン別の表
+Tabelle je Kategorie	Table per category	Tableau par catégorie	カテゴリ別の表
+Import-Vorschau – noch nichts gespeichert	Import preview – nothing saved yet	Aperçu de l'import – rien n'est encore enregistré	取り込みプレビュー（未保存）
+# Ausgaben	# expenses	# dépenses	支出#件
+wird als Kopie ergänzt	will be added as a copy	sera ajoutée en copie	コピーとして追加
+Vorhandene Cons werden nie überschrieben.	Existing conventions are never overwritten.	Les conventions existantes ne sont jamais écrasées.	既存のコンは上書きされません。
+Wofür? (leer = Kategorie)	What for? (empty = category)	Pour quoi ? (vide = catégorie)	内容（空欄はカテゴリ名）
+Mit allen teilen	Split with everyone	Partager avec tous	全員で割る
+Wird als heute bezahlt eingetragen.	Recorded as paid today.	Enregistrée comme payée aujourd'hui.	本日支払済みとして記録します。
+Neue Con	New convention	Nouvelle convention	新しいコン
+Zeichen	Symbol	Symbole	記号
+z. B. Eurofurence 30	e.g. Eurofurence 30	p. ex. Eurofurence 30	例：Eurofurence 30
+https://…	https://…	https://…	https://…
+Hotel / Unterkunft (Name	Hotel / accommodation (name	Hôtel / hébergement (nom	ホテル（名称
+Optional: Wie viel möchte ich pro Bereich ausgeben? Die Übersicht zeigt dann, wo ich drüber liege.	Optional: how much do I want to spend per area? The overview then shows where I am over.	Facultatif : combien dépenser par poste ? La vue d'ensemble montre les dépassements.	任意：分野ごとの予算。超過は概要に表示されます。
+Favorit (will ich auf keinen Fall verpassen)	Favorite (I don't want to miss it)	Favori (à ne pas manquer)	お気に入り（絶対に見逃したくない）
+Was?	What?	Quoi ?	内容
+Datei (höchstens 2 MB)	File (2 MB max)	Fichier (2 Mo max.)	ファイル（2MBまで）
+Zuerst kommt eine Vorschau. Vorhandene Cons werden nie überschrieben.	A preview comes first. Existing conventions are never overwritten.	Un aperçu s'affiche d'abord. Les conventions existantes ne sont jamais écrasées.	まずプレビューを表示します。既存のコンは上書きされません。
+Schnellerfassung	Quick entry	Saisie rapide	クイック入力
+Strg+Enter speichert	Ctrl+Enter saves	Ctrl+Entrée enregistre	Ctrl+Enterで保存
+Con-Rechner	Con planner	Calculateur de convention	コン計算ツール
+← ZUM DASHBOARD	← TO THE DASHBOARD	← VERS LE TABLEAU DE BORD	← ダッシュボードへ
+Con gelöscht.	Convention deleted.	Convention supprimée.	コンを削除しました。
+Con wiederhergestellt.	Convention restored.	Convention restaurée.	コンを復元しました。
+Con angelegt.	Convention created.	Convention créée.	コンを作成しました。
+Diese Con ist jetzt die Haupt-Con (Dashboard und Widget).	This is now the main convention (dashboard and widget).	C'est maintenant la convention principale (tableau de bord et widget).	メインのコンに設定しました（ダッシュボードとウィジェット）。
+Kurse gespeichert. Bereits bezahlte Ausgaben bleiben unverändert.	Rates saved. Paid expenses stay unchanged.	Taux enregistrés. Les dépenses payées restent inchangées.	レートを保存しました。支払済みの支出は変わりません。
+Ausgabe hinzugefügt.	Expense added.	Dépense ajoutée.	支出を追加しました。
+Zahlung eingetragen.	Payment recorded.	Paiement enregistré.	支払いを記録しました。
+Zahlung gelöscht.	Payment deleted.	Paiement supprimé.	支払いを削除しました。
+Ausgabe wiederhergestellt.	Expense restored.	Dépense restaurée.	支出を復元しました。
+Ausgleich eingetragen.	Settlement recorded.	Remboursement enregistré.	精算を記録しました。
+Gekauft! Als Ausgabe eingetragen.	Bought! Recorded as an expense.	Acheté ! Ajouté aux dépenses.	購入！支出に記録しました。
+# Punkte aus der Vorlage übernommen.	# items added from the template.	# éléments ajoutés depuis le modèle.	テンプレートから#項目を追加しました。
+Vorlage gespeichert.	Template saved.	Modèle enregistré.	テンプレートを保存しました。
+Schätzung als geplante Ausgaben übernommen.	Estimate added as planned expenses.	Estimation ajoutée comme dépenses prévues.	見積もりを予定支出として追加しました。
+# Con(s) importiert. Vorhandenes wurde nicht verändert.	# convention(s) imported. Nothing existing was changed.	# convention(s) importée(s). Rien d'existant n'a été modifié.	コン#件を取り込みました。既存データは変更していません。
+Als ein Posten ins Budget übernommen.	Added to the budget as one item.	Ajouté au budget en un poste.	家計簿に1項目として追加しました。
+Budget-Posten aktualisiert.	Budget item updated.	Poste du budget mis à jour.	家計簿の項目を更新しました。
+Diese Con gibt es nicht mehr.	This convention no longer exists.	Cette convention n'existe plus.	このコンは存在しません。
+Bitte einen Betrag über 0 eingeben.	Please enter an amount above 0.	Saisis un montant supérieur à 0.	0より大きい金額を入力してください。
+Der Betrag ist zu groß (höchstens 1.000.000).	The amount is too large (1,000,000 max).	Montant trop élevé (1 000 000 max.).	金額が大きすぎます（上限100万）。
+Der Kurs muss eine Zahl über 0 und höchstens 100 sein.	The rate must be above 0 and at most 100.	Le taux doit être compris entre 0 et 100.	レートは0より大きく100以下にしてください。
+Bitte eine Bezeichnung eingeben.	Please enter a title.	Saisis un libellé.	名称を入力してください。
+Bitte die Anzahl der Nächte bzw. Tage angeben.	Please give the number of nights or days.	Indique le nombre de nuits ou de jours.	泊数または日数を入力してください。
+Ungültiger Anteil bei der Aufteilung.	Invalid share in the split.	Part invalide dans la répartition.	分担の値が正しくありません。
+Bitte Anteile eintragen.	Please enter shares.	Saisis les parts.	分担を入力してください。
+Die Prozente müssen zusammen 100 ergeben.	The percentages must add up to 100.	Les pourcentages doivent faire 100.	割合の合計は100にしてください。
+Die festen Beträge müssen zusammen den Gesamtbetrag ergeben.	The fixed amounts must add up to the total.	Les montants fixes doivent égaler le total.	固定額の合計を全体の金額と一致させてください。
+Erst die Teilzahlungen löschen, dann die Währung ändern.	Delete the partial payments before changing the currency.	Supprime les paiements partiels avant de changer la devise.	通貨を変える前に一部支払いを削除してください。
+Es ist schon mehr bezahlt worden als der neue Betrag.	More has already been paid than the new amount.	Plus que le nouveau montant a déjà été payé.	支払済みの額が新しい金額を超えています。
+Ausgabe nicht gefunden – vielleicht wurde sie gerade gelöscht.	Expense not found – it may just have been deleted.	Dépense introuvable – elle vient peut-être d'être supprimée.	支出が見つかりません。削除された可能性があります。
+Es gibt schon Teilzahlungen – bitte erst löschen.	There are partial payments – delete them first.	Il y a des paiements partiels – supprime-les d'abord.	一部支払いがあります。先に削除してください。
+Diese Ausgabe ist schon vollständig bezahlt.	This expense is already fully paid.	Cette dépense est déjà entièrement payée.	この支出は支払済みです。
+Das ist mehr, als noch offen ist.	That is more than what is still open.	C'est plus que le montant restant.	未払い額を超えています。
+Nichts wiederherzustellen.	Nothing to restore.	Rien à restaurer.	復元するものはありません。
+Bitte einen Namen eingeben.	Please enter a name.	Saisis un nom.	名前を入力してください。
+Zu viele Personen.	Too many people.	Trop de personnes.	人数が多すぎます。
+Dich selbst kannst du nicht entfernen.	You cannot remove yourself.	Tu ne peux pas te retirer toi-même.	自分は削除できません。
+Zu dieser Person gibt es Ausgleichszahlungen – bitte erst im Verlauf löschen.	There are settlements for this person – delete them from the history first.	Des remboursements existent pour cette personne – supprime-les d'abord.	この人の精算記録があります。先に履歴から削除してください。
+Bitte zwei verschiedene Personen wählen.	Please choose two different people.	Choisis deux personnes différentes.	異なる2人を選んでください。
+Bitte eingeben, was du dir wünschst.	Please enter what you wish for.	Saisis ton envie.	欲しい物を入力してください。
+Bitte Titel und Datum angeben.	Please give a title and date.	Indique un titre et une date.	タイトルと日付を入力してください。
+Bitte einen Namen für die Vorlage eingeben.	Please name the template.	Donne un nom au modèle.	テンプレート名を入力してください。
+Die Packliste ist leer.	The packing list is empty.	La liste est vide.	持ち物リストは空です。
+Höchstens 20 Vorlagen.	20 templates at most.	20 modèles au maximum.	テンプレートは20件までです。
+Vorlage nicht gefunden.	Template not found.	Modèle introuvable.	テンプレートが見つかりません。
+Die Schätzung ist leer – bitte Kosten eintragen.	The estimate is empty – please enter costs.	L'estimation est vide – saisis des coûts.	見積もりが空です。費用を入力してください。
+Obergrenze erreicht – bitte zuerst etwas löschen.	Limit reached – delete something first.	Limite atteinte – supprime d'abord quelque chose.	上限に達しました。先に削除してください。
+Der Speicherplatz des Con-Rechners ist voll – bitte zuerst etwas löschen.	The planner's storage is full – delete something first.	L'espace du calculateur est plein – supprime d'abord quelque chose.	保存容量がいっぱいです。先に削除してください。
+Bitte eine JSON-Datei wählen.	Please choose a JSON file.	Choisis un fichier JSON.	JSONファイルを選んでください。
+Die Datei ist zu groß (höchstens 2 MB).	The file is too large (2 MB max).	Le fichier est trop volumineux (2 Mo max.).	ファイルが大きすぎます（2MBまで）。
+Die Datei ist leer oder nicht lesbar.	The file is empty or unreadable.	Le fichier est vide ou illisible.	ファイルが空か読み込めません。
+Das ist keine gültige Con-Rechner-Datei.	This is not a valid planner file.	Ce n'est pas un fichier valide du calculateur.	有効なファイルではありません。
+In der Datei ist keine Con.	The file contains no convention.	Le fichier ne contient aucune convention.	ファイルにコンがありません。
+Zu viele Einträge in der Datei.	Too many entries in the file.	Trop d'entrées dans le fichier.	ファイルの項目が多すぎます。
+Es gibt noch nichts Gebuchtes oder Bezahltes, das ins Budget passt.	There is nothing booked or paid to add to the budget yet.	Rien de réservé ou payé à reporter pour l'instant.	家計簿に反映できる予約・支払いがありません。
+Diese Con steht schon in einem archivierten Budget-Monat.	This convention is already in an archived budget month.	Cette convention figure déjà dans un mois archivé.	このコンはアーカイブ済みの月にあります。
+Formatierung	Formatting	Mise en forme	書式
+Fett (Strg+B)	Bold (Ctrl+B)	Gras (Ctrl+B)	太字（Ctrl+B）
+Kursiv (Strg+I)	Italic (Ctrl+I)	Italique (Ctrl+I)	斜体（Ctrl+I）
+Unterstrichen (Strg+U)	Underline (Ctrl+U)	Souligné (Ctrl+U)	下線（Ctrl+U）
+Durchgestrichen	Strikethrough	Barré	取り消し線
+Markieren	Highlight	Surligner	強調
+Textfarbe	Text color	Couleur du texte	文字色
+Überschrift	Heading	Titre	見出し
+Nummerierte Liste	Numbered list	Liste numérotée	番号付きリスト
+Aufgabenliste	Task list	Liste de tâches	タスクリスト
+Zitat	Quote	Citation	引用
+Link (Strg+K)	Link (Ctrl+K)	Lien (Ctrl+K)	リンク（Ctrl+K）
+Bild	Image	Image	画像
+Trennlinie	Divider	Séparateur	区切り線
+Formatierungshilfe	Formatting help	Aide de mise en forme	書式ヘルプ
+Skripte & Event-Handler werden automatisch entfernt.	Scripts & event handlers are removed automatically.	Les scripts et gestionnaires d'événements sont retirés automatiquement.	スクリプトとイベント属性は自動で削除されます。

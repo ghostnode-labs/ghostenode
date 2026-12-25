@@ -119,10 +119,10 @@ function live_info(array $p): string {
     try {
         switch ($p['slug']) {
             case 'conplan.php':
-                if (!can('con.access') || !page_is_site_owner()) return '';   // 9.6: private Seite der Besitzerin
                 require_once __DIR__ . '/inc/modules/conplan.php';
-                con_load();   // übernimmt ggf. das alte Format
-                return con_live_info();
+                require_once __DIR__ . '/inc/modules/conplan/access.php';
+                $cuid = con_access();   // die eine Zugangsprüfung (heute: nur die Besitzerin)
+                return $cuid ? con_live_info($cuid) : '';
             case 'budget.php':
                 if (!can('budget.access') || !page_is_site_owner()) return '';   // 9.6: private Seite der Besitzerin
                 $b = load_json(DATA_DIR . '/json/budget_data.json', null);

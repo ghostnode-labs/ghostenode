@@ -1,0 +1,227 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Con-Rechner: Speichern und Übernahme.
+ *  - Alles gehört zu genau einem Konto: jede Funktion bekommt die Konto-Nummer ($uid) ausdrücklich; je Konto eigene Datei, eigene
+ *    Sperre, eigene Sicherung und eigener Papierkorb. Der Bestand aus der Zeit vor den Konto-Dateien (con_data.json, archive/con_*.json)
+ *    gehört dem Konto der Besitzerin und wird beim ersten Speichern in ihre Datei übernommen (die alte Datei bleibt unverändert liegen).
+ *  - con_load() liest NUR (Übernahme alter Formate geschieht im Speicher, mit festen IDs; geschrieben wird erst bei einer Änderung).
+ *  - con_transaction() liest, ändert und schreibt unter einer Dateisperre; so gehen bei zwei Geräten/Tabs keine Einträge verloren.
+ *  - Vor dem ersten Schreiben in neuem Format entsteht eine Sicherung des alten Stands (.v1-backup / .v2-backup).
+ */
+
+class ConStoreError extends RuntimeException {}
+
+function con_id(string $p = 'c'): string { return $p . bin2hex(random_bytes(5)); }
+
+function con_blank(array $over = []): array {
+    return $over + [
+        'id' => con_id(), 'name' => 'Neue Con', 'icon' => '🎪', 'start' => '', 'end' => '', 'city' => '', 'venue' => '', 'website' => '', 'hotel' => '',
+        'budget' => 0.0, 'currency' => 'EUR', 'fx_rate' => 1.0, 'status' => 'planned', 'notes' => '',
+        'people' => [['id' => 'me', 'name' => 'Ich', 'me' => true]],
+        'expenses' => [], 'cat_budgets' => [], 'schedule' => [], 'packing' => [], 'wishlist' => [], 'created' => time(),
+        'art' => 'con', 'rates' => [], 'buffer_pct' => 0, 'settlements' => [], 'trash' => [],
+    ];
+}
+
+/** Eine Ausgabe auf alle Felder bringen (alte Felder bleiben unangetastet) */
+function con_exp_fill(array $e): array {
+    $e += ['id' => '', 'title' => '', 'amount' => 0, 'currency' => 'EUR', 'status' => 'paid', 'due' => '', 'method' => '', 'payer' => 'me', 'split' => [], 'docs' => '',
+           'date' => '', 'category' => 'other', 'rate' => '', 'rate_auto' => false, 'payments' => [], 'cancel_until' => '', 'deposit' => false, 'returned' => '',
+           'split_mode' => 'equal', 'split_values' => [], 'per' => '', 'qty' => 0, 'unit_cents' => 0, 'plan_cents' => 0];
+    if (!isset($e['cents'])) $e['cents'] = (int)round((float)$e['amount'] * 100);
+    if (!isset(CON_CATS[$e['category']])) $e['category'] = CON_LEGACY_CATS[$e['category']] ?? 'other';
+    if (!isset(CON_EXP_STATUS[$e['status']])) $e['status'] = 'paid';
+    if ($e['id'] === '') $e['id'] = 'e' . substr(md5(json_encode($e)), 0, 10);
+    return $e;
+}
+
+/** Eine Con auf alle Felder bringen (für ältere Daten) */
+function con_fill(array $c): array {
+    $c = $c + con_blank(['id' => $c['id'] ?? con_id()]);
+    if (!array_filter($c['people'], function ($p) { return !empty($p['me']); })) array_unshift($c['people'], ['id' => 'me', 'name' => 'Ich', 'me' => true]);
+    $c['expenses'] = array_map('con_exp_fill', array_values($c['expenses']));
+    foreach ($c['packing'] as &$p) $p += ['id' => 'p' . substr(md5(json_encode($p)), 0, 10), 'group' => 'Sonstiges', 'text' => '', 'done' => false, 'done_back' => false, 'qty' => 1];
+    unset($p);
+    return $c;
+}
+
+/** Version 1 (eine Con im Wurzelobjekt) → Liste; feste IDs, damit auch ein reines Lesen immer dieselben liefert */
+function con_migrate_v1(array $old, string $seed = 'v1'): array {
+    $data = ['version' => 2, 'active' => '', 'cons' => [], 'imported' => []];
+    if (!$old || (!isset($old['con_name']) && empty($old['expenses']))) return $data;
+    $c = con_blank(['id' => 'c' . substr(md5($seed . json_encode($old)), 0, 10), 'name' => trim($old['con_name'] ?? '') ?: 'Unbenannte Con', 'budget' => (float)($old['total_budget'] ?? 0),
+                    'notes' => (string)($old['con_docs'] ?? ''), 'status' => 'planned', 'created' => 0]);
+    if (trim($c['notes']) === 'Reisepläne, Orga-Infos und wichtige Notizen hier hinterlegen...') $c['notes'] = '';
+    foreach (array_values($old['expenses'] ?? []) as $n => $e) {
+        $d = DateTime::createFromFormat('d.m.Y H:i', (string)($e['date'] ?? ''));
+        $c['expenses'][] = ['id' => (string)($e['id'] ?? ('e' . substr(md5($seed . $n . json_encode($e)), 0, 10))), 'title' => (string)($e['title'] ?? ''), 'amount' => (float)($e['amount'] ?? 0),
+                            'category' => CON_LEGACY_CATS[$e['category'] ?? ''] ?? 'other', 'status' => ($e['status'] ?? 'Bezahlt') === 'Offen' ? 'open' : 'paid',
+                            'docs' => (string)($e['docs'] ?? ''), 'date' => $d ? $d->format('Y-m-d') : '', 'currency' => 'EUR', 'payer' => 'me', 'split' => [], 'due' => '', 'method' => ''];
+    }
+    $data['cons'][] = $c;
+    $data['active'] = $c['id'];
+    return $data;
+}
+
+/** Archivierte Cons (archive/con_*.json) einmalig als „vorbei“ übernehmen (nur beim Bestand der Besitzerin) */
+function con_import_archives(array &$data): bool {
+    $changed = false;
+    foreach (json_glob(CON_ARCHIVE_DIR . 'con_*.json') as $f) {
+        $base = basename($f);
+        if (in_array($base, $data['imported'], true)) continue;
+        $o = load_json($f, null);
+        $data['imported'][] = $base;
+        $changed = true;
+        if (!is_array($o) || !isset($o['con_name'])) continue;
+        $c = con_migrate_v1($o, $base)['cons'][0] ?? null;
+        if (!$c) continue;
+        $c['status'] = 'done';
+        if (preg_match('/_(\d{4}-\d{2}-\d{2})_\d{6}\.json$/', $base, $m)) { $c['end'] = $m[1]; $c['created'] = strtotime($m[1]); }
+        $c['archived_from'] = $base;
+        $data['plans'][] = con_upgrade_con($c);
+    }
+    return $changed;
+}
+
+/** Version 2 → 3 (je Con): Kurse je Währung, Cent-Beträge, Kurs bezahlter Ausgaben festschreiben */
+function con_upgrade_con(array $c): array {
+    $c = con_fill($c);
+    $cur = (string)$c['currency'];
+    if ($cur !== 'EUR' && !isset($c['rates'][$cur]) && (float)$c['fx_rate'] > 0) $c['rates'][$cur] = con_rate_str((float)$c['fx_rate']);
+    foreach ($c['expenses'] as &$e) {
+        // Bisher galt der Con-Kurs: er bleibt nur für die bisherige Währung der Con. Andere Währungen bekommen keinen (Warnung „Kurs fehlt“).
+        if ($e['status'] === 'paid' && $e['currency'] !== 'EUR' && $e['rate'] === '' && $e['currency'] === $cur && isset($c['rates'][$cur])) { $e['rate'] = $c['rates'][$cur]; $e['rate_auto'] = true; }
+        if ($e['status'] !== 'paid' && !$e['plan_cents']) $e['plan_cents'] = $e['cents'];
+    }
+    unset($e);
+    return $c;
+}
+
+/** Beliebigen gespeicherten Stand auf Version 3 bringen (rein bis auf die Archiv-Übernahme, ohne Schreiben) */
+function con_upgrade(array $raw, bool $archives = false): array {
+    $v = (int)($raw['version'] ?? 1);
+    if ($v > CON_VERSION) throw new ConStoreError('Die Con-Daten stammen von einer neueren Version der Webseite.');
+    $data = $v < 2 ? con_migrate_v1($raw) : $raw;
+    if (!isset($data['plans'])) $data['plans'] = $data['cons'] ?? [];
+    unset($data['cons']);
+    $data += ['active' => '', 'imported' => [], 'pack_templates' => [], 'trash_plans' => []];
+    $data['plans'] = array_map($v < 3 ? 'con_upgrade_con' : 'con_fill', $data['plans']);
+    $data['version'] = CON_VERSION;
+    if ($archives) con_import_archives($data);
+    if (!$data['plans']) $data['plans'][] = con_fill(con_blank(['id' => 'cdefault', 'name' => 'Eurofurence', 'icon' => '🐾', 'city' => 'Hamburg', 'website' => 'https://www.eurofurence.org', 'budget' => 500, 'created' => 0]));
+    if (con_index($data, (string)$data['active']) === null) $data['active'] = $data['plans'][0]['id'];
+    return $data;
+}
+
+/** Datei eines Kontos */
+function con_file(int $uid): string {
+    if ($uid <= 0) throw new ConStoreError('Kein Konto angegeben.');
+    return DATA_DIR . '/json/conplan_u' . $uid . '.json';
+}
+
+/** Gehört der Bestand von früher (con_data.json, Archive) diesem Konto und ist er noch nicht übernommen? */
+function con_legacy_claim(int $uid): bool {
+    if (json_glob(DATA_DIR . '/json/conplan_u*.json')) return false;
+    $o = auth_account();
+    return $o !== null && (int)$o['id'] === $uid;
+}
+
+/** Gespeicherter Rohtext (Datei oder – im MySQL-Betrieb – Dokument); null = noch nichts gespeichert */
+function con_read_raw(string $path): ?string {
+    $key = doc_key($path);
+    if ($key !== null) return doc_read($key);
+    clearstatcache(true, $path);
+    if (!is_file($path)) return null;
+    $s = @file_get_contents($path);
+    if ($s === false) throw new ConStoreError('Die Con-Daten sind nicht lesbar.');
+    return $s;
+}
+
+/** [gespeichertes Array, Rohtext, Quelldatei, Bestand von früher?]. Kaputte Daten werden nie stillschweigend durch leere ersetzt. */
+function con_read(int $uid): array {
+    $path = con_file($uid);
+    $raw = con_read_raw($path);
+    $legacy = false;
+    if ($raw === null && con_legacy_claim($uid)) { $legacy = true; $path = CON_FILE; $raw = con_read_raw($path); }
+    if ($raw === null || trim($raw) === '') return [[], null, $path, $legacy];
+    $arr = json_decode($raw, true);
+    if (!is_array($arr)) throw new ConStoreError('Die Con-Daten sind beschädigt – es wird nichts überschrieben. Bitte aus einer Sicherung wiederherstellen.');
+    return [$arr, $raw, $path, $legacy];
+}
+
+function con_load(int $uid): array {
+    [$arr, , , $legacy] = con_read($uid);
+    return con_upgrade($arr, $legacy);
+}
+
+/** Sicherung des alten Formats (einmalig je Version) */
+function con_backup(string $source, string $raw, int $version): void {
+    $path = $source . '.v' . $version . '-backup';
+    if (con_read_raw($path) !== null) return;
+    $key = doc_key($path);
+    $ok = $key !== null ? doc_write($key, $raw) : (file_put_contents($path, $raw, LOCK_EX) !== false);
+    if (!$ok) throw new ConStoreError('Sicherungskopie konnte nicht angelegt werden – nichts geändert.');
+}
+
+/** Zählwerte für die Obergrenzen je Konto */
+function con_counts(array $data): array {
+    $c = ['plans' => count($data['plans']), 'pack_templates' => count($data['pack_templates'] ?? [])];
+    foreach (CON_LIMITS as $k => $_) if (!isset($c[$k])) { $c[$k] = 0; foreach ($data['plans'] as $p) $c[$k] = max($c[$k], count($p[$k] ?? [])); }
+    return $c;
+}
+
+/** Obergrenzen je Konto. Alter, schon größerer Bestand bleibt nutzbar – nur weiteres Wachsen wird abgelehnt. */
+function con_check_limits(array $before, array $after, int $sizeBefore, int $sizeAfter): void {
+    $a = con_counts($before); $b = con_counts($after);
+    foreach (CON_LIMITS as $k => $max) if ($b[$k] > $max && $b[$k] > $a[$k]) throw new InvalidArgumentException('Obergrenze erreicht – bitte zuerst etwas löschen.');
+    if ($sizeAfter > CON_MAX_ACCOUNT_BYTES && $sizeAfter > $sizeBefore) throw new InvalidArgumentException('Der Speicherplatz des Con-Rechners ist voll – bitte zuerst etwas löschen.');
+}
+
+/**
+ * Laden–Ändern–Speichern eines Kontos unter dessen Sperre. $fn(array &$data) darf beliebig ändern; wirft sie, wird nichts gespeichert.
+ * @return mixed Rückgabe von $fn
+ */
+function con_transaction(int $uid, callable $fn) {
+    con_file($uid);
+    $h = @fopen(data_path('json/.conplan_u' . $uid . '.lock'), 'c');
+    if (!$h || !flock($h, LOCK_EX)) throw new ConStoreError('Speichern gerade nicht möglich – bitte noch einmal versuchen.');
+    try {
+        [$arr, $raw, $source, $legacy] = con_read($uid);
+        $data = con_upgrade($arr, $legacy);
+        $before = $data;
+        $ret = $fn($data);
+        con_check_limits($before, $data, strlen((string)json_encode($before)), strlen((string)json_encode($data)));
+        if ($raw !== null && (int)($arr['version'] ?? 1) < CON_VERSION) con_backup($source, $raw, max(1, (int)($arr['version'] ?? 1)));
+        if (!save_json(con_file($uid), $data)) throw new ConStoreError('Die Con-Daten konnten nicht gespeichert werden.');
+        return $ret;
+    } finally {
+        flock($h, LOCK_UN);
+        fclose($h);
+    }
+}
+
+/** Index eines Plans (oder null) – 0 ist gültig, daher === null prüfen */
+function con_index(array $data, string $id): ?int {
+    foreach ($data['plans'] as $i => $c) if (($c['id'] ?? '') === $id) return $i;
+    return null;
+}
+
+function con_item_index(array $list, string $id): ?int {
+    foreach ($list as $i => $x) if (($x['id'] ?? '') === $id) return $i;
+    return null;
+}
+
+/** Kurzinfo eines Kontos für die Kachel im Index (liest nur) */
+function con_live_info(int $uid): string {
+    try {
+        $data = con_load($uid);
+        $c = $data['plans'][con_index($data, (string)$data['active'])] ?? null;
+        if (!$c) return '';
+        $r = con_calc($c);
+        $h = con_headline($c, $r);
+        return $c['name'] . ' · ' . $h['label'] . ($h['value'] !== null ? ' ' . con_money($h['value']) : '');
+    } catch (Throwable $e) {
+        return '';
+    }
+}
