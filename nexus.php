@@ -112,8 +112,8 @@ if (isset($_GET['cmedia'])) {
     require_once __DIR__ . '/inc/modules/nexusweb.php';
     try { [$mime, $bin, $rating] = nc_media_get(nxweb_who($uid), (string)$_GET['cmedia']); }
     catch (Throwable $e) { http_response_code(404); exit; }
-    header('Content-Type: ' . $mime); header('Cache-Control: private, ' . ($rating === 'nsfw' ? 'no-store' : 'max-age=86400')); header('X-Content-Type-Options: nosniff');   // 18+ nie im Browser-Speicher
-    echo $bin; exit;
+    if (!nc_media_headers((string)$_GET['cmedia'], $mime, $rating)) echo $bin;   // 18+ nie im Browser-Speicher
+    exit;
 }
 // Bilder aus der VRChat-Galerie (brauchen die VRChat-Anmeldung) durchreichen
 if (isset($_GET['img'])) {
