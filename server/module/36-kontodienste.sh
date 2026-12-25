@@ -195,7 +195,7 @@ kdl_an() {   # ghostnode konto-dienste an [--nur=NUMMER[,NUMMER…]] – Freigab
         echo "Probelauf, 24 Stunden, nur für diese Konten (alle anderen Aufträge bleiben liegen):"
         while IFS=$'\t' read -r u st tx ab; do
             [[ "$u" =~ ^[1-9][0-9]{0,11}$ ]] || continue
-            if [ "$st" = ok ]; then gut=1; echo "  Konto $u: $(tr -d '\000-\037' <<<"$tx")"; else warn "Konto $u: $(tr -d '\000-\037' <<<"$tx")"; fi
+            if [ "$st" = ok ]; then gut=1; echo "  Konto $u: $(tr -d '\000-\037' <<<"$tx")$([[ "$ab" =~ ^[0-9]{1,11}$ ]] && [ "$ab" -gt "$(date +%s)" ] && date -d "@$ab" '+, Bedenkzeit bis %d.%m.%Y %H:%M')"; else warn "Konto $u: $(tr -d '\000-\037' <<<"$tx")"; fi
             if [ "$st" = ok ] && [[ "$ab" =~ ^[0-9]{1,11}$ ]] && [ "$ab" -gt "$ende" ]; then
                 warn "Konto $u: Die Bedenkzeit endet erst nach dem Probelauf (Ende $(date -d "@$ende" '+%d.%m.%Y %H:%M')) – so lange wird nichts gelöscht. Sinnvoll ist der Probelauf ab $(date -d "@$ab" '+%d.%m.%Y %H:%M')."
             fi

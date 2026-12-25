@@ -362,7 +362,7 @@ probe --nur=51; : > "$OUT"; ( kdl_cmd an <<<FREIGEBEN ) >/dev/null 2>&1; grep -q
 rm -f "$KDL_AN_F"; ( kdl_cmd an --nur=51 <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; t "$(no "$KDL_AN_F")" "R1: mit --nur bleibt es FREIGEBEN"
 # R4: Bedenkzeit endet erst nach dem Probelauf
 ab=$(( $(date +%s) + 86400 + 7200 )); printf '51\tok\t1 offener Auftrag\t%s\n52\tok\t1 offener Auftrag\t%s\n' "$ab" "$((ab - 10800))" > "$T/nur.tsv"; : > "$OUT"; probe --nur=51,52
-grep -q "Konto 51: Die Bedenkzeit endet erst nach dem Probelauf .* ab $(date -d "@$ab" '+%d.%m.%Y %H:%M')" "$OUT"; t $(( $? == 0 )) "R4: Warnung mit Uhrzeit"; grep -q "Konto 52: Die Bedenkzeit" "$OUT"; t $(( $? != 0 )) "R4: endet sie im Probelauf, keine Warnung"
+grep -q "Konto 51: Die Bedenkzeit endet erst nach dem Probelauf .* ab $(date -d "@$ab" '+%d.%m.%Y %H:%M')" "$OUT"; t $(( $? == 0 )) "R4: Warnung mit Uhrzeit"; grep -q "Konto 51: 1 offener Auftrag, Bedenkzeit bis $(date -d "@$ab" '+%d.%m.%Y %H:%M')" "$T/an.aus"; t $(( $? == 0 )) "R4: beide Uhrzeiten in derselben Zeitzone"; grep -q "Konto 52: Die Bedenkzeit" "$OUT"; t $(( $? != 0 )) "R4: endet sie im Probelauf, keine Warnung"
 # R5: Rückspielung ohne Freigabe-Datei
 rm -f "$KDL_INFO"; ( kdl_cmd an <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; kdl_cmd aus >/dev/null; : > "$OUT"; kdl_rueckspielung; grep -q '"rueckspielung"' "$KDL_INFO"; t $(( $? == 0 )) "R5: ohne Freigabe trotzdem vermerkt"
 kdl_cmd aus >/dev/null; kdl_sync auto; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null 2>&1; grep -q "ist eine andere" "$OUT"; t $(( $? == 0 )) "R5: das nächste an warnt, auch wenn dazwischen aus und ein Lauf kamen und der Wert noch passt"

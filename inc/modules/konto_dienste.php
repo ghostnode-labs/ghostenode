@@ -233,7 +233,7 @@ function kdl_nur_lesen(string $s): array {
     if (!preg_match('/^[1-9][0-9]{0,11}(,[1-9][0-9]{0,11}){0,4}$/D', $s)) throw new KdlError('Probelauf: 1 bis 5 Konto-Nummern, mit Komma getrennt');
     return array_values(array_unique(array_map('intval', explode(',', $s))));
 }
-/** Vor dem Probelauf auf der Konsole: was ist mit diesen Konten? → [Nummer => [Stand, Text]]; Stand „ok“ = es gibt Aufträge, die laufen dürfen; dann als drittes das späteste Ende der Bedenkzeit */
+/** Vor dem Probelauf auf der Konsole: was ist mit diesen Konten? → [Nummer => [Stand, Text]]; Stand „ok“ = es gibt Aufträge, die laufen dürfen; dann als drittes das späteste Ende der Bedenkzeit (die Uhrzeit schreibt die Konsole, in der Zeitzone des Servers) */
 function kdl_nur_pruefen(array $nur): array {
     $out = [];
     foreach ($nur as $uid) {
@@ -243,7 +243,7 @@ function kdl_nur_pruefen(array $nur): array {
         elseif (kdl_vorgemerkt($uid)) $out[$uid] = ['entscheiden', 'steht unter „Frühere Löschungen“ – zuerst in der Zentrale entscheiden'];
         elseif (!$offen) $out[$uid] = $z ? ['fertig', 'hat keinen offenen Auftrag (von Hand zu prüfen oder schon entschieden)'] : ['unbekannt', 'unbekannt: kein Auftrag zu dieser Nummer'];
         elseif (max(array_map(fn($j) => (int)$j['halt'], $offen))) $out[$uid] = ['angehalten', 'ist angehalten – zuerst in der Zentrale fortsetzen'];
-        else $out[$uid] = ['ok', count($offen) . (count($offen) === 1 ? ' offener Auftrag' : ' offene Aufträge') . ($ab > kdl_now() ? ', Bedenkzeit bis ' . date('d.m.Y H:i', $ab) : ''), $ab];
+        else $out[$uid] = ['ok', count($offen) . (count($offen) === 1 ? ' offener Auftrag' : ' offene Aufträge'), $ab];
     }
     return $out;
 }
