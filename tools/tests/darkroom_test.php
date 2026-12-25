@@ -335,7 +335,8 @@ $sess = function () use ($A, $wsid, $C, $srv, $hdr, $BH, $BC) { $t0 = time(); $t
 $s2 = $sess(); [$c1] = dr_tor('pruefen', $srv(), $s2, [], time() + DR_IDLE + 5); t($c1 === 401, 'Leerlauf > 15 min → 401');
 [$c1] = dr_tor('pruefen', $srv(), $s2, [], time()); t($c1 === 401, '… und die Sitzung ist gelöscht');
 $s3 = $sess(); $t0 = time(); $alive = true;
-for ($k = 1; $k * 600 <= DR_MAX; $k++) { [$c1] = dr_tor('pruefen', $srv(), $s3, [], $t0 + $k * 600); if ($c1 !== 204) $alive = false; }
+for ($k = 1; $k * 600 < DR_MAX; $k++)   // „<“: die Sitzung kann eine Sekunde vor $t0 begonnen haben
+    { [$c1] = dr_tor('pruefen', $srv(), $s3, [], $t0 + $k * 600); if ($c1 !== 204) $alive = false; }
 [$c2] = dr_tor('pruefen', $srv(), $s3, [], $t0 + DR_MAX + 60);
 t($alive && $c2 === 401, 'gleitend aktiv bis 12 h, danach immer neu über die Webseite (Höchstdauer)');
 // Not-Aus: sofort (ohne Warten auf die Neu-Prüfung), alle Sitzungen weg
