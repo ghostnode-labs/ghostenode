@@ -887,6 +887,32 @@
  },
  {
   "kind": "nurgelesen",
+  "name": "Transitous",
+  "version": "",
+  "where": "GhostPlaner – Bahn (inc/modules/bahn.php): Fahrplandaten, externer Dienst, nur vom Server aufgerufen; nur nicht kommerziell und quelloffen, Antworten nur kurz zwischengespeichert",
+  "source_url": "https://transitous.org/api/",
+  "licence": "Daten je Quelle",
+  "licence_note": "Daten je Quelle (transitous.org/sources); Kartendaten © OpenStreetMap-Mitwirkende, ODbL; Dienst nach Transitous-Nutzungsregeln",
+  "copyright": "",
+  "note": "Nutzungsregeln und Datenschutz gelesen; Quellen: transitous.org/sources",
+  "date": "2026-12-25",
+  "adult": false
+ },
+ {
+  "kind": "nurgelesen",
+  "name": "MOTIS-API-Beschreibung",
+  "version": "",
+  "where": "GhostPlaner – Bahn: Antwortform der Schnittstelle (openapi.yaml, Server v2.11.4) – eigene Umsetzung, nichts übernommen",
+  "source_url": "https://github.com/motis-project/motis",
+  "licence": "MIT",
+  "licence_note": "MIT",
+  "copyright": "",
+  "note": "",
+  "date": "2026-12-25",
+  "adult": false
+ },
+ {
+  "kind": "nurgelesen",
   "name": "NouTube (Ideengeber)",
   "version": "",
   "where": "GhostMedia YouTube (inc/modules/medien_yt.php, assets/js/medien-yt.js): Funktionsumfang als Anregung",
