@@ -26,7 +26,7 @@ $rows = fn(int $uid) => $db->query('SELECT * FROM konto_dienste WHERE uid = ' . 
 $dienste = fn(int $uid) => array_column($rows($uid), 'dienst');
 $jetzt = time(); $GLOBALS['__kdl_now'] = $jetzt;
 
-t((int)$db->query('PRAGMA user_version')->fetchColumn() === SITE_SCHEMA_VERSION && SITE_SCHEMA_VERSION >= 40 && in_array('konto_dienste', db_tables($db), true), 'Migration 40: Tabelle da');
+t((int)$db->query('PRAGMA user_version')->fetchColumn() === SITE_SCHEMA_VERSION && SITE_SCHEMA_VERSION >= 43 && in_array('konto_dienste', db_tables($db), true), 'Migration 43: Tabelle da');
 auth_create('chefin', $PW, 1, 'Chefin'); $owner = auth_owner_id();
 $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['KD']); $role = (int)$db->lastInsertId();
 $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['KDV']); $rv = (int)$db->lastInsertId();
