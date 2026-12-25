@@ -72,6 +72,8 @@ function withExif(jpeg) {
     };
 
     let p, bob, carl;
+    /** auf ein Ereignis warten statt auf eine feste Zeit (großzügig; ob es eintrat, prüft danach der Aufrufer) */
+    const until = async (done, ms) => { const end = Date.now() + (ms || 30000); while (!(await done()) && Date.now() < end) await new Promise(r => setTimeout(r, 100)); };
     try {
         bob = await F.client(srv.box, B);
         carl = await F.client(srv.box, C);
@@ -91,9 +93,11 @@ function withExif(jpeg) {
             await dialog(p).getByRole('button', { name: 'Senden', exact: true }).click();
             await p.locator('.gc-msg.me .gc-photo').waitFor({ timeout: 30000 });
             assert.strictEqual(await p.locator('.gc-msg.me .gc-photo').getAttribute('alt'), 'Blick vom Balkon');
-            await bob.sync();
-            const m = (await bob.store.history(A)).find(x => x.img), got = await bob.chat.attachment(m);
+            let m;
+            await until(async () => { await bob.sync(); m = (await bob.store.history(A)).find(x => x.img); return !!m; });
+            const got = await bob.chat.attachment(m).catch(e => { throw new Error(e.message + ' – Anhang ' + JSON.stringify(m.img && m.img.b) + ', beim Server: ' + JSON.stringify(Object.entries(srv.box.blobs).map(([id, z]) => [id, [...z.allow]]))); });
             assert.ok(!Buffer.from(got.bytes).includes('GEHEIMER-ORT') && !Buffer.from(got.bytes).includes('Exif'));
+            await p.waitForFunction(() => document.querySelector('.gc-photo') && document.querySelector('.gc-photo').naturalWidth > 0, null, { timeout: 30000 });
             assert.ok(Math.max(...await p.evaluate(() => [document.querySelector('.gc-photo').naturalWidth, document.querySelector('.gc-photo').naturalHeight])) === 2048);
             const sent = srv.box.calls.filter(x => x.a === 'blob_put').pop().b;
             assert.ok(!JSON.stringify(sent).includes('wohnung'), 'kein Dateiname an den Server');
@@ -169,8 +173,7 @@ function withExif(jpeg) {
 
         await t('Tippen: Anzeige beim Empfänger und beim Sender abschaltbar', async () => {
             await p.locator('.gc-composer textarea').fill('ich tippe');
-            await p.waitForTimeout(400);
-            await bob.sync();
+            await until(async () => { await bob.sync(); const x = bob.typed.slice(-1)[0]; return !!x && x[0] === A && x[1] === true; });
             assert.deepStrictEqual(bob.typed.slice(-1)[0], [A, true]);
             await p.locator('.gc-composer textarea').fill('');
             await bob.chat.typing(A, true);

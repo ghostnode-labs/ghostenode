@@ -33,6 +33,7 @@ Unter **Einstellungen → Privatsphäre** abschaltbar. Gesendet wird erst, wenn 
 - Änderungen (Mitglieder, Name, Verlassen) werden so lange wiederholt, bis alle sie haben; bis dahin steht dabei, wem sie noch fehlen. Wer eine Nachricht nicht bekommen hat, steht an der Nachricht.
 - In Gruppen gibt es keine Lesebestätigung und kein „schreibt gerade“. **Blockierte bekommen nichts von dir**, auch in Gruppen.
 - Nach dem Einrichten eines neuen Browsers erscheinen Gruppen erst nach dem Koppeln mit der App oder nach der nächsten Änderung in der Gruppe. Gruppen stehen nicht in der Chat-Sicherung.
+- Lässt sich jemand nicht wieder aufnehmen, leg eine neue Gruppe an. Das kann vorkommen, wenn die Uhr des Erstellers falsch ging und danach ein älterer Stand zurückgespielt wurde.
 
 ## Handy verloren
 

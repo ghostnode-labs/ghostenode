@@ -99,7 +99,7 @@
         const { store, me, now } = env;
         const convOf = gid => 'g:' + gid;
         const nextTry = new Map();   // Vorgemerktes: Schlüssel → { at, wait }
-        const soon = new Map();      // kurze Pause nach Vorübergehendem: Person|Gerät → bis
+        const soon = new Map();      // kurze Pause nach Vorübergehendem: Person|Gerät → { until, wait }
         let lastTrust = '', swept = 0;
         const note = (t, gid, act, who, by) => env.line(t, convOf(gid), { id: 'grp:' + rid(), kind: 'grp', act, who: who || [], from: by || '', text: '', at: now() });
         const dirty = t => t.put('meta', 'gdirty', true);
@@ -163,13 +163,18 @@
         const keyOf = x => x.person + '|' + x.device;
         /** läuft für dieses Gerät gerade ein Abstand? */
         async function held(k) {
-            const until = soon.get(k) || 0;
+            const until = (soon.get(k) || {}).until || 0;
             if (until > now() && until <= now() + SOON_MAX_MS) return true;
             const b = await store.get('gbad', k);
             return !!b && now() < b.at && now() > b.at - BAD_MAX_MS;
         }
-        /** kurze Pause; bei „zu viele Anfragen“ so lange wie verlangt, höchstens eine Minute */
-        function pause(k, e) { soon.set(k, now() + (e && e.status === 429 ? Math.min(SOON_MAX_MS, Math.max(SOON_MS, (e.retryAfter || 0) * 1000)) : SOON_MS)); }
+        /** kurze Pause, die bei wiederholtem Scheitern wächst (5, 10, 20, 40, 60 s; nach Erfolg wieder 5); bei „zu viele Anfragen“
+         *  mindestens so lange wie verlangt, höchstens eine Minute */
+        function pause(k, e) {
+            const last = soon.get(k), wait = last ? Math.min(SOON_MAX_MS, last.wait * 2) : SOON_MS;
+            const asked = e && e.status === 429 ? Math.min(SOON_MAX_MS, (e.retryAfter || 0) * 1000) : 0;
+            soon.set(k, { until: now() + Math.max(wait, asked), wait });
+        }
         async function longWait(t, k) {
             const b = await t.get('gbad', k), wait = b ? Math.min(BAD_MAX_MS, b.wait * 2) : BAD_MS;
             t.put('gbad', k, { at: now() + wait, wait });

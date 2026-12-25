@@ -887,6 +887,39 @@ t('D (Schutz) Aufholen nach dem Ausfall gibt Entfernten nie einen Schlüssel', a
     assert.ok(!gEnvs(box).slice(n).some(m => m.to === C));
 });
 
+// ---------------------------------------------------------------- E1: wachsende kurze Pause, Einzelchat je Gerät
+t('E1 wiederholtes Scheitern: die kurze Pause wächst (5, 10, 20, 40, 60 s) und beginnt nach Erfolg wieder bei 5', async () => {
+    const { clk, box, a, conv } = await trioAdj();
+    await a.chat.send(conv, { text: 'vorher' });
+    await (await F.client(box, C)).id();
+    let n = 0, bad = true; box.fail = (u, x, d) => (u === A && x === 'bundles' && d.uid === C && (n++, bad) ? down() : null);
+    const at = async s => { clk.off = s * 1000; await a.chat.send(conv, { text: 'x' }); return n; };
+    const seen = [];
+    for (const s of [1, 5, 7, 12, 18, 30, 39, 72, 80, 134, 141]) seen.push(await at(s));
+    //             1.  <5  2.  <10 3.  <20 4.  <40 5.   <60 nach dem fünften
+    assert.deepStrictEqual(seen, [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6]);
+    bad = false; await at(200);
+    const first = n;
+    await (await F.client(box, C)).id();
+    bad = true; await at(201); await at(207);
+    assert.strictEqual(n, first + 2, 'nach Erfolg wieder 5 s');
+});
+t('E1 Einzelchat: ein neues Gerät ohne Paket hält das erreichbare alte nicht auf', async () => {
+    const { box, a, b } = await pair();
+    await (await F.client(box, B)).id();
+    box.fail = (u, x, d) => (u === A && x === 'bundles' && d.uid === B ? down() : null);
+    await a.chat.send(B, { text: 'kommt an' });
+    await b.sync();
+    assert.ok((await msgs(b, A)).some(m => m.text === 'kommt an'));
+});
+t('E1 (Schutz) Einzelchat: erreicht die Nachricht gar kein Gerät der Person, gibt es den Fehler', async () => {
+    const box = F.mailbox(), a = await F.client(box, A), b = await F.client(box, B);
+    await b.id();
+    box.fail = (u, x) => (u === A && x === 'bundles' ? down() : null);
+    await assert.rejects(() => a.chat.send(B, { text: 'x' }));
+    assert.strictEqual((await msgs(a, B)).length, 0);
+});
+
 // ---------------------------------------------------------------- Rundlauf gegen die App
 const APP = process.env.GCHAT_APP_BACKEND, OLD = process.env.GCHAT_OLD_BACKEND;
 if (APP) {

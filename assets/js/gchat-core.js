@@ -359,18 +359,22 @@
             const targets = [];
             for (const p of people) for (const d of seen[p].ok) if (d.device !== rec.id) targets.push(Object.assign({ person: p }, d));
             if (!targets.some(x => x.person === who)) throw trustError(await store.get('info', who));
-            const bundles = await bundlesFor(seen, targets, false), sent = [];
+            // scheitert die Paket-Abfrage, trifft das nur Geräte, die noch keine Sitzung haben – die erreichbaren bekommen die Nachricht
+            const errors = new Map(), need2 = new Set(), sent = [];
+            for (const x of targets) if (await needsBundle(x)) need2.add(peerKey(x.person, x.device));
+            const bundles = await bundlesFor(seen, targets, false, errors);
             const failed = await store.tx(async t => {
                 const r = await t.get('dev', 'self');
                 for (const x of targets) {
                     if (x.person !== who && !sent.length) break;   // nichts für die Gegenseite → auch keine Kopien
+                    if (errors.has(x.person) && need2.has(peerKey(x.person, x.device))) continue;
                     if (await seal(t, r, x, payload, bundles.get(peerKey(x.person, x.device)), false, again) && x.person === who) sent.push(x.device);
                 }
                 if (!sent.length) return true;
                 if (local) await local(t);
                 return false;
             });
-            if (failed) throw trustError(await store.get('info', who));
+            if (failed) throw errors.get(who) || trustError(await store.get('info', who));
             return sent;
         }
         /** Ausgang senden, streng der Reihe nach. Ohne Antwort bleibt alles stehen und dieselbe Anfrage geht mit derselben Nummer noch einmal
