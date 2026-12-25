@@ -68,6 +68,7 @@ function botlink_nsfw_on(): bool { return setting('discord_nsfw_off', '') !== '1
 /** Not-Aus setzen: sofort an den Bot melden (er nimmt 18+-Rollen weg und pausiert 18+-Auto-Posts); er fragt zusätzlich regelmäßig nach */
 function botlink_nsfw_set(bool $on, array $who): array {
     set_setting('discord_nsfw_off', $on ? '' : '1');
+    if (!$on) { try { require_once __DIR__ . '/medien_webhook.php'; mwh_stop_all(); } catch (Throwable $e) { error_log('medien-webhook: Warteschlange beim Not-Aus nicht geleert – ' . get_class($e)); } }   // GhostMedia-Webhooks: Wartendes verwerfen
     if (!$on) set_setting('g18v_panic_epoch', bin2hex(random_bytes(8)));   // 🔞 Ghost18-Tresor: jeder im Browser gespeicherte Schlüssel wird verworfen (G18V_PANIC_EPOCH)
     audit($on ? '18+: Panik aufgehoben (18+ wieder erlaubt)' : '18+: Panik – 18+ überall aus (Webseite, Apps, Bot)', '', $on ? 'info' : 'security', $who);
     try { require_once __DIR__ . '/sozapi.php'; sozapi_state_changed('panic'); } catch (Throwable $e) { /* GhostSocials-Meldung optional – state.get liefert den Stand ohnehin live */ }

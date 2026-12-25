@@ -107,6 +107,10 @@ if ($method === 'POST') {
         $own = false;
         if (!$guest) { require_once __DIR__ . '/inc/modules/medien_ablage.php'; $own = ma_allowed($me); }
         if ($own && str_starts_with($act, 'ablage_')) $send(200, ma_api($me, $G, $act, $in));
+        // Webhooks (beide Modi); ohne Recht wie jede unbekannte Aktion
+        $wh = false;
+        if (!$guest) { require_once __DIR__ . '/inc/modules/medien_webhook.php'; $wh = mwh_may($me); }
+        if ($wh && str_starts_with($act, 'wh_')) $send(200, mwh_api($me, $act, $in, $G['mode'] === 'nsfw') + ['ok' => true]);
         if (!$guest && $G['mode'] !== 'nsfw' && str_starts_with($act, 'vdl_')) {   // Video-Downloader (nur SFW-Modus); ohne Recht wie jede unbekannte Aktion
             require_once __DIR__ . '/inc/modules/video_dl.php';
             if (vd_sources($me)) $send(200, vd_api($me, $act, $in) + ['ok' => true]);
@@ -120,6 +124,7 @@ if ($method === 'POST') {
             $r = medien_nsfw_api($G, $act, $in);
             if ($own && in_array($act, ['search', 'favs'], true) && isset($r['posts'])) $r['posts'] = ma_annotate($r['posts'], 'nsfw', $uid, $act === 'search');
             elseif (isset($r['posts'])) $r['posts'] = ma_strip($r['posts']);
+            if ($wh && in_array($act, ['search', 'favs'], true) && isset($r['posts'])) $r['posts'] = mwh_annotate($r['posts'], $uid, $act === 'search');
             if ($act === 'owner_filter' && stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') === false) { header('Location: medien.php', true, 303); exit; }   // Formular ohne Skript
             $send(200, $r);
         }
@@ -143,11 +148,13 @@ if ($method === 'POST') {
                     $r['hidden'] += $weg;
                 }
                 if ($own) $r['posts'] = ma_annotate($r['posts'], 'sfw', $uid, true);
+                if ($wh) $r['posts'] = mwh_annotate($r['posts'], $uid, true);
                 $send(200, $r);
             case 'favs':
                 $favs = medien_sfw_favs($uid, $me);
                 $r = medien_sfw_filter($favs, array_flip(array_column($favs, 'key')));
-                $send(200, ['posts' => $own ? ma_annotate($r, 'sfw', $uid, false) : ($guest ? $r : ma_strip($r))]);
+                $r = $own ? ma_annotate($r, 'sfw', $uid, false) : ($guest ? $r : ma_strip($r));
+                $send(200, ['posts' => $wh ? mwh_annotate($r, $uid, true) : $r]);
             case 'fav_toggle':
                 $p = medien_sfw_post_from_input((string)($in['post'] ?? ''));
                 if ($own && ($dlt = ma_fav_tokens((string)($in['post'] ?? ''), $uid))) $p['dlt'] = $dlt;
@@ -211,9 +218,11 @@ $tools = !$G['member'] ? '' : '<section class="mdl-box" aria-labelledby="mdlTool
     . '<button type="button" class="btn btn-sm" data-go="saved">Gespeicherte Suchen öffnen</button></section>';
 $vd = '';
 if (!$guest) { require_once __DIR__ . '/inc/modules/video_dl.php'; if (vd_sources($me)) $vd = vd_side_html($me); }   // nur mit Einzelrecht steht etwas davon im HTML
-$right = medien_leiste_rechts($ma !== '' || $vd !== '' ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma !== '' ? ma_side_html() : '') . $vd . $tools);
+$wh = false;
+if (!$guest) { require_once __DIR__ . '/inc/modules/medien_webhook.php'; $wh = mwh_may($me); }   // ebenso
+$right = medien_leiste_rechts($ma !== '' || $vd !== '' ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma !== '' ? ma_side_html() : '') . $vd . ($wh ? mwh_side_html() : '') . $tools);
 $tabs = ['start' => 'Start', 'search' => 'Suche'] + ($G['member'] ? ['favs' => 'Favoriten', 'saved' => 'Gespeichert'] : []) + ($yt !== null ? ['ytsubs' => 'Abos', 'ythist' => 'Verlauf'] : [])
-    + ($ma !== '' || $yt !== null ? ['mysettings' => 'Einstellungen'] : []);
+    + ($ma !== '' || $yt !== null || $wh ? ['mysettings' => 'Einstellungen'] : []);
 ?>
 <body class="cm md-body mdl-page<?php echo $right === '' ? ' mdl-noright' : ''; ?>">
 <?php auth_corner(); ?>
@@ -335,8 +344,8 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 
 <?php if ($yt !== null) echo yt_panes_html(); ?>
 
-<?php if ($ma !== '' || $yt !== null): ?>
-    <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo $yt !== null ? yt_settings_html($uid) : ''; if ($ma !== '') echo ma_card_html('cm-card sz-m'), ma_log_html('cm-card sz-m'), vd_channels_card_html('cm-card sz-m'); ?></div>
+<?php if ($ma !== '' || $yt !== null || $wh): ?>
+    <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo $yt !== null ? yt_settings_html($uid) : ''; if ($wh) echo mwh_card_html('cm-card sz-m', false); if ($ma !== '') echo ma_card_html('cm-card sz-m'), ma_log_html('cm-card sz-m'), vd_channels_card_html('cm-card sz-m'); ?></div>
 <?php endif; ?>
     </main>
 </div>
@@ -351,6 +360,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 <script type="application/json" id="mdData"><?php echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma !== '') echo ma_assets_html($G, $uid); ?>
 <?php if ($vd !== '') echo vd_assets_html($me); ?>
+<?php if ($wh) echo mwh_assets_html($me, false); ?>
 <script src="assets/js/bild-auswahl.js"></script>
 <script src="assets/js/medien-player.js"></script>
 <script src="assets/js/medien.js"></script>

@@ -2851,3 +2851,57 @@ GhostDocs öffnen ↗	Open GhostDocs ↗	Ouvrir GhostDocs ↗	GhostDocs を開�
 Office-Dateien aus GhostCloud im Browser bearbeiten – der Server verarbeitet sie lesbar (Collabora)	Edit office files from GhostCloud in the browser – the server processes them in readable form (Collabora)	Modifier les fichiers bureautiques de GhostCloud dans le navigateur – le serveur les traite en clair (Collabora)	GhostCloud のオフィスファイルをブラウザーで編集 – サーバーは読める形で処理します（Collabora）
 Office-Dateien aus GhostCloud bearbeiten	Edit office files from GhostCloud	Modifier les fichiers bureautiques de GhostCloud	GhostCloud のオフィスファイルを編集
 Frühere Adresse (leitet weiter)	Previous address (redirects)	Ancienne adresse (redirige)	以前のアドレス（転送します）
+// GhostMedia-Webhooks
+Liste verwalten	Manage list	Gérer la liste	リストを管理
+Meine Webhooks	My webhooks	Mes webhooks	自分のWebhook
+Discord ist ein US-Anbieter: Nach dem US CLOUD Act und FISA können US-Behörden auf Daten dieser Firma zugreifen. Bilder gehen nur dorthin, wenn du sie selbst sendest.	Discord is a US provider: under the US CLOUD Act and FISA, US authorities can access this company's data. Images only go there when you send them yourself.	Discord est un fournisseur américain : en vertu du CLOUD Act et de la FISA, les autorités américaines peuvent accéder aux données de cette entreprise. Les images n’y partent que lorsque vous les envoyez vous-même.	Discordは米国の事業者です。米国のCLOUD法とFISAにより、米国当局がこの企業のデータにアクセスできます。画像は自分で送信した場合にのみ送られます。
+Neuer Webhook	New webhook	Nouveau webhook	新しいWebhook
+Webhook bearbeiten	Edit webhook	Modifier le webhook	Webhookを編集
+Webhook-Adresse	Webhook address	Adresse du webhook	WebhookのURL
+Absendername (freiwillig)	Sender name (optional)	Nom d’expéditeur (facultatif)	送信者名（任意）
+Neuen Eintrag anlegen	Add a new entry	Ajouter une entrée	新規登録する
+So geht es	How it works	Comment ça marche	使い方
+In Discord: Kanal bearbeiten, „Integrationen“, „Webhooks“, neuen Webhook anlegen und die Adresse kopieren.	In Discord: edit the channel, “Integrations”, “Webhooks”, create a new webhook and copy its address.	Dans Discord : modifier le salon, « Intégrations », « Webhooks », créer un webhook et copier son adresse.	Discordでチャンネルを編集し、「連携サービス」→「ウェブフック」で新しいウェブフックを作成してURLをコピーします。
+Hier einfügen. Die Adresse wird verschlüsselt gespeichert und nie wieder angezeigt.	Paste it here. The address is stored encrypted and never shown again.	Collez-la ici. L’adresse est enregistrée chiffrée et n’est plus jamais affichée.	ここに貼り付けます。URLは暗号化して保存され、二度と表示されません。
+An einem Bild „An Webhook senden“ wählen – oder mehrere Bilder auswählen. Höchstens 10 MB je Bild und 300 Bilder am Tag.	Choose “Send to webhook” on an image – or select several images. At most 10 MB per image and 300 images a day.	Choisissez « Envoyer au webhook » sur une image – ou sélectionnez plusieurs images. 10 Mo maximum par image et 300 images par jour.	画像で「Webhookに送信」を選ぶか、複数の画像を選択します。1枚あたり最大10 MB、1日300枚までです。
+Verlauf (letzte 50, 30 Tage)	History (last 50, 30 days)	Historique (50 derniers, 30 jours)	履歴（直近50件、30日間）
+An Webhook senden	Send to webhook	Envoyer au webhook	Webhookに送信
+Für Webhook auswählen	Select for webhook	Sélectionner pour le webhook	Webhook用に選択
+Testnachricht senden	Send test message	Envoyer un message test	テストメッセージを送信
+Testnachricht gesendet.	Test message sent.	Message test envoyé.	テストメッセージを送信しました。
+Nach oben	Move up	Monter	上へ
+Nach unten	Move down	Descendre	下へ
+Diesen Webhook löschen?	Delete this webhook?	Supprimer ce webhook ?	このWebhookを削除しますか？
+Noch keine Webhooks.	No webhooks yet.	Pas encore de webhooks.	Webhookはまだありません。
+Noch kein eingeschalteter Webhook in deiner Liste.	No enabled webhook in your list yet.	Aucun webhook activé dans votre liste.	有効なWebhookがまだありません。
+Für diese Auswahl nicht möglich.	Not possible for this selection.	Impossible pour cette sélection.	この選択には使えません。
+Text (freiwillig)	Text (optional)	Texte (facultatif)	テキスト（任意）
+Quelle und Urheber mitsenden	Include source and creator	Inclure la source et l’auteur	出典と作者を添える
+Als Spoiler	As spoiler	En tant que spoiler	ネタバレ扱いにする
+Bitte mindestens einen Webhook ankreuzen.	Please tick at least one webhook.	Cochez au moins un webhook.	Webhookを1つ以上選んでください。
+Wird gesendet …	Sending …	Envoi en cours …	送信中…
+# von # gesendet	# of # sent	# sur # envoyés	#件中#件送信
+Mit Fehlern	With errors	Avec des erreurs	エラーあり
+Dieses Medium lässt sich nicht senden.	This item cannot be sent.	Ce média ne peut pas être envoyé.	このメディアは送信できません。
+Nichts ausgewählt, das sich senden lässt.	Nothing selected that can be sent.	Aucune sélection envoyable.	送信できるものが選ばれていません。
+Unbekannter Webhook.	Unknown webhook.	Webhook inconnu.	不明なWebhookです。
+Bitte einen Namen eintragen.	Please enter a name.	Veuillez saisir un nom.	名前を入力してください。
+Bitte die Webhook-Adresse eintragen.	Please enter the webhook address.	Veuillez saisir l’adresse du webhook.	WebhookのURLを入力してください。
+Das ist keine gültige Discord-Webhook-Adresse (https://discord.com/api/webhooks/…).	This is not a valid Discord webhook address (https://discord.com/api/webhooks/…).	Ce n’est pas une adresse de webhook Discord valide (https://discord.com/api/webhooks/…).	有効なDiscordのWebhook URLではありません（https://discord.com/api/webhooks/…）。
+Discord kennt diesen Webhook nicht.	Discord does not know this webhook.	Discord ne connaît pas ce webhook.	Discordはこのwebhookを認識していません。
+Discord kennt diesen Webhook nicht mehr – er ist jetzt ausgeschaltet.	Discord no longer knows this webhook – it is now switched off.	Discord ne connaît plus ce webhook – il est désormais désactivé.	DiscordはこのWebhookを認識しなくなったため、無効にしました。
+Diesen Absendernamen lässt Discord nicht zu.	Discord does not allow this sender name.	Discord n’autorise pas ce nom d’expéditeur.	この送信者名はDiscordで使用できません。
+Die Liste ist voll – bitte erst einen Eintrag löschen.	The list is full – please delete an entry first.	La liste est pleine – supprimez d’abord une entrée.	リストがいっぱいです。先に項目を削除してください。
+Gerade ist der Versand gesperrt.	Sending is blocked at the moment.	L’envoi est bloqué pour le moment.	現在、送信はブロックされています。
+Höchstens # Bilder am Tag.	At most # images a day.	# images maximum par jour.	1日#枚までです。
+Kurz warten – zu viele Nachrichten an diesen Webhook.	Wait a moment – too many messages to this webhook.	Patientez – trop de messages vers ce webhook.	このWebhookへのメッセージが多すぎます。少しお待ちください。
+Keine Bilddatei – nur Bilder, GIF und WebP.	Not an image file – only images, GIF and WebP.	Pas un fichier image – uniquement images, GIF et WebP.	画像ファイルではありません（画像、GIF、WebPのみ）。
+Größer als # MB – GIFs werden nicht verkleinert.	Larger than # MB – GIFs are not downscaled.	Plus de # Mo – les GIF ne sont pas réduits.	# MBを超えています。GIFは縮小されません。
+Der Beitrag ist nicht (mehr) verfügbar oder gesperrt.	The post is no longer available or is blocked.	La publication n’est plus disponible ou est bloquée.	投稿は利用できないかブロックされています。
+Testnachricht von GhostMedia.	Test message from GhostMedia.	Message test de GhostMedia.	GhostMediaからのテストメッセージ。
+GhostMedia-Warteschlange	GhostMedia queue	File d’attente GhostMedia	GhostMediaの送信キュー
+Wartende Aufträge aus GhostMedia abarbeiten.	Process waiting GhostMedia jobs.	Traiter les tâches GhostMedia en attente.	待機中のGhostMediaの処理を実行します。
+Discord ist ein US-Anbieter (US CLOUD Act).	Discord is a US provider (US CLOUD Act).	Discord est un fournisseur américain (CLOUD Act).	Discordは米国の事業者です（CLOUD法）。
+Bilder: #	Images: #	Images : #	画像: #枚
+Eingereiht: #	Queued: #	En file d’attente : #	キュー追加: #
+Nicht für SFW-Webhooks geeignete Bilder: #	Images not suitable for SFW webhooks: #	Images non adaptées aux webhooks SFW : #	SFW Webhookに送れない画像: #
