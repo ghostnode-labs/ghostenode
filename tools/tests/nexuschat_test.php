@@ -171,6 +171,18 @@ try {
     t($q('chat_kyber_keys') > 0, 'vor dem Entfernen: Kyber-Schlüssel gespeichert');
     $r = call('remove', ['token' => $tok['b'], 'device' => $devB]);
     t(($r['ok'] ?? false) === true && $q('chat_kyber_keys') === 0 && $q('chat_sig_opks') === 0 && $q('chat_devices') === 0, 'remove: Gerät inkl. signal-v1-Schlüssel gelöscht');
+    // 11) öffentliche Schlüssel kleiner Ordnung (lauter Nullen, Eins): damit könnte niemand verschlüsseln – abgelehnt; echte App-Anmeldungen wie bisher
+    $nul = base64_encode(str_repeat("\0", 32)); $one = base64_encode("\1" . str_repeat("\0", 31));
+    $refused = 0;
+    foreach ([$nul, $one] as $weak) {
+        $k = nexus_keys(); $k['ikd'] = base64_decode($weak);
+        $k2 = nexus_keys(); $k2['spk'] = base64_decode($weak);
+        foreach ([$k, $k2] as $x) $refused += isset(call('publish', ['token' => $tok['a']] + nexus_publish($x))['device']) ? 0 : 1;
+    }
+    t($refused === 4, 'publish: Geräte- oder Pre-Key kleiner Ordnung abgelehnt (' . $refused . '/4)');
+    $pw = nexus_publish(nexus_keys()); $pw['opks'] = [['id' => 1, 'pub' => base64_encode(random_bytes(32))], ['id' => 2, 'pub' => $nul]];
+    $r = call('publish', ['token' => $tok['a']] + $pw);
+    t(isset($r['device']) && $r['opks'] === 1, 'publish (App): unbrauchbarer Einmal-Schlüssel wird nicht gespeichert, das Gerät ist angemeldet ' . json_encode($r));
     unset($devC);
 } finally {
     proc_terminate($proc); proc_close($proc);

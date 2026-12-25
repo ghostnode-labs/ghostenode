@@ -295,15 +295,28 @@
         }
 
         // ------------------------------------------------------------ Senden
-        /** Pakete für Geräte ohne Sitzung (fresh: für alle) holen und prüfen → Map Person|Gerät → Paket */
-        async function bundlesFor(seen, targets, fresh) {
+        /** braucht dieses Gerät erst ein Schlüssel-Paket? */
+        async function needsBundle(x) {
+            const peer = await store.get('peer', peerKey(x.person, x.device));
+            return !peer || !P.hasSession(peer, x, x.ses2);
+        }
+        /** Pakete für Geräte ohne Sitzung (fresh: für alle) holen und prüfen → Map Person|Gerät → Paket. soft (Map): ein Fehler bei EINER
+         *  Person wird dort vermerkt und hält die übrigen nicht auf (Fehler von Anmeldung, Gerät oder Speicher gehen weiter nach oben) */
+        async function bundlesFor(seen, targets, fresh, soft) {
             const out = new Map(), want = {};
             for (const x of targets) {
                 const peer = await store.get('peer', peerKey(x.person, x.device));
                 if (fresh || !peer || !P.hasSession(peer, x, x.ses2)) (want[x.person] = want[x.person] || []).push(x);
             }
             for (const [who, list] of Object.entries(want)) {
-                const ids = list.map(x => x.device), r = await call('bundles', { uid: who, skip: seen[who].list.map(d => d && d.device).filter(d => !ids.includes(d)) });
+                const ids = list.map(x => x.device);
+                let r;
+                try { r = await call('bundles', { uid: who, skip: seen[who].list.map(d => d && d.device).filter(d => !ids.includes(d)) }); }
+                catch (e) {
+                    if (!soft || HALT.includes(e.code) || STORE_ERR.includes(e.code) || e.code === 'locked' || e.status === 401 || e.status === 403) throw e;
+                    soft.set(who, e);
+                    continue;
+                }
                 for (const x of list) {
                     const b = (r.bundles || []).find(y => y && y.device === x.device);
                     if (b) out.set(peerKey(who, x.device), b);
@@ -1040,7 +1053,7 @@
             store: store.module,
         });
 
-        const env = { store, me, now, call, need, snap, lookMany, bundlesFor, seal, apply, line, unreadMark, pinOf: T.pinOf, flush: () => flush(), onTyping: (who, on) => { if (o.onTyping) { try { o.onTyping(who, on); } catch (e) { /* Anzeige */ } } } };
+        const env = { store, me, now, call, need, snap, lookMany, bundlesFor, needsBundle, seal, apply, line, unreadMark, pinOf: T.pinOf, flush: () => flush(), onTyping: (who, on) => { if (o.onTyping) { try { o.onTyping(who, on); } catch (e) { /* Anzeige */ } } } };
         groups = Groups ? Groups.attach(env) : null;
         typing = Typing ? Typing.attach(env) : null;
         const after = async fn => { const r = await fn(); try { await flush(); } catch (e) { if (!(e.retry || e.net)) throw e; } changed('messages'); return r; };

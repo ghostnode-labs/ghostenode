@@ -25,6 +25,7 @@
 
     const GMAX = 50, GROUPS_MAX = 200, ROTATE_N = 100, ROTATE_MS = 7 * 86400000, SKIP_MAX = 1000, SKIP_KEEP = 2000, SESSIONS_MAX = 64;
     const PEND_MAX = 300, PEND_SENDER = 60, PEND_MS = 7 * 86400000, KEYS_MAX = 100, KEYS_SENDER = 8, BATCH = 50, BATCH_BYTES = 800000, NAME_MAX = 40, BODY_MAX = 30000;
+    const BAD_MS = 10 * 60000, BAD_MAX_MS = 6 * 3600000;   // Gerät, für das es nicht ging: erst nach diesem Abstand wieder (er verdoppelt sich)
     const SKEW_MS = 5 * 60000, NOTE_MS = 30 * 86400000, NOTE_RETRY_MS = 3000, NOTE_RETRY_MAX = 3600000, SWEEP_MS = 3600000, TOMB_MAX = 100;
     const GID = /^[0-9a-f]{16}$/, SID = GID, GCONV = /^g:[0-9a-f]{16}$/;
     // Kennungen genau so, wie der Server sie annimmt (NW_UID bzw. GhostID „gn_“): eine andere ließe jede Anfrage mit ihr scheitern
@@ -42,6 +43,7 @@
         gmany: 'Zu viele Gruppen in diesem Browser.',
         invite: 'Nimm zuerst die Einladung an.',
         nobody: 'Nicht gesendet: Kein Mitglied hat gerade ein bestätigtes Gerät.',
+        unreachable: 'Nicht gesendet: Gerade ist kein Mitglied erreichbar. Bitte später noch einmal versuchen.',
         changed: 'Die Mitglieder haben sich gerade geändert, bitte noch einmal senden.',
         uid: 'Das ist keine gültige VRChat-ID. Trage die ganze ID (usr_…) oder den Profil-Link ein.',
     };
@@ -155,7 +157,33 @@
             for (const p of people) for (const d of (seen[p] ? seen[p].ok : [])) if (d.device !== rec.id) targets.push(Object.assign({ person: p }, d));
             return { seen, targets, dead };
         }
-        async function bundlesOf(seen, targets) { return env.bundlesFor(seen, targets, false); }
+        const keyOf = x => x.person + '|' + x.device;
+        /**
+         * Schlüssel-Pakete, ohne dass ein Gerät oder eine Person die übrigen aufhält. waiting = Geräte, bei denen es zuletzt nicht ging und
+         * deren Abstand noch läuft (keine neue Abfrage – sonst wäre die Grenze des Servers je Person rasch verbraucht); errors = Personen,
+         * deren Abfrage jetzt scheiterte. Gemerkt in der Ablage gbad (übersteht Neuladen).
+         */
+        async function bundlesOf(seen, targets) {
+            const waiting = new Set(), errors = new Map(), ask = [];
+            for (const x of targets) {
+                const b = await store.get('gbad', keyOf(x));
+                if (b && now() < b.at && now() > b.at - BAD_MAX_MS && (await env.needsBundle(x))) waiting.add(keyOf(x)); else ask.push(x);
+            }
+            const bundles = await env.bundlesFor(seen, ask, false, errors);
+            return { bundles, waiting, errors };
+        }
+        /** für ein Gerät verschlüsseln, falls es dran ist, und merken, ob es ging → ging es? (in laufender Änderung) */
+        async function sealFor(t, r, x, payload, got, items) {
+            if (got.waiting.has(keyOf(x))) return false;
+            const err = got.errors.get(x.person);
+            const ok = !err && (await env.seal(t, r, x, payload, got.bundles.get(keyOf(x)), false, false, items));
+            if (ok) t.del('gbad', keyOf(x));
+            else if (!err || err.status) {   // bloß kein Netz: beim nächsten Mal gleich wieder
+                const b = await t.get('gbad', keyOf(x)), wait = b ? Math.min(BAD_MAX_MS, b.wait * 2) : BAD_MS;
+                t.put('gbad', keyOf(x), { at: now() + wait, wait });
+            }
+            return ok;
+        }
         /** Nachrichten in Sendungen zu höchstens BATCH aufteilen und in den Ausgang legen */
         async function queue(t, gid, items, payload) {
             let part = [], size = 0;
@@ -173,12 +201,14 @@
         }
         /** eine Mitteilung an diese Personen auf den Weg bringen; wer erreicht ist, wird aus dem Vorgemerkten gestrichen */
         async function deliver(gid, payload, people) {
-            const rec = await env.need(), { seen, targets, dead } = await targetsOf(people), bundles = await bundlesOf(seen, targets);
+            const rec = await env.need(), { seen, targets, dead } = await targetsOf(people), got = await bundlesOf(seen, targets);
+            // lehnt der Server eine Person ab (400, kein Konto), wird sie gestrichen
+            for (const [who, e] of got.errors) if (e.status === 400) dead.add(who);
             const msg = Object.assign({ t: 'gctl', id: rid(), gid }, payload);
             await store.tx(async t => {
                 const r = await t.get('dev', 'self'), items = [], reached = new Set();
                 if (!r || r.id !== rec.id) return;
-                for (const x of targets) if (await env.seal(t, r, x, msg, bundles.get(x.person + '|' + x.device), false, false, items)) reached.add(x.person);
+                for (const x of targets) if (await sealFor(t, r, x, msg, got, items)) reached.add(x.person);
                 await queue(t, gid, items, msg);
                 for (const p of people) {
                     const k = gid + '|' + p, n = await t.get('gnote', k);
@@ -237,17 +267,26 @@
             const no = await blocked(), people = g0.members.filter(u => !no.has(u)), { seen, targets } = await targetsOf(people);
             const rec = await env.need(), others = targets.filter(x => x.person !== me);
             if (!others.length && people.some(u => u !== me)) throw fail('nobody');
-            const keys = targets.map(x => x.person + '|' + x.device).sort(), members = g0.members.slice().sort();
+            const keys = targets.map(keyOf).sort(), members = g0.members.slice().sort();
             const my = g0.my;
-            const fresh = !my || g0.rotate || my.count >= ROTATE_N || now() - my.created >= ROTATE_MS || !same(my.members, members) || !same(my.tried, keys);
+            // wer den Schlüssel noch nicht hat und wieder dran ist (Abstand abgelaufen), bekommt einen neuen – nicht bei jeder Nachricht
+            let due = false;
+            if (my) for (const x of targets) {
+                if (my.devices.includes(keyOf(x))) continue;
+                const b = await store.get('gbad', keyOf(x));
+                if (!b || now() >= b.at || now() <= b.at - BAD_MAX_MS) due = true;
+            }
+            const fresh = !my || g0.rotate || due || my.count >= ROTATE_N || now() - my.created >= ROTATE_MS || !same(my.members, members) || !same(my.tried, keys);
+            let failed = null;
             if (fresh) {
-                const next = await newSender(members, keys), bundles = await bundlesOf(seen, targets);
+                const next = await newSender(members, keys), got = await bundlesOf(seen, targets);
+                failed = got.errors.values().next().value || null;
                 const payload = { t: 'gctl', id: rid(), at: now(), gid, op: 'key', sid: next.sid, ck: next.ck, idx: 0, sigPub: next.pub };
                 await store.tx(async t => {
                     const g = await t.get('grp', gid), r = await t.get('dev', 'self'), items = [];
                     if (!g || g.left || !r || r.id !== rec.id) throw fail('group');
                     if (!sameSet(g.members, members)) throw fail('changed');
-                    for (const x of targets) if (await env.seal(t, r, x, payload, bundles.get(x.person + '|' + x.device), false, false, items)) next.devices.push(x.person + '|' + x.device);
+                    for (const x of targets) if (await sealFor(t, r, x, payload, got, items)) next.devices.push(keyOf(x));
                     await queue(t, gid, items, payload);
                     g.my = next;
                     delete g.rotate;
@@ -267,11 +306,11 @@
                 s.ck = C.b64(next);
                 s.idx++;
                 s.count++;
-                // ein bestätigtes Gerät hat den Schlüssel nicht bekommen (z. B. kein gültiges Schlüssel-Paket): beim nächsten Mal neu verteilen
-                if (targets.some(x => !s.devices.includes(x.person + '|' + x.device))) g.rotate = true;
                 t.put('grp', gid, g);
-                const items = targets.filter(x => s.devices.includes(x.person + '|' + x.device)).map(x => ({ to: x.person, device: x.device, body }));
+                const items = targets.filter(x => s.devices.includes(keyOf(x))).map(x => ({ to: x.person, device: x.device, body }));
                 missed = people.filter(p => p !== me && !items.some(x => x.to === p));
+                // hat den Schlüssel niemand außer mir: nichts als gesendet ausgeben
+                if (people.some(p => p !== me) && !items.some(x => x.to !== me)) throw failed || fail('unreachable');
                 await queue(t, gid, items, full);
                 if (local) await local(t, missed);
             });
@@ -417,7 +456,7 @@
                     // selbst verlassen: zurück nur durch ein Aufnehmen, das jünger ist als das beim Austritt bekannte (beides nach der Uhr
                     // der Gruppe, die eigene spielt keine Rolle); ältere Apps sagen das nicht – dann als Einladung
                     if (left && modern && !(mineBack > (left.back || 0))) return;
-                    const next = { id: gid, name: name || 'Gruppe', admin: from, members: listed, created: now(), at, raw, rawDev: meta.device, gone, back, modern };
+                    const next = { id: gid, name: name || 'Gruppe', admin: from, members: listed, created: now(), at, raw, rawDev: meta.device, gone, back, real: Object.assign({}, back), modern };
                     if (modern) next.selfBack = mineBack;
                     next.members = listed.filter(u => !removed(next, u));
                     if (!next.members.includes(me)) return;
@@ -433,17 +472,20 @@
                 }
                 if (g.admin !== from) return;
                 if (modern) g.selfBack = Math.max(g.selfBack || 0, mineBack);
-                // Veraltet: kleiner als der letzte Stand – nach der (gekürzten) Zeit, oder ungekürzt vom selben Gerät. Dessen Zeiten
-                // wachsen immer (auch nach dem Richtigstellen seiner Uhr), ein anderes Gerät mit richtiger Uhr friert so nicht ein
-                const before = g.members.slice(), older = raw < (g.raw || 0) && (at < (g.at || 0) || (modern && meta.device === g.rawDev));
+                // Veraltet: kleiner als der letzte Stand – nach der (gekürzten) Zeit, oder ungekürzt vom selben Gerät, wenn schon der letzte
+                // Stand von einer neuen Version kam (deren Zeiten wachsen je Gerät immer). Liegt der gemerkte Stand in der Zukunft, der neue
+                // aber nicht, wurde eine Uhr richtiggestellt oder ein Stand zurückgespielt: dann gilt der neue. Das gilt nur für Stände mit
+                // Merkern – sie können keine Entfernung aufheben, auch nicht, wenn jemand einen alten Stand noch einmal zustellt
+                const corrected = modern && (g.raw || 0) > cap && raw <= cap;
+                const before = g.members.slice(), older = !corrected && raw < (g.raw || 0) && (at < (g.at || 0) || (modern && !!g.modern && meta.device === g.rawDev));
                 g.gone = merge(g.gone || {}, gone);
                 g.back = merge(g.back || {}, back);
+                g.real = merge(g.real || {}, back);   // nur Zeiten, die der Ersteller selbst genannt hat
                 let members;
                 if (older) members = before.filter(u => !removed(g, u));   // Veraltetes: nur was es an Entfernungen weiß
                 else {
-                    if (modern) {
-                        for (const u of listed) if (!before.includes(u) && !removed(g, u) && !g.back[u]) g.back[u] = at;
-                    } else {
+                    // neue Versionen schicken ihre Aufnahmezeiten selbst mit – hier wird keine erfunden
+                    if (!modern) {
                         for (const u of listed) if (!before.includes(u)) g.back[u] = Math.max(at, (g.gone[u] || 0) + 1);
                     }
                     for (const u of before) if (!listed.includes(u)) g.gone[u] = Math.max(g.gone[u] || 0, at, (g.back[u] || 0) + 1);
@@ -491,7 +533,9 @@
                 const knew = Math.min(int(p.back), FAR), had = (g.back || {})[from] || 0;
                 // ältere Versionen (ohne v) und Gruppen mit einem Ersteller auf älterem Stand: Rückfall auf die Uhr
                 const sure = p.v === 2 && (g.modern || g.admin === me);
-                if (sure ? had > knew : Math.min(had, cap) > at) return;
+                // „jede spätere Aufnahme gewinnt“ zählt nur Zeiten des Erstellers, keine hier beim Empfang angesetzten
+                const named = ((g.admin === me ? g.back : g.real) || {})[from] || 0;
+                if (sure ? named > knew : Math.min(had, cap) > at) return;
                 // der Austritt steht direkt nach dieser Aufnahme, nicht bei der Uhrzeit der Person: so bei allen gleich
                 g.gone = merge(g.gone || {}, { [from]: Math.max(had, knew) + 1 });
                 if (mine) { g.left = true; delete g.my; }
