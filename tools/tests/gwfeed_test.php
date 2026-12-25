@@ -99,7 +99,7 @@ set_setting(GWF_ON_SETTING, '1');
 t(gwf_reason($u) === '' && gwf_sources($u) === ['strip', 'comm'], 'alle Tore offen → beide Quellen');
 
 // ---------- Freigaben ----------
-t(gwf_share_state($as($B)) === ['strip' => false, 'comm' => false], 'Freigaben sind standardmäßig aus');
+t(gwf_share_state($as($B)) === ['strip' => false, 'comm' => false, 'social' => false], 'Freigaben sind standardmäßig aus');
 t(throws(fn() => gwf_share_set($as($B), 'comm', true), '/bestätige/') && !gwf_share_on($B, 'comm'), 'ohne ausdrücklichen Haken keine Freigabe');
 t(throws(fn() => gwf_share_set($as($NG), 'comm', true, true), '/Kein Zugang/') && !gwf_share_on($NG, 'comm'), 'ohne Tor keine Freigabe');
 $uB = $as($B); $as($A);
@@ -108,8 +108,8 @@ $uB = $as($B); test_2fa_off();
 t(throws(fn() => gwf_share_set($uB, 'comm', true, true), '/Kein Zugang/'), 'Anmeldung ohne 2FA: keine Freigabe');
 foreach ([$B, $C] as $x) { gwf_share_set($as($x), 'comm', true, true); strip_optin_set($as($x), true); }
 t(gwf_share_on($B, 'comm') && gwf_share_on($C, 'comm') && !gwf_share_set($as($B), 'comm', true, true), 'Freigabe erteilt (einmal)');
-t(throws(fn() => gwf_share_set($as($B), 'strip', true, true)) && throws(fn() => gwf_share_set($as($B), 'social', true, true)) && throws(fn() => gwf_share_set($as($B), 'x', false)), 'strip wird nur in GhostStrip erteilt, social noch nicht, unbekannt nie');
-t(str_contains(gwf_share_text('comm'), 'aus der Community') && str_contains(gwf_share_text('comm'), 'volljährig und einverstanden') && gwf_share_text('social') === '', 'Einwilligungstext fest im Code');
+t(throws(fn() => gwf_share_set($as($B), 'strip', true, true)) && throws(fn() => gwf_share_set($as($B), 'social', true, true)) && throws(fn() => gwf_share_set($as($B), 'x', false)), 'strip wird nur in GhostStrip erteilt, social nur mit offener Quelle, unbekannt nie');
+t(str_contains(gwf_share_text('comm'), 'aus der Community') && str_contains(gwf_share_text('comm'), 'volljährig und einverstanden') && str_contains(gwf_share_text('social'), 'aus GhostSocials') && gwf_share_text('x') === '', 'Einwilligungstext fest im Code');
 t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action LIKE '%gwf%' OR detail LIKE '%gemeinsamen 18+-Ansicht%'")->fetchColumn() === 0, 'nichts davon im Audit-Log');
 
 // ---------- Testbeiträge ----------

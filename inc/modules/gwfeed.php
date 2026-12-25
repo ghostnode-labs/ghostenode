@@ -8,6 +8,9 @@
  *   + Not-Aus/Wartung für ALLE (auch die Besitzerin). Zusätzlich je Quelle ihr eigenes Tor (gwf_sources):
  *     strip  strip_viewer_reason() === ''          Freigabe der Urheber:innen = GhostStrip-Freigabe (strip_optin, strip.php)
  *     comm   v18_allowed() ohne Community-Sperre   Freigabe = gwf_share (Standard aus)
+ *     social v18_allowed() + Recht social.access + eingerichtete Schnittstelle   Freigabe = gwf_share (Standard aus)
+ *            Gelesen wird über den signierten Aufruf „peer.list“ (sozapi.php, Fork Ghostnode::PeerList); der prüft das Tor der betrachtenden
+ *            Person noch einmal. Nicht erreichbar, älterer Stand oder kein Konto dort → die Quelle fehlt still, die anderen bleiben.
  * Harte Grenzen gelten für alle, auch Besitzerin und RootAdmin – aber mit Unterschied, was sie leisten:
  *   Textfilter (strip_text_blocked, feste Liste) sperrt nur BEKANNTE BEGRIFFE in Name, Text und Bildbeschreibung (samt einfacher Schreibvarianten,
  *   deutsch/englisch/französisch/japanisch). Umschreibungen erkennt er nicht, und in Bilder sieht er nicht.
@@ -23,13 +26,18 @@
 
 const GWF_ON_SETTING = 'gwf_on';                 // Standard aus
 const GWF_SECTION = 'beitraege';                 // Schlüssel der Einwilligung (g18_consent.feature)
-const GWF_SOURCES = ['strip', 'comm'];           // Quellen der Ansicht
-const GWF_SHARE_SOURCES = ['comm'];              // Quellen mit eigener Freigabe (gwf_share); strip nutzt strip_optin
+const GWF_SOURCES = ['strip', 'comm', 'social'];           // Quellen der Ansicht
+const GWF_SHARE_SOURCES = ['comm', 'social'];              // Quellen mit eigener Freigabe (gwf_share); strip nutzt strip_optin
 const GWF_PAGE = 24;
 const GWF_HIDE_SELF = 'selbst';
 const GWF_HIDE_REASONS = [GWF_HIDE_SELF, 'minor', 'consent', 'mod'];
 const GWF_SHARE_VER = '1';                       // Stand des Einwilligungstexts; anderer Stand in der Zeile → Freigabe gilt nicht
-const GWF_SHARE_LABEL = ['comm' => 'der Community'];
+const GWF_SHARE_LABEL = ['comm' => 'der Community', 'social' => 'GhostSocials'];
+const GWF_SOCIAL_SUBS = 100;                     // Konten je Anfrage an GhostSocials
+const GWF_SOCIAL_CHUNKS = 5;                     // höchstens so viele solcher Gruppen (= 500 Freigaben) je Seite
+const GWF_SOCIAL_CALLS = 3;                      // höchstens so viele Anfragen je Gruppe (Blockierte/Gefilterte nachladen)
+const GWF_SOCIAL_SECONDS = 8;                    // Zeitgrenze für alle Anfragen einer Seite
+const GWF_SOCIAL_PATH_RE = '~^/gn/m/[0-9]{1,20}/f/small/[0-9]{1,12}/[0-9]{1,20}/[A-Za-z0-9_-]{43}$~D';
 const GWF_STRIKES = 2;                           // so viele wegen minor/consent entzogene Freigaben → neu freigeben nur nach Erlaubnis der 18+-Moderation
 const GWF_LOCKED_TEXT = 'Deine Freigabe ist gesperrt, bis die 18+-Moderation sie wieder erlaubt.';
 const GWF_KEEP_SECONDS = 31536000;               // erledigte Meldungen und Nachweise widerrufener Freigaben: 1 Jahr
@@ -98,7 +106,19 @@ function gwf_sources(?array $u): array {
     $out = [];
     try { if (strip_viewer_reason($u) === '') $out[] = 'strip'; } catch (Throwable $e) { error_log('gwfeed: Quelle strip – ' . $e->getMessage()); }
     try { if (v18_allowed($u) && !gwf_community_banned((int)$u['id'])) $out[] = 'comm'; } catch (Throwable $e) { error_log('gwfeed: Quelle comm – ' . $e->getMessage()); }
+    try { if (v18_allowed($u) && gwf_social_may($u) && gwf_social_url() !== '') $out[] = 'social'; } catch (Throwable $e) { error_log('gwfeed: Quelle social – ' . $e->getMessage()); }
     return $out;
+}
+
+/** hat das Konto das Recht, GhostSocials zu nutzen? */
+function gwf_social_may(?array $u): bool { return $u && in_array('social.access', (array)($u['permissions'] ?? []), true); }
+
+/** Adresse von GhostSocials ('https://social.<domain>/', aus der Konfiguration) – '' wenn nicht eingerichtet bzw. ohne Schnittstelle */
+function gwf_social_url(): string {
+    require_once __DIR__ . '/sozapi.php';
+    require_once __DIR__ . '/../core/sitenav.php';
+    if (!sozapi_enabled()) return '';
+    return (string)(sitenav_service_urls()['social'] ?? '');
 }
 
 /** Darf von diesem Konto JETZT etwas gezeigt werden? (aktiv, nicht abgelaufen/gebannt, kein Dienst-Konto, weiter 18+, nirgends Ein-Klick-Privat, keine Community-Sperre) */
@@ -294,6 +314,8 @@ function gwf_own_hide(?array $u, string $src, string $ref, bool $hide): void {
     } elseif ($src === 'comm') {
         $p = nc_post_row((int)$ref);
         $own = $p && in_array(strtolower((string)$p['author']), gwf_author_ids($uid), true);
+    } elseif ($src === 'social' && gwf_social_url() !== '') {
+        $own = gwf_social_post($uid, $uid, $ref) !== null;   // GhostSocials nennt nur Beiträge des genannten Kontos
     }
     if (!$own) throw new GwfError('Beitrag nicht gefunden.', 404);
     gwf_hide($src, $ref, GWF_HIDE_SELF, $uid, $uid);
@@ -429,36 +451,145 @@ function gwf_list_comm(array $ctx, ?array $after, int $limit, ?string $only, ?st
     return $out;
 }
 
-/** Beiträge einer Quelle – jeder Fehler = Quelle leer (die anderen bleiben) */
-function gwf_list(array $ctx, string $src, ?array $after, int $limit, ?string $only = null): array {
+// ---------------------------------------------------------------- Quelle GhostSocials (signierter Aufruf, nur serverseitig)
+
+/** eine Anfrage „peer.list“ → geprüfte Antwort oder null (nicht erreichbar, älterer Stand ohne diese Schnittstelle, kein Konto/Tor dort) */
+function gwf_peer(int $viewerUid, array $subs, string $before, int $limit): ?array {
     try {
+        require_once __DIR__ . '/sozapi.php';
+        $r = sozapi_call('peer.list', ['viewer' => (string)$viewerUid, 'subs' => array_values($subs), 'before' => $before, 'limit' => $limit]);
+    } catch (Throwable $e) { error_log('gwfeed: GhostSocials – ' . get_class($e)); return null; }
+    return ($r['linked'] ?? false) === true && is_array($r['items'] ?? null) ? $r : null;
+}
+
+/** ein Eintrag der Antwort streng geprüft (nur angefragte Konten, nur signierte Bild-Pfade) oder null. 'check' = voller Text für den Filter */
+function gwf_peer_item($x, array $subs): ?array {
+    if (!is_array($x)) return null;
+    $id = $x['id'] ?? null; $sub = $x['sub'] ?? null; $at = $x['at'] ?? null; $text = $x['text'] ?? null; $user = $x['user'] ?? null;
+    if (!is_string($id) || !preg_match('/^[1-9][0-9]{0,17}$/D', $id) || !is_string($sub) || !in_array($sub, $subs, true)) return null;
+    if (!is_int($at) || $at <= 0 || !is_string($text) || !is_string($user) || !preg_match('/^[A-Za-z0-9_]{1,64}$/D', $user)) return null;
+    $media = [];
+    foreach (array_slice(is_array($x['media'] ?? null) ? $x['media'] : [], 0, 4) as $m) {
+        if (!is_array($m) || !is_string($m['path'] ?? null) || !preg_match(GWF_SOCIAL_PATH_RE, $m['path'])) continue;
+        $media[] = ['id' => '', 'path' => $m['path'], 'alt' => is_string($m['alt'] ?? null) ? mb_substr(mb_scrub($m['alt']), 0, 1500) : '',
+            'w' => max(0, min(20000, (int)($m['w'] ?? 0))), 'h' => max(0, min(20000, (int)($m['h'] ?? 0)))];
+    }
+    return ['id' => $id, 'sub' => $sub, 'at' => $at, 'user' => $user, 'name' => is_string($x['name'] ?? null) ? mb_substr(mb_scrub($x['name']), 0, 100) : '',
+        'text' => mb_substr(mb_scrub($text), 0, 1001), 'check' => is_string($x['check'] ?? null) ? mb_scrub($x['check']) : null,
+        'media' => $media, 'video' => ($x['video'] ?? false) === true];
+}
+
+/** genau EIN Beitrag $ref des Kontos $authorUid, so wie $viewerUid ihn dort sehen darf – null = nicht (mehr) da bzw. nicht abrufbar */
+function gwf_social_post(int $viewerUid, int $authorUid, string $ref): ?array {
+    if (!gwf_ref_ok('social', $ref) || $authorUid <= 0) return null;
+    $r = gwf_peer($viewerUid, [(string)$authorUid], (string)((int)$ref + 1), 1);
+    $x = $r ? gwf_peer_item($r['items'][0] ?? null, [(string)$authorUid]) : null;
+    return $x && $x['id'] === $ref ? $x : null;
+}
+
+/** [Konto-Nummer als Text => Konto-Nummer] aller mit gültiger Freigabe, die gerade gezeigt werden dürfen */
+function gwf_social_authors(): array {
+    gwf_schema();
+    $st = site_db()->prepare("SELECT user_id, uname FROM gwf_share WHERE src = 'social' AND ver = ? ORDER BY created DESC, user_id"); $st->execute([GWF_SHARE_VER]);
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $uid = (int)$r['user_id'];
+        $a = $uid > 0 ? user_load($uid) : null;
+        if (!strip_optin_match($a, (string)$r['uname']) || !gwf_social_may($a) || !gwf_author_ok($a)) continue;
+        $out[(string)$uid] = $uid;
+    }
+    return $out;
+}
+
+/**
+ * GhostSocials: neueste zuerst. $meta: 'gone' = Quelle gerade nicht da, 'more' = dort gibt es noch ältere, 'floor' = bis zu dieser Nummer ist
+ * vollständig nachgesehen (für die Blättermarke, wenn alles Gefundene herausgefiltert wurde).
+ */
+function gwf_list_social(array $ctx, ?array $after, int $limit, ?string $only, array &$meta): array {
+    $base = gwf_social_url();
+    if ($base === '') { $meta['gone'] = true; return []; }
+    $authors = gwf_social_authors();
+    $persons = [];
+    foreach ($authors as $sub => $uid) {   // Blockierte gar nicht erst anfragen
+        $persons[$sub] = nc_person_ids(gid_cid($uid));
+        foreach ($persons[$sub] as $x) if (isset($ctx['blocked'][$x])) { unset($authors[$sub]); break; }
+    }
+    if (!$authors) return [];
+    $hidden = gwf_hidden_set('social', false);
+    $chunks = array_slice(array_chunk(array_map('strval', array_keys($authors)), GWF_SOCIAL_SUBS), 0, GWF_SOCIAL_CHUNKS);
+    $until = microtime(true) + GWF_SOCIAL_SECONDS;
+    $found = []; $floor = 0; $more = false;
+    foreach ($chunks as $subs) {
+        $before = $only !== null ? (string)((int)$only + 1) : ($after ? (string)$after[1] : '');
+        $got = 0; $open = true; $low = 0;
+        for ($call = 0; $call < GWF_SOCIAL_CALLS && $open && $got < $limit; $call++) {
+            if ($call > 0 && microtime(true) > $until) break;
+            $r = gwf_peer($ctx['uid'], $subs, $before, $only !== null ? 1 : GWF_PAGE - 4);
+            if ($r === null) { $meta['gone'] = true; return []; }
+            $open = ($r['more'] ?? false) === true && $only === null;
+            $last = is_string($r['last'] ?? null) && preg_match('/^[1-9][0-9]{0,17}$/D', $r['last']) ? $r['last'] : '';
+            foreach ($r['items'] as $raw) {
+                $x = gwf_peer_item($raw, $subs);
+                if (!$x || ($before !== '' && (int)$x['id'] >= (int)$before) || ($only !== null && $x['id'] !== $only)) continue;
+                $uid = $authors[$x['sub']];
+                $item = ['src' => 'social', 'ref' => $x['id'], 'uid' => $uid, 'own' => $uid === $ctx['uid'], 'name' => $x['name'], 'user' => $x['user'], 'at' => $x['at'],
+                    'text' => $x['check'] ?? $x['text'], 'media' => array_map(fn($m) => ['url' => rtrim($base, '/') . $m['path']] + $m, $x['media']),
+                    'video' => $x['video'], 'link' => $base . '@' . $x['user'] . '/' . $x['id']];
+                if (!gwf_item_ok($ctx, $item, $persons[$x['sub']], $hidden)) continue;
+                $item['text'] = gwf_mask_mentions($x['text'], $x['user']);
+                foreach ($item['media'] as &$m) $m['alt'] = gwf_mask_mentions($m['alt'], $x['user']);
+                unset($m);
+                $found[$x['id']] = $item; $got++;
+            }
+            if ($last === '' || ($before !== '' && (int)$last >= (int)$before)) { $open = false; break; }   // kein Fortschritt: nicht im Kreis fragen
+            $before = $last; $low = (int)$last;
+        }
+        if ($open) { $more = true; $floor = max($floor, $low); }
+    }
+    // nur so weit, wie ALLE Gruppen vollständig nachgesehen sind – sonst käme beim Blättern etwas außer der Reihe
+    if ($floor > 0) $found = array_filter($found, fn($i) => (int)$i['ref'] >= $floor);
+    krsort($found, SORT_NUMERIC);
+    if (count($found) > $limit) $more = true;
+    $meta['more'] = $more; $meta['floor'] = $floor > 0 ? (string)$floor : '';
+    return array_slice(array_values($found), 0, $limit);
+}
+
+/** Beiträge einer Quelle – jeder Fehler = Quelle leer (die anderen bleiben) */
+function gwf_list(array $ctx, string $src, ?array $after, int $limit, ?string $only = null, array &$meta = []): array {
+    try {
+        if ($src === 'social') return nc_person_cached(function () use ($ctx, $after, $limit, $only, &$meta) { return gwf_list_social($ctx, $after, $limit, $only, $meta); });
         if ($src === 'strip') return nc_person_cached(fn() => gwf_list_strip($ctx, $after, $limit, $only));
         if ($src === 'comm') return nc_person_cached(fn() => gwf_list_comm($ctx, $after, $limit, $only));
-    } catch (Throwable $e) { error_log('gwfeed: Quelle ' . $src . ' – ' . $e->getMessage()); }
+    } catch (Throwable $e) { error_log('gwfeed: Quelle ' . $src . ' – ' . $e->getMessage()); if ($src === 'social') $meta['gone'] = true; }
     return [];
 }
 
 // ---------------------------------------------------------------- Mischen und Blättern
 
-/** Blättermarke „s<Zeit>.<Nummer>_c<Zeit>.<Nummer>“ (je Quelle der letzte gezeigte Beitrag) – bei jeder Abweichung: leer (erste Seite) */
+/** Blättermarke „s<Zeit>.<Nummer>_c<Zeit>.<Nummer>_o<Zeit>.<Nummer>“ (je Quelle der letzte gezeigte Beitrag, feste Reihenfolge) – bei jeder Abweichung: leer (erste Seite) */
+const GWF_CURSOR_KEYS = ['s' => 'strip', 'c' => 'comm', 'o' => 'social'];
 function gwf_cursor_parse(string $c): array {
-    if ($c === '' || !preg_match('/^(?:s(\d{1,12})\.([0-9a-f]{24})(?:_(?=c)|$))?(?:c(\d{1,12})\.([1-9]\d{0,17}))?$/D', $c, $m)) return [];
-    $out = [];
-    if (($m[2] ?? '') !== '') $out['strip'] = [(int)$m[1], $m[2]];
-    if (($m[4] ?? '') !== '') $out['comm'] = [(int)$m[3], $m[4]];
+    if ($c === '' || strlen($c) > 200) return [];
+    $out = []; $last = -1; $order = array_keys(GWF_CURSOR_KEYS);
+    foreach (explode('_', $c) as $part) {
+        if (!preg_match('/^([sco])(\d{1,12})\.([0-9a-f]{1,24})$/D', $part, $m)) return [];
+        $pos = array_search($m[1], $order, true); $src = GWF_CURSOR_KEYS[$m[1]];
+        if ($pos <= $last || !gwf_ref_ok($src, $m[3])) return [];
+        $last = $pos; $out[$src] = [(int)$m[2], $m[3]];
+    }
     return $out;
 }
 function gwf_cursor_make(array $cur): string {
     $p = [];
-    if (isset($cur['strip'])) $p[] = 's' . $cur['strip'][0] . '.' . $cur['strip'][1];
-    if (isset($cur['comm'])) $p[] = 'c' . $cur['comm'][0] . '.' . $cur['comm'][1];
+    foreach (GWF_CURSOR_KEYS as $k => $src) if (isset($cur[$src])) $p[] = $k . $cur[$src][0] . '.' . $cur[$src][1];
     return implode('_', $p);
 }
 
 /**
  * Eine Seite, nach Zeit gemischt → ['why' => Grund|'', 'sources' => offene Quellen, 'items' => [...], 'next' => Blättermarke|''].
- * Eintrag: src, ref, uid (intern, nie ausgeben), own, name, user, at, text (roh, beim Ausgeben escapen), media [id, alt, w, h].
- * $filter: '' (alle offenen) | 'strip' | 'comm'; eine geschlossene oder unbekannte Quelle ergibt eine leere Liste.
+ * Eintrag: src, ref, uid (intern, nie ausgeben), own, name, user, at, text (roh, beim Ausgeben escapen), media [id, alt, w, h];
+ * social zusätzlich media[url] (signierte Adresse auf GhostSocials), video, link.
+ * $filter: '' (alle offenen) | 'strip' | 'comm' | 'social'; eine geschlossene oder unbekannte Quelle ergibt eine leere Liste.
  */
 function gwf_page(?array $u, string $filter = '', string $cursor = ''): array {
     $none = ['why' => '', 'sources' => [], 'items' => [], 'next' => ''];
@@ -467,12 +598,22 @@ function gwf_page(?array $u, string $filter = '', string $cursor = ''): array {
     catch (Throwable $e) { error_log('gwfeed: Sperren nicht lesbar – ' . $e->getMessage()); return ['why' => 'fehler'] + $none; }
     $open = gwf_sources($u);
     $cur = gwf_cursor_parse($cursor);
-    $all = [];
-    foreach ($filter === '' ? $open : array_intersect($open, [$filter]) as $src) $all = array_merge($all, gwf_list($ctx, $src, $cur[$src] ?? null, GWF_PAGE + 1));
+    $all = []; $meta = [];
+    foreach ($filter === '' ? $open : array_intersect($open, [$filter]) as $src) {
+        $m = [];
+        $all = array_merge($all, gwf_list($ctx, $src, $cur[$src] ?? null, GWF_PAGE + 1, null, $m));
+        if ($src === 'social') $meta = $m;
+    }
+    if (!empty($meta['gone'])) $open = array_values(array_diff($open, ['social']));   // nicht erreichbar/kein Konto dort: die Quelle fehlt still
     usort($all, 'gwf_cmp');
     $items = array_slice($all, 0, GWF_PAGE);
     foreach ($items as $i) $cur[$i['src']] = [$i['at'], $i['ref']];
-    return ['why' => '', 'sources' => $open, 'items' => $items, 'next' => count($all) > GWF_PAGE ? gwf_cursor_make($cur) : ''];
+    $next = count($all) > GWF_PAGE;
+    if (!empty($meta['more'])) {   // GhostSocials hat noch ältere: auch dann weiterblättern, wenn auf dieser Seite alles von dort gefiltert war
+        $next = true;
+        if (($meta['floor'] ?? '') !== '' && !in_array('social', array_column($all, 'src'), true)) $cur['social'] = [0, $meta['floor']];
+    }
+    return ['why' => '', 'sources' => $open, 'items' => $items, 'next' => $next ? gwf_cursor_make($cur) : ''];
 }
 
 /** genau ein sichtbarer Beitrag (z. B. zum Melden) – null für „gibt es nicht“, „nicht freigegeben“, „blockiert“ und „kein Zugang“ gleichermaßen */

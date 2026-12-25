@@ -488,9 +488,17 @@ function gwf_open_count(?array $me): int {
 
 /** Stand des gemeldeten Beitrags für $me (nichts wird gespeichert) → ['exists', 'status', 'text', 'user', 'media' => [Kennung], 'edited' => Zeit] */
 function gwf_mod_post(string $src, string $ref, ?array $me = null): array {
-    $o = ['exists' => false, 'status' => '', 'text' => '', 'user' => '', 'media' => [], 'edited' => 0];
+    $o = ['exists' => false, 'status' => '', 'text' => '', 'user' => '', 'media' => [], 'edited' => 0, 'link' => ''];
     try {
-        if ($src === 'comm') {
+        if ($src === 'social') {   // Inhalt nur, soweit GhostSocials ihn dieser Person zeigt; sonst bleibt der Link dorthin („exists“ = unbekannt → ja)
+            $o['exists'] = true;
+            $st = site_db()->prepare("SELECT MAX(author_uid) FROM gwf_reports WHERE src = 'social' AND ref = ?"); $st->execute([$ref]);
+            $author = (int)$st->fetchColumn(); $st->closeCursor();
+            $o['link'] = gwf_social_url();
+            if ($me && $author > 0 && $o['link'] !== '' && ($x = gwf_social_post((int)$me['id'], $author, $ref))) {
+                $o['text'] = $x['check'] ?? $x['text']; $o['user'] = $x['user']; $o['link'] .= '@' . $x['user'] . '/' . $x['id'];
+            }
+        } elseif ($src === 'comm') {
             require_once __DIR__ . '/nexuscomm.php';
             $p = nc_post_row((int)$ref);
             if ($p) $o = ['exists' => $p['status'] !== 'deleted', 'status' => (string)$p['status'], 'text' => (string)$p['text'], 'user' => '', 'edited' => (int)$p['edited'],   // gelöscht: Rest nur, solange eine Meldung offen ist
