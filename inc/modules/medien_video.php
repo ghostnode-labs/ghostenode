@@ -210,7 +210,9 @@ function medien_twitch_token(bool $fresh = false): string {
     $t = is_array($j) ? (string)($j['access_token'] ?? '') : '';
     if ((int)$r['code'] !== 200 || !preg_match('/^[A-Za-z0-9]{10,100}$/', $t)) throw new NsfwError('Twitch ist gerade nicht erreichbar.');   // Antwort nie protokollieren (Geheimnis)
     $tf = $f . '.' . bin2hex(random_bytes(4));
-    if (@file_put_contents($tf, crypto_encrypt('twitch', json_encode(['t' => $t, 'exp' => time() + max(60, min(86400 * 30, (int)($j['expires_in'] ?? 3600)))]))) !== false) { @chmod($tf, 0600); @rename($tf, $f); }
+    try {
+        if (@file_put_contents($tf, crypto_encrypt('twitch', json_encode(['t' => $t, 'exp' => time() + max(60, min(86400 * 30, (int)($j['expires_in'] ?? 3600)))]))) !== false) { @chmod($tf, 0600); @rename($tf, $f); }
+    } catch (CryptoUnavailable $e) { error_log('medien: Twitch-Token nicht gespeichert – ' . $e->getMessage()); }   // nur Zwischenspeicher
     return $t;
 }
 function medien_twitch_get(string $path, array $qs): array {
