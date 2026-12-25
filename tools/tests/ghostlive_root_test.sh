@@ -224,8 +224,8 @@ has "$LOG" '^systemctl enable ghostnode-ghostlive$' && has "$LOG" '^systemctl en
 N=$GLIVE_NGINX_DIR/sites-available/ghostnode-ghostlive.conf
 S=$GLIVE_RTMPS_CONF; RU=$GLIVE_UNIT_DIR/ghostnode-ghostlive-rtmps.service
 [ -L "$GLIVE_NGINX_DIR/sites-enabled/ghostnode-ghostlive.conf" ] && has "$N" 'server_name live.example.org;'; t $(( $? == 0 )) "nginx: eigener Block"
-[ "$(grep -c "if (!-f $GLIVE_RUN/offen) { return 404; }" "$N")" = 2 ]; t $(( $? == 0 )) "nginx: ohne Sendefenster 404 (HLS und Bild)"
-[ "$(grep -c 'proxy_pass ' "$N")" = 2 ] && hasf "$N" 'proxy_pass http://127.0.0.1:18160$uri;' && hasf "$N" 'location / { return 404; }'; t $(( $? == 0 )) "nginx: nur HLS + Vorschaubild, sonst 404"
+[ "$(grep -c "if (!-f $GLIVE_RUN/offen) { return 404; }" "$N")" = 3 ]; t $(( $? == 0 )) "nginx: ohne Sendefenster 404 (HLS und Bild)"
+[ "$(grep -c 'proxy_pass ' "$N")" = 3 ] && [ "$(grep -c 'proxy_cache gnglive;' "$N")" = 2 ] && hasf "$N" 'proxy_pass http://127.0.0.1:18160$uri;' && hasf "$N" 'location / { return 404; }'; t $(( $? == 0 )) "nginx: nur HLS + Vorschaubild, sonst 404"
 ! grep -qE '/admin|/api|/ws|preview\.gif' "$N"; t $(( $? == 0 )) "nginx: keine Verwaltungs-Pfade"
 [ "$(grep -c 'access_log off;' "$N")" = 2 ] && has "$N" 'limit_conn gnglive_ip 16;' && has "$N" 'limit_conn gnglive_all 400;' && has "$N" 'limit_rate 3m;' && has "$N" 'proxy_cache gnglive;'; t $(( $? == 0 )) "nginx: kein Zugriffsprotokoll, Grenzen, Zwischenspeicher"
 has "$S" 'listen 1936 ssl;' && has "$S" 'proxy_pass 127.0.0.1:1935;' && has "$S" 'proxy_upload_rate 1250k;' && has "$S" 'ssl_protocols TLSv1.2 TLSv1.3;'; t $(( $? == 0 )) "RTMPS: 1936 → 127.0.0.1:1935 mit Obergrenze"
@@ -433,7 +433,7 @@ echo "auf $WID 9999999999" > "$T/fremd"; ln -s "$T/fremd" "$GLIVE_RUN/web/soll";
 rm -f "${T:?}/active"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE_RUN/offen" ] && [ "$(erg)" = "$WID abgelehnt" ]; t $(( $? == 0 )) "Dienst aus: abgelehnt"; touch "$T/active"
 : > "$GLIVE_AUS"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web/soll" ]; t $(( $? == 0 )) "Not-Stopp: Wunsch verworfen"; rm -f "${GLIVE_AUS:?}"; touch "$T/active"
 has "$GLIVE_HELPER" 'GLIVE_APP=www-data' && has "$GLIVE_HELPER" 'GLIVE_TOOL=.*/tools/ghostlive\.php'; t $(( $? == 0 )) "Wächter kennt Web-Benutzer und Prüfprogramm"
-( glive_nginx_conf live.example.org 1 ) > "$T/cors.conf"; has "$T/cors.conf" 'add_header Access-Control-Allow-Origin "\*" always;' && [ "$(grep -c 'proxy_hide_header Access-Control-Allow-Origin;' "$T/cors.conf")" = 2 ]; t $(( $? == 0 )) "nginx: Player der Webseite darf HLS laden"
+( glive_nginx_conf live.example.org 1 ) > "$T/cors.conf"; has "$T/cors.conf" 'add_header Access-Control-Allow-Origin "\*" always;' && [ "$(grep -c 'proxy_hide_header Access-Control-Allow-Origin;' "$T/cors.conf")" = 3 ]; t $(( $? == 0 )) "nginx: Player der Webseite darf HLS laden"
 
 # ---- Fester Schlüssel (nur ihr Konto bzw. root)
 FN=$GLIVE_RUN/web/fest-neu; RID=00112233445566aa

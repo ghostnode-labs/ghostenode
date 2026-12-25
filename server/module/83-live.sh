@@ -805,6 +805,9 @@ glive_nginx_proxy() {
     echo "        proxy_set_header X-Forwarded-Proto https;"
     echo "        proxy_hide_header Set-Cookie;"
     echo "        proxy_hide_header Access-Control-Allow-Origin;"
+    # Wiedergabelisten nie zwischenspeichern: sie sind ohnehin „no-cache“, und die Sperre ließe gleichzeitige Abrufe in
+    # 0,5-s-Schritten warten (gemessen mit 80 Abspielern: 99 % unter 1,5 s mit, unter 0,1 s ohne)
+    [ "${1:-}" != liste ] || return 0
     echo "        proxy_cache gnglive;"
     echo "        proxy_cache_key \$uri;"
     echo "        proxy_cache_lock on;"
@@ -845,7 +848,8 @@ glive_nginx_conf() {   # glive_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifik
     echo "    limit_conn gnglive_all 400;"    # 80 Zuschauende mit je einigen gleichzeitigen Abrufen
     echo "    limit_conn_status 429;"
     echo "    limit_rate 3m;"                 # je Abruf: ein 2-s-Stück bei 8 Mbit/s in unter 1 s
-    echo "    location ~ \"^/hls/([0-9]/)?[A-Za-z0-9_-]{1,80}\\.(m3u8|ts)\$\" {"; glive_nginx_proxy; echo "    }"
+    echo "    location ~ \"^/hls/([0-9]/)?[A-Za-z0-9_-]{1,80}\\.ts\$\" {"; glive_nginx_proxy; echo "    }"
+    echo "    location ~ \"^/hls/([0-9]/)?[A-Za-z0-9_-]{1,80}\\.m3u8\$\" {"; glive_nginx_proxy liste; echo "    }"
     echo "    location = /thumbnail.jpg {"; glive_nginx_proxy; echo "    }"
     echo "    location / { return 404; }"
     echo "}"
