@@ -430,7 +430,7 @@ function ch_action(array $acc, string $a, array $in): array {
             // Fremde Einmal-Schlüssel nicht leerziehen lassen. Die App bekommt danach weiter Pakete, nur ohne Einmal-Schlüssel (wie bei leerem Vorrat) – Senden scheitert nie daran
             $web = $acc['_web'] ?? null;
             $over = $uid !== strtolower((string)$acc['vrc_id']) && ch_over($db, $web ? 'bundles' : 'bundles_app', $acc['vrc_id'] . '|' . $uid, CH_BUNDLES_PER_HOUR, 3600);
-            if ($over && $web) throw new CcError(429, 'Zu viele Anfragen für diese Person – später noch einmal.', 'rate');
+            if ($over && $web) throw new CcError(429, 'Zu viele Anfragen für diese Person – später noch einmal.', 'rate', ['limit' => 'bundles']);
             $skip = array_map('strval', (array)($in['skip'] ?? []));
             $wantSig = !empty($in['sig']);   // Abfragender kann signal-v1
             $res = [];

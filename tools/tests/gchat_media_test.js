@@ -717,7 +717,7 @@ async function trioAdj() {
     return { clk, box, a, b, c, gid: g.id, conv: 'g:' + g.id };
 }
 /** Schlüssel-Pakete für C zählen, ab 60 wie der Server ablehnen */
-const limit = (box, n) => { box.fail = (u, act, d) => (act === 'bundles' && u === A && d.uid === C && ++n.c > n.max ? F.err(429, 'rate', 'Zu viele Anfragen') : null); };
+const limit = (box, n) => { box.fail = (u, act, d) => (act === 'bundles' && u === A && d.uid === C && ++n.c > n.max ? Object.assign(F.err(429, 'rate', 'Zu viele Anfragen'), { limit: 'bundles' }) : null); };
 const gEnvs = box => bodies(box, A).filter(m => m.body.startsWith('{"g"'));
 const sids = box => new Set(gEnvs(box).map(m => JSON.parse(m.body).s)).size;
 t('B2 ein Gerät ohne Schlüssel-Paket: kein neuer Schlüssel je Nachricht; nach dem Abstand bekommt es ihn wirklich', async () => {
@@ -735,7 +735,7 @@ t('B2 ein Gerät ohne Schlüssel-Paket: kein neuer Schlüssel je Nachricht; nach
     clk.off = 11 * MIN;
     await a.chat.send(conv, { text: 'fünf' });
     const g2 = await a.store.get('grp', gid);
-    assert.ok(g2.my.sid !== g1.my.sid && g2.my.devices.some(x => x.endsWith(dev)));
+    assert.ok(g2.my.sid === g1.my.sid && g2.my.devices.some(x => x.endsWith(dev)), 'der laufende Schlüssel geht nach – die anderen bekommen keinen neuen');
     assert.ok(gEnvs(box).some(m => m.dev === dev));
     assert.strictEqual((await a.store.list('gbad')).length, 0);
 });
@@ -833,6 +833,58 @@ t('B4 wieder aufgenommen, während der eigene Austritt noch nicht zugestellt ist
     assert.strictEqual((await c.store.list('gnote')).filter(x => x.value.payload.op === 'leave').length, 0);
     await sleep(3100); await c.sync(); await a.sync(); await b.sync();
     for (const who of [a, b]) assert.ok((await members(who, gid)).includes(C));
+});
+
+// ---------------------------------------------------------------- D1–D4: vorübergehende Fehler
+const down = () => F.err(503, 'x', 'Fehler 503.');
+t('D3 neues Gerät, dessen Paket-Abfrage mit 503 scheitert: das gute Gerät derselben Person bekommt weiter alles', async () => {
+    const { box, a, b, c, conv } = await trioAdj();
+    await a.chat.send(conv, { text: 'eins' }); await c.sync();
+    await (await F.client(box, C)).id();
+    let n = 0; box.fail = (u, x, d) => (u === A && x === 'bundles' && d.uid === C && n++ === 0 ? down() : null);
+    for (let i = 0; i < 5; i++) await a.chat.send(conv, { text: 'm' + i });
+    for (let i = 0; i < 2; i++) { await b.sync(); await c.sync(); }
+    assert.strictEqual((await msgs(c, conv)).length, 6);
+    assert.strictEqual((await msgs(b, conv)).length, 6);
+    assert.deepStrictEqual((await msgs(a, conv)).map(m => (m.missed || []).length), [0, 0, 0, 0, 0, 0]);
+});
+t('D3 Zweiergruppe: nach einem 503 geht „noch einmal“ nach der kurzen Pause wieder', async () => {
+    const box = F.mailbox(), clk = movable(0), a = await F.client(box, A, { now: clk.now }), b = await F.client(box, B);
+    let n = 0; box.fail = (u, x) => (u === A && x === 'bundles' && n++ === 0 ? down() : null);
+    const g = await a.chat.groups.create('G', [B]), conv = 'g:' + g.id;
+    await a.chat.send(conv, { text: 'x' }).catch(() => {});
+    clk.off = 6000;
+    await a.chat.send(conv, { text: 'noch einmal' });
+    await b.sync(); await b.chat.groups.accept(g.id); await b.sync();
+    assert.ok((await msgs(b, conv)).some(m => m.text === 'noch einmal'));
+    assert.strictEqual((await a.store.list('gbad')).length, 0, 'Vorübergehendes wird nicht gemerkt');
+});
+t('D Server kurz gestört, danach normal: nichts geht still verloren, die Person holt ohne neuen Schlüssel auf; 429 achtet Retry-After', async () => {
+    const { clk, box, a, b, c, gid, conv } = await trioAdj();
+    await a.chat.send(conv, { text: 'vorher' });
+    await (await F.client(box, C)).id();
+    let n = 0; box.fail = (u, x, d) => (u === A && x === 'bundles' && d.uid === C ? (n++, Object.assign(F.err(429, 'rate'), { retryAfter: 30 })) : null);
+    await a.chat.send(conv, { text: 'm0' });
+    const sid = (await a.store.get('grp', gid)).my.sid;
+    clk.off = 10000; await a.chat.send(conv, { text: 'm1' });
+    assert.strictEqual(n, 1, 'vor Ablauf von Retry-After keine neue Abfrage');
+    box.fail = null; clk.off = 31000; await a.chat.send(conv, { text: 'm2' });
+    const g = await a.store.get('grp', gid);
+    assert.strictEqual(g.my.sid, sid);
+    assert.strictEqual(g.my.devices.filter(x => x.startsWith(C)).length, 2);
+    for (let i = 0; i < 2; i++) { await b.sync(); await c.sync(); }
+    assert.strictEqual((await msgs(b, conv)).length, 4);
+    assert.strictEqual((await msgs(c, conv)).length, 4);
+});
+t('D (Schutz) Aufholen nach dem Ausfall gibt Entfernten nie einen Schlüssel', async () => {
+    const { clk, box, a, gid, conv } = await trioAdj();
+    let fail = true; box.fail = (u, x, d) => (fail && u === A && x === 'bundles' && d.uid === C ? down() : null);
+    await (await F.client(box, C)).id();
+    await a.chat.send(conv, { text: 'eins' });
+    await a.chat.groups.manage(gid, { remove: [C] }); fail = false; clk.off = 3600000;
+    const n = gEnvs(box).length;
+    await a.chat.send(conv, { text: 'ohne C' });
+    assert.ok(!gEnvs(box).slice(n).some(m => m.to === C));
 });
 
 // ---------------------------------------------------------------- Rundlauf gegen die App
@@ -1056,6 +1108,49 @@ if (APP) {
                 await c.chat.groups.leave(gid); await b.sync();
                 assert.ok(!(await members(b, gid)).includes(C), 'Uhr ' + ms);
             }
+        });
+        t('D4 (Schutz) Zufallsläufe: Uhren springen, der Server hält zurück und vertauscht – Entfernte kommen nie zurück', async () => {
+            let s = 1;
+            const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648, E = F.U('e');
+            let back = 0, steps = 0;
+            for (let run = 0; run < 40; run++) {
+                const clk = movable(0), box = F.mailbox(), a = await F.client(box, A, { now: clk.now }), b = await F.client(box, B), x = appClient(box, C), d = await F.client(box, D);
+                const bd = await b.id(), xd = await x.id(); await d.id();
+                const g = await a.chat.groups.create('G', [B, C]); await b.sync(); await x.sync();
+                const ops = [];
+                for (let k = 0; k < 7; k++) {
+                    clk.off = [0, 0, 3600000, 86400000, -7200000, 240000, 3e10][Math.floor(rnd() * 7)];
+                    const mem = (await a.chat.groups.info(g.id)).members, who = rnd() < 0.5 ? D : E, n0 = box.nextId, r = rnd();
+                    await a.chat.groups.manage(g.id, r < 0.25 ? { name: 'n' + k } : mem.includes(who) ? { remove: [who] } : { add: [who] });
+                    ops.push({ members: (await a.chat.groups.info(g.id)).members, ids: box.inbox.filter(m => m.id >= n0) });
+                }
+                for (const [dev, who, have] of [[bd, b, async () => (await b.chat.groups.info(g.id)).members], [xd, x, async () => x.app.groups()[g.id].members]]) {
+                    const mine = ops.map((o, k) => ({ k, m: o.ids.filter(m => m.to === dev) })).filter(z => z.m.length);
+                    for (let i = mine.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); if (rnd() < 0.6) [mine[i], mine[j]] = [mine[j], mine[i]]; }
+                    box.inbox = box.inbox.filter(m => m.to !== dev);
+                    let top = -1;
+                    for (const z of mine) {
+                        box.inbox.push(...z.m); await who.sync(); steps++;
+                        if (z.k > top) top = z.k;
+                        back += (await have()).filter(u => !ops[top].members.includes(u)).length;
+                    }
+                }
+            }
+            assert.ok(steps > 300, String(steps));
+            assert.strictEqual(back, 0);
+        });
+        t('D4 (Grenze) Ersteller spielt einen Stand zurück, D war bei vorgehender Uhr aufgenommen: Wieder-Aufnehmen wirkt erst nach dieser Zeit', async () => {
+            const box = F.mailbox(), mem = {}, a = appClient(box, A, undefined, mem), b = await F.client(box, B), d = await F.client(box, D); await a.id(); await b.id(); await d.id();
+            const conv = (await a.app.action('chat_group_create', { name: 'G', members: B })).uid, gid = conv.slice(2); await b.sync(); await b.chat.groups.accept(gid);
+            const key = Object.keys(mem).find(k => k.startsWith('chat_groups')), old = mem[key];
+            const real = Date.now, later = async (ms, fn) => { Date.now = () => real() + ms; try { return await fn(); } finally { Date.now = real; } };
+            await later(86400000, () => a.app.action('chat_group_members', { uid: conv, add: D })); await b.sync();
+            mem[key] = old;
+            await a.app.action('chat_group_members', { uid: conv, name: 'x' }); await b.sync();
+            await a.app.action('chat_group_members', { uid: conv, add: D }); await b.sync();
+            assert.ok(!(await members(b, gid)).includes(D), 'bekannte Grenze');
+            await later(2 * 86400000, async () => { await a.app.action('chat_group_members', { uid: conv, remove: D }); await a.app.action('chat_group_members', { uid: conv, add: D }); }); await b.sync();
+            assert.ok((await members(b, gid)).includes(D));
         });
         t('Alte App ↔ Browser: Gruppe in beide Richtungen', async () => {
             const box = F.mailbox(), a = await F.client(box, A), x = appClient(box, B, Old);

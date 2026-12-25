@@ -25,7 +25,9 @@
 
     const GMAX = 50, GROUPS_MAX = 200, ROTATE_N = 100, ROTATE_MS = 7 * 86400000, SKIP_MAX = 1000, SKIP_KEEP = 2000, SESSIONS_MAX = 64;
     const PEND_MAX = 300, PEND_SENDER = 60, PEND_MS = 7 * 86400000, KEYS_MAX = 100, KEYS_SENDER = 8, BATCH = 50, BATCH_BYTES = 800000, NAME_MAX = 40, BODY_MAX = 30000;
-    const BAD_MS = 10 * 60000, BAD_MAX_MS = 6 * 3600000;   // Gerät, für das es nicht ging: erst nach diesem Abstand wieder (er verdoppelt sich)
+    // Abstände je GERÄT. Lang (verdoppelt sich, gemerkt) nur, wenn sein Schlüssel-Paket nachweislich unbrauchbar ist oder die Paketgrenze
+    // erreicht wurde. Vorübergehendes (keine Antwort, 5xx, 408, 429, Abfragefehler): nur eine kurze Pause im Arbeitsspeicher
+    const BAD_MS = 10 * 60000, BAD_MAX_MS = 6 * 3600000, SOON_MS = 5000, SOON_MAX_MS = 60000;
     const SKEW_MS = 5 * 60000, NOTE_MS = 30 * 86400000, NOTE_RETRY_MS = 3000, NOTE_RETRY_MAX = 3600000, SWEEP_MS = 3600000, TOMB_MAX = 100;
     const GID = /^[0-9a-f]{16}$/, SID = GID, GCONV = /^g:[0-9a-f]{16}$/;
     // Kennungen genau so, wie der Server sie annimmt (NW_UID bzw. GhostID „gn_“): eine andere ließe jede Anfrage mit ihr scheitern
@@ -97,6 +99,7 @@
         const { store, me, now } = env;
         const convOf = gid => 'g:' + gid;
         const nextTry = new Map();   // Vorgemerktes: Schlüssel → { at, wait }
+        const soon = new Map();      // kurze Pause nach Vorübergehendem: Person|Gerät → bis
         let lastTrust = '', swept = 0;
         const note = (t, gid, act, who, by) => env.line(t, convOf(gid), { id: 'grp:' + rid(), kind: 'grp', act, who: who || [], from: by || '', text: '', at: now() });
         const dirty = t => t.put('meta', 'gdirty', true);
@@ -158,30 +161,46 @@
             return { seen, targets, dead };
         }
         const keyOf = x => x.person + '|' + x.device;
+        /** läuft für dieses Gerät gerade ein Abstand? */
+        async function held(k) {
+            const until = soon.get(k) || 0;
+            if (until > now() && until <= now() + SOON_MAX_MS) return true;
+            const b = await store.get('gbad', k);
+            return !!b && now() < b.at && now() > b.at - BAD_MAX_MS;
+        }
+        /** kurze Pause; bei „zu viele Anfragen“ so lange wie verlangt, höchstens eine Minute */
+        function pause(k, e) { soon.set(k, now() + (e && e.status === 429 ? Math.min(SOON_MAX_MS, Math.max(SOON_MS, (e.retryAfter || 0) * 1000)) : SOON_MS)); }
+        async function longWait(t, k) {
+            const b = await t.get('gbad', k), wait = b ? Math.min(BAD_MAX_MS, b.wait * 2) : BAD_MS;
+            t.put('gbad', k, { at: now() + wait, wait });
+        }
         /**
-         * Schlüssel-Pakete, ohne dass ein Gerät oder eine Person die übrigen aufhält. waiting = Geräte, bei denen es zuletzt nicht ging und
-         * deren Abstand noch läuft (keine neue Abfrage – sonst wäre die Grenze des Servers je Person rasch verbraucht); errors = Personen,
-         * deren Abfrage jetzt scheiterte. Gemerkt in der Ablage gbad (übersteht Neuladen).
+         * Schlüssel-Pakete, ohne dass ein Gerät oder eine Person die übrigen aufhält. Ein Gerät, mit dem schon eine Sitzung besteht, braucht
+         * keines und bekommt immer etwas. waiting = Geräte ohne Sitzung, deren Abstand noch läuft (keine neue Abfrage – sonst wäre die
+         * Grenze des Servers je Person rasch verbraucht); failed = Geräte, deren Paket-Abfrage jetzt scheiterte.
          */
         async function bundlesOf(seen, targets) {
-            const waiting = new Set(), errors = new Map(), ask = [];
+            const waiting = new Set(), errors = new Map(), ask = [], need = [];
             for (const x of targets) {
-                const b = await store.get('gbad', keyOf(x));
-                if (b && now() < b.at && now() > b.at - BAD_MAX_MS && (await env.needsBundle(x))) waiting.add(keyOf(x)); else ask.push(x);
+                if (!(await env.needsBundle(x))) ask.push(x);
+                else if (await held(keyOf(x))) waiting.add(keyOf(x));
+                else { ask.push(x); need.push(x); }
             }
             const bundles = await env.bundlesFor(seen, ask, false, errors);
-            return { bundles, waiting, errors };
+            const failed = new Map(need.filter(x => errors.has(x.person)).map(x => [keyOf(x), errors.get(x.person)]));
+            return { bundles, waiting, errors, failed };
         }
-        /** für ein Gerät verschlüsseln, falls es dran ist, und merken, ob es ging → ging es? (in laufender Änderung) */
+        /** für ein Gerät verschlüsseln, falls es dran ist, und den Abstand führen → ging es? (in laufender Änderung) */
         async function sealFor(t, r, x, payload, got, items) {
-            if (got.waiting.has(keyOf(x))) return false;
-            const err = got.errors.get(x.person);
-            const ok = !err && (await env.seal(t, r, x, payload, got.bundles.get(keyOf(x)), false, false, items));
-            if (ok) t.del('gbad', keyOf(x));
-            else if (!err || err.status) {   // bloß kein Netz: beim nächsten Mal gleich wieder
-                const b = await t.get('gbad', keyOf(x)), wait = b ? Math.min(BAD_MAX_MS, b.wait * 2) : BAD_MS;
-                t.put('gbad', keyOf(x), { at: now() + wait, wait });
+            const k = keyOf(x), err = got.failed.get(k);
+            if (got.waiting.has(k)) return false;
+            if (err) {
+                if (err.limit === 'bundles') await longWait(t, k); else pause(k, err);
+                return false;
             }
+            const ok = await env.seal(t, r, x, payload, got.bundles.get(k), false, false, items);
+            if (ok) { t.del('gbad', k); soon.delete(k); }
+            else await longWait(t, k);   // kein oder kein gültiges Paket
             return ok;
         }
         /** Nachrichten in Sendungen zu höchstens BATCH aufteilen und in den Ausgang legen */
@@ -269,27 +288,25 @@
             if (!others.length && people.some(u => u !== me)) throw fail('nobody');
             const keys = targets.map(keyOf).sort(), members = g0.members.slice().sort();
             const my = g0.my;
-            // wer den Schlüssel noch nicht hat und wieder dran ist (Abstand abgelaufen), bekommt einen neuen – nicht bei jeder Nachricht
-            let due = false;
-            if (my) for (const x of targets) {
-                if (my.devices.includes(keyOf(x))) continue;
-                const b = await store.get('gbad', keyOf(x));
-                if (!b || now() >= b.at || now() <= b.at - BAD_MAX_MS) due = true;
-            }
-            const fresh = !my || g0.rotate || due || my.count >= ROTATE_N || now() - my.created >= ROTATE_MS || !same(my.members, members) || !same(my.tried, keys);
+            const fresh = !my || g0.rotate || my.count >= ROTATE_N || now() - my.created >= ROTATE_MS || !same(my.members, members) || !same(my.tried, keys);
+            // neuer Schlüssel an alle – oder der laufende (ab dem jetzigen Stand) an die Geräte, die ihn noch nicht haben: ein Gerät, das
+            // kurz ausfiel, holt so auf, ohne dass alle anderen einen neuen bekommen (frühere Nachrichten bleiben ihm verschlossen)
+            const list = fresh ? targets : targets.filter(x => !my.devices.includes(keyOf(x)));
             let failed = null;
-            if (fresh) {
-                const next = await newSender(members, keys), got = await bundlesOf(seen, targets);
+            if (list.length || fresh) {
+                const next = fresh ? await newSender(members, keys) : null, got = await bundlesOf(seen, list);
                 failed = got.errors.values().next().value || null;
-                const payload = { t: 'gctl', id: rid(), at: now(), gid, op: 'key', sid: next.sid, ck: next.ck, idx: 0, sigPub: next.pub };
                 await store.tx(async t => {
                     const g = await t.get('grp', gid), r = await t.get('dev', 'self'), items = [];
                     if (!g || g.left || !r || r.id !== rec.id) throw fail('group');
                     if (!sameSet(g.members, members)) throw fail('changed');
-                    for (const x of targets) if (await sealFor(t, r, x, payload, got, items)) next.devices.push(keyOf(x));
-                    await queue(t, gid, items, payload);
-                    g.my = next;
-                    delete g.rotate;
+                    const key = next || g.my;
+                    if (!key || (!next && key.sid !== my.sid)) throw fail('changed');
+                    const payload = { t: 'gctl', id: rid(), at: now(), gid, op: 'key', sid: key.sid, ck: key.ck, idx: key.idx, sigPub: key.pub };
+                    for (const x of list) if (await sealFor(t, r, x, payload, got, items)) key.devices.push(keyOf(x));
+                    if (items.length) await queue(t, gid, items, payload);
+                    g.my = key;
+                    if (next) delete g.rotate;
                     t.put('grp', gid, g);
                 });
             }

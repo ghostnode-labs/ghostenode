@@ -222,6 +222,7 @@ try {
     t(is_int($r['bundles'][0]['opk']['id']) && is_int($r['bundles'][0]['spk']['id']), 'Browser: Paket mit Ganzzahl-IDs');
     for ($i = 0; $i < CH_BUNDLES_PER_HOUR + 2; $i++) { $r = web('ann', 'bundles', ['uid' => $V['bob'], 'skip' => [$kB['dev']]]); if ($r['_code'] === 429) break; }
     t($r['_code'] === 429 && $i === CH_BUNDLES_PER_HOUR - 1, 'Browser: höchstens 60 Paket-Abrufe je Stunde und Zielperson (' . $i . ')');
+    t(($r['limit'] ?? '') === 'bundles' && ($r['code'] ?? '') === 'rate', 'Browser: die Paketgrenze ist als solche erkennbar (limit=bundles)');
     t(web('ann', 'bundles', ['uid' => 'usr_eeeeeeee-1111-2222-3333-444444444444'])['code'] === 'NODEV' && web('ann', 'devices', ['uid' => $V['cat']])['code'] === 'NODEV', 'kein Gerät/kein Konto → NODEV');
 
     // ---------- Senden, Abholen, Bestätigen ----------

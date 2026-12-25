@@ -115,6 +115,8 @@
                 const x = new Error((d && str(d.error)) || 'Fehler ' + r.status + '.');
                 x.status = r.status;
                 for (const k of ['ver', 'seq']) if (d && Number.isSafeInteger(d[k])) x[k] = d[k];
+                if (d && str(d.limit)) x.limit = str(d.limit);                     // welche Grenze erreicht ist (z. B. Schlüssel-Pakete)
+                x.retryAfter = Number(r.headers.get('retry-after')) || 0;   // Sekunden
                 x.code = (d && str(d.code)) || (r.status === 401 ? 'locked' : '');
                 x.retry = !!(d && d.retry) || r.status === 401 || r.status === 429 || r.status >= 500 || (!obj(d) && r.status !== 413);   // ohne JSON hat nicht unsere Schnittstelle geantwortet
                 throw x;
