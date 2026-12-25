@@ -88,6 +88,16 @@ const contrast = () => {
                 await page.waitForSelector('.bp-tafel li');
                 t((await page.locator('.bp-tafel li').count()) === 3 && (await page.textContent('.bp-tafel')).includes('Min. verspätet'), tag + ' Tafel mit Verspätung als Text');
                 await check('tafel');
+                // Verbindung in einen Plan übernehmen (GhostPlaner)
+                await page.goto(info.base + '/bahn.php');
+                await page.fill('#bp-von', 'Köln Hbf'); await page.fill('#bp-nach', 'Bonn Hauptbahnhof');
+                await page.focus('#bp-nach'); await page.keyboard.press('Enter');
+                await page.waitForSelector('.bp-plan button');
+                await check('uebernehmen');
+                await Promise.all([page.waitForURL(/planer\.php/), page.locator('.bp-plan button').first().click()]);
+                await page.waitForSelector('#pane-bahn .cn-seg');
+                t((await page.locator('#pane-bahn .cn-seg').count()) >= 1 && page.url().includes('#bahn'), tag + ' Verbindung im Plan');
+                await check('plan-bahn');
                 t(!errors.length, tag + ' keine Skriptfehler ' + errors.join(' | '));
                 t(!external.length, tag + ' keine fremden Abrufe aus dem Browser ' + external.join(' '));
                 await ctx.close();

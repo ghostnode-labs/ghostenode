@@ -62,3 +62,6 @@ body.bp { padding: 0; display: block; }
     .bp-tausch { margin-top: 0 !important; }
 }
 @media (pointer: coarse) { .bp .btn, .bp-f input, .bp-f select, .bp summary, .bp-check { min-height: 44px; } .bp-t-knopf .btn { min-width: 44px; } }
+.bp-plan { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 8px 0 0; }
+.bp-plan label { display: flex; flex-direction: column; gap: 4px; min-width: min(100%, 220px); }
+.bp-plan select { min-height: 44px; }
