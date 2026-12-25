@@ -83,6 +83,8 @@ if [ "@WANT_WEB@" = 1 ]; then
     if [ "$GN_SQ" = 0 ]; then echo "SQLite-Kopie der Webseite: ok ($(tail -n 1 "$GN_SQ_LOG" | cut -c1-200))"
     else echo "SQLite-Kopie der Webseiten-Datenbank fehlgeschlagen: $(tail -n 3 "$GN_SQ_LOG" 2>/dev/null | tr '\n' ' ' | cut -c1-400)" >&2; SPIEGEL_FEHLER=3; fi
     rm -rf "$S" "$GN_SQ_LOG"; S=
+    # Lösch-Protokoll (Konto-Nummer + Zeitpunkte) mit seiner Kopie außerhalb der Webseite abgleichen, bevor data/ gesichert wird
+    if [ -x /usr/local/bin/ghostnode ]; then /usr/local/bin/ghostnode backup loeschprotokoll </dev/null 9>&- || echo "WARNUNG: Lösch-Protokoll nicht abgeglichen (ghostnode backup nachloeschen)" >&2; fi
     # data/idcheck: Ausweis-Kopien (verschlüsselt, höchstens 7 Tage) kommen nie ins Backup
     # data/albums/r, data/albums/t: vorgelegte Bilder zu Meldungen (befristet, für die Entscheidung) – nie vervielfältigen
     # data/cache: nur Zwischenspeicher (Bilder-/Feed-/Release-Cache, wird neu geholt) – nicht sichern; ändert sich laufend („file changed as we read it“)
@@ -102,6 +104,11 @@ for h in @CONF_DIR@/backup.d/*.sh; do [ -r "$h" ] && gn_vertraut "$h" "Backup-Ho
 GN_HOOKFEHLER=; for v in $(compgen -v); do case "$v" in *_BACKUP_FEHLER) if [ -n "${!v:-}" ] && [ "${!v}" != 0 ]; then GN_HOOKFEHLER="${GN_HOOKFEHLER:+$GN_HOOKFEHLER, }$v"; fi ;; esac; done
 # 📥 ohne etc/ghostnode/import: Token eines Cloud-Imports (US-Dienst) gehören nicht ins Archiv (ghostnode speicher import)
 tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/import -C / etc/ghostnode
+# Rückspiel-Test höchstens einmal im Monat: genau die Teile dieses Archivs, bevor verschlüsselt wird (danach kann der Server sie nicht mehr
+# öffnen). Ergebnis in ghostnode backup test status und in der Zentrale; ein Fehler ändert nichts am Backup selbst.
+if [ -x /usr/local/bin/ghostnode ]; then
+    /usr/local/bin/ghostnode backup test --teile="$W" --name="ghostnode-$T.tar" --monatlich </dev/null 9>&- || echo "WARNUNG: Rückspiel-Test mit Hinweisen (ghostnode backup test status)" >&2
+fi
 # 9.4: verschlüsselt an die öffentlichen age-Schlüssel in @BACKUP_RECIPIENTS@ (privater Schlüssel liegt nur offline bei der Besitzerin)
 GN_TMP=$(mktemp -p "$D" "ghostnode-$T.XXXXXX.tmp"); GN_TEILE=("$GN_TMP")   # eindeutiger Name; fürs Aufräumen, falls das Schreiben abbricht
 if [ -s "@BACKUP_RECIPIENTS@" ] && gn_vertraut "@BACKUP_RECIPIENTS@" "age-Empfänger – fremde Schlüssel könnten mitlesen, Backup bleibt lokal unverschlüsselt" && command -v age >/dev/null; then

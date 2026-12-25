@@ -489,6 +489,7 @@ teil mastodon_root_test bash "$HERE/mastodon_root_test.sh"
 teil mstdnfork_root_test bash "$HERE/mstdnfork_root_test.sh"
 # optionale Cloud-Kopie der Backups (eigene Datei, nur Mocks)
 teil cloud_root_test bash "$HERE/cloud_root_test.sh"
+teil restoretest_root_test bash "$HERE/restoretest_root_test.sh"
 # 🖼 Medien-Ablage (Block „gn-medienablage“: nur Minuten-Timer als Webseiten-Benutzer, Liste vergebener Sub-Accounts ohne Geheimnisse)
 teil medien_ablage_root_test bash "$HERE/medien_ablage_root_test.sh"
 # ⬇ Video-Downloader (Block „gn-videodl“: Minuten-Timer als Webseiten-Benutzer, yt-dlp auch ohne Bot)

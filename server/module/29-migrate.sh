@@ -138,6 +138,7 @@ cmd_migrate() {
     fi
     svc start apache2
     rm -rf "$work"
+    bk_nachloeschen || warn "Lösch-Protokoll nicht angewendet – bitte: ghostnode backup nachloeschen"   # Art. 17: nichts Gelöschtes zurückbringen
     step "Ergebnis"
     local c; c=$(http_code "$DOMAIN" "/")
     [[ "$c" =~ ^(200|301|302)$ ]] && ok "Webseite antwortet ($c)" || fail "Webseite antwortet mit $c – Log: /var/log/apache2/ghostnode-error.log"
