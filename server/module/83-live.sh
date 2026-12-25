@@ -890,6 +890,8 @@ glive_nginx_conf() {   # glive_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifik
     echo "        limit_req zone=gnglive_listen burst=200 nodelay;"
     glive_nginx_proxy liste; echo "    }"
     echo "    location = /thumbnail.jpg {"; glive_nginx_stueck; glive_nginx_proxy; echo "    }"
+    # nur genau die Startadresse: zur Seite mit dem Player (Ziel aus der Server-Einstellung, nie aus dem Host-Kopf, ohne Parameter)
+    [[ ! "${DOMAIN:-}" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || echo "    location = / { return 302 https://$DOMAIN/live.php; }"
     echo "    location / { return 404; }"
     echo "}"
 }

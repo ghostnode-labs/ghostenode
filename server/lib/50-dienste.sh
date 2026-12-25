@@ -5,10 +5,20 @@
 
 # ---------------------------------------------------------------- Hilfen
 svc() {   # svc start|restart|enable|reload NAME
-    local vor=''
+    local act=$1 name=$2 vor=''
     # nginx behält bei einem Fehler beim Neuladen still die alte Konfiguration (Rückgabe trotzdem 0): Stand des Protokolls merken
+    # shellcheck disable=SC2034   # NGINX_RELOAD_OK liest das GhostLive-Modul
     [ "$1 $2" != "reload nginx" ] || { NGINX_RELOAD_OK=1; vor=$(stat -c %s "${NGINX_ERRLOG:-/var/log/nginx/error.log}" 2>/dev/null || true); }
-    svc_tun "$1" "$2" || return $?
+    if [ "$HAS_SYSTEMD" = 1 ]; then
+        case "$act" in
+            enable) systemctl enable --now "$name" >/dev/null 2>&1 || systemctl restart "$name" ;;
+            *) systemctl "$act" "$name" ;;
+        esac
+    else
+        case "$act" in enable) act=restart ;; esac
+        if [ -x "/etc/init.d/$name" ]; then service "$name" "$act" >/dev/null 2>&1 200>&- || service "$name" start >/dev/null 2>&1 200>&- || true   # Dienste erben die globale Sperre nicht
+        elif declare -F "nosd_$act" >/dev/null; then "nosd_$act" "$name"; fi
+    fi || return $?
     [ -z "$vor" ] || nginx_reload_pruefen "$vor"
 }
 nginx_reload_pruefen() {   # nginx_reload_pruefen BYTES-VORHER – nur warnen (NGINX_RELOAD_OK=0), nie von selbst neu starten
@@ -19,19 +29,6 @@ nginx_reload_pruefen() {   # nginx_reload_pruefen BYTES-VORHER – nur warnen (N
     NGINX_RELOAD_OK=0
     warn "nginx hat die neue Konfiguration NICHT übernommen – es läuft die alte weiter (auch für die Webseite): $neu"
     warn "Bitte prüfen und bewusst neu starten: systemctl restart nginx"
-}
-svc_tun() {
-    local act=$1 name=$2
-    if [ "$HAS_SYSTEMD" = 1 ]; then
-        case "$act" in
-            enable) systemctl enable --now "$name" >/dev/null 2>&1 || systemctl restart "$name" ;;
-            *) systemctl "$act" "$name" ;;
-        esac
-    else
-        case "$act" in enable) act=restart ;; esac
-        if [ -x "/etc/init.d/$name" ]; then service "$name" "$act" >/dev/null 2>&1 200>&- || service "$name" start >/dev/null 2>&1 200>&- || true   # Dienste erben die globale Sperre nicht
-        elif declare -F "nosd_$act" >/dev/null; then "nosd_$act" "$name"; fi
-    fi
 }
 is_active() {
     if [ "$HAS_SYSTEMD" = 1 ]; then systemctl is-active --quiet "$1"; return; fi

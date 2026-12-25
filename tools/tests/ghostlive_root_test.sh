@@ -627,6 +627,20 @@ if [ -n "$REAL_NGINX" ]; then   # echtes nginx: Zuordnung und Drosselung ohne Ne
     [ "$("$REAL_CURL" --noproxy '*' -s -o /dev/null -w '%{http_code}' --interface 127.0.0.2 "http://127.0.0.1:$P/index.html")" = 200 ]; t $(( $? == 0 )) "Q1 andere Adresse gleichzeitig ungestört"
     kill "$(cat "$R/p")" 2>/dev/null || true
 fi
+# Startadresse → Webseite (auch ohne Sendefenster), sonst bleibt 404
+rz=$(grep -F 'location = / ' "$T/q1.conf"); [ "$rz" = "    location = / { return 302 https://${DOMAIN:?}/live.php; }" ] && [ "$(grep -c 'return 302' "$T/q1.conf")" = 1 ] && ! grep 'return 30' "$T/q1.conf" | grep -q '\$'; t $(( $? == 0 )) "Startadresse: 302 auf die Webseite, ohne Host-Kopf und Parameter ($rz)"
+( glive_nginx_conf live.example.org 0 ) > "$T/q1n.conf"; ! grep -q 'return 302' "$T/q1n.conf" && [ "$(sed -n '1,/listen 443/p' "$T/q1.conf" | grep -c 'return 302')" = 0 ]; t $(( $? == 0 )) "… nur im HTTPS-Block"
+( DOMAIN='a.example;x'; glive_nginx_conf live.example.org 1 ) > "$T/q1n.conf"; ! grep -q 'return 302' "$T/q1n.conf"; t $(( $? == 0 )) "… ungültige Einstellung: keine Weiterleitung"
+if [ -n "$REAL_NGINX" ]; then
+    W=$T/rw; mkdir -p "$W/tmp"; WPORT=$((20000 + RANDOM % 20000))
+    { printf 'user root; pid %s/p; error_log %s/e.log; daemon on; events {}\nhttp {\naccess_log off; client_body_temp_path %s/tmp/a; proxy_temp_path %s/tmp/b; fastcgi_temp_path %s/tmp/c; uwsgi_temp_path %s/tmp/d; scgi_temp_path %s/tmp/e;\nserver { listen 127.0.0.1:%s;\n' "$W" "$W" "$W" "$W" "$W" "$W" "$W" "$WPORT"
+      grep -E '^    location (= )?/ \{' <(sed -n '/listen 443/,$p' "$T/q1.conf"); echo '} }'; } > "$W/c.conf"
+    "$REAL_NGINX" -p "$W" -c "$W/c.conf" 2>"$W/start"
+    weg() { "$REAL_CURL" --noproxy '*' -s -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Host: boese.example' "http://127.0.0.1:$WPORT$1"; }
+    [ "$(weg '/?next=//boese.example')" = "302 https://$DOMAIN/live.php" ] && [ "$(weg /admin)" = "404 " ] && [ "$(weg /index.html)" = "404 " ]; t $(( $? == 0 )) "… echtes nginx: / → live.php auch bei geschlossenem Fenster, fremder Host-Kopf egal, Rest 404 ($(weg /))"
+    kill "$(cat "$W/p")" 2>/dev/null || true
+fi
+
 grep -qF 'send_timeout 10s;' "$T/q1.conf"; t $(( $? == 0 )) "R2 wer nichts abnimmt, gibt die Verbindung nach 10 s frei"
 
 # ---- R1 Zonen im Haupt-nginx: Schlüssel, Pfad oder Größe geändert = neuer Name (sonst übernimmt nginx still nichts mehr)
