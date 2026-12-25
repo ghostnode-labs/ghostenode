@@ -36,8 +36,9 @@ const GWF_SHARE_LABEL = ['comm' => 'der Community', 'social' => 'GhostSocials'];
 const GWF_SOCIAL_SUBS = 100;                     // Konten je Anfrage an GhostSocials
 const GWF_SOCIAL_CHUNKS = 5;                     // höchstens so viele solcher Gruppen (= 500 Freigaben) je Seite
 const GWF_SOCIAL_CALLS = 3;                      // höchstens so viele Anfragen je Gruppe (Blockierte/Gefilterte nachladen)
-const GWF_SOCIAL_SECONDS = 8;                    // Zeitgrenze für alle Anfragen einer Seite
-const GWF_SOCIAL_PATH_RE = '~^/gn/m/[0-9]{1,20}/f/small/[0-9]{1,12}/[0-9]{1,20}/[A-Za-z0-9_-]{43}$~D';
+const GWF_SOCIAL_BATCH = 20;                     // Beiträge je Anfrage (Höchstmaß der Schnittstelle)
+const GWF_SOCIAL_SECONDS = 8;                    // Zeitgrenze für alle Anfragen einer Seite bzw. der Zentrale-Karte
+const GWF_SOCIAL_PATH_RE = '~^/gn/m/[0-9]{1,20}/f/(?:small|original)/[0-9]{1,12}/[0-9]{1,20}/[A-Za-z0-9_-]{43}$~D';
 const GWF_STRIKES = 2;                           // so viele wegen minor/consent entzogene Freigaben → neu freigeben nur nach Erlaubnis der 18+-Moderation
 const GWF_LOCKED_TEXT = 'Deine Freigabe ist gesperrt, bis die 18+-Moderation sie wieder erlaubt.';
 const GWF_KEEP_SECONDS = 31536000;               // erledigte Meldungen und Nachweise widerrufener Freigaben: 1 Jahr
@@ -482,8 +483,10 @@ function gwf_peer_item($x, array $subs): ?array {
 
 /** genau EIN Beitrag $ref des Kontos $authorUid, so wie $viewerUid ihn dort sehen darf – null = nicht (mehr) da bzw. nicht abrufbar */
 function gwf_social_post(int $viewerUid, int $authorUid, string $ref): ?array {
-    if (!gwf_ref_ok('social', $ref) || $authorUid <= 0) return null;
+    if (!gwf_ref_ok('social', $ref) || $authorUid <= 0 || ($GLOBALS['__gwf_peer_spent'] ?? 0.0) > GWF_SOCIAL_SECONDS) return null;
+    $t = microtime(true);
     $r = gwf_peer($viewerUid, [(string)$authorUid], (string)((int)$ref + 1), 1);
+    $GLOBALS['__gwf_peer_spent'] = ($GLOBALS['__gwf_peer_spent'] ?? 0.0) + microtime(true) - $t;   // viele Meldungen + hängende Gegenstelle: nur noch Links
     $x = $r ? gwf_peer_item($r['items'][0] ?? null, [(string)$authorUid]) : null;
     return $x && $x['id'] === $ref ? $x : null;
 }
@@ -521,11 +524,12 @@ function gwf_list_social(array $ctx, ?array $after, int $limit, ?string $only, a
     $until = microtime(true) + GWF_SOCIAL_SECONDS;
     $found = []; $floor = 0; $more = false;
     foreach ($chunks as $subs) {
+        if (microtime(true) > $until) { $meta['gone'] = true; return []; }   // zu langsam: lieber ohne diese Quelle als eine hängende Seite
         $before = $only !== null ? (string)((int)$only + 1) : ($after ? (string)$after[1] : '');
         $got = 0; $open = true; $low = 0;
         for ($call = 0; $call < GWF_SOCIAL_CALLS && $open && $got < $limit; $call++) {
             if ($call > 0 && microtime(true) > $until) break;
-            $r = gwf_peer($ctx['uid'], $subs, $before, $only !== null ? 1 : GWF_PAGE - 4);
+            $r = gwf_peer($ctx['uid'], $subs, $before, $only !== null ? 1 : GWF_SOCIAL_BATCH);
             if ($r === null) { $meta['gone'] = true; return []; }
             $open = ($r['more'] ?? false) === true && $only === null;
             $last = is_string($r['last'] ?? null) && preg_match('/^[1-9][0-9]{0,17}$/D', $r['last']) ? $r['last'] : '';

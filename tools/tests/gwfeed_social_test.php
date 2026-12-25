@@ -49,7 +49,7 @@ t(str_contains(g18f_csp($u), "img-src 'self' data: https://social.site.test;") &
 unset($_SESSION['g18f_show']);
 
 // ---------- manipulierte Antworten ----------
-$evil = [$fp(1010, $B, 'ok', ['media' => [['path' => 'https://boese.test/x.png'], ['path' => '/gn/m/1/f/small/1/1/' . str_repeat('A', 43) . '?x'], ['path' => '/system/1/x.png'], ['path' => '/gn/m/1/f/original/1/1/' . str_repeat('A', 43)]]]),
+$evil = [$fp(1010, $B, 'ok', ['media' => [['path' => 'https://boese.test/x.png'], ['path' => '/gn/m/1/f/small/1/1/' . str_repeat('A', 43) . '?x'], ['path' => '/system/1/x.png'], ['path' => '/gn/m/1/t/small/1/1/' . str_repeat('A', 43)]]]),
     $fp(1011, $NG, 'fremdes Konto'), ['id' => '10a2', 'sub' => (string)$B, 'at' => 1, 'user' => 'x', 'text' => 'y'], $fp(1013, $B, 'z', ['user' => '"><script>'])];
 gwf_fork_set(['posts' => $evil]);
 $pg = gwf_page($as($A));
