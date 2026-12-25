@@ -43,3 +43,10 @@ Unser Livestream: zuschauen ohne Konto, ohne Aufzeichnung, nur jugendfrei.	Our l
 Der Livestream von GhostNode – zuschauen ohne Konto	The GhostNode livestream – watch without an account	La diffusion GhostNode – sans compte	GhostNode のライブ配信 – アカウント不要で視聴
 
 Zum Beenden bitte mit Zwei-Faktor anmelden.	Please sign in with two-factor to end it.	Connectez-vous avec la double authentification pour l’arrêter.	終了するには二要素認証でログインしてください。
+Dein Sendefenster ist offen –	Your stream window is open –	Votre créneau est ouvert –	配信枠は開いています –
+Restzeit:	Time left:	Temps restant :	残り時間：
+Ende:	Ends:	Fin :	終了：
+Sendefenster von	Stream window of	Créneau de	配信枠の利用者：
+Kommt 60 Minuten lang kein Bild an, schließt sich das Fenster. Kurze Abbrüche schaden nicht.	If no video arrives for 60 minutes, the window closes. Short drop-outs do no harm.	Si aucune image n’arrive pendant 60 minutes, le créneau se ferme. Les brèves coupures sont sans conséquence.	60分間映像が届かないと配信枠は閉じます。短い切断は問題ありません。
+Nach 60 Minuten ohne Sender hat der Server das Fenster geschlossen.	The server closed the window after 60 minutes without a stream.	Le serveur a fermé le créneau après 60 minutes sans diffusion.	60分間配信がなかったため、サーバーが配信枠を閉じました。
+Bitte eine Dauer wählen (2, 4, 8 oder 12 Stunden).	Please choose a length (2, 4, 8 or 12 hours).	Choisissez une durée (2, 4, 8 ou 12 heures).	時間を選んでください（2、4、8、12時間）。

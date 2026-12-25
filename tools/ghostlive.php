@@ -5,6 +5,7 @@
  *   php tools/ghostlive.php pruefen <Fenster-ID>   Rückgabe 0 = Fenster darf offen sein, 3 = nein, alles andere = Fehler
  *   php tools/ghostlive.php stopp                  Rückgabe 0 = frei, 3 = Not-Stopp der Zentrale, alles andere = Fehler
  * Bei 0 steht zusätzlich „GLIVE-OK“ in der Ausgabe; ohne dieses Wort wertet der Wächter 0 als Fehler.
+ * „pruefen“ meldet „GLIVE-OK UNBEGRENZT“, wenn das Fenster ohne Zeitbegrenzung sein darf (nur echtes Konto der Besitzerin).
  * Endet PHP unterwegs von selbst (z. B. site_db() ohne Datenbank mit exit('…') = Rückgabe 0), zählt das als Fehler.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -22,6 +23,9 @@ if (!($cmd === 'stopp' && $id === '') && !($cmd === 'pruefen' && preg_match('/^[
 }
 try { $rc = $cmd === 'stopp' ? (glive_web_stop() ? 3 : 0) : glive_server_check($id); }
 catch (Throwable $e) { error_log('ghostlive ' . $cmd . ': ' . get_class($e)); $rc = 1; }
-if ($rc === 0) echo "GLIVE-OK\n";   // nur dieses Wort zusammen mit Rückgabe 0 gilt als Ja – eine leere oder abgeschnittene Datei nicht
+$line = 'GLIVE-OK';
+try { if ($rc === 0 && $cmd === 'pruefen' && glive_server_unlimited($id)) $line .= ' UNBEGRENZT'; }
+catch (Throwable $e) { error_log('ghostlive unbegrenzt: ' . get_class($e)); $rc = 1; }
+if ($rc === 0) echo $line . "\n";   // nur diese Zeile zusammen mit Rückgabe 0 gilt als Ja – eine leere oder abgeschnittene Datei nicht
 $answered = true;
 exit($rc);

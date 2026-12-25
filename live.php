@@ -44,7 +44,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             guard_post();
             if ($act === 'open') {
                 if ($field('rules') !== '1') throw new GliveError('Bitte die Regeln bestätigen.');
-                glive_open($me, (int)$field('hours'), $field('title'));
+                $hours = $field('hours');   // nur ganze Zahl oder das feste Wort – alles andere fällt durch
+                glive_open($me, $hours === GLIVE_UNLIMITED_WORD ? GLIVE_UNLIMITED_HOURS : (preg_match('/^[1-9][0-9]?$/D', $hours) ? (int)$hours : -1), $field('title'));
                 header('Location: live.php'); exit;
             }
             if ($act === 'close') { glive_close($me); header('Location: live.php'); exit; }
@@ -151,7 +152,13 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
                 <p role="status">Der Server öffnet dein Sendefenster. Das dauert höchstens eine Minute.</p>
                 <form method="post" action="live.php"><input type="hidden" name="act" value="close"><button type="submit" class="btn">Abbrechen</button></form>
             <?php elseif ($phase === 'offen'): ?>
-                <p>Dein Sendefenster ist offen bis <b data-no-i18n><?php echo $time($s['bis']); ?></b> Uhr.</p>
+                <?php if ($s['ub']): ?>
+                    <p>Dein Sendefenster ist offen – <b>unbegrenzt</b>.</p>
+                <?php else: ?>
+                    <p>Dein Sendefenster ist offen bis <b data-no-i18n><?php echo $time($s['bis']); ?></b> Uhr.</p>
+                    <p>Restzeit: <b data-no-i18n><?php echo $h(glive_rest($s['bis'])); ?></b></p>
+                <?php endif; ?>
+                <p class="lv-note">Kommt 60 Minuten lang kein Bild an, schließt sich das Fenster. Kurze Abbrüche schaden nicht.</p>
                 <label for="lv-obs">OBS: Server</label>
                 <div class="lv-copy"><input type="text" id="lv-obs" readonly value="<?php echo $h(glive_obs_server()); ?>" data-no-i18n>
                     <button type="button" class="btn" data-copy="lv-obs" hidden><?php echo gn_ui('kopieren'); ?> <span>Kopieren</span></button></div>
@@ -176,8 +183,11 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
                     <input type="hidden" name="act" value="open">
                     <label for="lv-title">Titel (freiwillig, für alle sichtbar)</label>
                     <input type="text" id="lv-title" name="title" maxlength="<?php echo GLIVE_TITLE_MAX; ?>">
-                    <label for="lv-hours">Sendedauer</label>
-                    <select id="lv-hours" name="hours"><?php foreach (GLIVE_HOURS as $n): ?><option value="<?php echo $n; ?>"<?php echo $n === 2 ? ' selected' : ''; ?>><?php echo $n . ' h'; ?></option><?php endforeach; ?></select>
+                    <fieldset class="lv-seg">
+                        <legend>Sendedauer</legend>
+                        <?php foreach (GLIVE_HOURS as $n): ?><label><input type="radio" name="hours" value="<?php echo $n; ?>"<?php echo $n === GLIVE_HOURS_DEFAULT ? ' checked' : ''; ?>> <span data-no-i18n><?php echo $n . ' h'; ?></span></label><?php endforeach; ?>
+                        <?php if (glive_may_unlimited($me)): ?><label><input type="radio" name="hours" value="<?php echo GLIVE_UNLIMITED_WORD; ?>"> <span>Unbegrenzt</span></label><?php endif; ?>
+                    </fieldset>
                     <label class="lv-check"><input type="checkbox" name="rules" value="1" required> <span>Ich sende nur Jugendfreies, nur Musik, die ich streamen darf, und nur Menschen, die damit einverstanden sind. Mein Anzeigename ist für alle sichtbar.</span></label>
                     <button type="submit" class="btn btn-gold">Sendefenster öffnen</button>
                 </form>
@@ -188,7 +198,9 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
         <?php if ($mod && $s && $phase !== 'zu' && !$mine): ?>
         <section class="lv-card sz-s">
             <h2>Moderation</h2>
-            <p>Sendefenster von <b data-no-i18n><?php echo $h($s['name']); ?></b> bis <span data-no-i18n><?php echo $time($s['bis']); ?></span> Uhr.</p>
+            <p>Sendefenster von <b data-no-i18n><?php echo $h($s['name']); ?></b></p>
+            <?php if ($s['ub']): ?><p>Ende: <b>unbegrenzt</b></p>
+            <?php else: ?><p>Ende: <b data-no-i18n><?php echo $time($s['bis']); ?></b> Uhr</p><?php endif; ?>
             <?php if (twofa_session_2fa($me)): ?><form method="post" action="live.php"><input type="hidden" name="act" value="close"><button type="submit" class="btn btn-danger">Sendung beenden</button></form>
             <?php else: ?><p class="lv-warn">Zum Beenden bitte mit Zwei-Faktor anmelden.</p><?php endif; ?>
             <p class="lv-note"><a href="admin.php?tab=ghostlive">Not-Stopp in der Zentrale</a></p>
