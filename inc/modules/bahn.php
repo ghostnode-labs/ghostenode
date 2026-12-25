@@ -3,15 +3,21 @@
 /**
  * GhostPlaner – Bahn/ÖPNV (bahn.php): Haltestellen, Verbindungen, Abfahrtstafel, einzelne Fahrt neu laden, neutrale „Reise“ und ICS.
  *
+ * Zwei Quellen (feste Liste, bahn_quelle()): „transitous“ oder „eigen“ (eigener MOTIS-Server, z. B. mit gtfs.de-Daten; Adresse nur aus
+ * der Server-Umgebung GN_BAHN_URL bzw. der Einstellung eines RootAdmins, nur https oder 127.0.0.1, mit eigenem Quellen-/Lizenzhinweis).
+ * Ausgeliefert AUS – erst nach Zusage von Transitous einschalten.
+ *
  * Quelle: Transitous (https://transitous.org, Nutzungsregeln https://transitous.org/api/, gelesen 2026-12-25) mit der MOTIS-2-API
  * (motis-project/motis, openapi.yaml, MIT; Server meldete v2.11.4). Nur Schnittstellenform gelesen, kein Code übernommen.
  * Regeln von Transitous, die hier gelten: nur nicht kommerziell und quelloffen, User-Agent mit Name, Version und Kontakt-Adresse (Webseite,
  * nie E-Mail), sichtbarer Link auf https://transitous.org/sources/ und OpenStreetMap-Nennung, sparsam (mehr als 720 /plan-Abrufe in
  * 24 Stunden gelten dort als hoher Verbrauch – unsere Grenzen liegen deutlich darunter).
  *
- * Abrufe nur vom Server über net_fetch() an den festen Host BAHN_HOST (https, keine Weiterleitungen, Zeit- und Größengrenze). Es geht nie
- * mit, wer sucht. Zwischenspeicher (bahn_cache) und Zähler (bahn_rate) sind getrennt: der Speicher kennt keine Person (Schlüssel = Prüfsumme
- * der Anfrage), die Zähler kennen keine Strecke. Formulare der Seite schicken per POST, damit Strecken nicht in Zugriffsprotokollen stehen.
+ * Abrufe nur vom Server über net_fetch() an den festen Host der gewählten Quelle (keine Weiterleitungen, Zeit- und Größengrenze). Es geht
+ * nie mit, wer sucht. Zwischenspeicher (bahn_cache) und Zähler (bahn_rate) sind getrennt: der Speicher kennt keine Person (Schlüssel =
+ * Prüfsumme der Anfrage), die Zähler kennen keine Strecke und statt der Konto-Nummer nur eine Prüfsumme mit einem Tagesschlüssel aus
+ * data/cache (kommt in keine Sicherung) – so bleibt auch in Datenbank-Sicherungen kein Bezug. Formulare der Seite schicken per POST,
+ * damit Strecken nicht in Zugriffsprotokollen stehen.
  *
  * Übergabe an den Planer: die „Reise“ (bahn_reise()), Format "ghostnode.reise", Fassung BAHN_REISE_VERSION – beschrieben in
  * docs/reise-format.md. Preise gibt es in der Quelle nicht.
@@ -30,15 +36,25 @@ const BAHN_OSM_URL = 'https://www.openstreetmap.org/copyright';
 const BAHN_REISE_VERSION = 1;
 const BAHN_TZ = 'Europe/Berlin';
 const BAHN_MAX_BYTES = 3145728;
-const BAHN_TIMEOUT = 15;
+/** Sekunden je Abruf (mit Namensauflösung) und für alle Abrufe eines Seitenaufrufs zusammen */
+const BAHN_TIMEOUT = 8;
+const BAHN_BUDGET = 12;
+/** höchstens so viele Abrufe gleichzeitig */
+const BAHN_PARALLEL = 3;
 /** Sekunden im Zwischenspeicher je Art */
 const BAHN_TTL = ['halte' => 604800, 'plan' => 120, 'tafel' => 60, 'fahrt' => 45];
-/** Echte Abrufe (nicht aus dem Zwischenspeicher): je Konto bzw. für alle zusammen, je Minute und Tag; „plan“ = Verbindungssuche */
+/**
+ * Echte Abrufe (nicht aus dem Zwischenspeicher): je Konto bzw. für alle zusammen, je Minute und Tag; „plan“ = Verbindungssuche, „vor“ =
+ * eigener kleiner Topf der Vorschläge beim Tippen. Die Konto-Grenzen gelten nicht für RootAdmin/Besitzerin, die gemeinsamen schon.
+ */
 const BAHN_LIMITS = [
     'u_min' => 15, 'u_day' => 200, 'u_plan_day' => 60,
     'all_min' => 30, 'all_day' => 1500, 'all_plan_min' => 8, 'all_plan_day' => 300,
+    'vor_u_min' => 10, 'vor_u_day' => 120, 'vor_all_min' => 15, 'vor_all_day' => 500,
 ];
 const BAHN_SPERRE_MAX = 3600;
+/** Pause, wenn die Quelle uns abweist (401/403) */
+const BAHN_SPERRE_ABGEWIESEN = 86400;
 
 /** Verkehrsmittel der Quelle → Anzeigename; FERN/NAH = Filter der Suche */
 const BAHN_MODI = [
@@ -55,7 +71,7 @@ class BahnError extends RuntimeException {}
 // ---------------------------------------------------------------- Grundlagen
 
 function bahn_now(): int { return (int)($GLOBALS['__bahn_now'] ?? time()); }
-function bahn_enabled(): bool { return setting('bahn_on', '1') === '1'; }
+function bahn_enabled(): bool { return setting('bahn_on', '0') === '1'; }
 /** darf suchen: eigenes Konto mit planer.use – nie Gäste, nie „Ansicht als Rolle“ */
 function bahn_may(?array $u): bool {
     return $u && !empty($u['id']) && empty($u['preview']) && in_array('planer.use', (array)($u['permissions'] ?? []), true);
@@ -72,6 +88,46 @@ function bahn_agent(): string {
     $url = bahn_site_url();
     if ($url === '') throw new BahnError('Die Adresse der Webseite ist nicht eingestellt. Ohne sie fragen wir die Quelle nicht ab – bitte sag dem Team Bescheid.');
     return 'GhostPlaner-Bahn/' . BAHN_VERSION . ' (+' . $url . ')';
+}
+
+/** RootAdmin oder Besitzerin (Konto-Grenzen und eigene Server-Adresse) – nie in „Ansicht als Rolle“ */
+function bahn_ist_root(?array $u): bool {
+    return $u && !empty($u['id']) && empty($u['preview']) && (roles_is_superuser($u) || (int)$u['id'] === auth_owner_id());
+}
+
+// ---------------------------------------------------------------- Quelle
+
+/** Angaben zum eigenen Server: Server-Umgebung geht vor Einstellung */
+function bahn_eigen(): array {
+    $v = [];
+    foreach (['url' => 'GN_BAHN_URL', 'hinweis' => 'GN_BAHN_HINWEIS', 'hinweis_url' => 'GN_BAHN_HINWEIS_URL'] as $k => $env) {
+        $e = trim((string)getenv($env));
+        $v[$k] = $e !== '' ? $e : trim((string)setting('bahn_' . $k, ''));
+        $v['env_' . $k] = $e !== '';
+    }
+    $v['hinweis'] = bahn_str($v['hinweis'], 300);
+    $v['hinweis_url'] = bahn_url($v['hinweis_url']);
+    return $v;
+}
+/** eigene Adresse prüfen: https://name.tld[:port][/pfad] oder http(s)://127.0.0.1:port[/pfad] → [base, host, port, lokal] oder null */
+function bahn_basis(string $s): ?array {
+    $s = rtrim($s, '/');
+    $pfad = '(?:/[a-z0-9_\-]+(?:\.[a-z0-9_\-]+)*)*';
+    if (preg_match('~^https?://127\.0\.0\.1:([1-9]\d{0,4})' . $pfad . '$~iD', $s, $m))
+        return (int)$m[1] <= 65535 ? ['base' => $s, 'host' => '127.0.0.1', 'port' => (int)$m[1], 'lokal' => true] : null;
+    if (preg_match('~^https://((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})(?::([1-9]\d{0,4}))?' . $pfad . '$~iD', $s, $m))
+        return (int)($m[2] ?? 443) <= 65535 ? ['base' => $s, 'host' => strtolower($m[1]), 'port' => (int)($m[2] ?? 443), 'lokal' => false] : null;
+    return null;
+}
+/** die gewählte Quelle: id, name, base/host/port/lokal, nennung + nennung_url (Quellen-/Lizenzhinweis), bereit */
+function bahn_quelle(): array {
+    if (setting('bahn_quelle', 'transitous') !== 'eigen')
+        return ['id' => 'transitous', 'name' => 'Transitous', 'base' => 'https://' . BAHN_HOST, 'host' => BAHN_HOST, 'port' => 443, 'lokal' => false,
+            'nennung' => 'Transitous und seine Datenquellen', 'nennung_url' => BAHN_SOURCES_URL, 'bereit' => true];
+    $e = bahn_eigen();
+    $b = bahn_basis($e['url']);
+    return ($b ?? ['base' => '', 'host' => '', 'port' => 0, 'lokal' => false])
+        + ['id' => 'eigen', 'name' => 'Eigener Fahrplanserver', 'nennung' => $e['hinweis'], 'nennung_url' => $e['hinweis_url'], 'bereit' => $b !== null && $e['hinweis'] !== ''];
 }
 
 // ---------------------------------------------------------------- Grenzen und Pause
@@ -96,30 +152,71 @@ function bahn_period(string $kind): string {
     return (new DateTimeImmutable('@' . bahn_now()))->setTimezone(new DateTimeZone('UTC'))->format($kind === 'min' ? 'Y-m-d H:i' : 'Y-m-d');
 }
 
-/** reserviert alle Zähler für einen echten Abruf oder keinen; wirft BahnError */
-function bahn_reserve(int $uid, bool $plan): void {
-    $min = bahn_period('min'); $day = bahn_period('day');
-    $list = [['u' . $uid, $min, 'u_min'], ['u' . $uid, $day, 'u_day'], ['all', $min, 'all_min'], ['all', $day, 'all_day']];
-    if ($plan) array_push($list, ['p' . $uid, $day, 'u_plan_day'], ['plan', $min, 'all_plan_min'], ['plan', $day, 'all_plan_day']);
+/** Tagesschlüssel für die Zähler: liegt in data/cache (nie in Sicherungen) und wird jeden Tag neu gewürfelt */
+function bahn_salz(): string {
+    $h = @fopen(data_path('cache/bahn_salz'), 'c+');
+    if (!$h) throw new BahnError('Die Fahrplansuche ist gerade nicht möglich (Zwischenablage nicht beschreibbar).');
+    try {
+        flock($h, LOCK_EX);
+        [$tag, $key] = explode("\n", (string)stream_get_contents($h) . "\n");
+        if ($tag !== bahn_period('day') || !preg_match('/^[0-9a-f]{64}$/D', $key)) {
+            $key = bin2hex(random_bytes(32));
+            ftruncate($h, 0); rewind($h); fwrite($h, bahn_period('day') . "\n" . $key); fflush($h);
+        }
+        return $key;
+    } finally { flock($h, LOCK_UN); fclose($h); }
+}
+/** Konto in den Zählern: Prüfsumme statt Nummer */
+function bahn_wer(int $uid): string { return substr(hash_hmac('sha256', (string)$uid, bahn_salz()), 0, 24); }
+
+/** reserviert alle Zähler für einen echten Abruf oder keinen; $topf '' | 'plan' | 'vor'; wirft BahnError */
+function bahn_reserve(int $uid, string $topf = ''): void {
+    $min = bahn_period('min'); $day = bahn_period('day'); $w = bahn_wer($uid);
+    if ($topf === 'vor') $list = [['v' . $w, $min, 'vor_u_min'], ['v' . $w, $day, 'vor_u_day'], ['vor', $min, 'vor_all_min'], ['vor', $day, 'vor_all_day']];
+    else {
+        $list = [['u' . $w, $min, 'u_min'], ['u' . $w, $day, 'u_day'], ['all', $min, 'all_min'], ['all', $day, 'all_day']];
+        if ($topf === 'plan') array_push($list, ['p' . $w, $day, 'u_plan_day'], ['plan', $min, 'all_plan_min'], ['plan', $day, 'all_plan_day']);
+    }
+    $konto = fn(string $limit) => str_starts_with($limit, 'u_') || str_starts_with($limit, 'vor_u_');
+    if (bahn_ist_root(user_load($uid))) $list = array_values(array_filter($list, fn($x) => !$konto($x[2])));
     $done = [];
     foreach ($list as [$scope, $period, $limit]) {
         if (!bahn_take($scope, $period, BAHN_LIMITS[$limit])) {
             foreach ($done as [$s, $p]) bahn_give($s, $p);
-            $mine = $limit[0] === 'u';
             $isDay = str_ends_with($limit, 'day');
-            throw new BahnError($mine
+            throw new BahnError($konto($limit)
                 ? ($isDay ? 'Dein Tageskontingent für die Fahrplansuche ist aufgebraucht. Morgen geht es weiter.' : 'Zu viele Abfragen – bitte eine Minute warten.')
                 : ($isDay ? 'Die gemeinsame Tagesgrenze der Fahrplansuche ist erreicht. Morgen geht es weiter.' : 'Gerade fragen sehr viele – bitte eine Minute warten.'));
         }
         $done[] = [$scope, $period];
     }
 }
+/** einer von BAHN_PARALLEL Plätzen (Dateisperre ohne Warten; fällt auch bei Abbruch von selbst) → Handle oder null */
+function bahn_slot() {
+    for ($i = 0; $i < BAHN_PARALLEL; $i++) {
+        $h = @fopen(data_path('cache/bahn_slot_' . $i . '.lock'), 'c');
+        if (!$h) continue;
+        if (flock($h, LOCK_EX | LOCK_NB)) return $h;
+        fclose($h);
+    }
+    return null;
+}
 function bahn_paused_until(): int { $t = (int)setting('bahn_pause_until', '0'); return $t > bahn_now() ? $t : 0; }
-/** Pause nach 429/5xx: Retry-After der Quelle, mindestens 2 bzw. 5 Minuten, höchstens BAHN_SPERRE_MAX */
-function bahn_pause(int $code, string $retry_after): void {
-    $sec = preg_match('/^\d{1,6}$/', trim($retry_after)) ? (int)$retry_after : 0;
-    $sec = min(BAHN_SPERRE_MAX, max($sec, $code === 429 ? 300 : 120));
-    set_setting('bahn_pause_until', (string)(bahn_now() + $sec));
+/** bis wann die Quelle uns zuletzt abgewiesen hat (401/403) → Zeit oder 0 */
+function bahn_rejected_until(): int { $t = (int)setting('bahn_abgewiesen', '0'); return $t > bahn_now() ? $t : 0; }
+function bahn_pause_reset(): void { set_setting('bahn_pause_until', '0'); set_setting('bahn_abgewiesen', '0'); }
+/**
+ * Pause nach einem Fehler; eine längere laufende Pause bleibt. 429/5xx: Retry-After (Sekunden oder Datum), mindestens 5 bzw. 2 Minuten,
+ * höchstens BAHN_SPERRE_MAX. Keine Antwort (Code 0): 60–120 s. 401/403: 24 Stunden mit Hinweis in der Zentrale.
+ */
+function bahn_pause(int $code, string $retry_after = ''): void {
+    $ra = trim($retry_after);
+    $sec = preg_match('/^\d{1,6}$/D', $ra) ? (int)$ra : (preg_match('/^[A-Za-z]{3}, \d\d [A-Za-z]{3} \d{4} \d\d:\d\d:\d\d GMT$/D', $ra) ? (int)strtotime($ra) - bahn_now() : 0);
+    if ($code === 401 || $code === 403) $sec = BAHN_SPERRE_ABGEWIESEN;
+    elseif ($code === 0) $sec = random_int(60, 120);
+    else $sec = min(BAHN_SPERRE_MAX, max($sec, $code === 429 ? 300 : 120));
+    set_setting('bahn_pause_until', (string)max(bahn_now() + $sec, bahn_paused_until()));
+    if ($code === 401 || $code === 403) set_setting('bahn_abgewiesen', (string)(bahn_now() + $sec));
     error_log('bahn: Quelle antwortet mit ' . $code . ' – Pause ' . $sec . ' s');   // nie die Adresse der Anfrage
 }
 
@@ -127,7 +224,7 @@ function bahn_pause(int $code, string $retry_after): void {
 
 function bahn_cache_key(string $art, array $q): string {
     ksort($q);
-    return hash_hmac('sha256', $art . "\n" . json_encode($q, JSON_UNESCAPED_UNICODE), crypto_key('bahn_mac'));
+    return hash_hmac('sha256', bahn_quelle()['base'] . "\n" . $art . "\n" . json_encode($q, JSON_UNESCAPED_UNICODE), crypto_key('bahn_mac'));
 }
 function bahn_cache_get(string $h): ?array {
     $st = site_db()->prepare('SELECT data FROM bahn_cache WHERE h = ? AND expires > ?'); $st->execute([$h, bahn_now()]);
@@ -141,30 +238,46 @@ function bahn_cache_put(string $h, array $d, int $ttl): void {
             ->execute([$h, json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), bahn_now() + $ttl]);
     } catch (Throwable $e) { error_log('bahn: Zwischenspeicher nicht beschreibbar (' . get_class($e) . ')'); }
 }
-/** abgelaufene Einträge und alte Zähler (täglich aus tasks_cleanup) → Anzahl */
+/** abgelaufene Einträge, vergangene Minutenzähler und Tageszähler von gestern (bei jedem echten Abruf und täglich) → Anzahl */
 function bahn_purge(): int {
     $db = site_db(); $n = 0;
-    $st = $db->prepare('DELETE FROM bahn_cache WHERE expires <= ?'); $st->execute([bahn_now()]); $n += $st->rowCount();
-    $old = (new DateTimeImmutable('@' . (bahn_now() - 2 * 86400)))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d');
-    $st = $db->prepare('DELETE FROM bahn_rate WHERE period < ?'); $st->execute([$old]); $n += $st->rowCount();
+    $run = function (string $sql, array $p) use ($db, &$n) { $st = $db->prepare($sql); $st->execute($p); $n += $st->rowCount(); };
+    $run('DELETE FROM bahn_cache WHERE expires <= ?', [bahn_now()]);
+    $run('DELETE FROM bahn_rate WHERE period < ?', [bahn_period('day')]);
+    $run('DELETE FROM bahn_rate WHERE LENGTH(period) = 16 AND period < ?', [bahn_period('min')]);
     return $n;
 }
 function bahn_delete_user(int $uid): void {
-    site_db()->prepare('DELETE FROM bahn_rate WHERE scope = ? OR scope = ?')->execute(['u' . $uid, 'p' . $uid]);
+    $w = bahn_wer($uid);
+    site_db()->prepare('DELETE FROM bahn_rate WHERE scope = ? OR scope = ? OR scope = ?')->execute(['u' . $w, 'p' . $w, 'v' . $w]);
 }
 
-/** echter Abruf (ohne Zwischenspeicher): Pause, Grenzen, fester Host, strenge Antwort */
-function bahn_http(int $uid, string $path, array $q, bool $plan): array {
-    if (bahn_paused_until()) throw new BahnError('Die Fahrplanquelle macht gerade eine Pause. Bitte versuch es in einigen Minuten noch einmal.');
-    $agent = bahn_agent();
-    bahn_reserve($uid, $plan);
-    $url = 'https://' . BAHN_HOST . $path . '?' . http_build_query($q, '', '&', PHP_QUERY_RFC3986);
-    $r = net_fetch($url, ['agent' => $agent, 'headers' => ['Accept: application/json'], 'max' => BAHN_MAX_BYTES, 'timeout' => BAHN_TIMEOUT, 'connect' => 6,
-        'redirects' => 0, 'schemes' => ['https'], 'ports' => [443], 'host_ok' => fn(string $h) => $h === BAHN_HOST]);
+function bahn_mono(): float { return (float)($GLOBALS['__bahn_mono'] ?? microtime(true)); }
+/** echter Abruf (ohne Zwischenspeicher): Pause, Zeitbudget, Platz, Grenzen, fester Host, strenge Antwort */
+function bahn_http(int $uid, string $path, array $q, string $topf = ''): array {
+    if (bahn_paused_until()) throw new BahnError('Die Fahrplanquelle macht gerade eine Pause. Bitte versuch es später noch einmal.');
+    $quelle = bahn_quelle();
+    if (!$quelle['bereit']) throw new BahnError('Die Fahrplanquelle ist noch nicht eingerichtet – bitte sag dem Team Bescheid.');
+    $agent = $quelle['id'] === 'transitous' || bahn_site_url() !== '' ? bahn_agent() : 'GhostPlaner-Bahn/' . BAHN_VERSION;
+    $start = bahn_mono();
+    $GLOBALS['__bahn_budget'] ??= $start + BAHN_BUDGET;   // gilt für alle Abrufe dieses Seitenaufrufs
+    $rest = min(BAHN_TIMEOUT, $GLOBALS['__bahn_budget'] - $start);
+    if ($rest < 1) throw new BahnError('Die Fahrplanquelle braucht gerade zu lange. Bitte versuch es gleich noch einmal.');
+    $slot = bahn_slot();
+    if (!$slot) throw new BahnError('Gerade laufen mehrere Abfragen – bitte gleich noch einmal versuchen.');
+    try {
+        try { bahn_purge(); } catch (Throwable $e) { error_log('bahn: Aufräumen (' . get_class($e) . ')'); }
+        bahn_reserve($uid, $topf);
+        $url = $quelle['base'] . $path . '?' . http_build_query($q, '', '&', PHP_QUERY_RFC3986);
+        $r = net_fetch($url, ['agent' => $agent, 'headers' => ['Accept: application/json'], 'max' => BAHN_MAX_BYTES, 'timeout' => BAHN_TIMEOUT, 'connect' => 6,
+            'deadline' => microtime(true) + $rest, 'redirects' => 0, 'schemes' => $quelle['lokal'] ? ['http', 'https'] : ['https'], 'ports' => [$quelle['port']],
+            'allow_local' => $quelle['lokal'], 'host_ok' => fn(string $h) => $h === $quelle['host']]);
+    } finally { flock($slot, LOCK_UN); fclose($slot); }
     $code = (int)$r['code'];
-    if ($code === 429 || $code >= 500) {
+    if ($code === 0 || $code === 401 || $code === 403 || $code === 429 || $code >= 500) {
         bahn_pause($code, (string)($r['headers']['retry-after'] ?? ''));
-        throw new BahnError('Die Fahrplanquelle ist gerade überlastet. Bitte versuch es in einigen Minuten noch einmal.');
+        throw new BahnError($code === 429 || $code >= 500 ? 'Die Fahrplanquelle ist gerade überlastet. Bitte versuch es in einigen Minuten noch einmal.'
+            : 'Die Fahrplanquelle ist gerade nicht erreichbar. Bitte versuch es später noch einmal.');
     }
     if ($code === 404) throw new BahnError('Dazu kennt die Quelle nichts (Haltestelle oder Fahrt nicht mehr vorhanden).');
     if ($code !== 200) {
@@ -176,14 +289,13 @@ function bahn_http(int $uid, string $path, array $q, bool $plan): array {
     return $d;
 }
 
-/** Ergebnis aus dem Zwischenspeicher oder frisch abrufen und $parse anwenden */
-function bahn_cached(int $uid, string $art, string $path, array $q, callable $parse): array {
+/** Ergebnis aus dem Zwischenspeicher oder frisch abrufen und $parse anwenden. Gespeichert wird nur, was aus der Antwort stammt. */
+function bahn_cached(int $uid, string $art, string $path, array $q, callable $parse, string $topf = ''): array {
     if (!bahn_enabled()) throw new BahnError('Die Fahrplansuche ist gerade ausgeschaltet.');
     $h = bahn_cache_key($art, $q);
     $c = bahn_cache_get($h);
     if ($c !== null) return $c;
-    if (random_int(1, 50) === 1) try { bahn_purge(); } catch (Throwable $e) { error_log('bahn: Aufräumen (' . get_class($e) . ')'); }
-    $out = $parse(bahn_http($uid, $path, $q, $art === 'plan'));
+    $out = $parse(bahn_http($uid, $path, $q, $art === 'plan' ? 'plan' : $topf));
     bahn_cache_put($h, $out, BAHN_TTL[$art]);
     return $out;
 }
@@ -307,13 +419,17 @@ function bahn_reise(array $legs): ?array {
     $first = $legs[0]; $last = $legs[count($legs) - 1];
     $rt = count(array_filter($rides, fn($r) => $r['echtzeit']));
     return ['format' => 'ghostnode.reise', 'version' => BAHN_REISE_VERSION, 'erzeugt' => bahn_iso(bahn_now(), BAHN_TZ),
-        'quelle' => ['name' => 'Transitous', 'url' => BAHN_SOURCES_URL, 'karte' => '© OpenStreetMap-Mitwirkende', 'karte_url' => BAHN_OSM_URL],
+        'quelle' => bahn_reise_quelle(),
         'von' => $first['ab']['halt'], 'nach' => $last['an']['halt'],
         'abfahrt' => ['soll' => $first['ab']['soll'], 'ist' => $first['ab']['ist']], 'ankunft' => ['soll' => $last['an']['soll'], 'ist' => $last['an']['ist']],
         'dauer_min' => max(0, (int)round((bahn_best($last['an']) - bahn_best($first['ab'])) / 60)),
         'umstiege' => count(array_filter($rides, fn($r) => isset($r['umstieg']))),
         'echtzeit' => $rt === count($rides) ? 'voll' : ($rt ? 'teilweise' : 'keine'),
         'ausfall' => (bool)array_filter($rides, fn($r) => $r['ausfall']), 'abschnitte' => $legs];
+}
+function bahn_reise_quelle(): array {
+    $q = bahn_quelle();
+    return ['name' => $q['name'], 'url' => $q['nennung_url'], 'hinweis' => $q['nennung'], 'karte' => '© OpenStreetMap-Mitwirkende', 'karte_url' => BAHN_OSM_URL];
 }
 function bahn_itinerary(array $it): ?array {
     $legs = [];
@@ -334,9 +450,9 @@ function bahn_itinerary(array $it): ?array {
 function bahn_halt_label(string $name, string $ort): string { return $ort === '' || mb_stripos($name, $ort) !== false ? $name : $name . ', ' . $ort; }
 
 /** Haltestellensuche → [['id', 'name' (Anzeige), 'zone', 'lat', 'lon', 'art' => Verkehrsmittel-Namen]] */
-function bahn_halte(int $uid, string $text): array {
+function bahn_halte(int $uid, string $text, bool $vorschlag = false): array {
     $text = bahn_str($text, 80);
-    if (mb_strlen($text) < 2) return [];
+    if (mb_strlen($text) < ($vorschlag ? 3 : 2)) return [];
     $q = ['text' => mb_strtolower($text), 'type' => 'STOP', 'numResults' => 8, 'language' => 'de'];
     return bahn_cached($uid, 'halte', '/api/v1/geocode', $q, function (array $d): array {
         $out = []; $seen = [];
@@ -355,7 +471,7 @@ function bahn_halte(int $uid, string $text): array {
                 'lon' => bahn_num($m['lon'] ?? null, -180, 180), 'art' => array_slice($modes, 0, 4)];
         }
         return $out;
-    });
+    }, $vorschlag ? 'vor' : '');
 }
 /** Halt fürs Formular einpacken bzw. prüfen (keine Geheimnisse, nur öffentliche Angaben) */
 function bahn_token(array $h): string { return rtrim(strtr(base64_encode((string)json_encode(['i' => $h['id'], 'n' => $h['name'], 'z' => $h['zone']], JSON_UNESCAPED_UNICODE)), '+/', '-_'), '='); }
@@ -377,8 +493,10 @@ function bahn_wahl(int $uid, array $in, string $feld, string $was): array {
     foreach (array_slice(is_array($in[$feld . '_liste'] ?? null) ? $in[$feld . '_liste'] : [], 0, 8) as $t) if ($h = bahn_untoken($t)) $weitere[] = $h;
     $tok = bahn_untoken($s($feld . '_token'));
     if ($tok && $tok['name'] === $text) {
+        $ids = array_column($weitere, 'id');
+        if (!in_array($tok['id'], $ids, true)) return ['halt' => $tok, 'weitere' => []];   // Liste gehört nicht zu diesem Halt → verwerfen
         $w = bahn_untoken($s($feld . '_wahl'));
-        return ['halt' => $w ?: $tok, 'weitere' => $weitere];
+        return ['halt' => $w && in_array($w['id'], $ids, true) ? $w : $tok, 'weitere' => $weitere];
     }
     $treffer = bahn_halte($uid, $text);
     if (!$treffer) throw new BahnError('Zu „' . $text . '“ gibt es keine Haltestelle. Versuch es mit Ort und Name.');
@@ -444,7 +562,7 @@ function bahn_verbindungen(int $uid, array $von, array $nach, int $ts, array $o,
 function bahn_tafel(int $uid, array $halt, int $ts, bool $ankunft = false): array {
     $q = ['stopId' => $halt['id'], 'n' => 20, 'time' => gmdate('Y-m-d\TH:i:00\Z', $ts - ($ts % 60)), 'arriveBy' => $ankunft ? 'true' : 'false',
         'direction' => 'LATER', 'language' => 'de'];
-    return bahn_cached($uid, 'tafel', '/api/v6/stoptimes', $q, function (array $d) use ($ankunft, $halt): array {
+    $t = bahn_cached($uid, 'tafel', '/api/v6/stoptimes', $q, function (array $d) use ($ankunft): array {
         if (!is_array($d['stopTimes'] ?? null)) throw new BahnError('Die Fahrplanquelle hat eine unbrauchbare Antwort geschickt.');
         $kind = $ankunft ? 'arrival' : 'departure';
         $rows = [];
@@ -462,8 +580,10 @@ function bahn_tafel(int $uid, array $halt, int $ts, bool $ankunft = false): arra
                 'hinweise' => bahn_hinweise((array)($s['place']['alerts'] ?? []))];
         }
         $name = is_array($d['place'] ?? null) ? bahn_str($d['place']['name'] ?? '', 120) : '';
-        return ['halt' => ['name' => $name ?: $halt['name']] + $halt, 'ankunft' => $ankunft, 'zeilen' => $rows];
+        return ['name' => $name, 'zeilen' => $rows];
     });
+    // Angaben aus dem Formular erst hier – nie in den gemeinsamen Zwischenspeicher
+    return ['halt' => ['name' => $t['name'] ?: $halt['name']] + $halt, 'ankunft' => $ankunft, 'zeilen' => $t['zeilen']];
 }
 
 /** eine einzelne Fahrt neu laden → Abschnitt (art „fahrt“) mit allen Halten */
@@ -502,7 +622,7 @@ function bahn_ics(array $reise): string {
             . 'Ab ' . $l['ab']['halt']['name'] . $gl($l['ab']) . "\nAn " . $l['an']['halt']['name'] . $gl($l['an']) . "\n"
             . (isset($l['umstieg']) ? 'Umstieg davor: ' . ($l['umstieg']['zeit_ist_min'] ?? $l['umstieg']['zeit_soll_min']) . " Minuten\n" : '')
             . ($l['echtzeit'] ? 'Stand mit Echtzeitdaten vom ' : 'Nur Fahrplan, Stand ') . (new DateTimeImmutable($reise['erzeugt']))->format('d.m.Y H:i') . "\n"
-            . 'Fahrplandaten: Transitous ' . BAHN_SOURCES_URL . ', © OpenStreetMap-Mitwirkende';
+            . 'Fahrplandaten: ' . trim(($reise['quelle']['hinweis'] ?? $reise['quelle']['name']) . ' ' . $reise['quelle']['url']) . ', © OpenStreetMap-Mitwirkende';
         $ev = ['BEGIN:VEVENT', 'UID:' . sha1($l['fahrt_id'] . '|' . $l['ab']['soll'] . '|' . $l['ab']['halt']['id']) . '@ghostplaner',
             'DTSTAMP:' . gmdate('Ymd\THis\Z', bahn_now()),
             'DTSTART:' . bahn_ics_utc($l['ab']['ist'] ?? $l['ab']['soll']), 'DTEND:' . bahn_ics_utc($l['an']['ist'] ?? $l['an']['soll']),

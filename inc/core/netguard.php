@@ -71,7 +71,7 @@ function net_url_ok(string $url, array $o = []): bool { try { net_target($url, $
 /**
  * Sicherer Abruf → ['code', 'headers' (Kleinbuchstaben), 'body', 'error', 'url' (letztes Ziel), 'type'].
  * Optionen: method (GET|HEAD|POST), headers, body, max (Byte, Standard 5 MB), timeout (s), connect (s), redirects (Standard 3),
- * agent, allow_local (nur Tests), ports, schemes, host_ok (fn(host): bool, gilt für jeden Sprung). Fehler stehen in 'error' (code 0), es wird nichts geworfen.
+ * deadline (microtime, ab hier kein Abruf mehr; begrenzt die Zeit nach der Namensauflösung), agent, allow_local, ports, schemes, host_ok (fn(host): bool, gilt für jeden Sprung). Fehler stehen in 'error' (code 0), es wird nichts geworfen.
  */
 function net_fetch(string $url, array $o = []): array {
     $method = strtoupper((string)($o['method'] ?? 'GET'));
@@ -80,6 +80,11 @@ function net_fetch(string $url, array $o = []): array {
     for ($hop = 0; $hop <= $hops; $hop++) {
         try { [$scheme, $host, $port, $ip] = net_target($url, $o); }
         catch (NetGuardError $e) { return ['code' => 0, 'headers' => [], 'body' => '', 'error' => $e->getMessage(), 'url' => $url, 'type' => '']; }
+        if (isset($o['deadline'])) {   // Gesamtzeit samt Namensauflösung
+            $left = (int)(((float)$o['deadline'] - microtime(true)) * 1000);
+            if ($left < 200) return ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Zeitüberschreitung.', 'url' => $url, 'type' => ''];
+            if (defined('CURLOPT_TIMEOUT_MS')) $o['curl'] = [CURLOPT_TIMEOUT_MS => $left, CURLOPT_CONNECTTIMEOUT_MS => min($left, (int)($o['connect'] ?? 8) * 1000)] + (array)($o['curl'] ?? []);
+        }
         $r = isset($GLOBALS['__net_http']) ? (array)($GLOBALS['__net_http'])($method, $url, $ip, (array)($o['headers'] ?? []), (string)($o['body'] ?? ''))
             : net_curl($method, $url, $host, $port, $ip, $o, $max);
         $r += ['code' => 0, 'headers' => [], 'body' => '', 'error' => ''];

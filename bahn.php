@@ -19,7 +19,7 @@ $in = fn(string $k, string $def = '') => is_string($_POST[$k] ?? null) ? $_POST[
 $now = (new DateTimeImmutable('@' . bahn_now()))->setTimezone(new DateTimeZone(BAHN_TZ));
 $act = '';
 $error = ''; $tafelFehler = '';
-$suche = null; $tafel = null; $fahrt = null;
+$suche = null; $tafel = null; $fahrt = null; $tafelZeit = 0;
 $halte = ['von' => null, 'nach' => null, 'halt' => null];
 $weitere = ['von' => [], 'nach' => [], 'halt' => []];
 
@@ -33,7 +33,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $out = ['halte' => []];
         try {
             if (!$may) throw new BahnError('Kein Zugang.');
-            foreach (bahn_halte($uid, $in('q')) as $x) $out['halte'][] = ['name' => $x['name'], 'token' => bahn_token($x), 'art' => implode(', ', $x['art'])];
+            foreach (bahn_halte($uid, $in('q'), true) as $x) $out['halte'][] = ['name' => $x['name'], 'token' => bahn_token($x), 'art' => implode(', ', $x['art'])];
         } catch (BahnError $e) { $out = ['error' => $e->getMessage()]; }
         json_guard_clean();
         if (isset($out['error'])) http_response_code(422);
@@ -64,7 +64,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         } elseif ($act === 'tafel') {
             $w = bahn_wahl($uid, $_POST, 'halt', 'eine Haltestelle');
             $halte['halt'] = $w['halt']; $weitere['halt'] = $w['weitere'];
-            $tafel = bahn_tafel($uid, $w['halt'], bahn_zeit($in('t_datum'), $in('t_uhr'), $w['halt']['zone']), $in('t_art') === 'an');
+            $tafelZeit = bahn_zeit($in('t_datum'), $in('t_uhr'), $w['halt']['zone']);
+            $tafel = bahn_tafel($uid, $w['halt'], $tafelZeit, $in('t_art') === 'an');
         } elseif ($act === 'fahrt') {
             $fahrt = bahn_fahrt($uid, $in('fahrt_id'));
         }
@@ -171,6 +172,7 @@ $fahrtHtml = function (array $l, ?string $bezug, bool $knopf) use ($h, $zeit, $s
 $optionen = bahn_optionen($_POST);
 $datum = $in('datum', $now->format('Y-m-d')); $zt = $in('uhr', $now->format('H:i'));
 $ready = bahn_enabled();
+$quelle = bahn_quelle();
 $css = (int)@filemtime(__DIR__ . '/assets/css/bahn.css');
 $js = (int)@filemtime(__DIR__ . '/assets/js/bahn.js');
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -249,10 +251,11 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/bahn.js');
 
         <?php if ($tafel): ?>
         <section class="bp-card sz-xl" id="bp-ergebnis" aria-label="Abfahrtstafel">
-            <h2><?php echo $tafel['ankunft'] ? 'Ankünfte' : 'Abfahrten'; ?>: <span data-no-i18n><?php echo $h($tafel['halt']['name']); ?></span></h2>
+            <?php $bezug = bahn_iso($tafelZeit, $tafel['halt']['zone']); // angefragter Tag ?>
+            <h2><?php echo $tafel['ankunft'] ? 'Ankünfte' : 'Abfahrten'; ?>: <span data-no-i18n><?php echo $h($tafel['halt']['name']); ?> · <?php echo $h($tag($bezug)); ?></span></h2>
             <?php if (!$tafel['zeilen']): ?><p>Zu dieser Zeit ist nichts eingetragen.</p><?php else: ?>
             <ul class="bp-tafel">
-                <?php $bezug = $tafel['zeilen'][0]['punkt']['soll']; foreach ($tafel['zeilen'] as $z): ?>
+                <?php foreach ($tafel['zeilen'] as $z): ?>
                 <li>
                     <span class="bp-t-zeit"><?php echo $zeit($z['punkt'], $bezug); ?></span>
                     <span class="bp-t-linie"><b data-no-i18n><?php echo $h($z['linie']); ?></b> <span class="bp-note"><?php echo $h($z['verkehrsmittel']); ?></span></span>
@@ -326,8 +329,8 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/bahn.js');
     <div class="bp-grid">
         <div class="bp-card sz-xl">
             <h2>Quelle</h2>
-            <p>Fahrplandaten: <a href="<?php echo $h(BAHN_SOURCES_URL); ?>" rel="noopener noreferrer" target="_blank">Transitous und seine Datenquellen</a> · Karten- und Wegedaten <a href="<?php echo $h(BAHN_OSM_URL); ?>" rel="noopener noreferrer" target="_blank">© OpenStreetMap-Mitwirkende</a>. Alle Angaben ohne Gewähr.</p>
-            <p class="bp-note">An Transitous fragt unser Server nach Start, Ziel und Zeit – ohne dein Konto und ohne deine IP-Adresse. <a href="datenschutz.php#bahn">Datenschutz</a></p>
+            <p>Fahrplandaten: <?php if ($quelle['nennung_url'] !== ''): ?><a href="<?php echo $h($quelle['nennung_url']); ?>" rel="noopener noreferrer" target="_blank"><?php echo $h($quelle['nennung']); ?></a><?php else: ?><span data-no-i18n><?php echo $h($quelle['nennung']); ?></span><?php endif; ?> · Karten- und Wegedaten <a href="<?php echo $h(BAHN_OSM_URL); ?>" rel="noopener noreferrer" target="_blank">© OpenStreetMap-Mitwirkende</a>. Alle Angaben ohne Gewähr.</p>
+            <p class="bp-note"><?php echo $quelle['id'] === 'eigen' ? 'Unser Server fragt unseren eigenen Fahrplanserver nach Start, Ziel und Zeit' : 'An Transitous fragt unser Server nach Start, Ziel und Zeit'; ?> – ohne dein Konto und ohne deine IP-Adresse. <a href="datenschutz.php#bahn">Datenschutz</a></p>
         </div>
     </div>
 </main>

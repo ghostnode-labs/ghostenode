@@ -30,6 +30,8 @@ function err(callable $f): string { try { $f(); return ''; } catch (Throwable $e
 $calls = fn() => count($GLOBALS['BAHN_FAKE']['log']);
 $NOW = (new DateTimeImmutable('2026-12-25 15:00', new DateTimeZone('Europe/Berlin')))->getTimestamp();
 $GLOBALS['__bahn_now'] = $NOW;
+$GLOBALS['__bahn_mono'] = 1000.0;   // Zeitbudget je Seitenaufruf: steht im Test still
+foreach (['GN_BAHN_URL', 'GN_BAHN_HINWEIS', 'GN_BAHN_HINWEIS_URL'] as $v) putenv($v . '=');
 
 // ---- Migration und Rechte
 $db = site_db();
@@ -53,6 +55,10 @@ $M = $mk('Mem', ['planer.use']); $M2 = $mk('Mzw', ['planer.use']); $X = $mk('Non
 $u = fn(int $id) => user_load($id);
 t(bahn_may($u($M)) && !bahn_may($u($X)) && !bahn_may(null) && !bahn_may(['preview' => true] + $u($M)), 'nur eigenes Konto mit planer.use, nie Ansicht als Rolle');
 
+// ---- ausgeliefert aus
+t(!bahn_enabled() && err(fn() => bahn_halte($M, 'Köln Hbf')) !== '' && $calls() === 0, 'ohne Einstellung aus: kein Abruf');
+set_setting('bahn_on', '1');
+
 // ---- Kennung und Abruf
 set_setting('site_url', '');
 unset($_SERVER['HTTP_HOST']);
@@ -72,19 +78,25 @@ t($calls() === 1, 'zweite Person, gleicher Begriff: aus dem Zwischenspeicher');
 $row = $db->query('SELECT h, data, expires FROM bahn_cache')->fetch(PDO::FETCH_ASSOC);
 t(preg_match('/^[0-9a-f]{64}$/', $row['h']) && (int)$row['expires'] === $NOW + BAHN_TTL['halte'] && !str_contains($row['data'], (string)$u($M)['username']), 'Speicher: Prüfsumme als Schlüssel, läuft ab, keine Person');
 $cols = fn(string $t) => db_columns($db, $t);
+$scopes = fn() => $db->query('SELECT scope FROM bahn_rate')->fetchAll(PDO::FETCH_COLUMN);
+t(!array_filter($scopes(), fn($x) => !preg_match('/^([upv][0-9a-f]{24}|all|plan|vor)$/', $x)) && is_file(DATA_DIR . '/cache/bahn_salz') && bahn_wer($M) !== bahn_wer($M2), 'Zähler ohne Konto-Nummer (Tagesschlüssel in data/cache)');
 t($cols('bahn_cache') === ['h', 'data', 'expires'] && $cols('bahn_rate') === ['scope', 'period', 'n'], 'Tabellen ohne Zuordnung Person ↔ Strecke');
 t(bahn_halte($M, 'a') === [] && $calls() === 1, 'unter 2 Zeichen kein Abruf');
 
 // Weiterleitung, Größe, unbrauchbar, fremder Host
 $GLOBALS['BAHN_FAKE']['code'] = 302; $GLOBALS['BAHN_FAKE']['headers'] = ['location' => 'http://127.0.0.1/x']; $c = $calls();
 t(err(fn() => bahn_halte($M, 'Weiterleitung')) !== '' && $calls() === $c + 1, 'Weiterleitung wird nicht verfolgt');
+bahn_pause_reset();
 $GLOBALS['BAHN_FAKE']['code'] = 200; $GLOBALS['BAHN_FAKE']['headers'] = []; $GLOBALS['BAHN_FAKE']['raw'] = str_repeat('a', BAHN_MAX_BYTES + 1);
 t(err(fn() => bahn_halte($M, 'riesig')) !== '', 'zu große Antwort verworfen');
+$p = bahn_paused_until() - $NOW; t($p >= 60 && $p <= 120, 'keine brauchbare Antwort (Code 0): Pause 60–120 s');
+bahn_pause_reset();
 $GLOBALS['BAHN_FAKE']['raw'] = '<html>';
 t(err(fn() => bahn_halte($M, 'kaputt')) !== '' && !bahn_paused_until(), 'kein JSON → Fehler');
 $GLOBALS['BAHN_FAKE']['raw'] = null;
 $GLOBALS['__net_resolve'] = fn(string $h) => ['10.0.0.5']; $c = $calls();
 t(err(fn() => bahn_halte($M, 'intern')) !== '' && $calls() === $c, 'Host auf interner Adresse → kein Abruf');
+bahn_pause_reset();
 $GLOBALS['__net_resolve'] = fn(string $h) => ['93.184.216.34'];
 
 // Pause
@@ -98,19 +110,65 @@ t(count(bahn_halte($M, 'nach der Pause')) === 3 && $calls() === $c + 1, 'nach de
 $GLOBALS['BAHN_FAKE']['code'] = 503;
 err(fn() => bahn_halte($M, 'kaputt 503'));
 t(bahn_paused_until() === $NOW + 901 + 120, '5xx: Pause 2 Minuten');
+bahn_pause(429, '1000'); bahn_pause(503); t(bahn_paused_until() === $NOW + 901 + 1000, 'eine längere Pause wird nicht verkürzt');
+bahn_pause_reset(); bahn_pause(503, gmdate('D, d M Y H:i:s', $NOW + 901 + 700) . ' GMT');
+t(bahn_paused_until() === $NOW + 901 + 700, 'Retry-After als Datum');
+bahn_pause_reset();
+foreach ([401, 403] as $code) {
+    $GLOBALS['BAHN_FAKE']['code'] = $code; err(fn() => bahn_halte($M, 'abgewiesen ' . $code));
+    t(bahn_paused_until() === $NOW + 901 + 86400 && bahn_rejected_until() === bahn_paused_until(), $code . ': 24 Stunden Pause, gemerkt');
+    bahn_pause_reset();
+}
 bahn_pause(429, '999999');
 t(bahn_paused_until() === $NOW + 901 + BAHN_SPERRE_MAX, 'Pause höchstens eine Stunde');
 set_setting('bahn_pause_until', '0'); $GLOBALS['BAHN_FAKE']['code'] = 200; $GLOBALS['__bahn_now'] = $NOW;
 
 // Grenzen
 $db->exec('DELETE FROM bahn_rate');
-t(BAHN_LIMITS['all_plan_day'] <= 360 && BAHN_LIMITS['all_day'] <= 2000, 'Tagesgrenzen deutlich unter „hoher Verbrauch“ (720 /plan je 24 h)');
-for ($i = 0; $i < BAHN_LIMITS['u_min']; $i++) bahn_reserve($M, false);
-t(str_contains(err(fn() => bahn_reserve($M, false)), 'Minute') && bahn_used('all', bahn_period('min')) === BAHN_LIMITS['u_min'], 'je Konto je Minute, abgelehnte Buchung zählt nirgends');
+t(BAHN_LIMITS['all_plan_day'] <= 360 && BAHN_LIMITS['all_day'] + BAHN_LIMITS['vor_all_day'] <= 2000, 'Tagesgrenzen deutlich unter „hoher Verbrauch“ (720 /plan je 24 h)');
+for ($i = 0; $i < BAHN_LIMITS['u_min']; $i++) bahn_reserve($M);
+t(str_contains(err(fn() => bahn_reserve($M)), 'Minute') && bahn_used('all', bahn_period('min')) === BAHN_LIMITS['u_min'], 'je Konto je Minute, abgelehnte Buchung zählt nirgends');
+$O = auth_owner_id(); $db->exec('DELETE FROM bahn_rate');
+t(err(function () use ($O) { for ($i = 0; $i <= BAHN_LIMITS['u_min']; $i++) bahn_reserve($O); }) === '' && bahn_used('u' . bahn_wer($O), bahn_period('min')) === 0
+    && bahn_used('all', bahn_period('min')) === BAHN_LIMITS['u_min'] + 1, 'Besitzerin ohne Konto-Grenze, zählt aber gemeinsam');
+t(str_contains(err(function () use ($O) { for ($i = 0; $i < 40; $i++) bahn_reserve($O); }), 'sehr viele'), 'gemeinsame Grenze gilt auch für die Besitzerin');
+file_put_contents(SV_SUPERUSERS_FILE, $u($M2)['username'] . "\n");
+t(bahn_ist_root($u($M2)) && !bahn_ist_root($u($M)) && !bahn_ist_root(['preview' => true] + $u($M2)), 'RootAdmin erkannt, nie in Ansicht als Rolle');
 $db->exec('DELETE FROM bahn_rate');
 bahn_take('plan', bahn_period('day'), 9999); $db->exec("UPDATE bahn_rate SET n = " . BAHN_LIMITS['all_plan_day'] . " WHERE scope = 'plan'");
-t(str_contains(err(fn() => bahn_reserve($M, true)), 'gemeinsame') && bahn_used('u' . $M, bahn_period('day')) === 0 && err(fn() => bahn_reserve($M, false)) === '', 'gemeinsame Grenze für Verbindungssuchen, andere Abrufe weiter');
-$db->exec('DELETE FROM bahn_rate');
+t(str_contains(err(fn() => bahn_reserve($M, 'plan')), 'gemeinsame') && bahn_used('u' . bahn_wer($M), bahn_period('day')) === 0 && err(fn() => bahn_reserve($M)) === '', 'gemeinsame Grenze für Verbindungssuchen, andere Abrufe weiter');
+
+// Vorschläge: eigener Topf, ab 3 Zeichen
+$db->exec('DELETE FROM bahn_rate'); $c = $calls();
+t(bahn_halte($M, 'Ko', true) === [] && $calls() === $c, 'Vorschläge erst ab 3 Zeichen');
+bahn_halte($M, 'vorschlag eins', true);
+t(bahn_used('vor', bahn_period('day')) === 1 && bahn_used('all', bahn_period('day')) === 0 && bahn_used('u' . bahn_wer($M), bahn_period('day')) === 0, 'Vorschläge zählen nur im eigenen Topf');
+$db->exec("UPDATE bahn_rate SET n = 9999 WHERE scope = 'vor'");
+t(err(fn() => bahn_halte($M, 'vorschlag zwei', true)) !== '' && err(fn() => bahn_halte($M, 'normale suche')) === '', 'voller Vorschlags-Topf bremst die Suche nicht');
+
+// Plätze und Zeitbudget
+$db->exec('DELETE FROM bahn_rate'); $c = $calls();
+$held = [bahn_slot(), bahn_slot(), bahn_slot()];
+t(count(array_filter($held)) === 3 && bahn_slot() === null && str_contains(err(fn() => bahn_halte($M, 'kein platz')), 'mehrere') && $calls() === $c && bahn_used('all', bahn_period('day')) === 0, 'höchstens 3 gleichzeitig, ohne Warten und ohne Buchung');
+foreach ($held as $sl) { flock($sl, LOCK_UN); fclose($sl); }
+unset($GLOBALS['__bahn_budget']); $GLOBALS['__bahn_mono'] = 5000.0;
+bahn_halte($M, 'budget eins'); $GLOBALS['__bahn_mono'] = 5011.5; $c = $calls();
+t(str_contains(err(fn() => bahn_halte($M, 'budget zwei')), 'zu lange') && $calls() === $c && !bahn_paused_until(), 'Zeitbudget je Seitenaufruf (' . BAHN_BUDGET . ' s)');
+unset($GLOBALS['__bahn_budget']); $GLOBALS['__bahn_mono'] = 1000.0;
+$r = net_fetch('https://api.transitous.org/x', ['deadline' => microtime(true) - 1]);
+t($r['code'] === 0 && $calls() === $c, 'Frist abgelaufen (auch durch Namensauflösung): kein Abruf');
+t(BAHN_TIMEOUT === 8 && BAHN_PARALLEL === 3, 'Zeitgrenze und Plätze');
+
+// Aufräumen bei jedem echten Abruf, Tagesschlüssel wechselt
+$db->exec('DELETE FROM bahn_rate'); $db->exec('DELETE FROM bahn_cache');
+$db->exec("INSERT INTO bahn_cache (h, data, expires) VALUES ('alt', '[]', 1)");
+$db->exec("INSERT INTO bahn_rate (scope, period, n) VALUES ('ualt', '2026-12-25 13:00', 1), ('ualt', '2026-12-24', 1), ('all', '2026-12-25', 1)");
+bahn_halte($M, 'aufräumen');
+t((int)$db->query("SELECT COUNT(*) FROM bahn_cache WHERE h = 'alt'")->fetchColumn() === 0 && (int)$db->query("SELECT COUNT(*) FROM bahn_rate WHERE scope = 'ualt'")->fetchColumn() === 0
+    && bahn_used('all', '2026-12-25') === 2, 'Abgelaufenes, alte Minuten- und gestrige Tageszähler weg');
+$alt = bahn_wer($M); $GLOBALS['__bahn_now'] = $NOW + 86400;
+t(bahn_wer($M) !== $alt, 'Tagesschlüssel wechselt');
+$GLOBALS['__bahn_now'] = $NOW; $db->exec('DELETE FROM bahn_rate');
 
 // ---- Verbindungen
 $von = ['id' => 'de:1', 'name' => 'Köln Hbf', 'zone' => 'Europe/Berlin']; $nach = ['id' => 'de:2', 'name' => 'Aachen Hbf', 'zone' => 'Europe/Berlin'];
@@ -192,6 +250,11 @@ t(bahn_untoken($tok)['id'] === 'a:1' && bahn_untoken('!!') === null && bahn_unto
 $db->exec('DELETE FROM bahn_rate'); $c = $calls();
 $w = bahn_wahl($M, ['von' => 'Köln Hbf', 'von_token' => $tok], 'von', 'einen Start');
 t($w['halt']['id'] === 'a:1' && $calls() === $c, 'Token gilt ohne neue Suche');
+$tok2 = bahn_token(['id' => 'b:2', 'name' => 'Bonn', 'zone' => 'Europe/Berlin']);
+$w = bahn_wahl($M, ['von' => 'Köln Hbf', 'von_token' => $tok, 'von_liste' => [$tok, $tok2], 'von_wahl' => $tok2], 'von', 'einen Start');
+t($w['halt']['id'] === 'b:2' && count($w['weitere']) === 2, 'Auswahl aus der Trefferliste');
+$w = bahn_wahl($M, ['von' => 'Köln Hbf', 'von_token' => $tok, 'von_liste' => [$tok2], 'von_wahl' => $tok2], 'von', 'einen Start');
+t($w['halt']['id'] === 'a:1' && $w['weitere'] === [], 'Liste ohne den gewählten Halt wird verworfen');
 $w = bahn_wahl($M, ['von' => 'Bonn', 'von_token' => $tok], 'von', 'einen Start');
 t($w['halt']['id'] !== 'a:1' && count($w['weitere']) === 3, 'geänderter Text: neu gesucht, andere Treffer angeboten');
 t(err(fn() => bahn_wahl($M, ['von' => ''], 'von', 'einen Start')) !== '', 'leerer Start');
@@ -199,10 +262,55 @@ t(err(fn() => bahn_wahl($M, ['von' => ''], 'von', 'einen Start')) !== '', 'leere
 // ---- Tafel und Fahrt
 $tf = bahn_tafel($M, $von, $NOW);
 t(count($tf['zeilen']) === 3 && $tf['zeilen'][0]['echtzeit'] && bahn_delay_min($tf['zeilen'][0]['punkt']) === 1 && $tf['halt']['name'] === 'Köln Hbf', 'Abfahrtstafel mit Echtzeit');
+$boese = ['id' => 'de:9', 'name' => 'FREMDER-TEXT', 'zone' => 'Pacific/Auckland'];
+bahn_tafel($M, $boese, $NOW);
+t(!array_filter($db->query('SELECT data FROM bahn_cache')->fetchAll(PDO::FETCH_COLUMN), fn($d) => str_contains($d, 'FREMDER-TEXT') || str_contains($d, '"de:9"')), 'Angaben aus dem Formular stehen nicht im gemeinsamen Speicher');
+t(bahn_tafel($M2, ['name' => 'Ehrlich', 'zone' => 'Europe/Berlin'] + $boese, $NOW)['halt']['zone'] === 'Europe/Berlin', 'Halt-Angaben kommen aus der eigenen Anfrage');
 $f = bahn_fahrt($M, '20261225_22:34_de-DELFI_1');
 t($f['art'] === 'fahrt' && $f['zwischenhalte'] && str_contains(end($GLOBALS['BAHN_FAKE']['log'])[1], 'tripId=20261225_22%3A34_de-DELFI_1'), 'einzelne Fahrt, Kennung kodiert');
 bahn_fahrt($M, 'x&tripId=y#z');
 t(substr_count(end($GLOBALS['BAHN_FAKE']['log'])[1], 'tripId=') === 1 && err(fn() => bahn_fahrt($M, "a\nb")) !== '', 'keine Parameter-Einschleusung');
+
+// ---- Quelle: eigener Server
+foreach (['http://example.org', 'http://10.0.0.1:8080', 'https://127.0.0.2/x y', 'http://localhost:8080', 'http://127.0.0.1', 'https://a:b@example.org', 'https://example.org/?x=1', 'ftp://127.0.0.1:1', "https://example.org\n.evil"] as $bad)
+    if (bahn_basis($bad) !== null) t(false, 'Server-Adresse abgelehnt: ' . $bad);
+t(bahn_basis('http://127.0.0.1:8080/motis/')['lokal'] === true && bahn_basis('https://motis.example.org:8443')['port'] === 8443, 'https oder 127.0.0.1');
+set_setting('bahn_quelle', 'eigen');
+$c = $calls();
+t(!bahn_quelle()['bereit'] && err(fn() => bahn_halte($M, 'ohne adresse')) !== '' && $calls() === $c, 'eigener Server ohne Adresse: nichts');
+set_setting('bahn_url', 'http://127.0.0.1:8080');
+t(!bahn_quelle()['bereit'], 'ohne Lizenzhinweis nicht bereit');
+set_setting('bahn_hinweis', 'Daten: gtfs.de (Testhinweis)'); set_setting('bahn_hinweis_url', 'https://example.org/lizenz');
+$x = bahn_halte($M, 'Köln Hbf');
+t($calls() === $c + 1 && str_starts_with(end($GLOBALS['BAHN_FAKE']['log'])[1], 'http://127.0.0.1:8080/api/v1/geocode?'), 'eigener Server, eigener Zwischenspeicher');
+$r = bahn_verbindungen($M, $von, $nach, $NOW, bahn_optionen([]))['reisen'][0];
+t($r['quelle']['name'] === 'Eigener Fahrplanserver' && $r['quelle']['hinweis'] === 'Daten: gtfs.de (Testhinweis)' && str_contains(str_replace("\r\n ", '', bahn_ics($r)), 'gtfs.de') && !str_contains(bahn_ics($r), 'transitous'), 'Quellenhinweis je Quelle in Reise und ICS');
+$GLOBALS['BAHN_FAKE']['code'] = 302; $GLOBALS['BAHN_FAKE']['headers'] = ['location' => 'https://api.transitous.org/']; $c = $calls();
+err(fn() => bahn_halte($M, 'eigene weiterleitung'));
+t($calls() === $c + 1, 'auch beim eigenen Server keine Weiterleitung');
+$GLOBALS['BAHN_FAKE']['code'] = 200; $GLOBALS['BAHN_FAKE']['headers'] = [];
+putenv('GN_BAHN_URL=https://motis.example.org');
+t(bahn_quelle()['host'] === 'motis.example.org', 'Server-Umgebung geht vor');
+putenv('GN_BAHN_URL=');
+set_setting('bahn_quelle', 'x'); t(bahn_quelle()['id'] === 'transitous', 'nur die feste Liste');
+bahn_pause_reset();
+
+// Zentrale: Adresse nur RootAdmin
+test_2fa_session($A);
+bahn_pause(403);
+admin_bahn_post('bahn_settings', ['on' => '1', 'quelle' => 'eigen', 'url' => 'https://boese.example.org', 'hinweis' => 'x'], current_user(true));
+t(setting('bahn_url') === 'http://127.0.0.1:8080' && setting('bahn_quelle') === 'eigen' && !bahn_paused_until(), 'system.manage wählt die Quelle, ändert aber keine Adresse; Quellwechsel hebt die Pause auf');
+ob_start(); admin_bahn_view(current_user()); $html = (string)ob_get_clean();
+t(!str_contains($html, 'name="url"') && str_contains($html, 'Erst nach Zusage von Transitous einschalten'), 'Zentrale ohne Adressfeld, mit Hinweis');
+test_2fa_session($M2);
+$root2 = current_user(true); $root2['permissions'][] = 'system.manage';
+t(err(fn() => admin_bahn_post('bahn_settings', ['quelle' => 'eigen', 'url' => 'http://evil.example.org', 'hinweis' => 'x'], $root2)) !== '', 'unsichere Adresse abgelehnt');
+admin_bahn_post('bahn_settings', ['quelle' => 'transitous', 'url' => 'https://motis.example.org/', 'hinweis' => 'CC BY', 'hinweis_url' => ''], $root2);
+t(setting('bahn_url') === 'https://motis.example.org' && !bahn_enabled(), 'RootAdmin trägt die Adresse ein');
+bahn_pause(403); ob_start(); admin_bahn_view(current_user(true)); $html2 = (string)ob_get_clean();
+bahn_pause_reset();
+t(str_contains($html2, 'abgewiesen (401/403)'), 'Zentrale zeigt die Abweisung');
+set_setting('bahn_on', '1');
 
 // ---- Schalter, Zentrale, Aufräumen, Löschung, Protokoll
 set_setting('bahn_on', '0'); $c = $calls();
@@ -215,15 +323,15 @@ t(!bahn_enabled(), 'Zentrale schaltet aus');
 admin_bahn_post('bahn_settings', ['on' => '1'], current_user(true));
 ob_start(); admin_bahn_view(current_user()); $html = (string)ob_get_clean();
 t(bahn_enabled() && str_contains($html, 'name="on" value="1" checked') && str_contains($html, 'GhostPlaner-Bahn/1.0 (+https://example.org)'), 'Zentrale zeigt Stand und Kennung');
-$db->exec('DELETE FROM bahn_rate'); bahn_reserve($M, true); bahn_reserve($M2, false);
+$db->exec('DELETE FROM bahn_rate'); bahn_reserve($M, 'plan'); bahn_reserve($M, 'vor'); bahn_reserve($A);
 bahn_delete_user($M);
-t((int)$db->query("SELECT COUNT(*) FROM bahn_rate WHERE scope IN ('u$M', 'p$M')")->fetchColumn() === 0 && bahn_used('u' . $M2, bahn_period('day')) === 1 && isset(kl_schritte()['bahn']), 'Kontolöschung entfernt die Zähler');
+t(!array_filter($scopes(), fn($x) => str_contains($x, bahn_wer($M))) && bahn_used('u' . bahn_wer($A), bahn_period('day')) === 1 && isset(kl_schritte()['bahn']), 'Kontolöschung entfernt die Zähler');
 $GLOBALS['__bahn_now'] = $NOW + 3 * 86400 + 7 * 86400;
 bahn_purge();
 t((int)$db->query('SELECT COUNT(*) FROM bahn_cache')->fetchColumn() === 0 && (int)$db->query('SELECT COUNT(*) FROM bahn_rate')->fetchColumn() === 0, 'Aufräumen leert Speicher und Zähler');
 $GLOBALS['__bahn_now'] = $NOW;
 $logs = (string)@file_get_contents($log);
-foreach (['Köln', 'Aachen', 'de:1', 'tripId', 'Weiterleitung'] as $w) if (str_contains($logs, $w)) t(false, 'Protokoll enthält: ' . $w);
+foreach (['Köln', 'Aachen', 'de:1', 'tripId', 'eiterleitung', 'motis.example', '127.0.0.1:8080'] as $w) if (str_contains($logs, $w)) t(false, 'Protokoll enthält: ' . $w);
 t(!str_contains($logs, 'Warning') && !str_contains($logs, 'Fatal') && !str_contains($logs, 'Deprecated'), 'keine PHP-Meldungen; Protokoll ohne Strecken');
 
 ob_end_flush();

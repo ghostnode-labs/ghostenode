@@ -12,6 +12,7 @@ auth_owner_id() ?: auth_create('betrieb', 'Test-Passwort-123!', 1, 'Test');
 $mem = (int)site_db()->query("SELECT id FROM roles WHERE name = 'Mitglied'")->fetchColumn();
 $anna = auth_create('anna', 'Test-Passwort-123!', $mem, 'Anna');
 set_setting('site_url', 'https://example.org');
+set_setting('bahn_on', '1');
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); chdir(' . var_export($root, true) . ');'
     . ' if (preg_match("#^/assets/[A-Za-z0-9_./-]+$#", $u) && !str_contains($u, "..") && is_file("." . $u)) { $t = ["js" => "text/javascript", "css" => "text/css", "svg" => "image/svg+xml", "json" => "application/json", "webp" => "image/webp", "png" => "image/png"]; header("Content-Type: " . ($t[pathinfo($u, PATHINFO_EXTENSION)] ?? "application/octet-stream")); readfile("." . $u); exit; }'
