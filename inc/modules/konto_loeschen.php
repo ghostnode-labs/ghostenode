@@ -358,7 +358,11 @@ function kl_protokoll_ok(string $uid, string $zeit, string $seit): bool {
  */
 function kl_protokoll_frist(int $server): int {
     $web = (int)ceil(max(1, (int)setting('backup_keep', '7')) * max(5, (int)setting('task_backup_every', '1440')) / 1440);
-    foreach (glob(DATA_DIR . '/backups/*.zip') ?: [] as $f) $web = max($web, (int)ceil((time() - (int)@filemtime($f)) / 86400));
+    foreach (glob(DATA_DIR . '/backups/*.zip') ?: [] as $f) {
+        $alt = (int)@filemtime($f);   // kopierte Dateien wirken frisch: ein älteres Datum im Namen zählt
+        if (preg_match('/_(20\d\d-\d\d-\d\d)_/', basename($f), $m) && ($n = strtotime($m[1])) !== false) $alt = min($alt, $n);
+        $web = max($web, (int)ceil((time() - $alt) / 86400));
+    }
     return max(KL_PROTOKOLL_MIN, $server + $web + 7);
 }
 /** Eintrag anlegen (atomar, nur für den Web-Benutzer lesbar); ein Fehler hält die Löschung nie auf, steht aber im Fehlerprotokoll */

@@ -154,7 +154,7 @@ bk_rt_datenbank() {   # bk_rt_datenbank DUMP.gz → 1 = Dump unbrauchbar
     if ! err=$( [ -z "$BK_RT_FD" ] || exec {BK_RT_FD}>&-   # ein verwaister Client (oder gzip/sed davor) hält die Test-Sperre nicht fest
         { gzip -dc "$dump" | sed -E 's/DEFINER=`[^`]*`@`[^`]*`//g' | (
             cd / && export MYSQL_PWD=$pw MYSQL_HISTFILE=/dev/null &&
-            exec timeout -k 30 3600 runuser -u nobody -- mysql ${BACKUP_RT_SOCKET:+"--socket=$BACKUP_RT_SOCKET"} --protocol=socket --sandbox --binary-mode --local-infile=0 \
+            exec timeout --foreground -k 30 3600 runuser -u nobody -- mysql ${BACKUP_RT_SOCKET:+"--socket=$BACKUP_RT_SOCKET"} --protocol=socket --sandbox --binary-mode --local-infile=0 \
                 -u"$BK_RT_DB" --default-character-set=utf8mb4 "$BK_RT_DB" ); } 2>&1 ); then
         if grep -qE 'ERROR (1227|1419) |log_bin_trust_function_creators|TRIGGER command denied' <<<"$err"; then
             bk_rt_warn "Datenbank nicht vollständig prüfbar: Trigger/Funktionen brauchen Rechte, die der Wegwerf-Benutzer nicht hat (Binärprotokoll)"; return 0

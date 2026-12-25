@@ -75,6 +75,8 @@ t(kl_protokoll_frist(14) === 14 + 420 + 7, 'wöchentliche Webseiten-Backups verl
 set_setting('backup_keep', '7'); set_setting('task_backup_every', '1440');
 @mkdir(DATA_DIR . '/backups', 0700, true); $altzip = DATA_DIR . '/backups/auto_alt_probe.zip'; file_put_contents($altzip, 'x'); touch($altzip, time() - 300 * 86400 + 60);
 t(kl_protokoll_frist(14) === 14 + 300 + 7, 'ein altes vorhandenes Webseiten-Backup verlängert die Frist'); unlink($altzip);
+$altzip = DATA_DIR . '/backups/auto_' . date('Y-m-d', time() - 300 * 86400) . '_0300.zip'; file_put_contents($altzip, 'x');
+t(kl_protokoll_frist(14) >= 14 + 300 + 7, '… auch wenn die Datei frisch kopiert wurde (Datum im Namen)'); unlink($altzip);
 $leer(); kl_protokoll_schreiben(77, '2020-01-01 00:00:00', time() - 99 * 86400); kl_protokoll_schreiben(78, '2020-01-01 00:00:00', time() - 101 * 86400);
 [$rc, $out] = $run('abgleich --tage=21', '');
 t(str_contains($out, "77\t") && !str_contains($out, "78\t") && !glob(kl_protokoll_dir() . '/78-*'), '22 Tage alt bleibt, erst nach 100 Tagen weg: ' . trim($out));
