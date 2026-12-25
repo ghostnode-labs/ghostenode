@@ -42,6 +42,8 @@ const MWH_SOURCES = ['e621' => 'booru', 'e926' => 'booru', 'danbooru' => 'booru'
     'konachan' => 'booru', 'konachannet' => 'booru', 'waifuim' => 'beleg', 'waifupics' => 'beleg', 'eigen' => 'box'];
 const MWH_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'];
 const MWH_SINGLE = 'Zusammen zu groß – einzeln.';
+const MWH_NOT_AGE = 'Der Kanal ist nicht altersbeschränkt – nicht gesendet.';
+const MWH_NEED_OK = 'Bitte den Webhook bearbeiten und bestätigen: Der Kanal ist altersbeschränkt und nur für Erwachsene.';
 const MWH_GONE = 'Der Beitrag ist nicht (mehr) verfügbar oder gesperrt.';
 
 /** Fehler eines einzelnen Bildes; $spaeter = liegt nicht am Bild */
@@ -120,9 +122,11 @@ function mwh_save(array $u, array $in, bool $open): array {
     $active = !empty($in['aktiv']) ? 1 : 0;
     $new = trim((string)($in['url'] ?? ''));
     if ($old === null && $new === '') throw new NsfwError('Bitte die Webhook-Adresse eintragen.');
-    // Pflicht-Haken bei jedem neuen Ziel im 18+-Bereich
-    if ($area === 'nsfw' && ($old === null || $new !== '' || $old['bereich'] !== 'nsfw') && empty($in['alter_ok'])) throw new NsfwError('Bitte bestätigen: Der Kanal ist altersbeschränkt und nur geprüfte Erwachsene haben Zugriff.');
+    // einmalige ausdrückliche Bestätigung je neuem Ziel im 18+-Bereich (mit Zeitpunkt gespeichert)
+    $confirm = $area === 'nsfw' && ($old === null || $new !== '' || $old['bereich'] !== 'nsfw' || (int)$old['alter_ok'] === 0);
+    if ($confirm && empty($in['alter_ok'])) throw new NsfwError('Bitte bestätigen: Der Kanal ist altersbeschränkt und nur geprüfte Erwachsene haben Zugriff.');
     $set = ['name' => $name, 'bereich' => $area, 'absender' => $sender, 'aktiv' => $active, 'updated' => mwh_now()];
+    if ($confirm) $set['alter_ok'] = mwh_now(); elseif ($area !== 'nsfw') $set['alter_ok'] = 0;
     if ($new !== '') {
         $z = mwh_ziel()->parse($new);
         if ($z === null) throw new NsfwError('Das ist keine gültige Discord-Webhook-Adresse (https://discord.com/api/webhooks/…).');
@@ -132,6 +136,12 @@ function mwh_save(array $u, array $in, bool $open): array {
         $set += ['adresse' => crypto_encrypt('medien_webhook', MwhDiscord::full($z)), 'ende' => substr($ref, -4), 'channel_id' => $info['channel'], 'guild_id' => $info['guild'],
             'fehler' => '', 'sperre' => 0, 'takte' => ''];
     } elseif ($active && $old !== null && (int)$old['aktiv'] === 0) $set['fehler'] = '';
+    // prüfbar und nicht altersbeschränkt: schon beim Speichern ablehnen
+    if ($confirm) {
+        $check = $new !== '' ? $z : mwh_target($old);
+        if ($check !== null && mwh_age_check($check, ['channel_id' => (string)($old['channel_id'] ?? ''), 'guild_id' => (string)($old['guild_id'] ?? '')]) === 'nein')
+            throw new NsfwError('Der Kanal ist nicht altersbeschränkt.');
+    }
     $db = site_db();
     if ($old === null) {
         $rows = mwh_rows($uid);
@@ -460,7 +470,7 @@ function mwh_hit(array $h): void {
 }
 
 /**
- * Vor jedem 18+-Versand: Ziel noch da? Meldet der GhostBot den Kanal als nicht altersbeschränkt, wird abgelehnt.
+ * Vor jedem 18+-Versand (und beim Speichern): Ziel noch da? Meldet der GhostBot den Kanal als nicht altersbeschränkt, wird abgelehnt.
  * Der Bot kennt nur Text- und Ankündigungskanäle seiner Server (siteapi „channels“). → ['ok'|'weg'|'nein'|'unklar']
  */
 function mwh_age_check(array $z, array $h): string {
@@ -529,8 +539,8 @@ function mwh_step(int $job, int $hookId, int $uid): void {
     if ($target18) {
         $age = mwh_age_check($z, $h);
         if ($age === 'weg') { mwh_disable($u, $h, 'Discord kennt diesen Webhook nicht mehr – er ist jetzt ausgeschaltet.'); return; }
-        if ($age === 'nein') {
-            $why = 'Der Kanal ist nicht altersbeschränkt – nicht gesendet.';
+        if ($age === 'nein' || ($age === 'unklar' && (int)$h['alter_ok'] === 0)) {   // „nicht prüfbar“ nur mit gespeicherter Bestätigung
+            $why = $age === 'nein' ? MWH_NOT_AGE : MWH_NEED_OK;
             $db->prepare('UPDATE mwh_hooks SET fehler = ? WHERE id = ?')->execute([$why, $hookId]);
             mwh_history($u, $h, 0, false, $why, true);
             mwh_cancel_items('hook_id = ? AND user_id = ?', [$hookId, $uid], $why);
@@ -684,7 +694,8 @@ function mwh_test(array $u, int $id, bool $open): array {
     if ($adult) {
         if (!mwh_gate18($u)) throw new NsfwError('Unbekannter Webhook.');
         $age = mwh_age_check($z, $h);
-        if ($age === 'nein') throw new NsfwError('Der Kanal ist nicht altersbeschränkt – nicht gesendet.');
+        if ($age === 'nein') throw new NsfwError(MWH_NOT_AGE);
+        if ($age === 'unklar' && (int)$h['alter_ok'] === 0) throw new NsfwError(MWH_NEED_OK);
         if ($age === 'unklar') $note = ' Altersbeschränkung des Kanals nicht prüfbar.';
     }
     mwh_hit($h);
@@ -727,6 +738,17 @@ function mwh_api(array $u, string $act, array $in, bool $open): array {
 
 // ---------------------------------------------------------------- Export
 
+/** liegen noch Einträge dieses Kontos vor? (Datenschutzseite) */
+function mwh_has_data(int $uid): bool {
+    foreach (['mwh_hooks', 'mwh_jobs', 'mwh_log'] as $t) {
+        $q = site_db()->prepare('SELECT 1 FROM ' . $t . ' WHERE user_id = ? LIMIT 1');
+        $q->execute([$uid]);
+        $x = $q->fetchColumn(); $q->closeCursor();
+        if ($x) return true;
+    }
+    return false;
+}
+
 /** Datenexport (Mein Bereich): nur der SFW-Teil, nie Adressen – der Rest steht im Export hinter dem Tor (a94_g18_sources) */
 function mwh_export(int $uid): array {
     $q = site_db()->prepare("SELECT name, absender, aktiv, ende, created, used FROM mwh_hooks WHERE user_id = ? AND bereich = 'sfw' ORDER BY pos, id");
@@ -738,14 +760,17 @@ function mwh_export(int $uid): array {
 
 // ---------------------------------------------------------------- Oberfläche (nur ausgeben, wenn mwh_may())
 
-/** Übersetzungen der 18+-Texte aus inc/data/ghost18.tsv – nur in den Datenblock, wenn das Tor offen ist */
-function mwh_i18n18(array $keys): array {
-    require_once __DIR__ . '/ghost18.php';
-    $all = g18_dict();
-    foreach ($all as &$m) $m = array_intersect_key($m, array_flip($keys));
-    return $all;
+/** Übersetzungen (inc/data/medien_webhook.tsv) – nur im Datenblock freigeschalteter Konten; alles nach „//18+“ nur bei offenem Tor */
+function mwh_i18n(bool $open): array {
+    $out = ['en' => [], 'fr' => [], 'ja' => []];
+    foreach (@file(APP_ROOT . '/inc/data/medien_webhook.tsv', FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+        if ($line === '//18+' && !$open) break;
+        if ($line === '' || str_starts_with($line, '//')) continue;
+        $c = array_map('trim', explode("\t", $line));
+        if (count($c) === 4) { $out['en'][$c[0]] = $c[1]; $out['fr'][$c[0]] = $c[2]; $out['ja'][$c[0]] = $c[3]; }
+    }
+    return $out;
 }
-const MWH_T18 = ['Bitte bestätigen: Der Kanal ist altersbeschränkt und nur geprüfte Erwachsene haben Zugriff.', 'Der Kanal ist altersbeschränkt und nur geprüfte Erwachsene haben Zugriff.', 'Der Kanal ist nicht altersbeschränkt – nicht gesendet.', 'Altersbeschränkung des Kanals nicht prüfbar.'];
 
 /** Kasten in der rechten Leiste */
 function mwh_side_html(): string {
@@ -778,7 +803,7 @@ function mwh_card_html(string $class, bool $open): string {
 
 function mwh_assets_html(array $u, bool $open): string {
     $uid = (int)$u['id'];
-    $data = ['hooks' => mwh_list($uid, $open), 'jobs' => mwh_jobs($uid, $open), 'open' => $open, 'textMax' => MWH_TEXT, 'selMax' => MWH_SELECT] + ($open ? ['tag' => 'NSFW', 'i18n' => mwh_i18n18(MWH_T18)] : []);
+    $data = ['hooks' => mwh_list($uid, $open), 'jobs' => mwh_jobs($uid, $open), 'open' => $open, 'textMax' => MWH_TEXT, 'selMax' => MWH_SELECT, 'i18n' => mwh_i18n($open)] + ($open ? ['tag' => 'NSFW'] : []);
     return '<link rel="stylesheet" href="assets/css/medien-webhook.css"><script type="application/json" id="mwhData">'
         . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script><script src="assets/js/medien-webhook.js"></script>';
 }

@@ -1499,6 +1499,7 @@ function site_migrate(PDO $db): void {
                 fehler     TEXT NOT NULL DEFAULT '',
                 sperre     INTEGER NOT NULL DEFAULT 0,
                 takte      TEXT NOT NULL DEFAULT '',
+                alter_ok   INTEGER NOT NULL DEFAULT 0,
                 created    INTEGER NOT NULL DEFAULT 0,
                 updated    INTEGER NOT NULL DEFAULT 0
             );

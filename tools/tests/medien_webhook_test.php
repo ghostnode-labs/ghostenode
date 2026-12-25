@@ -294,6 +294,28 @@ t(count($sent) === 1 && str_contains(mwh_jobs($F, true)[0]['hinweis'], 'nicht pr
 $asked = []; $sent = []; $tick(); $send([$T1], [$hS]); mwh_run($F);
 t($asked === [] && count($sent) === 1, 'SFW-Ziel: keine Bot-Frage');
 
+// ---- Bestätigung bei „nicht prüfbar“: einmal beim Anlegen, mit Zeitpunkt gespeichert
+$at = fn(int $id) => (int)mwh_row($F, $id, true)['alter_ok'];
+$first = $at($hN);
+t($first > 0 && $at($hS) === 0, 'Bestätigung mit Zeitpunkt gespeichert (nur 18+-Ziel)');
+$tick(); mwh_save($uF, ['id' => $hN, 'name' => 'Zauberwald', 'bereich' => 'nsfw', 'aktiv' => 1], true);
+t($at($hN) === $first, 'Umbenennen verlangt sie nicht erneut');
+$db->prepare('UPDATE mwh_hooks SET alter_ok = 0 WHERE id = ?')->execute([$hN]);
+$bot['channels'] = []; $sent = []; $tick(); $send([$T1], [$hN]); mwh_run($F);
+t($sent === [] && mwh_jobs($F, true)[0]['offen'] === 0 && str_contains(mwh_jobs($F, true)[0]['grund'], 'bestätigen'), 'nicht prüfbar ohne gespeicherte Bestätigung: nicht gesendet');
+t(str_contains(err(fn() => mwh_test($uF, $hN, true)), 'bestätigen') && $sent === [], 'auch keine Testnachricht');
+t(err(fn() => mwh_save($uF, ['id' => $hN, 'name' => 'Zauberwald', 'bereich' => 'nsfw', 'aktiv' => 1], true)) !== '' && $at($hN) === 0, 'Bearbeiten ohne Haken abgelehnt');
+$tick(); mwh_save($uF, ['id' => $hN, 'name' => 'Zauberwald', 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true);
+$sent = []; $send([$T1], [$hN]); mwh_run($F);
+t($at($hN) === $clock && count($sent) === 1, 'mit Bestätigung: gesendet');
+$bot['channels'] = [['id' => '900000000000004321', 'name' => 'x', 'nsfw' => false]];
+$n0 = count(mwh_rows($F));
+t(err(fn() => mwh_save($uF, ['name' => 'Offen', 'url' => $urlN, 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true)) === 'Der Kanal ist nicht altersbeschränkt.' && count(mwh_rows($F)) === $n0, 'prüfbar und nicht altersbeschränkt: Anlegen abgelehnt');
+t(err(fn() => mwh_save($uF, ['id' => $hS, 'name' => 'Allgemein 2', 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true)) !== '' && mwh_row($F, $hS, true)['bereich'] === 'sfw', 'auch beim Wechsel auf den 18+-Bereich');
+$sent = []; $tick(); $send([$T1], [$hN]); mwh_run($F);
+t($sent === [], 'und später beim Senden, trotz Bestätigung');
+$bot['channels'] = [];
+
 // ---------- Abbrechen, Not-Aus, Entzug, Tor, Tagesgrenze
 $sent = []; $tick();
 $job = $send([$T1], [$hS])['job'];
@@ -375,8 +397,16 @@ t(str_contains($ex, 'medien_webhooks') && str_contains($ex, 'Allgemein 2') && !s
 $a = json_encode(a94_collect($F, $vids[$F]), JSON_UNESCAPED_UNICODE);
 t(str_contains($a, 'Zauberwald') && !str_contains($a, 'gcm:') && !str_contains($a, 'Geheim'), '18+-Export hinter dem Tor: Einträge ohne Adresse');
 t(!preg_match('/altersbeschränkt|Erwachsene|NSFW/u', (string)file_get_contents($root . '/assets/js/medien-webhook.js')), 'öffentliches Skript ohne 18+-Texte');
-t(!preg_match('/altersbeschränkt|geprüfte Erwachsene haben Zugriff/u', (string)file_get_contents($root . '/assets/js/site-dict.js')) || str_contains((string)file_get_contents($root . '/assets/js/site-dict.js'), 'Webhooks') === false
-    || !str_contains((string)file_get_contents($root . '/assets/js/site-dict.js'), 'Der Kanal ist altersbeschränkt und nur geprüfte Erwachsene'), 'öffentliches Wörterbuch ohne die 18+-Texte der Webhooks');
+$dict = (string)file_get_contents($root . '/assets/js/site-dict.js');
+$mine = mwh_i18n(true)['en'];
+$publicTsv = '';
+foreach (glob($root . '/assets/i18n/*.tsv') as $f) $publicTsv .= file_get_contents($f);
+$leak = array_values(array_filter(array_keys($mine), fn($k) => str_contains($dict, json_encode($k, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ':')));
+t(count($mine) > 40 && $leak === [] && !str_contains($publicTsv, 'Meine Webhooks') && !str_contains($dict, 'Meine Webhooks') && !str_contains($dict, 'An Webhook senden') && !str_contains($dict, 'Für Webhook auswählen'),
+    'nichts davon im öffentlichen Wörterbuch' . ($leak ? ': ' . implode(' | ', $leak) : ''));
+t(isset($mine['An Webhook senden']) && isset($mine['Der Kanal ist nicht altersbeschränkt – nicht gesendet.']) && !isset(mwh_i18n(false)['en']['Der Kanal ist nicht altersbeschränkt – nicht gesendet.']) && isset(mwh_i18n(false)['en']['An Webhook senden']), 'eigene Übersetzungen, 18+-Teil nur bei offenem Tor');
+t(!str_contains((string)file_get_contents($root . '/inc/data/ghost18.tsv'), 'Webhook'), 'auch nicht im 18+-Wörterbuch für alle mit Tor');
+foreach (['nsfw.js', 'medien.js', 'medien-leisten.js', 'medien-ablage.js', 'medien-box.js'] as $js) if (preg_match('/webhook|mwh/i', (string)file_get_contents($root . '/assets/js/' . $js))) t(false, $js . ' verrät die Funktion');
 
 // ---------- Seite über den eingebauten Server (mit derselben Attrappe im Server-Prozess)
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
@@ -386,7 +416,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' $GLOBALS["__net_resolve"] = fn($h) => ["93.184.216.34"]; $GLOBALS["__net_http"] = fn() => ["code" => 200, "headers" => [], "body" => json_encode(["channel_id" => "900000000000009999", "guild_id" => "800000000000000001"])];'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
-    . ' if ($u !== "/medien.php") { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1);');
+    . ' if (!in_array($u, ["/medien.php", "/datenschutz.php"], true)) { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1);');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes);
 for ($k = 0; $k < 50 && !@fsockopen('127.0.0.1', $port); $k++) usleep(100000);
@@ -431,6 +461,15 @@ try {
         t(true, "$who ($mode): alle Aktionen wie eine unbekannte");
     }
     set_setting('media_mode_' . $F, 'sfw');
+    // Datenschutz: nur angemeldet mit Recht oder mit noch gespeicherten Einträgen
+    $ds = fn(string $jar) => req('/datenschutz.php', $jar);
+    $says = fn(array $r) => str_contains($r['body'], 'an eigene Webhooks') || str_contains($r['body'], 'your own webhooks');
+    foreach (['Gast' => '', 'ohne Recht' => $jH, 'RootAdmin ohne Einzelrecht' => $jS] as $who => $jar) { $r = $ds($jar); t($r['code'] === 200 && strlen($r['body']) > 5000 && !$says($r), "Datenschutz, $who: nichts davon"); }
+    $r = $ds($jF);
+    t($says($r) && str_contains($r['body'], 'an eigene Webhooks') && str_contains($r['body'], 'your own webhooks'), 'Datenschutz, mit Recht: beschrieben (deutsch und englisch)');
+    uperm_revoke($u($oid), $F, $P, $web); $jF = $login($F);
+    t(count(mwh_rows($F)) > 0 && $says($ds($jF)), 'Recht entzogen, Einträge noch da: weiter beschrieben');
+    uperm_grant($u($oid), $F, $P, null, '', $web); $jF = $login($F);
     $x = req('/medien.php', $jF, ['act' => 'wh_save', 'name' => 'csrf', 'url' => $urlS, 'bereich' => 'sfw'], false);
     t($x['code'] === 403 && !str_contains(json_encode(mwh_rows($F)), 'csrf'), 'CSRF: ohne Token abgelehnt');
     $x = req('/medien.php', $jF, ['act' => 'wh_save', 'name' => 'per Seite', 'url' => $urlS, 'bereich' => 'sfw', 'aktiv' => 1]);
