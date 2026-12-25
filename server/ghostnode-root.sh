@@ -200,8 +200,9 @@ ${b}Einstellungen${z}
   sso [status|admin-sync]   GhostID-Anmeldung der Dienste · RootAdmin → Admin jetzt abgleichen (sonst alle 10 min)
   avatare [status|sync]     Profilbilder der Webseite → Mastodon + Gameserver-Panel (GhostNode ist die einzige Quelle; sonst automatisch)
   bann [status|sync]        GhostNode-Bann → Mastodon: sperren/entsperren, Löschung nach der Frist (sonst automatisch jede Minute)
-  konto-dienste [status|an|aus|sync|pad NUMMER]   gelöschte Konten auch in GhostCloud, GhostChat, GhostSocials, … löschen (sonst automatisch jede
+  konto-dienste [status|an [--nur=NR,NR]|aus|sync|pad NUMMER]   gelöschte Konten auch in GhostCloud, GhostChat, GhostSocials, … löschen (sonst automatisch jede
                             Minute); an|aus: Freigabe auf diesem Server (ohne sie wird nie gelöscht; eine Rückspielung der Datenbank nimmt sie weg);
+                            an --nur=…: Probelauf, 24 Stunden nur für diese (höchstens 5) Konten;
                             pad: Block-Schlüssel eines GhostPad-Kontos zum Archivieren von Hand
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
@@ -1146,7 +1147,7 @@ case "$CMD" in
     sso) sso_cmd ;;
     avatare|avatar|profilbilder) avs_cmd "${ARGS[0]:-status}" ;;   # 9.6: Profilbilder → Mastodon/Panel (Block „gn-avatar“)
     bann|banne) bann_cmd "${ARGS[0]:-status}" ;;   # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“)
-    konto-dienste) kdl_cmd "${ARGS[0]:-status}" "${ARGS[1]:-}" ;;   # Kontolöschung in den Diensten (Block „gn-kontodienste“)
+    konto-dienste) kdl_cmd "${ARGS[0]:-status}" "${ARGS[@]:1}" ;;   # Kontolöschung in den Diensten (Block „gn-kontodienste“)
     pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
     pelican|panel) cmd_pelican ;;
     wings|wing|knoten) cmd_wings ;;   # 🎮 zweiter Knoten „nur Wings“ (Block „gn-wings“)

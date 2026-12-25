@@ -333,8 +333,46 @@ $s3 = $mitSoz('selma'); kdl_ack(['done' => [(int)array_column($rows($s3), 'id', 
 $s4 = $mk('silke'); $db->prepare("INSERT INTO sozapi_fp (uid, fp, ts) VALUES (?, '{}', 0)")->execute([$s4]); $db->exec('DELETE FROM users WHERE id = ' . $s4); set_setting('sozapi_cursor', '999999999'); sozapi_reconcile();
 t($meld($s4) === ['active'] && $rows($s4)[0]['stand'] === 'pruefen' && $rows($s4)[0]['dienst'] === 'mastodon', 'P1: Konto fehlt ohne Löschung: nur gesperrt und zur Prüfung');
 set_setting('kdl_an', '0'); $s5 = $mk('sina'); $db->prepare("INSERT INTO sozapi_fp (uid, fp, ts) VALUES (?, '{}', 0)")->execute([$s5]); $db->exec('DELETE FROM users WHERE id = ' . $s5); set_setting('sozapi_cursor', '999999999'); sozapi_reconcile(); t($meld($s5) === ['deleted'], 'P1: aus: der Abgleich meldet wie bisher');
-$GLOBALS['__kdl_now'] = $T3 + 31 * 86400; t(kdl_sozial_frist($s1) === 0 && kdl_sozial_text($s1) === '' && kdl_sozial_zahl() === 0, 'P1: nach 30 Tagen keine Ankündigung mehr'); $GLOBALS['__kdl_now'] = $T3 + 46 * 86400; kdl_frueher_erfassen(); t(kdl_sozial_zeile($s1) === null && kdl_sozial_zeile($s2) !== null, 'P1: Merker aufgeräumt, die Sperre bleibt gemerkt');
+$GLOBALS['__kdl_now'] = $T3 + 31 * 86400; t(kdl_sozial_frist($s1) === 0 && str_contains(kdl_sozial_text($s1), 'selbst gelöscht, außer') && kdl_sozial_zahl() === 0, 'P1: nach 30 Tagen keine Ankündigung mehr'); $GLOBALS['__kdl_now'] = $T3 + 46 * 86400; kdl_frueher_erfassen(); t(kdl_sozial_zeile($s1) === null && kdl_sozial_zeile($s2) !== null, 'P1: Merker aufgeräumt, die Sperre bleibt gemerkt');
 $me1 = (string)file_get_contents($root . '/me.php'); $ds = (string)file_get_contents($root . '/datenschutz.php');
-t(preg_match('/if \(kdl_sozial_selbst\(\)\): \?>.{0,300}nach 30 Tagen/su', $me1) === 1 && preg_match('/if \(kdl_sozial_selbst\(\)\): \?>.{0,300}nach 30 Tagen/su', $ds) === 1 && str_contains($me1, "kdl_an() && kdl_server()['an'] ?"), 'P1/P5: Löschseite und Datenschutz nennen die 30 Tage, „automatisch“ nur mit beiden Freigaben');
+t(preg_match('/if \(kdl_sozial_selbst\(\)\): \?>.{0,300}nach 30 Tagen/su', $me1) === 1 && preg_match('/if \(kdl_sozial_selbst\(\)\): \?>.{0,300}nach 30 Tagen/su', $ds) === 1 && str_contains($me1, 'kdl_automatisch() ?'), 'P1/P5: Löschseite und Datenschutz nennen die 30 Tage, „automatisch“ nur mit beiden Freigaben');
+
+// ---------- Q2: liegen gebliebene Aufträge fallen auf
+t(str_contains($me1, 'spätestens innerhalb eines Monats') && str_contains($ds, 'spätestens innerhalb eines Monats'), 'Q2: Texte nennen den Monat');
+$db->exec('DELETE FROM konto_dienste'); $db->exec('DELETE FROM konto_dienste_sozial'); @unlink(SV_DIR . '/konto-dienste.json'); $GLOBALS['__kdl_now'] = $Q = time(); set_setting('kdl_an', '0'); set_setting('kdl_bedenkzeit', '24');
+kdl_neu(920001, 'nextcloud'); kdl_neu(920001, 'strip'); kdl_neu(920002, 'matrix'); $qz = fn(int $u, string $d) => array_column($rows($u), null, 'dienst')[$d];
+$GLOBALS['__kdl_now'] = $Q + 15 * 86400 - 60; t(kdl_pruef_zahl($chef) === 0 && !str_contains(admin_kdl_card($chef), 'noch nie ausgeführt'), 'Q2: 14 Tage nach der Bedenkzeit: noch im Rahmen');
+$GLOBALS['__kdl_now'] = $Q + 21 * 86400 + 60; $ck = admin_kdl_card($chef);
+t(kdl_pruef_zahl($chef) === 3 && kdl_pruef_zahl($verw) === 2, 'Q2: danach unter „Offene Aufgaben“, auch bei „aus“; interner Dienst nur für Berechtigte');
+t(str_contains($ck, 'seit 20 Tagen fällig, noch nie ausgeführt') && str_contains($ck, '3 Aufträge liegen'), 'Q2: Karte nennt Alter und Zahl');
+kdl_wartet($qz(920002, 'matrix'), 'läuft'); t(kdl_pruef_zahl($chef) === 2, 'Q2: einmal ausgeführt → nicht mehr überfällig'); kdl_fristen_neu(); kdl_admin($chef, 'kdl_retry', (int)$qz(920002, 'matrix')['id']); t(kdl_pruef_zahl($chef) === 2, 'Q2: … auch nicht nach Pause oder „erneut versuchen“');
+kdl_admin($chef, 'kdl_halt', (int)$qz(920001, 'nextcloud')['id']); t(kdl_pruef_zahl($chef) === 2, 'Q2: angehaltene Aufträge fallen genauso auf');
+
+// ---------- Probelauf: Webseiten-Seite
+$db->exec('DELETE FROM konto_dienste'); $GLOBALS['__kdl_now'] = $Q = time(); set_setting('kdl_an', '1'); foreach ([930001, 930002, 930003, 930005] as $u) kdl_neu($u, 'nextcloud', '', 'loeschung', $u === 930005 ? $Q + 7200 : 1); $db->exec('UPDATE konto_dienste SET halt = 1 WHERE uid = 930003');
+t(array_column(kdl_export([930001]), 'sub') === ['930001'] && count(kdl_export()) === 2, 'Probelauf: Liste nur mit diesen Konten');
+t(array_filter($db->query('SELECT erst, lief, next_try FROM konto_dienste')->fetchAll(PDO::FETCH_NUM), 'array_filter') === [], 'Probelauf: andere Aufträge unverändert, keine Frist verbraucht');
+for ($i = 0; $i < 25; $i++) kdl_neu(931000 + $i, 'nextcloud', '', 'loeschung', 1); $db->exec('UPDATE konto_dienste SET next_try = 5 WHERE uid = 930001'); t(array_column(kdl_export([930001]), 'sub') === ['930001'], 'Probelauf: auch hinter einer langen Warteliste');
+$np = kdl_nur_pruefen([930001, $owner, 939999, 930003, 930005]); t(array_map(fn($q) => $q[0], $np) === [930001 => 'ok', $owner => 'besteht', 939999 => 'unbekannt', 930003 => 'angehalten', 930005 => 'ok'] && str_contains($np[930005][1], 'Bedenkzeit bis'), 'Probelauf: unbekannte, bestehende und angehaltene Konten werden genannt');
+foreach (['', '0', '1,2,3,4,5,6', '1;2', '1,', "1\n", '-1', '1 2'] as $q) t($nein(fn() => kdl_nur_lesen($q)), 'Probelauf: ungültige Liste abgelehnt: ' . json_encode($q)); t(kdl_nur_lesen('7,8,7') === [7, 8], 'Probelauf: doppelte Nummer zählt einmal');
+[$rc, $o] = $cli('konto-dienste.php', ['export', '930002']); t($rc === 0 && array_column(json_decode($o, true)['jobs'], 'sub') === ['930002'], 'Probelauf: Kommandozeile'); [$rc, $o] = $cli('konto-dienste.php', ['export', '']); t($rc === 1 && $o === '', 'Probelauf: leere Liste heißt nie „alle“'); [$rc, $o] = $cli('konto-dienste.php', ['nur', '930001,939999']); t($rc === 0 && str_starts_with($o, "930001\tok\t") && str_contains($o, "\n939999\tunbekannt\t"), 'Probelauf: Stand für die Konsole');
+$info('{"v":1,"an":true,"grund":"","nur":[930001,930002],"bis":' . ($Q + 100) . ',"ts":1}'); $cx = admin_kdl_extra($chef);
+t(str_contains($cx, 'Probelauf für Konto #930001, #930002 bis') && str_contains(admin_kdl_card($chef), 'nur die Konten #930001, #930002') && !kdl_automatisch() && kdl_server()['an'], 'Probelauf: Zentrale zeigt die Konten; Mitgliedern wird kein „automatisch“ versprochen');
+$GLOBALS['__kdl_now'] = $Q + 101; t(!kdl_server()['an'] && str_contains(admin_kdl_extra($chef), 'Probelauf ist nach 24 Stunden beendet'), 'Probelauf: nach Ablauf zeigt die Zentrale „fehlt“'); $GLOBALS['__kdl_now'] = $Q;
+$info('{"v":1,"an":false,"grund":"pause","nur":[],"bis":0,"ts":1}'); t(str_contains(admin_kdl_extra($chef), 'länger als 3 Stunden nicht nachgesehen'), 'Q1: Zentrale nennt den Grund'); $cli('konto-dienste.php', ['freigabe', 'aus', 'pause']); t((int)$db->query("SELECT COUNT(*) FROM event_log WHERE detail LIKE '%3 Stunden nicht nachgesehen%'")->fetchColumn() === 1, 'Q1: Ereignis-Log');
+$info('{"v":1,"an":true,"grund":"","nur":[],"bis":0,"ts":1}'); t(kdl_automatisch(), 'volle Freigabe: automatisch');
+
+// ---------- Q5: GhostSocials – nichts bleibt unbemerkt gesperrt
+$db->exec('DELETE FROM konto_dienste'); $db->exec('DELETE FROM konto_dienste_sozial'); set_setting('kdl_an', '1');
+$x1 = $mitSoz('xenia'); $db->exec("UPDATE konto_dienste SET stand = 'pruefen' WHERE dienst = 'mastodon' AND uid = " . $x1); t(str_contains(admin_kdl_extra($chef), '1 Konto ist dort nur gesperrt'), 'Q5: Karte nennt die Zahl');
+kdl_admin($chef, 'kdl_done', (int)array_column($rows($x1), 'id', 'dienst')['mastodon']); t(kdl_sozial_zeile($x1) === null && kdl_sozial_gesperrt() === 0 && !str_contains(admin_kdl_extra($chef), 'Konto ist dort'), 'Q5: von Hand erledigt → Merker weg');
+kdl_admin($chef, 'kdl_schalter', 24, 'aus'); $x2 = $mitSoz('xaver'); $db->exec("UPDATE konto_dienste SET stand = 'pruefen' WHERE dienst = 'mastodon' AND uid = " . $x2); kdl_admin($chef, 'kdl_done', (int)array_column($rows($x2), 'id', 'dienst')['mastodon']); t(kdl_sozial_frist($x2) > 0, 'Q5: „gelöscht“ bleibt vermerkt – dort läuft die Frist weiter'); set_setting('kdl_an', '1');
+$x3 = $mk('xandra'); $db->exec('DELETE FROM users WHERE id = ' . $x3); $letzt = $mk('ylva');   // vor Migration 43 gelöscht, nichts vermerkt
+set_setting('kdl_an', '0'); $g = sozapi_user_get($x3); t($g['deleted'] === true && $rows($x3) === [], 'Q5: aus: Antwort wie bisher, kein Eintrag'); set_setting('kdl_an', '1');
+$g = sozapi_user_get($x3); t($g['deleted'] === false && $dienste($x3) === ['alle'] && $rows($x3)[0]['stand'] === 'frueher' && kdl_sozial_gesperrt() === 1, 'Q5: an: nur gesperrt → Eintrag zur Entscheidung'); sozapi_user_get($x3); t(count($rows($x3)) === 1 && kdl_export() === [], 'Q5: nichts doppelt, nichts von selbst');
+t(str_contains(admin_kdl_extra($chef), 'in GhostSocials gesperrt, vor der Umstellung gelöscht'), 'Q5: Zentrale nennt den Grund'); kdl_admin($chef, 'kdl_alt', (int)$rows($x3)[0]['id']); t($jobs($x3, 'mastodon') === 1, 'Q5: „jetzt löschen“ legt den Auftrag an');
+sozapi_user_get($letzt + 5000); t($rows($letzt + 5000) === [], 'Q5: nie vergebene Nummer: kein Eintrag'); sozapi_user_get($letzt); t($rows($letzt) === [], 'Q5: bestehendes Konto: kein Eintrag');
+$x4 = $mitSoz('yann'); $db->exec('DELETE FROM konto_dienste WHERE uid = ' . $x4); $db->exec('DELETE FROM konto_dienste_sozial WHERE uid = ' . $x4); sozapi_user_get($x4); t($rows($x4) === [], 'Q5: nach der Einführung gelöscht und fertig: kein neuer Eintrag');
+$db->exec('DELETE FROM konto_dienste_sozial WHERE uid = ' . $x4); t(str_contains(kdl_sozial_text($x4), 'keine Meldung vermerkt'), 'Q5: ohne Vermerk ehrlich gesagt');
 
 echo "\n" . ($n - $fails) . " von $n in Ordnung\n"; exit($fails ? 1 : 0);

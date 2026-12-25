@@ -24,6 +24,7 @@ KDL_BREMSE_F=$CONF_DIR/konto-dienste-bremse.json    # 0600 root: {"k": {Konto-Nu
 KDL_AN_F=$CONF_DIR/konto-dienste.an                 # 0600 root: Freigabe, nur per Konsole. Ohne sie löscht dieser Block nie, egal was die Webseite antwortet. Nie im Backup (ghostnode-backup.sh)
 KDL_PULS_F=$CONF_DIR/konto-dienste-puls.json        # 0600 root: zuletzt in die Datenbank geschriebenes Lebenszeichen (erkennt eine zurückgespielte Datenbank); nie im Backup
 KDL_INFO=/var/lib/ghostnode/konto-dienste.json      # 0640 root:<Web-Benutzer>: Stand der Freigabe für die Zentrale (nur Anzeige)
+KDL_PROBE_S=86400                                   # Probelauf („an --nur=…“): so lange gilt er
 KDL_BK_LOCK=/run/ghostnode-backup.lock              # Sperre von ghostnode-backup
 KDL_BREMSE_N=10                                     # höchstens so viele verschiedene Konten in 24 Stunden
 KDL_ALLE="mailcow nextcloud matrix mastodon pixelfed strip docs pelican postfach vpn"
@@ -39,6 +40,7 @@ c = sys.argv[1]
 def state(f):
     try: d = json.load(open(f, encoding="utf-8")); return d if isinstance(d, dict) else {}
     except Exception: return {}
+PAUSE = 3 * 3600   # so lange darf der letzte Lauf höchstens her sein
 TOL = 300   # so viele Sekunden darf die Uhr abweichen
 def zaehler(f):
     if not os.path.lexists(f): return {}, None
@@ -80,13 +82,14 @@ try:
         if sub not in z:
             if len(z) >= mx: sys.exit(3)
             z[sub] = now; put(f, {"k": z, "uhr": u})
-    elif c in ("uhr", "uhrneu"):   # uhr DATEI JETZT START LAUFZEIT → Exit 0 = Uhr glaubhaft (gemerkt), 4 = gesprungen, 1 = nicht lesbar · uhrneu: aktuelle Uhr gilt
+    elif c in ("uhr", "uhrneu"):   # uhr DATEI JETZT START LAUFZEIT → Exit 0 = Uhr glaubhaft (gemerkt), 4 = gesprungen, 5 = letzter Lauf länger als 3 Stunden her, 1 = nicht lesbar · uhrneu: aktuelle Uhr gilt
         f, now, boot, up = sys.argv[2], int(sys.argv[3]), sys.argv[4], int(sys.argv[5]); z, u = zaehler(f)
         if c == "uhrneu": z = {k: min(v, now) for k, v in z.items()}
         else:
             if any(v > now + TOL for v in z.values()): sys.exit(4)
             if u and u[1] > now + TOL: sys.exit(4)
             if u and u[0] == boot and abs((now - u[1]) - (up - u[2])) > TOL: sys.exit(4)   # gleicher Serverstart: Uhr und Laufzeit müssen gleich weit gelaufen sein
+            if u and now - u[1] > PAUSE: sys.exit(5)   # letzter Lauf zu lange her: Ausfall oder zurückgespieltes Abbild des ganzen Servers
         put(f, {"k": z, "uhr": [boot, now, up]})
     elif c == "puls":   # puls DATEI pruefen WERT → Exit 0 = dieselbe Datenbank, 3 = andere · puls DATEI merken NEU [ALT]
         f = sys.argv[2]
@@ -112,17 +115,25 @@ kdl_uhr_jetzt() { local b u; b=$(tr -dc 'a-f0-9-' < /proc/sys/kernel/random/boot
 kdl_uhr() { local n b u; read -r n b u <<<"$(kdl_uhr_jetzt)"; kdl_py "$1" "$KDL_BREMSE_F" "$n" "$b" "$u" 2>>"$KDL_LOG"; }
 # ---------------------------------------------------------------- Freigabe auf dem Server (nur Konsole) und Erkennen einer zurückgespielten Datenbank
 kdl_maschine() { local m; m=$(tr -dc 'a-f0-9' < /etc/machine-id 2>/dev/null) || m=''; printf '%s' "${m:-unbekannt}" | sha256sum | cut -c1-16; }
-kdl_frei() {   # 0 = Freigabe gilt · 1 = keine · 2 = Datei da, aber ungültig (Verknüpfung, Besitzer, Rechte, anderer Server) → zählt wie keine
+kdl_frei() {   # 0 = Freigabe gilt ($KDL_NUR = Konten des Probelaufs, leer = alle) · 1 = keine · 2 = Datei da, aber ungültig (Verknüpfung, Besitzer, Rechte, anderer Server) → zählt wie keine · 3 = Probelauf abgelaufen
+    local n b j; KDL_NUR=''; KDL_BIS=0
     [ -e "$KDL_AN_F" ] || [ -L "$KDL_AN_F" ] || return 1
     [ -f "$KDL_AN_F" ] && [ ! -L "$KDL_AN_F" ] && [ -O "$KDL_AN_F" ] && [ "$(stat -c %a -- "$KDL_AN_F" 2>/dev/null)" = 600 ] && grep -qx "server=$(kdl_maschine)" "$KDL_AN_F" 2>/dev/null || return 2
+    if ! grep -q '^\(nur\|bis\)' "$KDL_AN_F"; then [ "$(sed -n '$=' "$KDL_AN_F")" -le 2 ] || return 2; return 0; fi
+    n=$(sed -n 's/^nur=//p' "$KDL_AN_F"); b=$(sed -n 's/^bis=//p' "$KDL_AN_F"); j=$(date +%s)
+    kdl_nur_ok "$n" && [[ "$b" =~ ^[0-9]{9,11}$ ]] && [ "$b" -le $((j + KDL_PROBE_S + 300)) ] || return 2   # halbe Angaben nie als „alle“ lesen
+    [ "$b" -gt "$j" ] || return 3
+    KDL_NUR=$n; KDL_BIS=$b
 }
+kdl_nur_ok() { [[ "$1" =~ ^[1-9][0-9]{0,11}(,[1-9][0-9]{0,11}){0,4}$ ]]; }
 kdl_info() {   # kdl_info true|false [GRUND] – Stand für die Zentrale, nur bei Änderung geschrieben
-    if grep -qs "\"an\":$1,\"grund\":\"${2:-}\"" "$KDL_INFO"; then return 0; fi
-    { printf '{"v":1,"an":%s,"grund":"%s","ts":%s}\n' "$1" "${2:-}" "$(date +%s)" > "$KDL_INFO.tmp" && chmod 640 "$KDL_INFO.tmp"; } 2>/dev/null || return 0
+    local s; s="\"an\":$1,\"grund\":\"${2:-}\",\"nur\":[$([ "$1" = true ] && printf '%s' "${KDL_NUR:-}")],\"bis\":$([ "$1" = true ] && echo "${KDL_BIS:-0}" || echo 0),"
+    if grep -qsF "$s" "$KDL_INFO"; then return 0; fi
+    { printf '{"v":1,%s"ts":%s}\n' "$s" "$(date +%s)" > "$KDL_INFO.tmp" && chmod 640 "$KDL_INFO.tmp"; } 2>/dev/null || return 0
     chown "root:$APP_USER" "$KDL_INFO.tmp" 2>/dev/null || true; mv -f "$KDL_INFO.tmp" "$KDL_INFO" 2>/dev/null || true
 }
-kdl_weg() {   # kdl_weg rueckspielung|konsole – Freigabe wegnehmen und melden
-    rm -f -- "$KDL_AN_F" "$KDL_PULS_F"; kdl_info false "$1"
+kdl_weg() {   # kdl_weg rueckspielung|konsole|pause|probelauf – Freigabe wegnehmen und melden; das Lebenszeichen bleibt, damit „an“ eine andere Datenbank noch erkennt
+    rm -f -- "$KDL_AN_F"; kdl_info false "$1"
     kdl_log "Freigabe weggenommen ($1)"
     if kdl_web_ok; then kdl_web_tool freigabe aus "$1" >/dev/null 2>&1 </dev/null 5<&- 7>&- || true; fi
 }
@@ -143,23 +154,48 @@ kdl_puls() {   # 0 = dieselbe Datenbank wie beim letzten Lauf, neues Lebenszeich
 }
 kdl_backup_laeuft() { [ -e "$KDL_BK_LOCK" ] || return 1; ! ( exec 206<"$KDL_BK_LOCK" && flock -n 206 ) 2>/dev/null; }   # nur nachsehen: die Sperre endet mit der Unter-Shell
 kdl_konsole() { [ -t 0 ]; }
-kdl_an() {   # ghostnode konto-dienste an – Freigabe erteilen
-    local a n
+kdl_db_fremd() {   # 0 = in der Datenbank steht ein anderes Lebenszeichen, als dieser Server zuletzt geschrieben hat
+    local w; w=$(kdl_web_tool puls 2>/dev/null </dev/null) || return 1   # nicht erreichbar: bricht später ab
+    [ -n "$w" ] || [ -e "$KDL_PULS_F" ] || return 1   # allererste Freigabe
+    ! kdl_py puls "$KDL_PULS_F" pruefen "$w" 2>/dev/null
+}
+kdl_an() {   # ghostnode konto-dienste an [--nur=NUMMER[,NUMMER…]] – Freigabe erteilen; --nur = Probelauf für höchstens 5 Konten, 24 Stunden
+    local a n nur='' l u st tx gut=0
+    case "${1:-}" in
+        '') ;;
+        --nur=*) nur=${1#--nur=}; kdl_nur_ok "$nur" || die "Probelauf: 1 bis 5 Konto-Nummern, mit Komma getrennt – z. B. ghostnode konto-dienste an --nur=123,456" ;;
+        *) die "Aufruf: ghostnode konto-dienste an [--nur=NUMMER[,NUMMER…]]" ;;
+    esac
+    [ -z "${2:-}" ] || die "Aufruf: ghostnode konto-dienste an [--nur=NUMMER[,NUMMER…]] – Nummern ohne Leerzeichen"
     kdl_konsole || die "Die Freigabe geht nur im Terminal auf dem Server (Bestätigung)."
     kdl_web_ok || die "Auf diesem Server läuft keine Webseite – nichts freigegeben."
     echo "Danach löscht dieser Server Konten, die auf der Webseite gelöscht wurden, auch in GhostCloud, GhostMail, GhostChat und den übrigen Diensten – endgültig."
     echo "Voraussetzung: auf der Webseite ist „Dienste mitlöschen“ an und die Bedenkzeit vorbei; höchstens $KDL_BREMSE_N Konten in 24 Stunden."
     echo "Uhrzeit dieses Servers: $(date '+%d.%m.%Y %H:%M') – stimmt sie?"
     kdl_cmd status
+    if grep -qsE '"grund":"(rueckspielung|pause)"' "$KDL_INFO" || kdl_db_fremd; then
+        warn "Achtung: Die Datenbank der Webseite ist eine andere als beim letzten Lauf, oder der Server war lange aus. Rücknahmen und „Anhalten“ aus der Zwischenzeit können fehlen. Erst die offenen Aufträge prüfen: Webseite → Admin → Benutzer."
+    fi
+    if [ -n "$nur" ]; then
+        l=$(kdl_web_tool nur "$nur" 2>/dev/null </dev/null) || die "Webseite nicht erreichbar – nichts freigegeben."
+        echo "Probelauf, 24 Stunden, nur für diese Konten (alle anderen Aufträge bleiben liegen):"
+        while IFS=$'\t' read -r u st tx; do
+            [[ "$u" =~ ^[1-9][0-9]{0,11}$ ]] || continue
+            if [ "$st" = ok ]; then gut=1; echo "  Konto $u: $(tr -d '\000-\037' <<<"$tx")"; else warn "Konto $u: $(tr -d '\000-\037' <<<"$tx")"; fi
+        done <<<"$l"
+        [ "$gut" = 1 ] || die "Für keines dieser Konten gibt es etwas zu tun – nichts freigegeben."
+    fi
     read -r -p "Tippe FREIGEBEN: " a; [ "$a" = FREIGEBEN ] || die "Abgebrochen – nichts geändert."
     exec 7>"$KDL_LOCK"; flock -w 20 7 || die "Gerade läuft eine Löschung – gleich noch einmal."
     kdl_uhr uhrneu || die "Zähler $KDL_BREMSE_F ist nicht lesbar – nichts freigegeben."
     n=$(python3 -I -c 'import secrets; print(secrets.token_hex(16))') || die "Kein Zufallswert – nichts freigegeben."
     [ "$(kdl_web_tool puls "$n" 2>/dev/null </dev/null 7>&-)" = "$n" ] || die "Webseite nicht erreichbar – nichts freigegeben."
     kdl_py puls "$KDL_PULS_F" merken "$n" || die "$KDL_PULS_F nicht schreibbar – nichts freigegeben."
-    rm -f -- "$KDL_AN_F" "$KDL_AN_F.tmp"; ( umask 077; printf 'server=%s\nseit=%s\n' "$(kdl_maschine)" "$(date '+%F %T')" > "$KDL_AN_F.tmp" ) && chmod 600 "$KDL_AN_F.tmp" && mv -f "$KDL_AN_F.tmp" "$KDL_AN_F" || die "$KDL_AN_F nicht schreibbar – nichts freigegeben."
-    kdl_info true; kdl_log "Freigabe erteilt"; kdl_web_tool freigabe an >/dev/null 2>&1 </dev/null 7>&- || true
+    rm -f -- "$KDL_AN_F" "$KDL_AN_F.tmp"; ( umask 077; { printf 'server=%s\nseit=%s\n' "$(kdl_maschine)" "$(date '+%F %T')"; [ -z "$nur" ] || printf 'nur=%s\nbis=%s\n' "$nur" "$(( $(date +%s) + KDL_PROBE_S ))"; } > "$KDL_AN_F.tmp" ) && chmod 600 "$KDL_AN_F.tmp" && mv -f "$KDL_AN_F.tmp" "$KDL_AN_F" || die "$KDL_AN_F nicht schreibbar – nichts freigegeben."
+    kdl_frei || die "Freigabe ließ sich nicht prüfen – es wird nichts gelöscht."
+    kdl_info true; kdl_log "Freigabe erteilt${nur:+ (Probelauf für Konto $nur)}"; kdl_web_tool freigabe an ${nur:+probelauf} >/dev/null 2>&1 </dev/null 7>&- || true
     exec 7>&-
+    if [ -n "$nur" ]; then ok "Probelauf für Konto ${nur//,/, } bis $(date -d "@$KDL_BIS" '+%d.%m.%Y %H:%M'). Vorher beenden: ghostnode konto-dienste aus"; return 0; fi
     ok "Freigegeben. Zurücknehmen: ghostnode konto-dienste aus"
 }
 kdl_py() { python3 -I -c "$KDL_PY" "$@"; }
@@ -210,10 +246,16 @@ kdl_nc_rest() {   # Nextcloud entfernt das Konto zuerst und die Dateien danach: 
         [ -z "$r" ] || { echo "GhostCloud: gelöscht, aber in der alten lokalen Kopie liegen noch Dateien (ghostnode nextcloud hauptspeicher alte-kopie-loeschen), danach erneut versuchen"; return 3; }
     fi
 }
-kdl_nc_ordner() {   # Ordner, der im Container /srv/ncdata ist – nur wenn er wirklich da ist (Storage Box eingehängt, Prüfdateien vorhanden); sonst Grund + Rückgabe 1
+kdl_nc_ordner() {   # Ordner, der im Container /srv/ncdata ist – nur wenn er wirklich da ist (Storage Box eingehängt, Prüfdateien dieser Nextcloud); sonst Grund + Rückgabe 1
+    local i f
     if nc_hb_on; then
         nc_hb_mounted || { echo "GhostCloud: Storage Box ist nicht eingehängt"; return 1; }
         timeout 20 test -f "$NC_HB_MNT/$NC_HB_MARK" && timeout 20 test -f "$NC_HB_MNT/ncdata/$NC_HB_MARK" && nc_dd_marker "$NC_HB_MNT/ncdata" || { echo "GhostCloud: auf der Storage Box fehlen die Prüfdateien"; return 1; }
+        i=$(nc_occ config:system:get instanceid </dev/null 2>/dev/null | head -n 1) || i=''
+        [[ "$i" =~ ^[a-z0-9]{6,40}$ ]] || { echo "GhostCloud: Kennung (instanceid) nicht lesbar"; return 1; }
+        for f in "$NC_HB_MNT/$NC_HB_MARK" "$NC_HB_MNT/ncdata/$NC_HB_MARK"; do
+            timeout 20 grep -qx "instanceid=$i" "$f" 2>/dev/null || { echo "GhostCloud: die Storage Box gehört zu einer anderen Nextcloud"; return 1; }
+        done
         printf '%s' "$NC_HB_MNT/ncdata"; return 0
     fi
     [ -n "${NC_DATA:-}" ] && nc_dd_marker "$NC_DATA/data" || { echo "GhostCloud: Datenordner nicht gefunden"; return 1; }
@@ -587,25 +629,31 @@ kdl_lauf() {
     kdl_neu_da 7>&-
     r=0; kdl_frei || r=$?
     if [ "$r" != 0 ]; then
-        if [ "$r" = 2 ]; then kdl_log "$KDL_AN_F ist ungültig – nichts getan"; kdl_info false ungueltig; elif ! grep -qs '"an":false' "$KDL_INFO" || grep -qs '"ungueltig"' "$KDL_INFO"; then kdl_info false; fi
+        if [ "$r" = 3 ]; then kdl_weg probelauf; elif [ "$r" = 2 ]; then kdl_log "$KDL_AN_F ist ungültig – nichts getan"; kdl_info false ungueltig; elif ! grep -qs '"an":false' "$KDL_INFO" || grep -qs '"ungueltig"' "$KDL_INFO"; then kdl_info false; fi
         [ "$mode" = auto ] || ok "Konto-Dienste: Freigabe auf diesem Server fehlt – nichts gelöscht. Erteilen: ghostnode konto-dienste an"
         return 0
     fi
     kdl_info true
-    if kdl_backup_laeuft; then kdl_log "Backup läuft – Lauf ausgelassen"; [ "$mode" = auto ] || ok "Konto-Dienste: Das Backup läuft gerade – ausgelassen."; return 0; fi
+    # Reihenfolge: 1. Lebenszeichen prüfen und erneuern, 2. Uhr fortschreiben, 3. erst dann aussteigen (Backup, Webseite weg) – sonst gälte nach einem Halt der
+    # alte Wert weiter und eine Rückspielung aus dieser Zeit bliebe unbemerkt bzw. ein langes Backup sähe wie ein Ausfall aus.
+    local p=0; kdl_puls || p=$?
+    [ "$p" != 3 ] || { kdl_rueckspielung; return 1; }
     r=0; kdl_uhr uhr || r=$?
-    [ "$r" = 0 ] || { kdl_halt "$([ "$r" = 4 ] && echo uhr || echo unlesbar)"; return 1; }
-    r=0; kdl_puls || r=$?
-    case "$r" in 0) ;; 3) kdl_rueckspielung; return 1 ;; *) kdl_log "Webseite nicht erreichbar"; [ "$mode" = auto ] || warn "Konto-Dienste: Webseite nicht erreichbar – übersprungen."; return 1 ;; esac
+    case "$r" in 0) ;; 4) kdl_halt uhr; return 1 ;;
+        5) kdl_weg pause; warn "Kontolöschung in den Diensten: Der letzte Lauf ist mehr als 3 Stunden her (Ausfall oder altes Abbild) – die Freigabe ist weggenommen, es wird nichts gelöscht. Erst die offenen Aufträge prüfen (Webseite → Admin → Benutzer), dann: ghostnode konto-dienste an"; return 1 ;;
+        *) kdl_halt unlesbar; return 1 ;; esac
+    if kdl_backup_laeuft; then kdl_log "Backup läuft – Lauf ausgelassen"; [ "$mode" = auto ] || ok "Konto-Dienste: Das Backup läuft gerade – ausgelassen."; return 0; fi
+    case "$p" in 0) ;; *) kdl_log "Webseite nicht erreichbar"; [ "$mode" = auto ] || warn "Konto-Dienste: Webseite nicht erreichbar – übersprungen."; return 1 ;; esac
     d=$(mktemp -d) || return 1
     chmod 700 "$d"
-    if ! raw=$(kdl_web_tool export 2>/dev/null 7>&-); then rm -rf "$d"; kdl_log "Webseite nicht erreichbar"; [ "$mode" = auto ] || warn "Konto-Dienste: Webseite nicht erreichbar – übersprungen."; return 1; fi
+    if ! raw=$(kdl_web_tool export ${KDL_NUR:+"$KDL_NUR"} 2>/dev/null 7>&-); then rm -rf "$d"; kdl_log "Webseite nicht erreichbar"; [ "$mode" = auto ] || warn "Konto-Dienste: Webseite nicht erreichbar – übersprungen."; return 1; fi
     if ! printf '%s' "$raw" | kdl_py jobs "$KDL_MAX" > "$d/jobs.tsv" 2>/dev/null; then rm -rf "$d"; kdl_log "Liste ungültig"; warn "Konto-Dienste: unerwartete Antwort der Webseite – nichts geändert."; return 1; fi
     t0=$(date +%s)
     while IFS=$'\t' read -r id dienst sub adr <&5; do
         [[ "$id" =~ ^[0-9]+$ && "$sub" =~ ^[1-9][0-9]{0,11}$ && " $KDL_ALLE " == *" $dienst "* ]] || continue
         [ $(( $(date +%s) - t0 )) -lt "$KDL_SEK" ] || break
         kdl_frei || { kdl_log "Freigabe fehlt – Lauf beendet"; break; }
+        if [ -n "$KDL_NUR" ] && [[ ",$KDL_NUR," != *",$sub,"* ]]; then kdl_log "$dienst #$sub: gehört nicht zum Probelauf – nichts getan"; continue; fi   # auch wenn die Webseite mehr liefert
         if kdl_backup_laeuft; then kdl_log "Backup läuft – Lauf beendet"; break; fi
         if kdl_gesperrt "$dienst"; then kdl_log "$dienst wird gerade aktualisiert – ausgelassen"; continue; fi
         # Schalter, Bedenkzeit, „Anhalten“ und dieselbe Datenbank unmittelbar vorher noch einmal fragen: nur ein genaues „frei“ zählt
@@ -630,23 +678,24 @@ kdl_lauf() {
     [ "$mode" = auto ] || ok "Konto-Dienste: $n Auftrag/Aufträge bearbeitet (Protokoll: $KDL_LOG)"
     return $rc
 }
-kdl_cmd() {   # ghostnode konto-dienste [status|an|aus|sync|auto|pad NUMMER]
+kdl_cmd() {   # ghostnode konto-dienste [status|an [--nur=…]|aus|sync|auto|pad NUMMER]
     case "${1:-status}" in
         status)
             local s='{}' r n
             if kdl_web_ok; then s=$(kdl_web_tool status 2>/dev/null) || s='{}'; fi
             echo "Kontolöschung in den Diensten: $(python3 -I -c 'import sys,json; d=json.loads(sys.argv[1] or "{}"); print("%s · %s offen · %s von Hand zu prüfen" % ("eingeschaltet" if d.get("an") is True else "AUSGESCHALTET (nur gesammelt)", d.get("offen","?"), d.get("pruefen","?")))' "$s" 2>/dev/null || echo 'Webseite nicht erreichbar')"
             r=0; kdl_frei || r=$?
-            echo "  Freigabe auf diesem Server: $(case "$r" in 0) echo 'ERTEILT (wegnehmen: ghostnode konto-dienste aus)' ;; 2) echo "UNGÜLTIG – $KDL_AN_F: Besitzer, Rechte oder anderer Server; es wird nichts gelöscht" ;; *) echo 'FEHLT – es wird nichts gelöscht (erteilen: ghostnode konto-dienste an)' ;; esac)"
+            echo "  Freigabe auf diesem Server: $(case "$r" in 0) if [ -n "$KDL_NUR" ]; then echo "Probelauf für Konto ${KDL_NUR//,/, } bis $(date -d "@$KDL_BIS" '+%d.%m.%Y %H:%M') – nur diese (beenden: ghostnode konto-dienste aus)"; else echo 'ERTEILT (wegnehmen: ghostnode konto-dienste aus)'; fi ;; 3) echo 'FEHLT – der Probelauf ist nach 24 Stunden beendet; es wird nichts gelöscht' ;; 2) echo "UNGÜLTIG – $KDL_AN_F: Besitzer, Rechte oder anderer Server; es wird nichts gelöscht" ;; *) echo 'FEHLT – es wird nichts gelöscht (erteilen: ghostnode konto-dienste an)' ;; esac)"
             if [ "$r" != 0 ] && grep -qs '"rueckspielung"' "$KDL_INFO"; then echo "  Die Freigabe wurde automatisch weggenommen, weil eine Datenbank zurückgespielt wurde."; fi
+            if [ "$r" != 0 ] && grep -qs '"grund":"pause"' "$KDL_INFO"; then echo "  Die Freigabe wurde automatisch weggenommen, weil der letzte Lauf mehr als 3 Stunden her war."; fi
             if n=$(kdl_py zahl "$KDL_BREMSE_F" "$(date +%s)" 2>/dev/null); then echo "  Bremse: $n von $KDL_BREMSE_N Konten in den letzten 24 Stunden"; else echo "  Bremse: Zähler nicht lesbar – es wird nichts gelöscht"; fi
             echo "  Anzeigen und erneut versuchen: Webseite → Admin → Benutzer · Protokoll: $KDL_LOG" ;;
-        an|freigeben) kdl_an ;;
+        an|freigeben) kdl_an "${@:2}" ;;
         aus) kdl_weg konsole; ok "Freigabe weggenommen – es wird nichts mehr gelöscht. Was ein Dienst gerade löscht, führt er noch zu Ende." ;;
         sync|abgleich) kdl_sync full || exit 1 ;;
         auto) kdl_sync auto || true ;;
         pad) kdl_pad "${2:-}" ;;
-        *) die "Aufruf: ghostnode konto-dienste [status|an|aus|sync|pad KONTONUMMER]" ;;
+        *) die "Aufruf: ghostnode konto-dienste [status|an [--nur=NUMMER,…]|aus|sync|pad KONTONUMMER]" ;;
     esac
 }
 # <<< gn-kontodienste

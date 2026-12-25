@@ -24,9 +24,18 @@ Webseite: `inc/modules/konto_loeschen.php`, `inc/modules/konto_dienste.php`. Ser
    - **Uhr:** Stehen im Zähler Zeiten aus der Zukunft oder ist die Uhr seit dem letzten Lauf um mehr als 5 Minuten gesprungen, hält das Skript an.
      Zeit richtigstellen (`timedatectl`), dann `ghostnode konto-dienste an`. Grenze: Geht die Uhr erst nach einem Neustart vor, fällt das nicht auf.
    - **Freigabe auf dem Server:** `/etc/ghostnode/konto-dienste.an` (root, 0600, an diesen Server gebunden, nie im Backup). Ohne sie löscht das Skript
-     nie, egal was die Webseite antwortet. Eine zurückgespielte Datenbank nimmt sie weg (`server/ROOTSERVER.md`, „Rückspiel-Test und Lösch-Protokoll“).
+     nie, egal was die Webseite antwortet. Eine zurückgespielte Datenbank nimmt sie weg (`server/ROOTSERVER.md`, „Rückspiel-Test und Lösch-Protokoll“),
+     ebenso eine Pause von mehr als 3 Stunden seit dem letzten Lauf.
+     Grenze: Entsteht eine Sicherung und wird sie zurückgespielt, ohne dass dazwischen ein Lauf war (etwa eine Minute), ist der Zufallswert gleich und die
+     Rückspielung fällt nicht auf; nur die Wiederherstellung im Admin-Bereich und die Root-Befehle melden auch das.
+   - **Probelauf:** `ghostnode konto-dienste an --nur=123,456` gilt 24 Stunden und nur für diese (höchstens 5) Konten, danach endet die Freigabe von
+     selbst. Alle anderen Aufträge bleiben liegen und verbrauchen keine Frist. Vorher nennt der Befehl Konten, die unbekannt sind, auf der Webseite noch
+     bestehen, angehalten sind oder erst entschieden werden müssen. Schalter, Bedenkzeit und Bremse gelten weiter.
 4. Ergebnis je Auftrag: **erledigt** (Zeile weg) · **läuft noch** (in 2 Minuten wieder) · **Fehler** (Wiederholung nach 2 Minuten bis
    6 Stunden, nach 14 Tagen „von Hand prüfen“; „läuft noch“ zählt nach 3 Tagen als Fehler – beides ab der ersten Ausführung, nicht ab dem Anlegen) · **von Hand prüfen** (Zentrale → Benutzer, „Erneut versuchen“ / „Von Hand erledigt“).
+
+5. **Liegen bleiben fällt auf:** Ein Auftrag, der 14 Tage nach Ende der Bedenkzeit noch nie ausgeführt wurde, zählt unter „Offene Aufgaben“ und steht mit
+   seinem Alter in der Karte, auch bei ausgeschaltetem Schalter. Zugesagt ist die Löschung spätestens innerhalb eines Monats.
 
 ## Regeln
 
@@ -50,6 +59,7 @@ Die Webseite meldet GhostSocials jede Kontolöschung, unabhängig von den Auftr�
   30-Tage-Löschung ausgenommen.
 - **Vor dem Einschalten Gemeldetes läuft weiter:** GhostSocials nimmt „gelöscht“ nie zurück. Die Zentrale zeigt je Konto, um welchen Tag GhostSocials
   es selbst löscht. Aufhalten geht nur dort (Moderation → Konten → Sperre aufheben). Meldungen aus der Zeit vor Migration 43 kennt die Tabelle nicht.
+  Fragt GhostSocials bei eingeschaltetem Schalter nach so einem Konto, bleibt es dort gesperrt und kommt zur Entscheidung unter „Frühere Löschungen“.
 - Was gemeldet wurde, steht in `konto_dienste_sozial` (Nummer, Art, Zeit) und bleibt für das Konto gültig, auch wenn der Schalter danach wechselt.
 - Schalter an, aber Freigabe auf dem Server fehlt: Das Konto bleibt gesperrt, bis der Auftrag laufen darf.
 
@@ -73,7 +83,7 @@ GhostPictures geben den Namen auch danach nicht neu her. Alle Dienste ordnen Anm
 
 | Dienst | Verknüpfung | Löschweg | Was weg ist | Was bleibt und warum |
 |---|---|---|---|---|
-| **GhostCloud** (Nextcloud) | Benutzer-Kennung = `sub`, Backend `user_oidc` | `occ user:delete` | Dateien, Papierkorb, Versionen, Kalender, Kontakte, Freigaben. Fertig erst, wenn der Ordner weg ist: Storage Box `ncdata/<Nummer>`, sonst lokal; nicht eingehängt = Fehler | Gruppenordner; Dateien, die andere kopiert haben; nach einem Rückweg von der Storage Box die Kopie dort (Hetzner Console) |
+| **GhostCloud** (Nextcloud) | Benutzer-Kennung = `sub`, Backend `user_oidc` | `occ user:delete` | Dateien, Papierkorb, Versionen, Kalender, Kontakte, Freigaben. Fertig erst, wenn der Ordner weg ist: Storage Box `ncdata/<Nummer>`, sonst lokal; nicht eingehängt oder Box einer anderen Nextcloud = Fehler | Gruppenordner; Dateien, die andere kopiert haben; nach einem Rückweg von der Storage Box die Kopie dort (Hetzner Console) |
 | **GhostMail** (Mailcow) | `mailcow_box`, `mailreg_requests` (nur Postfächer, die GhostNode angelegt oder nach Prüfung übernommen hat) | API `delete/mailbox` | Mails, Filter, App-Passwörter, Kalender/Kontakte (SOGo), Aliasse | Mailcow hebt den gelöschten Ordner 5 Tage auf (`MAILDIR_GC_TIME=7200`) |
 | **Mail-Programme und Webmail** (Dovecot, Roundcube) | Ordner `/var/vmail/u<Nummer>`; Roundcube führt das Konto unter der Adresse, die die Webseite ausgegeben hat | Ordner löschen; Roundcube `bin/deluser.sh` | Mail-Kopien, Einstellungen, Adressbuch | Gehört die Adresse inzwischen einem anderen Konto, bleiben die Webmail-Einstellungen unberührt |
 | **GhostChat** (Synapse) | `user_external_ids` (`oidc-ghostnode`, `sub`) | Admin-API: `user/…/redact`, `users/…/media`, `deactivate` mit `erase`, Zuordnung entfernen | Nachrichten (zurückgezogen), Medien, Name, Bild, Geräte, Schlüssel | Matrix-Adresse bleibt vergeben, damit niemand sie übernimmt; Räume der Person bleiben für die anderen; Nachrichten in Räumen, die sie schon verlassen hatte, zieht Synapse nicht zurück |

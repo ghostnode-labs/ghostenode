@@ -43,6 +43,7 @@ const KDL_BEDENKZEIT_H = 24;               // Vorgabe (0–72, Einstellung kdl_b
 const KDL_INTERN = ['strip', 'vpn'];      // nie in der allgemeinen Ansicht nennen (Zentrale: nur Berechtigte)
 const KDL_AUFGEBEN = 14 * 86400;          // so lange wird wiederholt, danach „von Hand prüfen“
 const KDL_WARTEN_MAX = 3 * 86400;         // „läuft noch“ (z. B. große Löschung im Hintergrund) höchstens so lange, danach zählt es als Fehler
+const KDL_LIEGT_MAX = 14 * 86400;         // so lange nach der Bedenkzeit noch nie ausgeführt → „Offene Aufgaben“
 const KDL_EXPORT = 20;
 
 class KdlError extends InvalidArgumentException {}
@@ -65,8 +66,14 @@ function kdl_an(): bool { return kdl_frisch('kdl_an') === '1'; }
 function kdl_server(): array {
     $f = (defined('SV_DIR') ? (string)SV_DIR : '/var/lib/ghostnode') . '/konto-dienste.json';
     $d = is_file($f) ? json_decode((string)@file_get_contents($f, false, null, 0, 2000), true) : null;
-    return is_array($d) && ($d['v'] ?? 0) === 1 ? ['an' => ($d['an'] ?? null) === true, 'grund' => is_string($d['grund'] ?? null) ? $d['grund'] : '', 'ts' => (int)($d['ts'] ?? 0)] : ['an' => false, 'grund' => '', 'ts' => 0];
+    $o = ['an' => false, 'grund' => '', 'ts' => 0, 'nur' => [], 'bis' => 0];   // nur + bis: Probelauf für einzelne Konten
+    if (!is_array($d) || ($d['v'] ?? 0) !== 1) return $o;
+    $o = ['an' => ($d['an'] ?? null) === true, 'grund' => is_string($d['grund'] ?? null) ? $d['grund'] : '', 'ts' => (int)($d['ts'] ?? 0), 'nur' => array_values(array_filter((array)($d['nur'] ?? []), 'is_int')), 'bis' => (int)($d['bis'] ?? 0)] + $o;
+    if ($o['an'] && $o['nur'] && $o['bis'] <= kdl_now()) { $o['an'] = false; $o['grund'] = 'probelauf'; $o['nur'] = []; }   // abgelaufen, der Server hat es nur noch nicht gemeldet
+    return $o;
 }
+/** Laufen neue Löschungen wirklich von selbst durch? Schalter an, Freigabe erteilt und kein Probelauf für einzelne Konten. */
+function kdl_automatisch(): bool { $s = kdl_server(); return kdl_an() && $s['an'] && !$s['nur']; }
 function kdl_bedenkzeit(): int { $v = setting('kdl_bedenkzeit', (string)KDL_BEDENKZEIT_H); return ctype_digit($v) && (int)$v <= 72 ? (int)$v : KDL_BEDENKZEIT_H; }
 /** direkt aus der Datenbank (setting() ist je Anfrage zwischengespeichert) */
 function kdl_frisch(string $k): string {
@@ -204,10 +211,10 @@ function kdl_loeschung_laeuft(int $uid): bool {
     return $n > 0;
 }
 /** fällige Aufträge dieser Dienste; steht unter der Nummer noch/wieder ein Konto, wird der Auftrag zurückgehalten bzw. zur Prüfung gestellt */
-function kdl_faellig(array $dienste, int $limit = KDL_EXPORT): array {
+function kdl_faellig(array $dienste, int $limit = KDL_EXPORT, array $nur = []): array {
     if (!kdl_an()) return [];
     $in = implode(', ', array_fill(0, count($dienste), '?'));
-    $st = site_db()->prepare("SELECT * FROM konto_dienste WHERE stand = 'offen' AND halt = 0 AND ab <= ? AND next_try <= ? AND dienst IN (" . $in . ') ORDER BY next_try, id LIMIT ' . max(1, min(200, $limit)));
+    $st = site_db()->prepare("SELECT * FROM konto_dienste WHERE stand = 'offen' AND halt = 0 AND ab <= ? AND next_try <= ? AND dienst IN (" . $in . ')' . ($nur ? ' AND uid IN (' . implode(', ', array_map('intval', $nur)) . ')' : '') . ' ORDER BY next_try, id LIMIT ' . max(1, min(200, $limit)));
     $st->execute(array_merge([kdl_now(), kdl_now()], array_values($dienste)));
     $out = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $j) {
@@ -221,11 +228,30 @@ function kdl_faellig(array $dienste, int $limit = KDL_EXPORT): array {
     }
     return $out;
 }
-/** Liste für das Root-Script: nur geprüfte Werte */
-function kdl_export(): array {
+/** „12,13“ → [12, 13]; höchstens 5 verschiedene Konto-Nummern, sonst KdlError */
+function kdl_nur_lesen(string $s): array {
+    if (!preg_match('/^[1-9][0-9]{0,11}(,[1-9][0-9]{0,11}){0,4}$/D', $s)) throw new KdlError('Probelauf: 1 bis 5 Konto-Nummern, mit Komma getrennt');
+    return array_values(array_unique(array_map('intval', explode(',', $s))));
+}
+/** Vor dem Probelauf auf der Konsole: was ist mit diesen Konten? → [Nummer => [Stand, Text]]; Stand „ok“ = es gibt Aufträge, die laufen dürfen */
+function kdl_nur_pruefen(array $nur): array {
+    $out = [];
+    foreach ($nur as $uid) {
+        $st = site_db()->prepare("SELECT dienst, stand, ab, halt FROM konto_dienste WHERE uid = ?"); $st->execute([$uid]); $z = $st->fetchAll(PDO::FETCH_ASSOC);
+        $offen = array_filter($z, fn($j) => $j['stand'] === 'offen' && in_array($j['dienst'], KDL_LAUF, true)); $ab = $offen ? max(array_map(fn($j) => (int)$j['ab'], $offen)) : 0;
+        if (kdl_konto_da($uid)) $out[$uid] = ['besteht', 'gibt es auf der Webseite noch – dort wird nichts gelöscht'];
+        elseif (kdl_vorgemerkt($uid)) $out[$uid] = ['entscheiden', 'steht unter „Frühere Löschungen“ – zuerst in der Zentrale entscheiden'];
+        elseif (!$offen) $out[$uid] = $z ? ['fertig', 'hat keinen offenen Auftrag (von Hand zu prüfen oder schon entschieden)'] : ['unbekannt', 'unbekannt: kein Auftrag zu dieser Nummer'];
+        elseif (max(array_map(fn($j) => (int)$j['halt'], $offen))) $out[$uid] = ['angehalten', 'ist angehalten – zuerst in der Zentrale fortsetzen'];
+        else $out[$uid] = ['ok', count($offen) . (count($offen) === 1 ? ' offener Auftrag' : ' offene Aufträge') . ($ab > kdl_now() ? ', Bedenkzeit bis ' . date('d.m.Y H:i', $ab) : '')];
+    }
+    return $out;
+}
+/** Liste für das Root-Script: nur geprüfte Werte. $nur = Probelauf: ausschließlich diese Konten (das Root-Script prüft es noch einmal selbst) */
+function kdl_export(array $nur = []): array {
     require_once __DIR__ . '/mailcow.php';
     $out = [];
-    foreach (kdl_faellig(KDL_LAUF) as $j) {
+    foreach (kdl_faellig(KDL_LAUF, KDL_EXPORT, $nur) as $j) {
         $adr = $j['dienst'] === 'postfach' ? (string)$j['kennung'] : '';   // Mailcow: die Adresse bleibt hier (tools/konto-dienste.php mail ID)
         if ($adr !== '' && (!mcow_addr_ok($adr) || kdl_adresse_vergeben($adr, (int)$j['uid']))) $adr = '';   // Adresse gehört inzwischen jemand anderem: Webmail-Daten nicht anfassen
         $out[] = ['id' => (int)$j['id'], 'dienst' => (string)$j['dienst'], 'sub' => (string)(int)$j['uid'], 'adresse' => $adr];
@@ -256,7 +282,8 @@ function kdl_puls(?string $neu = null): string {
 /** Das Root-Script meldet: Freigabe erteilt bzw. weggenommen. Bei „an“ beginnen die Fristen für „läuft zu lange“/„aufgeben“ neu. */
 function kdl_freigabe_melden(bool $an, string $grund = ''): void {
     if ($an) { kdl_fristen_neu(); set_setting('kdl_bremse', '0'); }
-    $t = ['rueckspielung' => 'Datenbank wurde zurückgespielt', 'konsole' => 'auf der Konsole ausgeschaltet'][$grund] ?? '';
+    $t = ['rueckspielung' => 'Datenbank wurde zurückgespielt', 'konsole' => 'auf der Konsole ausgeschaltet',
+        'pause' => 'der Server hat länger als 3 Stunden nicht nachgesehen (Ausfall oder altes Abbild)', 'probelauf' => $an ? 'Probelauf für einzelne Konten, 24 Stunden' : 'Probelauf nach 24 Stunden beendet'][$grund] ?? '';
     log_event('system', 'Kontolöschung in den Diensten: Freigabe auf dem Server ' . ($an ? 'erteilt' : 'weggenommen'), ['actor' => 'System', 'level' => 'warn', 'result' => 'ok', 'detail' => $t]);
 }
 function kdl_auftrag(int $id): ?array {
@@ -282,6 +309,7 @@ function kdl_pruefen(array $j, string $why): void {
 }
 /** Beginn der ersten Ausführung: Fristen zählen ab hier, nicht ab dem Anlegen – Schalter aus, Bedenkzeit und Anhalten verbrauchen nichts */
 function kdl_erst(array $j): int {
+    site_db()->prepare('UPDATE konto_dienste SET lief = ? WHERE id = ?')->execute([kdl_now(), (int)$j['id']]);   // bleibt auch nach einer Pause stehen (kdl_ueberfaellig)
     if ((int)$j['erst'] > 0) return (int)$j['erst'];
     site_db()->prepare('UPDATE konto_dienste SET erst = ? WHERE id = ? AND erst = 0')->execute([kdl_now(), (int)$j['id']]);
     return kdl_now();
@@ -422,8 +450,13 @@ function kdl_liste(?array $me, int $limit = 200): array {
 function kdl_frueher_liste(?array $me): array {
     return kdl_intern_ok($me) ? site_db()->query("SELECT id, uid, grund FROM konto_dienste WHERE dienst = 'alle' AND stand = 'frueher' ORDER BY uid LIMIT 500")->fetchAll(PDO::FETCH_ASSOC) : [];
 }
-/** Zahl für „Offene Aufgaben“: nur, was von Hand geprüft werden muss */
-function kdl_pruef_zahl(?array $me): int { return count(array_filter(kdl_liste($me), fn($j) => $j['stand'] === 'pruefen')); }
+/** Seit so vielen Tagen fällig und noch nie ausgeführt (egal warum: Schalter aus, keine Freigabe, angehalten, Probelauf); 0 = im Rahmen. Art. 17: ein Monat. */
+function kdl_ueberfaellig(array $j): int {
+    $s = kdl_now() - (int)$j['ab'];
+    return $j['stand'] === 'offen' && (int)$j['lief'] === 0 && $s > KDL_LIEGT_MAX ? intdiv($s, 86400) : 0;
+}
+/** Zahl für „Offene Aufgaben“: was von Hand geprüft werden muss und was zu lange liegt – auch bei ausgeschaltetem Schalter */
+function kdl_pruef_zahl(?array $me): int { return count(array_filter(kdl_liste($me, 5000), fn($j) => $j['stand'] === 'pruefen' || kdl_ueberfaellig($j) > 0)); }
 /** Rücknahme in der Bedenkzeit: alle Aufträge des Kontos weg, danach nur noch von Hand (wie frühere Löschungen). → false, wenn die Bedenkzeit schon vorbei ist */
 function kdl_zurueck(int $uid): bool {
     $db = site_db(); $db->beginTransaction();
@@ -451,7 +484,7 @@ function kdl_admin(array $me, string $act, int $id, string $wert = ''): string {
         kdl_auftraege((int)$j['uid'], kdl_now());   // bewusste Entscheidung: ohne weitere Bedenkzeit
         site_db()->prepare("UPDATE konto_dienste SET stand = 'entschieden' WHERE id = ?")->execute([$id]);
         log_record('system', 'Frühere Löschung: Dienste jetzt löschen', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => 'geloeschte-' . (int)$j['uid'], 'level' => 'warn'], true);
-        return 'Konto #' . (int)$j['uid'] . ': ' . (kdl_an() && kdl_server()['an'] ? 'Die Dienste werden jetzt gelöscht.' : 'vorgemerkt. Ausgeführt wird erst, wenn das Löschen in den Diensten eingeschaltet ist.');
+        return 'Konto #' . (int)$j['uid'] . ': ' . (kdl_automatisch() ? 'Die Dienste werden jetzt gelöscht.' : 'vorgemerkt. Ausgeführt wird erst, wenn das Löschen in den Diensten eingeschaltet ist.');
     }
     if (!in_array('users.manage', (array)($me['permissions'] ?? []), true) && !kdl_intern_ok($me)) throw new KdlError('Dafür fehlt das Recht „Benutzer verwalten“.');
     if ($act === 'kdl_schalter') {   // $id = Bedenkzeit in Stunden, $wert = an|aus
@@ -459,7 +492,7 @@ function kdl_admin(array $me, string $act, int $id, string $wert = ''): string {
         if ($wert === 'an' && !kdl_an()) kdl_fristen_neu();
         set_setting('kdl_an', $wert === 'an' ? '1' : '0'); set_setting('kdl_bedenkzeit', (string)$id);
         log_record('system', 'Kontolöschung in den Diensten: ' . ($wert === 'an' ? 'eingeschaltet' : 'ausgeschaltet'), ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'level' => 'warn', 'detail' => 'Bedenkzeit ' . $id . ' h'], true);
-        return $wert === 'an' ? 'Eingeschaltet – ' . (kdl_server()['an'] ? 'fällige Aufträge werden jetzt ausgeführt.' : 'gelöscht wird erst nach der Freigabe auf dem Server: ghostnode konto-dienste an') : 'Ausgeschaltet – Aufträge werden nur gesammelt.';
+        return $wert === 'an' ? 'Eingeschaltet – ' . (kdl_automatisch() ? 'fällige Aufträge werden jetzt ausgeführt.' : (kdl_server()['an'] ? 'auf dem Server läuft gerade nur ein Probelauf für einzelne Konten.' : 'gelöscht wird erst nach der Freigabe auf dem Server: ghostnode konto-dienste an')) : 'Ausgeschaltet – Aufträge werden nur gesammelt.';
     }
     $j = kdl_auftrag($id);
     if (in_array($act, ['kdl_halt', 'kdl_weiter', 'kdl_zurueck'], true)) {   // gilt für das ganze Konto, $id = einer seiner Aufträge
@@ -486,6 +519,7 @@ function kdl_admin(array $me, string $act, int $id, string $wert = ''): string {
     if ($act === 'kdl_done') {
         if ($j['stand'] !== 'pruefen') throw new KdlError('Nur Aufträge, die von Hand zu prüfen sind, lassen sich abschließen.');
         if ($j['dienst'] === 'mailcow') { require_once __DIR__ . '/mailreg.php'; kdl_mail_zuordnung_weg((int)$j['uid'], (string)$j['kennung']); }
+        if ($j['dienst'] === 'mastodon') site_db()->prepare("DELETE FROM konto_dienste_sozial WHERE uid = ? AND art = 'sperre'")->execute([(int)$j['uid']]);
         site_db()->prepare('DELETE FROM konto_dienste WHERE id = ?')->execute([$id]);
         kdl_log($j, 'Dienst-Löschung von Hand abgeschlossen', 'warn', '', $me);
         return $name . ': als von Hand erledigt abgeschlossen.';
@@ -527,11 +561,32 @@ function kdl_sozial_frist(int $uid): int {
 }
 function kdl_sozial_text(int $uid): string {
     if ($bis = kdl_sozial_frist($uid)) return 'Ausnahme GhostSocials: Dort ist das Konto schon als gelöscht gemeldet. GhostSocials löscht es selbst um den ' . date('d.m.Y', $bis) . '. Verhindern lässt sich das nur dort (Moderation → Konten → Sperre aufheben).';
-    $r = kdl_sozial_zeile($uid); return $r && $r['art'] === 'sperre' ? 'In GhostSocials bleibt es gesperrt.' : '';
+    $r = kdl_sozial_zeile($uid);
+    if ($r) return $r['art'] === 'sperre' ? 'In GhostSocials bleibt es gesperrt.' : 'GhostSocials hat es 30 Tage nach der Meldung selbst gelöscht, außer die Sperre wurde dort aufgehoben.';
+    require_once __DIR__ . '/sozapi.php';
+    return sozapi_enabled() ? 'GhostSocials: Hier ist keine Meldung vermerkt. Wurde das Konto früher schon als gelöscht gemeldet, löscht GhostSocials es 30 Tage danach selbst.' : '';
 }
 /** Zahl der Konten, die GhostSocials noch selbst löscht */
 function kdl_sozial_zahl(): int {
     $st = site_db()->prepare("SELECT COUNT(*) FROM konto_dienste_sozial WHERE art = 'geloescht' AND ts > ?"); $st->execute([kdl_now() - KDL_SOZIAL_TAGE * 86400]); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n;
+}
+/** Zahl der Konten, die dort nur gesperrt sind und erst über Auftrag oder Entscheidung gelöscht werden */
+function kdl_sozial_gesperrt(): int { return (int)site_db()->query("SELECT COUNT(*) FROM konto_dienste_sozial WHERE art = 'sperre'")->fetchColumn(); }
+/**
+ * GhostSocials fragt nach einem Konto, das es hier nicht mehr gibt und zu dem nichts vermerkt ist (gelöscht vor Migration 43): Bei „an“ lautet die Antwort
+ * „nur Sperre“ – ohne Eintrag bliebe es dort für immer gesperrt liegen. Darum kommt es zur Entscheidung in die Zentrale. Nichts wird von selbst gelöscht.
+ */
+function kdl_sozial_nachtragen(int $uid): void {
+    try {
+        if ($uid <= 0 || !kdl_an() || kdl_sozial_zeile($uid) || kdl_loeschung_laeuft($uid)) return;
+        $st = site_db()->prepare('SELECT COUNT(*) FROM konto_dienste WHERE uid = ?'); $st->execute([$uid]); $n = (int)$st->fetchColumn(); $st->closeCursor(); if ($n) return;
+        require_once __DIR__ . '/konto_loeschen.php'; $prot = array_filter(kl_protokoll_lesen(), fn($e) => (int)$e['uid'] === $uid);
+        if (array_filter($prot, fn($e) => (int)$e['zeit'] >= kdl_seit())) return;   // nach der Einführung gelöscht: hatte seinen Auftrag, der ist fertig
+        if (!$prot && $uid > (int)site_db()->query('SELECT COALESCE(MAX(id), 0) FROM users')->fetchColumn()) return;   // Nummer gab es nie
+        if (!kdl_neu($uid, 'alle', '', 'sozial')) return;
+        site_db()->prepare("UPDATE konto_dienste SET stand = 'frueher' WHERE uid = ? AND dienst = 'alle'")->execute([$uid]);
+        site_db()->prepare("INSERT INTO konto_dienste_sozial (uid, art, ts) VALUES (?, 'sperre', ?)")->execute([$uid, kdl_now()]);
+    } catch (Throwable $e) { error_log('kdl_sozial_nachtragen: ' . get_class($e)); }   // die Antwort an GhostSocials hängt nicht daran
 }
 /** Löscht GhostSocials Konten, die JETZT gelöscht werden, selbst nach 30 Tagen? (Texte für Mitglieder) */
 function kdl_sozial_selbst(): bool { require_once __DIR__ . '/sozapi.php'; return !kdl_an() && sozapi_enabled(); }

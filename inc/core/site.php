@@ -1495,6 +1495,7 @@ function site_migrate(PDO $db): void {
                 ab       INTEGER NOT NULL DEFAULT 0,
                 halt     INTEGER NOT NULL DEFAULT 0,
                 erst     INTEGER NOT NULL DEFAULT 0,
+                lief     INTEGER NOT NULL DEFAULT 0,
                 UNIQUE (uid, dienst, kennung)
             );
             CREATE TABLE IF NOT EXISTS konto_dienste_sozial (

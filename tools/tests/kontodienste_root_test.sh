@@ -30,7 +30,8 @@ declare -F kdl_sync kdl_cmd kdl_do_nextcloud kdl_do_mastodon kdl_do_pixelfed kdl
 # ---- Webseite als Attrappe
 runuser() { shift 3; "$@"; }
 php() { case "${2:-}" in
-    export) [ ! -e "$T/web-weg" ] || return 1; cat "$T/export.json" ;;
+    export) [ ! -e "$T/web-weg" ] || return 1; echo "${3:-alle}" > "$T/export-nur"; cat "$T/export.json" ;;
+    nur) cat "$T/nur.tsv" ;;
     ack) [ ! -e "$T/ack-weg" ] || return 1; cat >> "$T/acks"; echo ok ;;
     puls) [ ! -e "$T/puls-weg" ] || return 1; [ -z "${3:-}" ] || printf '%s' "$3" > "$T/puls"; cat "$T/puls" 2>/dev/null; echo ;;
     freigabe) echo "$3 ${4:-}" >> "$T/freigabe" ;;
@@ -80,6 +81,7 @@ jobs nextcloud:12; touch "$T/web-weg"; kdl_sync auto; is "$?" 1 "Webseite weg"; 
 nc_dc() { [ ! -e "$T/nc-aus" ] && echo app; }; nc_run_log() { "$@" >/dev/null 2>&1; }
 nc_occ() { case "$1" in
     user:info) [ "$3" = -- ] || return 9; [ -f "$T/nc/$4" ] && cat "$T/nc/$4" || { echo "user not found"; return 1; } ;;
+    config:system:get) cat "$T/iid" 2>/dev/null ;;
     user:delete) [ "$2" = -- ] || return 9; echo "$3" >> "$T/nc-geloescht"; [ -e "$T/nc-klemmt" ] || rm -f "$T/nc/$3" ;; esac; }
 ncu() { printf '{"user_id":"%s","display_name":"x","groups":[%s],"backend":"%s"}\n' "$1" "$3" "$2" > "$T/nc/$1"; }
 ncu 12 user_oidc ''; ncu 13 user_oidc '"admin"'; ncu 14 Database ''
@@ -255,7 +257,9 @@ rm -f "$NC_DATA/data/.ncdata"; nc_auftrag; hat "$(ack 1)" "failed:GhostCloud: Da
 NC_HAUPTSPEICHER=storagebox; mkdir -p "$T/box"; nc_auftrag; hat "$(ack 1)" "failed:GhostCloud: Storage Box ist nicht eingehängt" "P3: Storage Box nicht eingehängt → Fehler, nie erledigt"
 ncu 43 user_oidc ''; : > "$T/nc-geloescht"; nc_auftrag; t $(( $(wc -c < "$T/nc-geloescht") == 0 )) "P3: nicht eingehängt → Konto wird gar nicht erst gelöscht"
 : > "$T/box-da"; nc_auftrag; hat "$(ack 1)" "failed:GhostCloud: auf der Storage Box fehlen" "P3: falsche/leere Box → Fehler"
-mkdir -p "$T/box/ncdata/43"; : > "$T/box/$NC_HB_MARK"; : > "$T/box/ncdata/$NC_HB_MARK"; : > "$T/box/ncdata/.ncdata"; nc_auftrag; hat "$(ack 1)" "wait:GhostCloud: Dateien" "P3: Ordner auf der Box noch da (lokal keiner) → läuft noch"
+mkdir -p "$T/box/ncdata/43"; echo ocabc123 > "$T/iid"; printf 'instanceid=ocabc123\nseit=1\n' > "$T/box/$NC_HB_MARK"; echo instanceid=ocabc123 > "$T/box/ncdata/$NC_HB_MARK"; : > "$T/box/ncdata/.ncdata"
+for x in "$T/box/$NC_HB_MARK" "$T/box/ncdata/$NC_HB_MARK"; do cp "$x" "$T/mk"; for y in 'instanceid=ocfremd99' 'instanceid=ocabc1234' ''; do echo "$y" > "$x"; ncu 43 user_oidc ''; : > "$T/nc-geloescht"; nc_auftrag; hat "$(ack 1)" "failed:GhostCloud: die Storage Box gehört zu einer anderen" "Q6: fremde Box („$y“) → Fehler"; t $(( $(wc -c < "$T/nc-geloescht") == 0 )) "Q6: … nichts gelöscht"; done; cp "$T/mk" "$x"; done
+rm -f "$T/iid"; nc_auftrag; hat "$(ack 1)" "failed:GhostCloud: Kennung" "Q6: Kennung nicht lesbar → Fehler"; echo ocabc123 > "$T/iid"; rm -f "$T/nc/43"; nc_auftrag; hat "$(ack 1)" "wait:GhostCloud: Dateien" "P3: Ordner auf der Box noch da (lokal keiner) → läuft noch"
 timeout() { [ "$2" != find ] || return 1; command timeout "$@"; }; nc_auftrag; hat "$(ack 1)" "failed:GhostCloud: Datenordner nicht lesbar" "P3: Lesefehler → Fehler"; unset -f timeout
 rmdir "$T/box/ncdata/43"; nc_auftrag; is "$(ack 1)" done "P3: Ordner auf der Box weg → erledigt"
 NC_HB_ALT=1; mkdir -p "$NC_DATA/data/43"; nc_auftrag; hat "$(ack 1)" "manual:" "P3: alte lokale Kopie enthält noch Dateien → von Hand"; rmdir "$NC_DATA/data/43"; nc_auftrag; is "$(ack 1)" done "P3: alte Kopie leer → erledigt"
@@ -285,7 +289,7 @@ rm -f "$T/freigabe"; kdl_cmd an <<<"FREIGEBEN" >/dev/null; is "$(stat -c '%a %U'
 s=$(kdl_cmd status); grep -q "Freigabe auf diesem Server: ERTEILT" <<<"$s"; t $(( $? == 0 )) "P5: status"
 rm -f "$T/acks"; kdl_sync full; is "$(ack 1)" done "P5: mit Freigabe läuft es"; grep -q '"an":true' "$KDL_INFO"; t $(( $? == 0 )) "P5: Zentrale sieht „erteilt“"
 rm -f "$T/acks"; touch "$T/puls-weg"; kdl_sync full; t $(( $? == 1 && $(no "$T/acks") == 1 && $(no "$KDL_AN_F") == 0 )) "Webseite weg: nichts gelöscht, Freigabe bleibt"; rm -f "$T/puls-weg"
-kdl_cmd aus >/dev/null; t "$(no "$KDL_AN_F" "$KDL_PULS_F")" "P5: aus"; s=$(kdl_cmd status); grep -q "Server: FEHLT" <<<"$s"; t $(( $? == 0 )) "P5: status ohne Freigabe"
+kdl_cmd aus >/dev/null; t "$(no "$KDL_AN_F")" "P5: aus"; s=$(kdl_cmd status); grep -q "Server: FEHLT" <<<"$s"; t $(( $? == 0 )) "P5: status ohne Freigabe"
 # weggenommen mitten im Lauf
 frei; kdl_alt=$(declare -f kdl_do_docs); kdl_do_docs() { rm -f "$KDL_AN_F"; }; jobs docs:7 nextcloud:46; ncu 46 user_oidc ''; : > "$T/nc-geloescht"; kdl_sync full; t $(( $(wc -c < "$T/nc-geloescht") == 0 )) "P5: aus mitten im Lauf → kein weiterer Auftrag"; eval "$kdl_alt"
 # ---- P6: Rückspielung einer Datenbank
@@ -309,6 +313,36 @@ r=0; kdl_bremse 47 || r=$?; is "$r" 4 "P7: auch unmittelbar vor dem Auftrag"
 rm -f "$KDL_AN_F"; kdl_cmd an <<<"FREIGEBEN" >/dev/null; rm -f "$T/acks"; kdl_sync full; is "$(ack 1)" done "P7: nach neuer Freigabe geht es weiter"; is "$(kdl_py zahl "$KDL_BREMSE_F" "$U")" 2 "P7: … die gezählten Konten zählen weiter"
 UB=start-2; UL=5; US=400; kdl_sync full; is "$?" 0 "P7: Neustart ist kein Sprung"; US=-90000; UB=start-3; kdl_sync full; is "$?" 1 "P7: Uhr nach dem Neustart weit zurück → angehalten"; rm -f "$KDL_BREMSE_F"; unset -f kdl_uhr_jetzt; eval "$(root_block kontodienste | grep '^kdl_uhr_jetzt')"; frei
 read -r a b c <<<"$(kdl_uhr_jetzt)"; [[ "$a" =~ ^[0-9]+$ && -n "$b" && "$c" =~ ^[0-9]+$ ]]; t $(( $? == 0 )) "P7: echte Werte lesbar"
+# ---- Q1: letzter Lauf zu lange her (Abbild des ganzen Servers: Freigabe, Lebenszeichen und Datenbank passen zusammen)
+U=$(date +%s); kdl_uhr_jetzt() { echo "$((U + US)) $UB $UL"; }; neu() { US=0; UB=start-1; UL=1000; rm -f "$KDL_BREMSE_F" "$T/acks"; : > "$OUT"; frei; jobs; kdl_sync full; jobs docs:7; }
+neu; US=12000; UB=start-2; UL=60; rm -f "$T/freigabe"; kdl_sync auto; t $(( $? == 1 && $(no "$T/acks") == 1 && $(no "$KDL_AN_F") == 1 )) "Q1: Abbild, letzter Lauf 3 h 20 her → Freigabe weg, nichts gelöscht"; is "$(cat "$T/freigabe")" "aus pause" "Q1: gemeldet"; grep -q "mehr als 3 Stunden" "$OUT"; t $(( $? == 0 )) "Q1: Warnung"
+s=$(kdl_cmd status); grep -q "letzte Lauf mehr als 3 Stunden" <<<"$s"; t $(( $? == 0 )) "Q1: status nennt den Grund"; kdl_sync auto; grep -q '"grund":"pause"' "$KDL_INFO"; t $(( $? == 0 )) "Q1: Grund bleibt für die Zentrale stehen"
+neu; US=12000; UL=13000; kdl_sync auto; t "$(no "$KDL_AN_F")" "Q1: gleicher Start, eingefroren → auch weg"
+neu; US=10000; UB=start-2; UL=60; kdl_sync full; is "$(ack 1)" done "Q1: 2 h 46 Pause → läuft weiter"
+neu; : > "$KDL_BK_LOCK"; exec 211>"$KDL_BK_LOCK"; flock -n 211; for x in 1 2 3; do US=$((x * 7200)); UL=$((1000 + US)); kdl_sync auto; done; flock -u 211; exec 211>&-; t $(( $(no "$T/acks") == 1 )) "Q1: Backup läuft: nichts"; US=$((US + 60)); UL=$((UL + 60)); kdl_sync full; t $(( $(no "$KDL_AN_F") == 0 )) "Q1: sechs Stunden Backup lösen nichts aus"; is "$(ack 1)" done "Q1: … danach geht es weiter"
+neu; touch "$T/puls-weg"; for x in 1 2 3; do US=$((x * 7200)); UL=$((1000 + US)); kdl_sync auto; done; rm -f "$T/puls-weg"; kdl_sync full; is "$(ack 1)" done "Q1: Webseite sechs Stunden weg ist kein Ausfall des Servers"
+# ---- Q3: Lebenszeichen wird auch im Uhr-Halt und während des Backups erneuert
+neu; p1=$(cat "$T/puls"); US=90000; UL=1060; kdl_sync auto; p2=$(cat "$T/puls"); t "$([ "$p1" != "$p2" ] && [ ${#p2} = 32 ] && echo 1 || echo 0)" "Q3: Uhr-Halt: Lebenszeichen trotzdem erneuert"
+kdl_sync auto; printf '%s' "$p2" > "$T/puls"; US=60; kdl_sync auto; t $(( $(no "$KDL_AN_F") == 1 && $(no "$T/acks") == 1 )) "Q3: Rückspielung während des Halts → danach erkannt"
+neu; : > "$KDL_BK_LOCK"; exec 211>"$KDL_BK_LOCK"; flock -n 211; kdl_sync auto; p1=$(cat "$T/puls"); kdl_sync auto; t "$([ "$p1" != "$(cat "$T/puls")" ] && echo 1 || echo 0)" "Q3: Backup läuft: auch erneuert"; flock -u 211; exec 211>&-
+neu; kdl_cmd aus >/dev/null; : > "$OUT"; kdl_cmd an <<<FREIGEBEN >/dev/null; grep -q "Datenbank der Webseite ist eine andere" "$OUT"; t $(( $? != 0 )) "Q3: an nach aus, gleiche Datenbank: keine Warnung"
+kdl_cmd aus >/dev/null; printf 'c%.0s' $(seq 32) > "$T/puls"; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null; grep -q "Datenbank der Webseite ist eine andere" "$OUT"; t $(( $? == 0 && $(no "$KDL_AN_F") == 1 )) "Q3: an nach Rückspielung im ausgeschalteten Zustand: warnt vor der Bestätigung"
+: > "$T/puls"; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null; grep -q "ist eine andere" "$OUT"; t $(( $? == 0 )) "Q3: Wert in der Datenbank fehlt: warnt"
+rm -f "$KDL_PULS_F" "$KDL_INFO"; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null; grep -q "ist eine andere" "$OUT"; t $(( $? != 0 )) "Q3: allererste Freigabe: keine Warnung"
+# ---- Probelauf
+probe() { ( kdl_cmd an "$@" <<<FREIGEBEN ) > "$T/an.aus" 2>&1; }
+for x in --nur= --nur=0 --nur=1,2,3,4,5,6 '--nur=1;id' --nur=1, --nur=-3 '--nur=1 2' --alle 12; do rm -f "$KDL_AN_F"; probe "$x"; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "Probelauf abgelehnt: $x"; done
+rm -f "$KDL_AN_F"; probe --nur=51, 52; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "Probelauf: Liste mit Leerzeichen abgelehnt"
+printf '51\tbesteht\tgibt es noch\n52\tunbekannt\tkein Auftrag\n' > "$T/nur.tsv"; : > "$OUT"; probe --nur=51,52; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "Probelauf: keines der Konten möglich → keine Freigabe"; grep -q "Konto 51: gibt es noch" "$OUT" && grep -q "Konto 52: kein Auftrag" "$OUT"; t $(( $? == 0 )) "Probelauf: bestehende und unbekannte Konten genannt"
+printf '51\tok\t1 offener Auftrag\n52\tunbekannt\tkein Auftrag\n' > "$T/nur.tsv"; : > "$OUT"; rm -f "$T/freigabe" "$KDL_BREMSE_F"; probe --nur=51,52; is "$?" 0 "Probelauf erteilt"; is "$(cat "$T/freigabe")" "an probelauf" "Probelauf: gemeldet"; grep -q "Konto 52: kein Auftrag" "$OUT"; t $(( $? == 0 )) "Probelauf: unbekanntes Konto genannt"
+US=0; UB=start-1; UL=1000; kdl_uhr uhrneu
+for i in 51 53 151; do ncu $i user_oidc ''; done; : > "$T/nc-geloescht"; jobs nextcloud:53 nextcloud:51 nextcloud:151; kdl_sync full   # Webseite liefert trotzdem alle
+is "$(cat "$T/nc-geloescht")" 51 "Probelauf: nur genau dieses Konto, auch wenn die Webseite mehr liefert"; is "$(ack 2)" done "Probelauf: sein Auftrag erledigt"; is "$(ack 1)$(ack 3)" fehltfehlt "Probelauf: alle anderen ohne Rückmeldung (keine Frist)"; is "$(cat "$T/export-nur")" 51,52 "Probelauf: Webseite wird nur nach diesen Konten gefragt"
+s=$(kdl_cmd status); grep -q "Probelauf für Konto 51, 52 bis" <<<"$s"; t $(( $? == 0 )) "Probelauf: status"; grep -q '"an":true,"grund":"","nur":\[51,52\],"bis":[0-9]' "$KDL_INFO"; t $(( $? == 0 )) "Probelauf: Stand für die Zentrale"; python3 -I -c 'import json,sys; json.load(open(sys.argv[1]))' "$KDL_INFO"; t $(( $? == 0 )) "Stand ist gültiges JSON"
+sed -i "s/^bis=.*/bis=$(( $(date +%s) - 1 ))/" "$KDL_AN_F"; rm -f "$T/freigabe" "$T/acks"; jobs nextcloud:51; kdl_sync auto; t $(( $(no "$KDL_AN_F") == 1 && $(no "$T/acks") == 1 )) "Probelauf: nach 24 Stunden von selbst weg"; is "$(cat "$T/freigabe")" "aus probelauf" "Probelauf: Ende gemeldet"; s=$(kdl_cmd status); grep -q "Server: FEHLT" <<<"$s"; t $(( $? == 0 )) "Probelauf: status danach"
+for x in 'nur=51' "bis=$(( $(date +%s) + 100 ))" "nur=;bis=$(( $(date +%s) + 100 ))" "nur=51;bis=$(( $(date +%s) + 999999 ))" 'nur=51;bis=x' "nur=51,;bis=$(( $(date +%s) + 100 ))" "nurr=51;bis=1" 'x=1;y=2'; do frei; tr ';' '\n' <<<"$x" >> "$KDL_AN_F"; rm -f "$T/acks"; jobs nextcloud:53; kdl_sync full; is "$(ack 1)" fehlt "Probelauf-Datei unvollständig ($x) → nie „alle“"; done
+frei; rm -f "$T/acks"; kdl_sync full; is "$(cat "$T/export-nur")" alle "volle Freigabe: alle Konten"; is "$(ack 1)" done "volle Freigabe läuft"
+unset -f kdl_uhr_jetzt; eval "$(root_block kontodienste | grep '^kdl_uhr_jetzt')"; rm -f "$KDL_BREMSE_F"
 # ---- Postfach über die Webseite
 jobs mailcow:12; kdl_sync full; is "$(ack 1)" done "GhostMail: angestoßen"; is "$(cat "$T/mail")" 1 "GhostMail: nur die Auftragsnummer"; echo 3 > "$T/mail-rc"; rm -f "$T/acks"; kdl_sync full; hat "$(ack 1)" "manual:Text der Webseite" "GhostMail: von Hand"; echo 9 > "$T/mail-rc"; rm -f "$T/acks"; kdl_sync full; hat "$(ack 1)" "failed:" "GhostMail: alles andere ist ein Fehler"
 x=$(root_grep -A3 -F 'ghostnode-konto-dienste.log {'); grep -q 'rotate 14' <<<"$x"; t $(( $? == 0 )) "Protokoll: 14 Tage"

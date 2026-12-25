@@ -331,6 +331,7 @@ function sozapi_user_get(int $uid): array {
     $u = $s['u'];
     if (!$u) {   // „deleted“ startet dort die 30-Tage-Löschung; ist das Mitlöschen über Aufträge an, heißt es nur „kein Zugang“ (= Sperre)
         require_once __DIR__ . '/konto_dienste.php';
+        kdl_sozial_nachtragen($uid);
         return ['found' => false, 'deleted' => kdl_sozial_art($uid) !== 'sperre', 'active' => false, 'banned' => false];
     }
     // Datensparsamkeit: Konten, die mit GhostSocials nichts zu tun haben (kein social.access, nie abgeglichen), nur als „vorhanden, kein Zugang“ –
