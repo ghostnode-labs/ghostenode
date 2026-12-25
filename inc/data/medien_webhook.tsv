@@ -79,6 +79,7 @@ Höchstens # Dateien aus dem eigenen Speicher auf einmal.	At most # files from t
 Ohne Bestätigung nicht gesendet.	Not sent without confirmation.	Non envoyé sans confirmation.	確認がないため送信しませんでした。
 Nicht bestätigt.	Not confirmed.	Non confirmé.	未確認です。
 Die Datei wurde inzwischen geändert – bitte neu auswählen.	The file has changed in the meantime – please select it again.	Le fichier a changé entre-temps – sélectionnez-le à nouveau.	ファイルがその後変更されました。選び直してください。
+Die Vorschau ist nicht mehr vorhanden – bitte neu auswählen.	The preview is no longer available – please select it again.	L’aperçu n’est plus disponible – sélectionnez-le à nouveau.	プレビューがもうありません。もう一度選択してください。
 Nicht alle Vorschaubilder ließen sich laden – es wird nichts gesendet.	Not all previews could be loaded – nothing will be sent.	Tous les aperçus n’ont pas pu être chargés – rien ne sera envoyé.	一部のプレビューを読み込めませんでした。何も送信されません。
 Neuere	Newer	Plus récents	新しい
 Ältere	Older	Plus anciens	古い

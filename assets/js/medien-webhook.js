@@ -159,7 +159,8 @@
             get(0);
             return i;
         });
-        tick.addEventListener('change', () => { go.disabled = !tick.checked || broken || left > 0; });
+        const ready = () => { go.disabled = !tick.checked || broken || left > 0; };
+        tick.addEventListener('change', ready);
         const stop = () => { api('wh_cancel', { job: c.job }).then(show).catch(x => say(x.message, true)); };
         const form = el('form', { className: 'mwh-dlgbox' }, [
             el('h2', { id: 'mwhDlgT', textContent: 'Vor dem Senden bestätigen' }),
@@ -171,7 +172,7 @@
             e.preventDefault();
             go.disabled = true;
             api('wh_confirm', { job: c.job, code: c.code, ok: tick.checked ? 1 : '' }).then(r => { closeDialog(); say(r.msg); show(r); clearTimeout(timer); poll(); })
-                .catch(x => { go.disabled = false; say(x.message, true, info); });
+                .catch(x => { ready(); say(x.message, true, info); });
         });
         mount(form, stop);
         $('button[type=button]', form).focus();

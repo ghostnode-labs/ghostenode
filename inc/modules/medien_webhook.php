@@ -60,6 +60,7 @@ const MWH_CHANGED = 'Webhook geändert.';
 const MWH_UNSURE = 'Unklar, ob es angekommen ist – bitte im Kanal nachsehen.';
 const MWH_CONFIRM = 'Ich bestätige: Alle abgebildeten Personen sind erwachsen, sie sind mit der Weitergabe einverstanden und es sind keine heimlichen Aufnahmen.';
 const MWH_FILE_CHANGED = 'Die Datei wurde inzwischen geändert – bitte neu auswählen.';
+const MWH_NO_PREVIEW = 'Die Vorschau ist nicht mehr vorhanden – bitte neu auswählen.';
 const MWH_GONE = 'Der Beitrag ist nicht (mehr) verfügbar oder gesperrt.';
 
 /** Fehler eines einzelnen Bildes; $spaeter = liegt nicht am Bild */
@@ -448,11 +449,13 @@ function mwh_confirm(array $u, int $job, string $code, bool $ticked, bool $open)
         if (!is_array($pl)) $pl = [];
         if (($pl['q'] ?? '') === 'eigen') {
             $r = mbx_item((string)($pl['i'] ?? ''));
-            $sha = $r && mbx_ver($r) === ($pl['v'] ?? '') ? (string)@file_get_contents(mbx_cache_file($r, 't') . '.sha') : '';
+            $same = $r && mbx_ver($r) === ($pl['v'] ?? '');
+            $sha = $same ? (string)@file_get_contents(mbx_cache_file($r, 't') . '.sha') : '';
             if (strlen($sha) !== 64) {
-                mwh_cancel_items('job_id = ? AND user_id = ?', [$job, $uid], MWH_FILE_CHANGED);
+                $why = $same ? MWH_NO_PREVIEW : MWH_FILE_CHANGED;
+                mwh_cancel_items('job_id = ? AND user_id = ?', [$job, $uid], $why);
                 mwh_close_jobs();
-                throw new NsfwError(MWH_FILE_CHANGED);
+                throw new NsfwError($why);
             }
             $pl['h'] = $sha;
             $ids[(string)$pl['i']] = true;
