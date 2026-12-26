@@ -174,7 +174,9 @@ $scan = function (string $file) use ($calls, $req, $guest, $leaks): array {
         if ($file !== '' && $f !== $file) continue;
         $r = $req($path, $guest, $post, $hdr);
         if ($r['code'] === 200) $ok++;
-        if ($leaks($r['body']) || $leaks($r['head']) || $r['code'] >= 500) $hit[] = $f . ' ' . $path . ' (' . $r['code'] . ')';
+        // Dokumentierte Antwort, wenn GitHub gerade nicht erreichbar ist (webapi.php „versions/latest“): kein Fehler, der Inhalt wird trotzdem auf Lecks geprüft
+        $quelleWeg = $r['code'] === 503 && str_starts_with($path, '/api.php?r=versions/latest') && str_contains($r['body'], 'Versionsliste');
+        if ($leaks($r['body']) || $leaks($r['head']) || ($r['code'] >= 500 && !$quelleWeg)) $hit[] = $f . ' ' . $path . ' (' . $r['code'] . ')';
         if (is_file($guest)) @unlink($guest);
     }
     return [$hit, $ok];
