@@ -138,7 +138,7 @@ t((int)$db->query("SELECT COUNT(*) FROM gwf_share WHERE user_id = $C")->fetchCol
 // ---------- Meldungen aus GhostStrip selbst, aufbewahrte Kopien, Listen für den Export ----------
 $enter($A); $enter($B); $enter($C);
 $ix([$SP[1], $sp(2, $B, $now - 20, 'Testbeitrag S2'), $sp(3, $B, $now - 10, 'Testbeitrag S3')]); strip_optin_set($as($B), true);
-$wipe = function () use ($db, $cdb) { foreach (['gwf_reports', 'gwf_hidden', 'gwf_strip_seen', 'gwf_evidence', 'gwf_jobs', 'gwf_report_block', 'gwf_notify'] as $tb) $db->exec('DELETE FROM ' . $tb); };
+$wipe = function () use ($db, $cdb) { foreach (['gwf_reports', 'gwf_hidden', 'gwf_strip_seen', 'gwf_evidence', 'gwf_jobs', 'gwf_report_block', 'gwf_notify', 'gwf_released'] as $tb) $db->exec('DELETE FROM ' . $tb); };
 $wipe(); $db->exec('DELETE FROM gwf_strike');
 $seenStrip = fn() => array_column(gwf_page($as($A), 'strip')['items'], 'ref');
 $proof = ['sha256' => str_repeat('ab', 32), 'type' => 'image/jpeg', 'size' => 17];
@@ -192,6 +192,7 @@ t((int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE ref = '" . sprintf('%0
 
 // ---------- „minderjährig“: Frist, Hinweis, Behörde (B1) ----------
 $wipe(); $db->exec('DELETE FROM inbox_mail');
+$conf = fn(string $src, string $ref) => gwf_confirm($as($owner), (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = '$src' AND ref = '$ref' AND status = 'open' AND reason = 'minor'")->fetchColumn());
 $mk18 = function (string $text) use ($post, $media, $vB, $now): array { $m = $media($vB); return [$post($vB, $text, $now - 5, [$m]), $m]; };
 gwf_share_set($as($B), 'comm', true, true);
 [$K, $km] = $mk18('Testbeitrag FALL');
@@ -211,6 +212,8 @@ t($mails() === $n0, 'derselbe Hinweis nicht sofort noch einmal');
 $db->exec('UPDATE gwf_notify SET at = at - 86401 WHERE at > 0'); gwf_urgent_send();
 t($mails() > $n0, 'unentschieden: nach einem Tag wieder ein dringender Hinweis');
 t(gwf_minor_expire(time()) === 0 && is_file(nc_dir() . '/' . $km . '.bin'), 'vor der Frist bleibt das Original');
+t(gwf_minor_expire(time() + 400 * 86400) === 0 && is_file(nc_dir() . '/' . $km . '.bin'), 'ohne Bestätigung nie eine Löschung');
+gwf_confirm($as($owner), $rid);
 t(gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5) === 1 && !is_file(nc_dir() . '/' . $km . '.bin') && (string)nc_post_row((int)$K)['text'] === '' && gwf_evidence_row('comm', $K)['files'] !== '[]', 'nach ' . GWF_MINOR_DAYS . ' Tagen: Original weg, Nachweis bleibt');
 // Behörde verständigt: versiegelt, Löschung angehalten
 $kp = sodium_crypto_box_keypair(); file_put_contents("$tmp/beweis.pub", base64_encode(sodium_crypto_box_publickey($kp)) . "\n"); putenv("GN_BEWEIS_PUB=$tmp/beweis.pub");
@@ -230,7 +233,7 @@ gwf_authority($as($owner), $rid, false);
 t(!is_file($sealed) && (int)gwf_evidence_row('comm', $K2)['gone_at'] > 0, 'freigegeben → gelöscht');
 // selbst gelöscht: nie länger als bis zur Frist
 [$K3, $k3m] = $mk18('Testbeitrag SELBST');
-gwf_report($as($A), 'comm', $K3, 'minor');
+gwf_report($as($A), 'comm', $K3, 'minor'); $conf('comm', $K3);
 t(gwf_comm_before_delete((int)$K3, true) === true && is_file(nc_dir() . '/' . $k3m . '.bin'), 'Selbst-Löschen: Original nur bis zur Frist');
 gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5);
 t(!is_file(nc_dir() . '/' . $k3m . '.bin'), '… dann weg');
@@ -257,7 +260,7 @@ gwf_job_add('social', '1004', 'report');
 t((int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 1, 'nicht erreichbar: Auftrag bleibt');
 gwf_fork_set(['posts' => $posts]); $db->exec('UPDATE gwf_jobs SET next_at = 0');
 t(gwf_jobs_run(time()) === 1 && (int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 0, 'später nachgeholt');
-gwf_fork_reset(); gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5);
+$conf('social', '1001'); gwf_fork_reset(); gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5);
 $q = array_column(gwf_fork_calls(), 'act');
 t(in_array('peer.drop', $q, true) && (int)gwf_evidence_row('social', '1001')['gone_at'] > 0, 'nach der Frist dort endgültig gelöscht');
 
@@ -272,14 +275,14 @@ t(($q[0]['hide'] ?? null) === false && ($q[0]['urgent'] ?? null) === true, '„o
 gwf_report($as($A), 'social', '1002', 'other'); $q = $calls('peer.report');
 t($q[1]['hide'] === false && $q[1]['urgent'] === false, '„Sonstiges“: dort normale Meldung, nicht dringend');
 // dort freigegeben → keine Löschung nach der Frist
-$clean(); gwf_report($as($A), 'social', '1001', 'minor');
+$clean(); gwf_report($as($A), 'social', '1001', 'minor'); $conf('social', '1001');
 gwf_fork_set(['posts' => $posts, 'drop' => ['dropped' => false, 'released' => true]]); gwf_fork_reset();
 gwf_minor_expire($later()); $ev = gwf_evidence_row('social', '1001');
 t((int)$ev['gone_at'] === 0 && (int)$ev['due'] === 0 && (int)$ev['peer_released'] > 0 && $calls('peer.report') === [], 'in GhostSocials freigegeben: nicht erneut verborgen, nicht gelöscht, keine Frist mehr');
 gwf_fork_reset(); gwf_minor_expire($later() + 86400);
 t($calls('peer.drop') === [] && str_contains(admin_gwf_html($as($owner)), 'In GhostSocials freigegeben am'), 'kein weiterer Versuch; die Zentrale sagt, warum');
 // nicht gefunden ist nicht „gelöscht“
-$clean(); gwf_fork_set(['posts' => $posts]); gwf_report($as($A), 'social', '1001', 'minor');
+$clean(); gwf_fork_set(['posts' => $posts]); gwf_report($as($A), 'social', '1001', 'minor'); $conf('social', '1001');
 t(str_contains(admin_gwf_html($as($owner)), 'Dauerhaft ausblenden (Löschung läuft weiter)') && str_contains(admin_gwf_html($as($owner)), 'hält die Löschung nicht an'), 'N9: der Knopf sagt, dass die Löschung weiterläuft');
 gwf_fork_set(['posts' => $posts, 'drop' => ['dropped' => false, 'found' => false]]); gwf_minor_expire($later());
 $h = admin_gwf_html($as($owner));
@@ -465,8 +468,8 @@ $clean(); $blockA(); $db->exec('DELETE FROM inbox_mail');
 [$G3, $g3m] = $mk18('Testbeitrag DANACH');
 gwf_report($as($A), 'comm', $G3, 'minor'); gwf_report($as($A), 'strip', $sid(2), 'minor');
 gwf_report($as($C), 'comm', $G3, 'minor'); gwf_report($as($C), 'strip', $sid(2), 'minor');
-t(isset(gwf_hidden_set('comm', true)[$G3]) && (string)nc_post_row((int)$G3)['status'] === 'hidden' && (int)gwf_evidence_row('comm', $G3)['due'] > time() && $mails() > 0 && gwf_urgent_latest($as($owner)) > 0
-    && in_array($sid(2), $q()['quelle'], true) && in_array($sid(2), $q()['nie'], true) && gwf_open_count($as($owner)) >= 2, 'danach meldet eine nicht gesperrte Person: sofort ausgeblendet, Frist, dringend, an der Quelle');
+t(isset(gwf_hidden_set('comm', true)[$G3]) && (string)nc_post_row((int)$G3)['status'] === 'hidden' && (int)gwf_evidence_row('comm', $G3)['due'] === 0 && $mails() > 0 && gwf_urgent_latest($as($owner)) > 0
+    && in_array($sid(2), $q()['quelle'], true) && in_array($sid(2), $q()['nie'], true) && gwf_open_count($as($owner)) >= 2, 'danach meldet eine nicht gesperrte Person: sofort ausgeblendet, dringend, an der Quelle (Frist erst nach Bestätigen)');
 // M2: gesperrte Melder lösen dort nie mehr als eine normale Meldung aus
 $clean(); $blockA(); gwf_fork_set(['posts' => $posts]); gwf_fork_reset();
 gwf_report($as($A), 'social', '1001', 'minor'); gwf_report($as($A), 'social', '1002', 'consent');
@@ -505,12 +508,13 @@ gwf_report($as($C), 'comm', $S1, 'minor');
 t((int)gwf_evidence_row('comm', $S1)['due'] === 0 && (string)nc_post_row((int)$S1)['status'] === 'visible', '(Ausgangslage: über der Tagesgrenze, noch sichtbar)');
 nc_delete($W($B), (int)$S1);
 $ev = gwf_evidence_row('comm', $S1);
-t((string)nc_post_row((int)$S1)['status'] === 'deleted' && (string)nc_post_row((int)$S1)['text'] !== '' && is_file(nc_dir() . '/' . $s1m . '.bin') && gwf_media($as($C), $s1m) === null && (int)$ev['due'] > time() && (int)$ev['self_deleted'] === 1,
-    'selbst gelöscht: für alle weg, das Original bleibt bis zur Frist');
+t((string)nc_post_row((int)$S1)['status'] === 'deleted' && (string)nc_post_row((int)$S1)['text'] !== '' && is_file(nc_dir() . '/' . $s1m . '.bin') && gwf_media($as($C), $s1m) === null && (int)$ev['due'] === 0 && (int)$ev['self_deleted'] === 1,
+    'selbst gelöscht: für alle weg, das Original bleibt (Frist erst nach Bestätigen)');
 t(str_contains(admin_gwf_html($as($owner)), 'von der Person selbst gelöscht'), '… die Zentrale zeigt das so');
 $rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '$S1'")->fetchColumn();
 gwf_decide($as($owner), $rid, 'hide');
-t(is_file(nc_dir() . '/' . $s1m . '.bin'), '„dauerhaft ausblenden“ löscht das Original nicht früher');
+t(is_file(nc_dir() . '/' . $s1m . '.bin') && gwf_minor_expire(time() + 400 * 86400) === 0 && is_file(nc_dir() . '/' . $s1m . '.bin'), 'ohne Bestätigung löscht auch „dauerhaft ausblenden“ nie etwas');
+$conf('comm', $S1);
 gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5);
 t(!is_file(nc_dir() . '/' . $s1m . '.bin') && (string)nc_post_row((int)$S1)['text'] === '', 'nach der Frist endgültig weg');
 $clean(); $blockA();
@@ -541,6 +545,7 @@ t($there($L1, $l1m) && $open($L1) === 1 && (int)gwf_evidence_row('comm', $L1)['s
 $h = admin_gwf_html($as($owner));
 t(str_contains($h, 'name="do" value="destroy"') && !str_contains($h, 'name="do" value="delete"') && str_contains($h, e(GWF_DESTROY_TEXT)), '… Karte: nur noch „Original jetzt vernichten“ mit eigener Rückfrage');
 t(throws(fn() => nc_mod($mw($owner), 'unhide', ['id' => (int)$L1])) && throws(fn() => nc_mod($mw($owner), 'approve', ['id' => (int)$L1])) && throws(fn() => nc_mod($mw($owner), 'media_ok', ['media' => $l1m])) && throws(fn() => nc_mod($mw($owner), 'media_reject', ['media' => $l1m])) && $there($L1, $l1m), '… über die Community weder wieder sichtbar noch das Bild freigeben oder wegwerfen');
+$conf('comm', $L1);
 t(gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5) >= 1 && !is_file(nc_dir() . '/' . $l1m . '.bin') && (string)nc_post_row((int)$L1)['text'] === '', '… nach der Frist endgültig weg');
 [$L2, $l2m, $r2] = $case('Testbeitrag LOESCH-MODERATION');
 nc_mod($mw($A), 'delete', ['id' => (int)$L2]);   // die meldende Person moderiert selbst: ihr Löschen ist kein Selbst-Löschen der Urheber:in
@@ -589,6 +594,21 @@ gwf_fork_reset(); gwf_authority($as($owner), $rid, false); gwf_jobs_run(time());
 $a = array_values($calls('peer.authority'));
 t(count($a) === 1 && $a[0]['on'] === false, 'peer.authority: aufgehoben');
 $clean();
+
+// ---------- Markierung für GhostSocials, Behörden-Abgleich, Wiederholung nach Freigabe ----------
+$clean(); $db->exec('DELETE FROM gwf_released'); gwf_fork_set(['posts' => $posts, 'files' => [$proof]]); gwf_fork_reset();
+gwf_report($as($A), 'social', '1001', 'consent'); t(($calls('peer.report')[0]['minor'] ?? null) === false, '„ohne Einverständnis“: nicht als „minderjährig“ markiert');
+for ($i = 1; $i <= GWF_REPORT_INSTANT_DAY; $i++) gwf_report_store($C, ['src' => 'strip', 'ref' => sprintf('%024x', 7000 + $i), 'uid' => $B], 'minor', '');
+gwf_fork_reset(); gwf_report($as($C), 'social', '1002', 'minor'); $q = $calls('peer.report');
+t(($q[0]['minor'] ?? null) === true && $q[0]['hide'] === false, '„minderjährig“ über der Tagesgrenze: nicht verborgen, aber ausdrücklich mitgeschickt');
+$rid = (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'social' AND ref = '1002'")->fetchColumn();
+gwf_confirm($as($owner), $rid); gwf_authority($as($owner), $rid, true, 'AZ 7'); gwf_jobs_run(time());
+set_setting('gwf_authority_sync', '0'); gwf_fork_reset(); t(gwf_authority_sync(time()) === 1 && gwf_jobs_run(time()) >= 0 && ($calls('peer.authority')[0]['on'] ?? null) === true && gwf_authority_sync(time()) === 0, 'Behörden-Vermerk wird einmal am Tag abgeglichen');
+gwf_authority($as($owner), $rid, false);
+$clean(); $db->exec('DELETE FROM gwf_released'); gwf_report($as($A), 'social', '1001', 'minor'); gwf_decide($as($owner), (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'social' AND ref = '1001'")->fetchColumn(), 'show');
+gwf_fork_reset(); gwf_report($as($C), 'social', '1001', 'minor'); $q = $calls('peer.report');
+t(($q[0]['hide'] ?? null) === false && !isset(gwf_hidden_set('social', true)['1001']), 'GhostSocials: nach der Freigabe blendet eine weitere Meldung nicht erneut aus');
+$clean(); $db->exec('DELETE FROM gwf_released');
 
 // ---------- schwerer Grund bleibt, „weitere nicht gespeichert“ ----------
 $blockA();

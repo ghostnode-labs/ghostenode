@@ -59,6 +59,23 @@ function gwf_reporter_blocked(int $uid): bool {
     return $n > 0;
 }
 
+/** Stand von Text und Bildern eines Beitrags ('' = nicht bestimmbar) – nur zum Vergleich „seit der Freigabe unverändert?“ */
+function gwf_fingerprint(string $src, string $ref, ?array $item = null): string {
+    if ($src === 'comm') {
+        require_once __DIR__ . '/nexuscomm.php';
+        $p = nc_post_row((int)$ref);
+        return $p ? hash('sha256', (string)$p['text'] . "\0" . (string)$p['media']) : '';
+    }
+    $text = (string)($item['text'] ?? '');
+    return $text !== '' ? hash('sha256', $text) : '';
+}
+/** hat die Zentrale genau diesen Stand freigegeben? */
+function gwf_released_unchanged(array $item): bool {
+    $st = site_db()->prepare('SELECT fp FROM gwf_released WHERE src = ? AND ref = ?'); $st->execute([$item['src'], $item['ref']]);
+    $fp = (string)$st->fetchColumn(); $st->closeCursor();
+    return $fp !== '' && $fp === gwf_fingerprint((string)$item['src'], (string)$item['ref'], $item);
+}
+
 /**
  * $item kommt aus gwf_find(), ist also für die meldende Person sichtbar. Je Person und Beitrag eine offene Meldung; ein dringenderer Grund
  * ersetzt den bisherigen. Kein sofortiges Ausblenden: Bremse erreicht, Melden gesperrt, oder dieselbe Person wurde zu diesem Beitrag schon
@@ -68,6 +85,7 @@ function gwf_reporter_blocked(int $uid): bool {
 function gwf_report_store(int $uid, array $item, string $reason, string $note, bool $free = false, bool $slow = false): void {
     $db = site_db(); $src = $item['src']; $ref = $item['ref']; $now = gwf_now();
     $instant = in_array($reason, GWF_REPORT_INSTANT, true);
+    $slow = $slow || gwf_released_unchanged($item);   // von der Zentrale freigegeben und unverändert: nur Fall und Hinweis
     // ohne zuordenbare Person (uid 0) sind es verschiedene Menschen: nicht als „dieselbe“ bremsen oder sperren – nur je Beitrag und insgesamt
     $me = $uid > 0 ? implode(',', gwf_person_uids($uid)) : '0';
     $blocked = !$free && $uid > 0 && gwf_reporter_blocked($uid);
@@ -196,6 +214,8 @@ function gwf_minor_register(string $src, string $ref, int $authorUid, bool $time
     $db = site_db(); $now = gwf_now();
     $p = gwf_proof($src, $ref);
     $files = gwf_clean_files($files) ?: $p['files'];
+    // Community und GhostSocials: nie von selbst – die Frist beginnt erst mit „Verdacht bestätigen“ (gwf_confirm). GhostStrip wie bisher.
+    $timer = $timer && $src === 'strip';
     $due = $timer ? $now + GWF_MINOR_DAYS * 86400 : 0;
     $db->prepare('INSERT OR IGNORE INTO gwf_evidence (src, ref, author_uid, posted, reported, reason, files, due) VALUES (?, ?, ?, ?, ?, \'minor\', ?, ?)')
         ->execute([$src, $ref, $authorUid, $p['posted'], $now, json_encode($files), $due]);
@@ -345,6 +365,8 @@ function gwf_confirm(?array $me, int $reportId): string {
     $author = (int)$st->fetchColumn(); $st->closeCursor();
     site_db()->prepare("UPDATE gwf_reports SET by_blocked = 0, urgent = 1 WHERE src = ? AND ref = ? AND status = 'open' AND reason = 'minor'")->execute([$src, $ref]);
     gwf_minor_register($src, $ref, $author, true);
+    site_db()->prepare('UPDATE gwf_evidence SET due = ?, peer_released = 0 WHERE src = ? AND ref = ? AND due = 0')->execute([gwf_now() + GWF_MINOR_DAYS * 86400, $src, $ref]);   // hier beginnt die Frist
+    site_db()->prepare('DELETE FROM gwf_released WHERE src = ? AND ref = ?')->execute([$src, $ref]);
     gwf_hide($src, $ref, 'minor', $author, (int)$me['id']);
     if ($src === 'comm') {
         gwf_comm_status((int)$ref, GWF_NOTE_HELD);
@@ -424,7 +446,9 @@ function gwf_job_run(array $j, int $now): string {
             $st = $db->prepare("SELECT DISTINCT reporter_uid FROM gwf_reports WHERE src = 'social' AND ref = ? AND status = 'open' AND reporter_uid > 0"); $st->execute([$ref]);
             $by = [];
             foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) foreach (gwf_person_uids((int)$x) as $u) $by[(string)$u] = true;
-            $r = sozapi_call('peer.report', ['id' => $ref, 'hide' => $level === GWF_PEER_HIDE, 'urgent' => $level >= GWF_PEER_URGENT] + ($by ? ['by' => array_slice(array_map('strval', array_keys($by)), 0, 50)] : []));
+            $st = $db->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = 'social' AND ref = ? AND status = 'open' AND reason = 'minor' AND by_blocked = 0"); $st->execute([$ref]);
+            $minor = (int)$st->fetchColumn() > 0; $st->closeCursor();
+            $r = sozapi_call('peer.report', ['id' => $ref, 'hide' => $level === GWF_PEER_HIDE, 'urgent' => $level >= GWF_PEER_URGENT, 'minor' => $minor || gwf_evidence_row('social', $ref) !== null] + ($by ? ['by' => array_slice(array_map('strval', array_keys($by)), 0, 50)] : []));
             if (($r['found'] ?? false) === true && gwf_evidence_row('social', $ref)) {
                 $files = gwf_clean_files($r['files'] ?? []);
                 if ($files) $db->prepare("UPDATE gwf_evidence SET files = ? WHERE src = 'social' AND ref = ? AND files = '[]'")->execute([json_encode($files), $ref]);
@@ -450,7 +474,7 @@ function gwf_job_run(array $j, int $now): string {
                 elseif (($r['found'] ?? true) === false) $gone(1);   // dort nicht mehr vorhanden – nicht durch diese Frist gelöscht
                 elseif (($r['dropped'] ?? false) === true) $gone(0);
                 else {   // dort noch nicht zurückgehalten: erst (erneut) verbergen lassen
-                    sozapi_call('peer.report', ['id' => $ref, 'hide' => true, 'urgent' => true]);
+                    sozapi_call('peer.report', ['id' => $ref, 'hide' => true, 'urgent' => true, 'minor' => true]);
                     throw new RuntimeException('nicht gelöscht');
                 }
             }
@@ -480,6 +504,14 @@ function gwf_jobs_run(int $now): int {
 function gwf_peer_authority(string $ref, bool $on): void {
     site_db()->prepare("DELETE FROM gwf_jobs WHERE src = 'social' AND ref = ? AND act = 'authority'")->execute([$ref]);
     gwf_job_add('social', $ref, 'authority', $on ? 1 : 0);
+}
+/** einmal am Tag jeden noch geltenden Behörden-Vermerk erneut nach GhostSocials schicken (falls dort etwas verloren ging) → Zahl */
+function gwf_authority_sync(int $now): int {
+    if ($now - (int)setting('gwf_authority_sync', '0') < 86400) return 0;
+    gwf_schema(); set_setting('gwf_authority_sync', (string)$now);
+    $refs = site_db()->query("SELECT ref FROM gwf_evidence WHERE src = 'social' AND authority_at > 0 AND gone_at = 0")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($refs as $ref) gwf_peer_authority((string)$ref, true);
+    return count($refs);
 }
 function gwf_peer_release(string $ref): string {
     $db = site_db();
@@ -632,11 +664,7 @@ function gwf_comm_before_delete(int $id, bool $self, bool $author = false): bool
     $ev = gwf_evidence_row('comm', (string)$id);
     $suspect = gwf_comm_suspect($id, $ev);
     if ($suspect) {
-        // läuft noch keine Frist (Meldung ohne sofortige Wirkung), beginnt sie mit dem Löschen
-        if (gwf_comm_minor_open($id)) {
-            if (!$ev) gwf_minor_register('comm', (string)$id, gwf_comm_author_uid($id), true);
-            site_db()->prepare("UPDATE gwf_evidence SET due = ? WHERE src = 'comm' AND ref = ? AND due = 0 AND authority_at = 0")->execute([gwf_now() + GWF_MINOR_DAYS * 86400, (string)$id]);
-        }
+        if (!$ev && gwf_comm_minor_open($id)) gwf_minor_register('comm', (string)$id, gwf_comm_author_uid($id), false);   // Prüfsumme festhalten, solange es geht
         if ($author) gwf_evidence_self_deleted($id);
         $ev = gwf_evidence_row('comm', (string)$id);
     }
@@ -652,17 +680,17 @@ function gwf_comm_minor_open(int $id): bool {
     $n = (int)$st->fetchColumn(); $st->closeCursor();
     return $n > 0;
 }
-/** offener Verdacht „minderjährig“: offene Meldung, laufende Frist oder Behörde verständigt – solange das Original noch da ist */
+/** offener Verdacht „minderjährig“: offene Meldung oder ein Nachweis, den die Zentrale nicht zurückgenommen hat – solange das Original noch da ist */
 function gwf_comm_suspect(int $id, ?array $ev = null): bool {
     $ev ??= gwf_evidence_row('comm', (string)$id);
     if ($ev && (int)$ev['gone_at']) return false;
-    return gwf_comm_minor_open($id) || ($ev && ((int)$ev['authority_at'] || (int)$ev['due']));
+    return $ev !== null || gwf_comm_minor_open($id);
 }
 /** Nummern aller Community-Beiträge mit offenem Verdacht (für Wege, die viele Beiträge auf einmal leeren) */
 function gwf_comm_suspect_ids(): array {
     if (setting('gwf_schema', '0') === '0') return [];
     gwf_schema();
-    $ids = site_db()->query("SELECT ref FROM gwf_evidence WHERE src = 'comm' AND gone_at = 0 AND (due > 0 OR authority_at > 0) UNION SELECT ref FROM gwf_reports WHERE src = 'comm' AND status = 'open' AND reason = 'minor' AND by_blocked = 0")->fetchAll(PDO::FETCH_COLUMN);
+    $ids = site_db()->query("SELECT ref FROM gwf_evidence WHERE src = 'comm' AND gone_at = 0 UNION SELECT ref FROM gwf_reports WHERE src = 'comm' AND status = 'open' AND reason = 'minor' AND by_blocked = 0")->fetchAll(PDO::FETCH_COLUMN);
     return array_values(array_filter(array_map('intval', $ids), fn(int $id) => gwf_comm_suspect($id)));
 }
 /** gelöschter Beitrag, dessen Original nur noch wegen des Verdachts aufbewahrt wird: niemand sieht ihn an */
@@ -696,7 +724,8 @@ function gwf_comm_purge(int $id): void {
     $ev = gwf_evidence_row('comm', (string)$id);
     if ($ev && (int)$ev['authority_at']) return;   // Behörde verständigt: erst nach der Freigabe
     // Verdacht „minderjährig“: erst nach der Frist, gleich wer gelöscht hat und auch wenn die Meldung vorher anders erledigt wird („dauerhaft ausblenden“)
-    if ($ev && !(int)$ev['gone_at'] && (int)$ev['due'] > gwf_now()) return;
+    // unbestätigt (keine Frist): nie von selbst
+    if ($ev && !(int)$ev['gone_at'] && (!(int)$ev['due'] || (int)$ev['due'] > gwf_now())) return;
     gwf_comm_reject_media((string)$p['media'], true);
     nc_db()->prepare("UPDATE comm_posts SET text = '', media = '[]' WHERE id = ? AND status = 'deleted'")->execute([$id]);
     if ($ev) gwf_evidence_gone('comm', (string)$id);
@@ -861,6 +890,7 @@ function gwf_comm_adopt(int $id): void {
 }
 /** wegen einer Meldung ausgeblendet: außer der 18+-Moderation hebt das niemand auf, in Community-Räumen auch deren Team nicht */
 function gwf_comm_unhide_blocked(array $who, int $id): bool {
+    if (setting('gwf_schema', '0') !== '0' && gwf_comm_suspect($id)) return true;   // „minderjährig“, Frist, Behörde: frei gibt nur die Zentrale
     if (!gwf_comm_held($id)) return false;
     require_once __DIR__ . '/rooms.php';
     $p = nc_post_row($id);
@@ -886,8 +916,8 @@ function gwf_comm_decided(int $id, string $do, bool $m18, array $who): void {
         if (gwf_comm_minor_open($id) && ($x = nc_post_row($id)) && !rm_is_public_post($x)) return;   // Community-Raum: dessen Team erledigt das nicht für die Zentrale
         $p = nc_post_row($id);
         if (!$p || !nc_post_is18($p) || gwf_comm_own($who, $id)) return;   // eigener Beitrag/eigene Meldung: bleibt offen, das entscheidet jemand anderes
-        // offener, noch unbestätigter Verdacht: ausgeblendet ja, der Fall bleibt offen (bestätigen weiter möglich, Original bleibt beim Löschen)
-        if ($do === 'hide' && gwf_comm_minor_open($id) && gwf_confirmable(gwf_evidence_row('comm', (string)$id))) { gwf_hide('comm', (string)$id, 'mod', gwf_comm_author_uid($id)); return; }
+        // offener Verdacht: ausgeblendet ja, der Fall bleibt offen und in der Zentrale
+        if ($do === 'hide' && gwf_comm_minor_open($id)) { gwf_hide('comm', (string)$id, 'mod', gwf_comm_author_uid($id)); return; }
         // ausgeblendet: auch hier sperren, sonst bliebe dasselbe Bild über einen anderen Beitrag erreichbar
         if ($do === 'hide') gwf_hide('comm', (string)$id, 'mod', gwf_comm_author_uid($id));
         if ($do === 'unhide' || $do === 'approve') {
@@ -1326,6 +1356,12 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
             site_db()->prepare('DELETE FROM gwf_evidence WHERE src = ? AND ref = ?')->execute([$src, $ref]);
             if ($src === 'strip') gwf_trigger_strip();
         }
+        // freigegeben: spätere Meldungen blenden den unveränderten Beitrag nicht noch einmal aus
+        $fp = gwf_fingerprint($src, $ref, $src === 'social' && $author > 0 ? gwf_social_post((int)$me['id'], $author, $ref) : null);
+        if ($fp !== '') {
+            site_db()->prepare('DELETE FROM gwf_released WHERE src = ? AND ref = ?')->execute([$src, $ref]);
+            site_db()->prepare('INSERT INTO gwf_released (src, ref, fp, at) VALUES (?, ?, ?, ?)')->execute([$src, $ref, $fp, gwf_now()]);
+        }
         gwf_unhide($src, $ref);
         if ($src === 'comm') gwf_comm_restore((int)$ref);
         gwf_reports_undo($src, $ref, (int)$me['id']);
@@ -1350,6 +1386,15 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
         if ($src === 'comm' && $do !== 'delete') {
             gwf_comm_status((int)$ref, GWF_NOTE_FINAL);
             nc_db()->prepare("UPDATE comm_reports SET status = 'done', resolver = 'web', result = 'hide' WHERE post_id = ? AND status = 'open'")->execute([(int)$ref]);
+        }
+    }
+    // ohne bestätigten Verdacht wird nichts gelöscht und der Fall bleibt offen (tägliche Erinnerung), bis bestätigt oder freigegeben ist
+    if (in_array($do, ['hide', 'revoke'], true) && in_array($src, ['comm', 'social'], true) && gwf_confirmable(gwf_evidence_row($src, $ref))) {
+        $st = site_db()->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = ? AND ref = ? AND status = 'open' AND reason = 'minor' AND by_blocked = 0"); $st->execute([$src, $ref]);
+        $open = (int)$st->fetchColumn(); $st->closeCursor();
+        if ($open) {
+            gwf_log('ausgeblendet, Verdacht noch nicht entschieden', $reportId, $me);
+            return 'Ausgeblendet. Der Verdacht ist noch nicht entschieden: „Verdacht bestätigen“ oder „Wieder zeigen“.';
         }
     }
     if ($src === 'box') { require_once __DIR__ . '/medien_box.php'; mbx_decided($ref, $do, (int)$me['id']); }

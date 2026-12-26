@@ -68,7 +68,7 @@ function gwf_h_evidence(array $g, array $ev, ?array $a, callable $when): string 
     elseif ((int)$ev['authority_at']) $h .= '<p>Behörde verständigt am ' . $when((int)$ev['authority_at']) . ($ev['case_no'] !== '' ? ' · Aktenzeichen ' . e((string)$ev['case_no']) : '') . ' – Löschung angehalten.</p>';
     elseif ((int)$ev['released_at']) $h .= '<p>Löschung freigegeben am ' . $when((int)$ev['released_at']) . ' – der Server hat sie noch nicht bestätigt.</p>';
     elseif (!(int)$ev['due'] && (int)$ev['peer_released']) $h .= '<p>In GhostSocials freigegeben am ' . $when((int)$ev['peer_released']) . ' – keine automatische Löschung.</p>';
-    else $h .= '<p>' . ((int)$ev['due'] ? 'Ohne Entscheidung wird das Original am ' . $when((int)$ev['due']) . ' gelöscht.' : 'Keine automatische Löschung (Meldung ohne sofortige Wirkung).') . '</p>';
+    else $h .= '<p>' . ((int)$ev['due'] ? 'Ohne weitere Entscheidung wird das Original am ' . $when((int)$ev['due']) . ' gelöscht.' : 'Keine automatische Löschung: Der Verdacht ist noch nicht bestätigt.') . '</p>';
     if (!$g['own'] && !(int)$ev['gone_at'] && !(int)$ev['authority_at'])
         $h .= '<form method="POST" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">' . csrf_field() . '<input type="hidden" name="tab" value="meld18"><input type="hidden" name="action" value="gwf_mod"><input type="hidden" name="do" value="authority"><input type="hidden" name="id" value="' . $g['id'] . '">'
             . '<input type="text" name="case" maxlength="80" placeholder="Aktenzeichen" aria-label="Aktenzeichen" style="min-height:44px;flex:1;min-width:160px"><button class="btn btn-sm" style="min-height:44px">Behörde verständigt</button></form>';
@@ -128,7 +128,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
     $drUrl = '';
     try { require_once __DIR__ . '/../modules/darkroom.php'; $drUrl = dr_link_url($me); } catch (Throwable $e) { /* ohne Link */ }
     $h = '<div class="panel sz-xl"><div class="panel-title"><span>// 18+ Hinweis</span></div><p><b>' . e(GWF_MINOR_HINT) . '</b></p>'
-        . '<p class="muted small">Gespeichert werden Quelle, Nummer, Grund und Notiz. Gemeldete Inhalte bleiben bis zur Entscheidung erhalten (höchstens 90 Tage), auch wenn die Person sie löscht; dafür bleibt bei GhostStrip die vorhandene Kopie liegen. Bei „möglicherweise minderjährig“ nie eine Kopie: nur ein Nachweis ohne Bild (Prüfsumme, Typ, Größe, Nummer, Konto, Zeiten), und unentschieden wird das Original nach ' . GWF_MINOR_DAYS . ' Tagen gelöscht (eigene Dateien der Galerie nie von selbst). Meldungen aus verschlüsselten Räumen und Alben sowie aus Einzelchats enthalten den gemeldeten Inhalt (höchstens 90 Tage). Wer gemeldet hat, wird nicht angezeigt.</p>';
+        . '<p class="muted small">Gespeichert werden Quelle, Nummer, Grund und Notiz. Gemeldete Inhalte bleiben bis zur Entscheidung erhalten (höchstens 90 Tage), auch wenn die Person sie löscht; dafür bleibt bei GhostStrip die vorhandene Kopie liegen. Bei „möglicherweise minderjährig“ nie eine Kopie: nur ein Nachweis ohne Bild (Prüfsumme, Typ, Größe, Nummer, Konto, Zeiten). In Community und GhostSocials wird nichts gelöscht, solange der Verdacht nicht bestätigt ist; nach „Verdacht bestätigen“ (bei GhostStrip ab der Meldung) wird das Original nach ' . GWF_MINOR_DAYS . ' Tagen gelöscht (eigene Dateien der Galerie nie von selbst). Meldungen aus verschlüsselten Räumen und Alben sowie aus Einzelchats enthalten den gemeldeten Inhalt (höchstens 90 Tage). Wer gemeldet hat, wird nicht angezeigt.</p>';
     if ($d['other']['community']) $h .= '<p>Community-Moderation: ' . (int)$d['other']['community'] . ' Beiträge mit dringender 18+-Meldung – <a href="admin.php?tab=nx_comm">öffnen</a></p>';
     if ($d['other']['vorlagen']) $h .= '<p>18+-Vorlagen (Moderation in der App): ' . (int)$d['other']['vorlagen'] . ' mit Hinweis auf Minderjährige</p>';
     $h .= '</div>';
@@ -161,7 +161,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
         if ($weg) $h .= '<p>Der Beitrag ist gelöscht. Das Original wird nur noch aufbewahrt und kann von niemandem angesehen werden.</p>';
         if ($g['src'] !== 'box' && $minor && gwf_confirmable($ev)) {
             $rid = array_values(array_filter($g['reports'], fn($x) => $x['reason'] === 'minor'))[0]['id'];
-            $h .= '<p class="small">Diese Meldung wirkt noch nicht.</p>' . gwf_h_btn('confirm', $rid, 'Verdacht bestätigen', 'btn-gold', 'Beitrag ausblenden und die Frist zur Löschung beginnen?');
+            $h .= '<p class="small">Noch nicht bestätigt: Ohne Bestätigung wird nichts gelöscht. „Verdacht bestätigen“ startet die Frist von ' . GWF_MINOR_DAYS . ' Tagen.</p>' . gwf_h_btn('confirm', $rid, 'Verdacht bestätigen', 'btn-gold', 'Beitrag ausblenden und die Frist zur Löschung beginnen?');
         }
         $h .= '<ul>';
         foreach ($g['reports'] as $r) {

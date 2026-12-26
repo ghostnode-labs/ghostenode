@@ -13,6 +13,7 @@
 require_once __DIR__ . '/nexusacct.php';
 
 const NC_MAX_TEXT = 2000;
+const NC_MINOR_LABEL = 'Verdacht auf Minderjährige';
 const NC_HELD_TEXT = 'Der Beitrag ist wegen einer Meldung ausgeblendet – darüber entscheidet die Moderation der Zentrale.';
 const NC_MAX_IMG = 5 * 1048576;
 const NC_REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍', '🦊', '🐾'];
@@ -994,6 +995,7 @@ function nc_report(array $who, int $id, string $reason, string $category = ''): 
     if ($again && $p['status'] === 'hidden' && setting('gwf_schema', '0') !== '0') { require_once __DIR__ . '/gwfmod.php'; if (gwf_comm_held($id)) return ['ok' => true, 'msg' => 'Schon gemeldet.']; }
     nc_visible($who, $p);
     $reason = nc_cut($reason, 300);
+    if ($category === '' && trim($reason) === NC_MINOR_LABEL) $category = 'minor';   // Apps ohne Kategorie schicken genau den Text der Auswahl
     $prio = ($category === GQ_REPORT_HATE || mb_stripos($reason, GQ_REPORT_HATE_LABEL) === 0) ? 1 : 0;
     if ($prio && mb_stripos($reason, GQ_REPORT_HATE_LABEL) !== 0) $reason = nc_cut(GQ_REPORT_HATE_LABEL . ($reason !== '' ? ' – ' . $reason : ''), 300);
     if ($category === 'minor') {   // die Kategorie wird nicht gespeichert – der Grund muss sie tragen, sonst ginge die Dringlichkeit verloren
@@ -1065,7 +1067,7 @@ function nc_mod(array $who, string $do, array $in): array {
     if ($p && !$m18 && nc_post_is18($p)) $p = null;   // 🔞 ohne 18+-Moderator: wie „nicht gefunden“ – für jede Aktion
     if ($do === 'media_ok' && (nc_media_row((string)($in['media'] ?? ''))['status'] ?? '') === 'rejected') throw new NcError('Bild nicht gefunden.');   // Gesperrtes bleibt gesperrt
     if ($p && $mine && in_array($do, ['unhide', 'approve'], true)) throw new NcError(GWF_OWN_TEXT);
-    if ($p && in_array($do, ['unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; if (gwf_comm_unhide_blocked($who, $id)) throw new NcError(NC_HELD_TEXT); }   // eigenen gemeldeten Beitrag zeigt nur jemand anderes wieder
+    if ($p && $p['status'] !== 'deleted' && in_array($do, ['unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; if (gwf_comm_unhide_blocked($who, $id)) throw new NcError(NC_HELD_TEXT); }   // eigenen gemeldeten Beitrag zeigt nur jemand anderes wieder
     if ($p && !rm_is_public_post($p) && !(nc_report_open($id) && nc_room_escalated($p))) throw new NcError('Diese Nachricht gehört zu einem Community-Raum – dort moderiert dessen Team.');   // 9.5
     if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; gwf_comm_guard($who, $id); }   // gemeldeter eigener 18+-Beitrag: entscheidet jemand anderes
     if ($p && $p['status'] !== 'deleted' && in_array($do, ['hide', 'unhide', 'approve'], true)) { try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', $id, $do !== 'hide', 'app'); } catch (Throwable $e) { /* egal */ } rm_live_post($p, $do === 'hide' ? 'del' : 'new'); }

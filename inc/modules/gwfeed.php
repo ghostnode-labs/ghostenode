@@ -66,7 +66,7 @@ function gwf_schema(): void {
     static $done = false;
     if ($done) return;
     $db = site_db();
-    if (setting('gwf_schema', '0') !== '9' || !in_array('gwf_jobs', db_tables($db), true)) {
+    if (setting('gwf_schema', '0') !== '10' || !in_array('gwf_jobs', db_tables($db), true)) {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share (user_id INTEGER NOT NULL, src TEXT NOT NULL, uname TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, src))");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, src TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_hidden (src TEXT NOT NULL, ref TEXT NOT NULL, reason TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, reason))");
@@ -92,7 +92,9 @@ function gwf_schema(): void {
             if (!in_array($c, db_columns($db, $t), true)) $db->exec("ALTER TABLE $t ADD COLUMN $c INTEGER NOT NULL DEFAULT 0");
         // Stand 9: letzte Erinnerung an einen Fall „Behörde verständigt“
         if (!in_array('reminded_at', db_columns($db, 'gwf_evidence'), true)) $db->exec('ALTER TABLE gwf_evidence ADD COLUMN reminded_at INTEGER NOT NULL DEFAULT 0');
-        set_setting('gwf_schema', '9');
+        // Stand 10: von der Zentrale freigegebener Stand eines Beitrags (nur Prüfsumme von Text und Bildliste)
+        $db->exec("CREATE TABLE IF NOT EXISTS gwf_released (src TEXT NOT NULL, ref TEXT NOT NULL, fp TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref))");
+        set_setting('gwf_schema', '10');
     }
     $done = true;
 }
