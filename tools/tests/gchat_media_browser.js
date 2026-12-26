@@ -143,8 +143,11 @@ function withExif(jpeg) {
             await bob.chat.sendVoice(A, got.bytes, m.voice.d, m.voice.w);
             const their = p.locator('.gc-msg.them .gc-att button', { hasText: 'Sprachnachricht anhören' });
             await their.waitFor({ timeout: 30000 });
+            await p.evaluate(() => { document.addEventListener('error', e => { if (e.target && e.target.tagName === 'AUDIO') window.gnAudioErr = (e.target.error ? e.target.error.code + ' ' + e.target.error.message : '?'); }, true); });
             await their.click();
-            await p.locator('.gc-msg.them audio').waitFor();
+            await p.locator('.gc-msg.them audio').waitFor().catch(async e => {   // Grund nennen (z. B. Rechner ohne Tongerät)
+                throw new Error('kein Abspieler: ' + await p.evaluate(() => (window.gnAudioErr || 'kein Fehlerereignis') + ' | ' + [...document.querySelectorAll('.gc-msg.them .gc-att')].map(x => x.textContent).join(' / ')) + ' – ' + e.message.split('\n')[0]);
+            });
             await noCsp(p);
             return m.voice.m;
         });
