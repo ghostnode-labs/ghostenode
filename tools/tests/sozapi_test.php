@@ -224,7 +224,7 @@ putenv('GN_SOZAPI_KID_PREV'); putenv('GN_SOZAPI_SECRET_PREV'); sozapi_cfg(true);
 
 // ---------- user.get ----------
 $u = $UG($A);
-$expectKeys = ['t', 'n', 'ts', 'act', 'ok', 'found', 'deleted', 'active', 'banned', 'username', 'display', 'locale', 'roles', 'perms', 'level', 'twofa_ok'];
+$expectKeys = ['t', 'n', 'ts', 'act', 'ok', 'found', 'deleted', 'active', 'banned', 'username', 'display', 'locale', 'roles', 'perms', 'level', 'twofa_ok', 'root', 'ids'];
 t($u['code'] === 200 && array_keys($u['j']) === $expectKeys, 'user.get: genau die vorgesehenen Felder (Datensparsamkeit)');
 t(($u['j']['found'] ?? false) && ($u['j']['active'] ?? false) && !$u['j']['banned'] && $u['j']['username'] === 'sza' . $sfx && $u['j']['display'] === 'Anna Ä' && $u['j']['locale'] === 'de' && $u['j']['perms'] === ['social.access'] && $u['j']['twofa_ok'] === true, 'user.get: Name, Anzeige, Sprache, Rechte, twofa_ok');
 $all = json_encode($u['j']);
@@ -477,7 +477,7 @@ t($ok2['code'] === 200 && (int)$one('SELECT COUNT(*) FROM sozapi_adult_reports W
 $cntBefore = (int)$one('SELECT COUNT(*) FROM sozapi_adult_reports');
 $badPayloads = [['rid' => '4712', 'cnt' => 1], ['rid' => 4712, 'cnt' => '1'], ['rid' => 4712, 'cnt' => 1.5], ['rid' => true, 'cnt' => 1], ['rid' => null, 'cnt' => 1],
     ['rid' => 0, 'cnt' => 1], ['rid' => -3, 'cnt' => 1], ['rid' => 4712, 'cnt' => 0], ['rid' => 4712, 'cnt' => -1], ['rid' => 4712, 'cnt' => 100001], ['rid' => 4712], ['cnt' => 1], [], ['rid' => [4712], 'cnt' => 1],
-    ['rid' => 4712, 'cnt' => 1, 'extra' => 'x'], ['rid' => 4712, 'cnt' => 1, 'sub' => '1'], ['rid' => 4712, 'cnt' => 1, 'text' => 'Inhalt'], ['rid' => 1e30, 'cnt' => 1]];
+    ['rid' => 4712, 'cnt' => 1, 'extra' => 'x'], ['rid' => 4712, 'cnt' => 1, 'sub' => 1], ['rid' => 4712, 'cnt' => 1, 'sub' => 'abc'], ['rid' => 4712, 'cnt' => 1, 'sub' => ''], ['rid' => 4712, 'cnt' => 1, 'sub' => null], ['rid' => 4712, 'cnt' => 1, 'sub' => '1 OR 1'], ['rid' => 4712, 'cnt' => 1, 'text' => 'Inhalt'], ['rid' => 1e30, 'cnt' => 1]];
 $badOk = true; foreach ($badPayloads as $bp) { $x = $ra($bp); if ($x['code'] !== 400 || ($x['j']['ok'] ?? true) !== false || ($x['j']['error'] ?? '') !== 'bad_payload' || !$bound($x)) { $badOk = false; echo "  zu Unrecht angenommen: " . json_encode($bp) . "\n"; } }
 t($badOk && (int)$one('SELECT COUNT(*) FROM sozapi_adult_reports') === $cntBefore, 'report.adult: falsche Typen, Bereiche, fehlende und Zusatz-Felder → 400 bad_payload, nichts gespeichert');
 $rawF = '{"t":"q","act":"report.adult","ts":' . $NOW . ',"n":"' . bin2hex(random_bytes(16)) . '","rid":4712.0,"cnt":1}';
@@ -528,7 +528,7 @@ t($u['code'] === 200 && ($u['j']['ok'] ?? false) === true && $bound($u) && $row(
 $m = $mails($AM);
 t(count($m) === 1 && $mails($AMN) === [] && $mails($VNO) === [] && $mails($A) === [] && $mails($MOD) === [], 'Hinweis genau einmal an die wirksame 18+-Moderation (auch mit ausgeschalteter interner Ansicht)');
 t($m && !preg_match('/18\+|🔞|NSFW|GhostSocials|5001|adult/iu', $m[0]['subject'] . ' ' . $m[0]['body_text']), 'Hinweis neutral: kein 18+, keine Nummer, kein Inhalt');
-t($logs() === 1 && (int)$one("SELECT COUNT(*) FROM event_log WHERE action = 'Dringende Meldung eingegangen' AND (detail LIKE '%5001%' OR target LIKE '%5001%')") === 1, '18+-Protokoll: „Dringende Meldung eingegangen“ mit Nummer');
+t($logs() === 1 && (int)$one("SELECT COUNT(*) FROM event_log WHERE action = 'Dringende Meldung eingegangen' AND (detail LIKE '%5001%' OR target LIKE '%5001%')") === 0, '18+-Protokoll: "Dringende Meldung eingegangen" ohne die GhostSocials-Nummer');
 t((int)$one("SELECT COUNT(*) FROM audit_log WHERE action LIKE '%Dringende Meldung%' AND detail LIKE '%5001%'") === 0, '… das allgemeine Audit-Log nennt die Nummer nicht');
 $NOW += 2 * GWF_URGENT_GAP; $GLOBALS['__g18_now'] = $NOW; $t1 = $row(5001)['urgent_ts'];
 $ra(['rid' => 5001, 'cnt' => 3, 'urg' => 1]); $ra(['rid' => 5001, 'cnt' => 4, 'urg' => 0]); $ra(['rid' => 5001, 'cnt' => 6]);
@@ -573,7 +573,7 @@ file_put_contents($script, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' require ' . var_export(__DIR__ . '/../../inc/core/pages.php', true) . '; require ' . var_export(__DIR__ . '/../../inc/modules/sozapi.php', true) . '; sozapi_schema(); echo "ok:" . setting("sozapi_schema", "0");');
 $procs = []; for ($i = 0; $i < 4; $i++) { $pp = null; $pr = proc_open([PHP_BINARY, $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $procs[] = [$pr, $pp]; }
 $outs = []; foreach ($procs as [$pr, $pp]) { $outs[] = stream_get_contents($pp[1]) . stream_get_contents($pp[2]); proc_close($pr); }
-t($outs === array_fill(0, 4, 'ok:5'), 'Schema: vier gleichzeitige Aufrufe ergänzen die Spalten ohne Fehler (' . implode(' | ', array_unique($outs)) . ')');
+t($outs === array_fill(0, 4, 'ok:6'), 'Schema: vier gleichzeitige Aufrufe ergänzen die Spalten ohne Fehler (' . implode(' | ', array_unique($outs)) . ')');
 t($row(6000) === ['cnt' => 3, 'urgent' => 0, 'urgent_ts' => 0] && (int)$one('SELECT done FROM sozapi_adult_reports WHERE rid = 6000') === 0, '… alte Zeile bleibt, nicht dringend, offen');
 // nur die Bausteine von sozapi.php geladen (ohne Zentrale/Testumgebung): Hinweis kommt trotzdem an
 $db->exec('DELETE FROM gwf_notify'); $db->exec('DELETE FROM inbox_mail');
@@ -685,6 +685,20 @@ t(oidc_user_allowed($row, user_load($A)) && !oidc_user_allowed($row, user_load($
 $tool = (string)file_get_contents(__DIR__ . '/../../tools/ghostsozials-oidc.php'); t(str_contains($tool, '/auth/oidc/callback') && str_contains($tool, 'oidc_ghostsozials_client('), 'Root-Werkzeug tools/ghostsozials-oidc.php (ensure/remove) vorhanden');
 t(oidc_ghostsozials_client_remove() === true && setting('ghostsozials_oidc_client', '') === '' && oa_app_by_client($app['client_id']) === null, 'App entfernen: widerruft alles');
 t($thr(fn() => oidc_ghostsozials_client('http://social.example.org/auth/oidc/callback')) !== '' && $thr(fn() => oidc_ghostsozials_client('https://a.example/x https://b.example/y')) !== '', 'App-Weiterleitung: nur genau eine https-Adresse');
+
+// ---------- GhostID der gemeldeten Person: nur, um ihr selbst den Eintrag nicht zu zeigen ----------
+set_setting('discord_nsfw_off', ''); $db->exec('DELETE FROM sozapi_adult_reports'); $NOW += 3600; $GLOBALS['__g18_now'] = $NOW; $verify($AM);
+$a = $ra(['rid' => 4800, 'cnt' => 1, 'urg' => 1, 'sub' => (string)$AM]); $b = $ra(['rid' => 4801, 'cnt' => 1]);
+t($a['code'] === 200 && $b['code'] === 200 && (string)$one('SELECT target_sub FROM sozapi_adult_reports WHERE rid = 4800') === (string)$AM && (string)$one('SELECT target_sub FROM sozapi_adult_reports WHERE rid = 4801') === '', 'report.adult: sub wahlweise (alter Fork ohne Angabe: wie bisher)');
+$ra(['rid' => 4800, 'cnt' => 2]);
+t((string)$one('SELECT target_sub FROM sozapi_adult_reports WHERE rid = 4800') === (string)$AM, '… eine Wiederholung ohne sub lässt die Angabe stehen');
+$um = user_load($AM);
+t(array_column(sozapi_adult_reports_list($um), 'rid') == [4801] && !str_contains(sv_sozapi_adult_card($um), '#4800') && !str_contains(sv_sozapi_adult_card($um), 'DRINGEND') && !str_contains(admin_gwf_html($um), '#4800'), 'betroffene Person: eigener Eintrag fehlt in Liste, Karte und Tab');
+t(sozapi_urgent_open($um) === 0 && sozapi_urgent_latest($um) === 0 && sozapi_urgent_open() === 1 && sozapi_urgent_latest() > 0, '… auch in der Anzahl und beim Hinweis');
+t(sozapi_urgent_open(user_load($O)) === 1 && sozapi_own_subs(user_load($O)) === [], 'Besitzerin sieht alles');
+file_put_contents(SV_SUPERUSERS_FILE, '');
+t(($UG($A)['j']['root'] ?? null) === false && ($UG($O)['j']['root'] ?? null) === true, 'user.get: root nur für Besitzerin/RootAdmin');
+t(($UG($A)['j']['ids'] ?? null) === [(string)$A], 'user.get: ids = die zusammengehörigen GhostIDs, nur Nummern');
 
 echo "\n$n Prüfungen, $fails Fehler ($engine)\n";
 exit($fails ? 1 : 0);

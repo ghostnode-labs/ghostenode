@@ -78,10 +78,11 @@ const KL_REGELN = [
     'site.gm_reports' => [['u', 'user_id', ['user_id' => 0]]],
     'site.gn_reviews' => [['u', 'user_id', null]],
     // interne Ansicht (gwfeed.php gwf_delete_user löscht zuerst; hier als Netz darunter)
-    'site.gwf_share' => [['u', 'user_id', null]], 'site.gwf_share_log' => [['u', 'user_id', null]], 'site.gwf_notify' => [['u', 'user_id', null]], 'site.gwf_strike' => [['u', 'user_id', null]],
+    'site.gwf_share' => [['u', 'user_id', null]], 'site.gwf_share_log' => [['u', 'user_id', null]], 'site.gwf_notify' => [['u', 'user_id', null]],
     'site.gwf_hidden' => [['u', 'author_uid', null, "reason = 'selbst'"], ['u', 'author_uid', ['author_uid' => 0]], ['u', 'by_id', ['by_id' => 0]]],
     'site.gwf_reports' => [['u', 'reporter_uid', ['reporter_uid' => 0]], ['u', 'author_uid', ['author_uid' => 0]], ['u', 'resolver', ['resolver' => 0]]],
     'site.gwf_report_block' => [['u', 'user_id', null], ['u', 'by_id', ['by_id' => 0]]],
+    'site.gwf_evidence' => [['u', 'author_uid', ['author_uid' => 0]], ['u', 'authority_by', ['authority_by' => 0]]],
     'site.gsa_requests' => [['u', 'user_id', null], ['u', 'decided_by', ['decided_by' => 0]]],
     'site.help_revs' => [['u', 'user_id', ['user_id' => 0]]], 'site.help_texts' => [['u', 'updated_by', ['updated_by' => 0]]],
     'site.i18n_suggest' => [['u', 'user_id', null], ['u', 'decided_by', ['decided_by' => 0]]],
@@ -275,6 +276,7 @@ const KL_BLEIBT = [
     'site.mwh_hooks.channel_id' => 'Discord-Kanal des Webhooks, kein Konto – die Zeile geht über user_id',
     'site.yt_subs.channel_id' => 'YouTube-Kanal (öffentlich), kein Konto – die Zeile geht über user_id',
     'site.yt_channels.channel_id' => 'gemeinsamer Zwischenspeicher öffentlicher Kanal-Listen, kein Konto-Bezug (Aufräumen nach 7 Tagen ohne Abo)',
+    'site.gwf_strike' => 'Sanktion (Freigabe-Sperre): bleibt nur mit behaltener VRChat-Zuordnung, sonst löscht sie gwf_delete_user',
     'site.voice_locks' => 'Sanktion (Sprach-Sperre): aktive bleiben, abgelaufene und „von wem“ räumt der Schritt „sprachsperren“',
     'site.voice_presence.channel_id' => 'Sprachkanal, keine Person', 'site.voice_commands.channel_id' => 'Sprachkanal, keine Person',
     'site.tg_links.username' => 'Zeile wird über user_id gelöscht',
@@ -691,10 +693,20 @@ function kl_community(array $x): void {
     require_once __DIR__ . '/nexuscomm.php';
     $db = vrc_db(); $cids = $x['cids'];
     $have = array_flip(db_tables($db));
+    $heldMedia = [];
     if (isset($have['comm_posts'])) {
         $cols = array_flip(db_columns($db, 'comm_posts'));
         $mine = array_map('intval', kl_ids($db, 'comm_posts', 'author', $cids));
         // von der Moderation Verborgenes bleibt verborgen, auch als Platzhalter
+        // Verdacht „minderjährig“ offen: gelöscht wie alles, aber Text und Bilder bleiben ohne Autor bis zum Ende der Frist (niemand sieht sie)
+        require_once __DIR__ . '/gwfmod.php';
+        $hold = array_values(array_intersect(gwf_comm_suspect_ids(), $mine));
+        foreach ($hold as $id) {
+            gwf_comm_before_delete($id, true, true);
+            foreach ((array)json_decode((string)(nc_post_row($id)['media'] ?? '') ?: '[]', true) as $m) $heldMedia[(string)$m] = true;
+            $db->prepare("UPDATE comm_posts SET status = 'deleted', author = '' WHERE id = ?")->execute([$id]);
+        }
+        $mine = array_values(array_diff($mine, $hold));
         $blank = "status = CASE WHEN status IN ('hidden', 'pending') THEN 'hidden' ELSE 'deleted' END, text = '', media = '[]'" . (isset($cols['mentions']) ? ", mentions = ''" : '') . (isset($cols['mod_note']) ? ", mod_note = ''" : '');
         foreach (array_chunk($mine, 500) as $part) $db->prepare('UPDATE comm_posts SET ' . $blank . ' WHERE id IN (' . implode(', ', array_fill(0, count($part), '?')) . ')')->execute($part);
         require_once __DIR__ . '/automod.php';
@@ -713,7 +725,7 @@ function kl_community(array $x): void {
         // 'deleted' + leerer Autor = sichtbarer Platzhalter (nc_placeholder)
         foreach (array_chunk(array_keys($keep), 500) as $part) $db->prepare("UPDATE comm_posts SET author = '' WHERE id IN (" . implode(', ', array_fill(0, count($part), '?')) . ')')->execute($part);
     }
-    foreach (kl_ids($db, 'comm_media', 'owner', $cids) as $id) if (preg_match('/^[0-9a-f]{24}$/', (string)$id)) @unlink(nc_dir() . '/' . $id . '.bin');
+    foreach (kl_ids($db, 'comm_media', 'owner', $cids) as $id) if (preg_match('/^[0-9a-f]{24}$/', (string)$id) && !isset($heldMedia[(string)$id])) @unlink(nc_dir() . '/' . $id . '.bin');
     foreach (kl_ids($db, 'chat_blobs', 'owner', $cids) as $id) if (preg_match('/^[0-9a-f]{8,64}$/', (string)$id)) @unlink(DATA_DIR . '/chatblobs/' . $id . '.bin');
     $dev = array_merge(kl_ids($db, 'chat_devices', 'vrc_id', $cids, 'device_id'), kl_ids($db, 'chat_devices', 'gn_uid', [$x['uid']], 'device_id'));
     kl_kinder($db, ['chat_opks' => 'device_id', 'chat_sig_opks' => 'device_id', 'chat_kyber_keys' => 'device_id', 'chat_inbox' => 'to_device', 'chat_eph' => 'to_device'], $dev);

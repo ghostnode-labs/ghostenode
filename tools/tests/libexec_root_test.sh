@@ -280,6 +280,11 @@ SPEC = {
                           ('# Arbeitsordner (Vorfall 21.12.2026)', 'W=$(mktemp -d -p "$D" .arbeit.XXXXXX)', 'D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=$(mktemp -d)\nmkdir -p "$D"\n'),
                           # 2026-12-08: SQLite-Kopie statt Spiegel in die alte MySQL (Gegenstück in BCUTS: der alte Spiegel-Block in BASE)
                           ('    # SQLite-Kopie der Webseiten-Datenbank (Besitzerin 2026-12-08', '    rm -rf "$S" "$GN_SQ_LOG"; S=', '@@SQLITE_STATT_SPIEGEL@@\n')], [
+    # 2026-12-25: versiegelte Originale und ihr privater Schlüssel nie im Archiv
+    ('    # data/…/beweis-*.sealed: versiegelte Originale zu Meldungen (nur root lesbar, befristet) – nie vervielfältigen; getrennt sichern (ROOTSERVER.md)\n', ''),
+    (" --exclude='beweis-*.sealed'", ''),
+    ('# der private Schlüssel zu versiegelten Originalen bleibt draußen (sonst läge er beim Versiegelten)\n', ''),
+    (' --exclude=etc/ghostnode/beweis.key', ''),
     ('GN_TMP=$(mktemp -p "$D" "ghostnode-$T.XXXXXX.tmp"); GN_TEILE=("$GN_TMP")   # eindeutiger Name; fürs Aufräumen, falls das Schreiben abbricht\n'
      'if [ -s "@BACKUP_RECIPIENTS@" ] && gn_vertraut "@BACKUP_RECIPIENTS@" "age-Empfänger – fremde Schlüssel könnten mitlesen, Backup bleibt lokal unverschlüsselt" && command -v age >/dev/null; then\n'
      '    GN_ZIEL="$D/ghostnode-$T.tar.age"\n'

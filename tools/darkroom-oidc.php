@@ -11,6 +11,8 @@
  *   php tools/darkroom-oidc.php liste      {"v":1,"ok":true,"subs":[…],"gesperrt":[…]} – „gesperrt“ = gesperrt/gebannt/abgelaufen ODER ohne
  *       Verified 18+ (sofort gesperrt, ohne Grenze je Lauf); Not-Aus zählt hier nicht (der schaltet die ganze Instanz ab)
  *   php tools/darkroom-oidc.php zustand    {"v":1,"panik":bool,"wartung":bool,"sperre":"hart|weich"} – Not-Aus/Wartung der Webseite (ghostnode darkroom wache)
+ *   php tools/darkroom-oidc.php strip-meldungen  (stdin: {reports,files,gone,sealed,geloescht,reopened}) → {"v":1,"ok":true,"halten":[…],"nie":[…],"quelle":[…],
+ *       "loeschen":[…],"beweis":[…],"freigegeben":[…]} – Meldungen aus GhostStrip aufnehmen und sagen, was mit gemeldeten Beiträgen zu tun ist (gwf_strip_lists)
  *   php tools/darkroom-oidc.php strip-liste  {"v":1,"ok":true,"on":bool,"subs":[…]} – 🔞 GhostStrip: Konten mit Freigabe (strip_optin), die gerade ein
  *       Darkroom-Konto haben dürften; GhostStrip aus/Not-Aus/Wartung → on=false, keine (inc/modules/strip.php strip_export_subs)
  *   php tools/darkroom-oidc.php sperre [--modus=hart|weich]
@@ -46,7 +48,8 @@ try {
         exit(0);
     }
     if ($cmd === 'liste') {
-        echo json_encode(['v' => 1, 'ok' => true, 'subs' => oidc_darkroom_allowed_subs(), 'gesperrt' => oidc_darkroom_blocked_subs()]), "\n";
+        echo json_encode(['v' => 1, 'ok' => true, 'subs' => oidc_darkroom_allowed_subs(), 'gesperrt' => oidc_darkroom_blocked_subs(),
+            'besitzerin' => roles_owner_id() > 0 ? [(string)roles_owner_id()] : []]), "\n";
         exit(0);
     }
     if ($cmd === 'zustand') {
@@ -56,7 +59,14 @@ try {
     if ($cmd === 'strip-liste') {   // 🔞 GhostStrip-Export (Root, 68-darkroom.sh): Konten mit Freigabe, die gerade ein Darkroom-Konto haben dürften
         require_once __DIR__ . '/../inc/modules/strip.php';
         $r = strip_export_subs();
-        echo json_encode(['v' => 1, 'ok' => true, 'on' => $r['on'], 'subs' => $r['subs']]), "\n";
+        echo json_encode(['v' => 1, 'ok' => true, 'on' => $r['on'], 'subs' => $r['subs'], 'ansicht' => setting('gwf_on', '0') === '1']), "\n";
+        exit(0);
+    }
+    if ($cmd === 'strip-meldungen') {   // 🔞 Meldungen aus GhostStrip (Root, 68-darkroom.sh, JSON-Liste über stdin) → Antwort: Beiträge, die aufbewahrt werden
+        require_once __DIR__ . '/../inc/modules/gwfmod.php';
+        $in = json_decode((string)stream_get_contents(STDIN, 8388608), true, 6);
+        if (!is_array($in)) throw new InvalidArgumentException('Liste nicht lesbar.');
+        echo json_encode(['v' => 1, 'ok' => true] + gwf_strip_inbound($in)), "\n";
         exit(0);
     }
     if ($cmd === 'sperre') {
@@ -72,7 +82,7 @@ try {
         echo json_encode(['removed' => $removed]), "\n";
         exit(0);
     }
-    fwrite(STDERR, "Aufruf: php tools/darkroom-oidc.php ensure --url=https://darkroom.<domain> [--rotate] | remove | liste | zustand | strip-liste | sperre [--modus=hart|weich]\n");
+    fwrite(STDERR, "Aufruf: php tools/darkroom-oidc.php ensure --url=https://darkroom.<domain> [--rotate] | remove | liste | zustand | strip-liste | strip-meldungen | sperre [--modus=hart|weich]\n");
     exit(2);
 } catch (Throwable $e) {
     fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");

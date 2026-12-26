@@ -489,7 +489,7 @@ grep -q 'GN_SUBS' "$ARGV" && ! grep -qE "$SECRETS_RX" "$ARGV"; t $(( $? == 0 )) 
 cat > "$T/admstub.php" <<'PHP'
 <?php
 namespace App\Models {
-    class GnQ { public function __construct(public array $items) {} public function first() { return $this->items[0] ?? null; } }
+    class GnQ { public function __construct(public array $items) {} public function first() { return $this->items[0] ?? null; } public function get() { return $this->items; } }
     class UserOidcMapping { public $user_id; public $oidc_id; public static array $all = [];
         public static function where($k, $v) { return new GnQ(array_values(array_filter(self::$all, fn($m) => (string)$m->$k === (string)$v))); } }
     class User { public $id; public $username; public $is_admin = false; public $status = null; public static array $all = [];
@@ -513,7 +513,14 @@ grep -qx 'ADMIN anna=1' <<<"$o" && grep -qx 'ADMIN alt=0' <<<"$o" && grep -qx 'A
     && grep -qx 'ADMIN lokal=0' <<<"$o" && grep -qx 'ADMIN raten=0' <<<"$o" && [ "$r" = '{"managed":[12],"granted":["5"],"revoked":["7"],"admins":["5"]}' ]
 t $(( $? == 0 )) "Admin-Abgleich (PHP): RootAdmin über sub → Admin, Entzug nur für selbst vergebene, Admins von Hand bleiben, gnnotfall immer Admin, gesperrte nie, nie über Namen ($r)"
 o=$(GN_SUBS= GN_PREV='[12]' GN_KEEP=gnnotfall php "$T/admstub.php" "$T/admcode.php" 2>&1); grep -qx 'ADMIN gnnotfall=1' <<<"$o" && grep -q '"revoked":\[\]' <<<"$o"; t $(( $? == 0 )) "keine RootAdmins: nichts vergeben, Notfall-Konto bleibt Admin"
-! grep -qE 'username|User::where\("(name|email)' <<<"$(sed 's/\$u->username === \$keep//; s/User::where("username", \$keep)//' <<<"$PXF_ADMIN_SYNC_PHP")"; t $(( $? == 0 )) "Zuordnung nur über user_oidc_mappings (Benutzername nur fürs Notfall-Konto)"
+! grep -qE 'username|User::where\("(name|email)' <<<"$(sed 's/\$u->username === \$keep//g; s/User::where("username", \$keep)//; s/(string)\$u->username)/)/' <<<"$PXF_ADMIN_SYNC_PHP")"; t $(( $? == 0 )) "Zuordnung nur über user_oidc_mappings (Benutzername nur fürs Notfall-Konto und die Meldung im Terminal)"
+# 🔞 Darkroom (GN_STRIKT): Admin nur Besitzerin/RootAdmin (GN_ROOTS) und Notfall-Konto
+o=$(GN_SUBS=5 GN_PREV='[]' GN_KEEP=gnnotfall GN_STRIKT=1 GN_ROOTS=5,7 php "$T/admstub.php" "$T/admcode.php" 2>&1)
+grep -qx 'ADMIN hand=0' <<<"$o" && grep -qx 'ADMIN alt=1' <<<"$o" && grep -qx 'ADMIN anna=1' <<<"$o" && grep -qx 'ADMIN gnnotfall=1' <<<"$o" && grep -qx 'GNHAND=hand' <<<"$o"
+t $(( $? == 0 )) "Darkroom: von Hand vergebene Admins anderer werden entzogen, Besitzerin/RootAdmin und Notfall-Konto bleiben"
+o=$(GN_SUBS= GN_PREV='[14,12]' GN_KEEP=gnnotfall GN_STRIKT=1 GN_ROOTS=5,7 php "$T/admstub.php" "$T/admcode.php" 2>&1)
+grep -qx 'ADMIN alt=1' <<<"$o" && grep -qx 'ADMIN hand=0' <<<"$o" && grep -q '"revoked":\[\]' <<<"$o"
+t $(( $? == 0 )) "Darkroom: leere Zugangs-Liste entzieht Besitzerin/RootAdmin nichts (auch selbst vergebene bleiben)"
 eval "$(root_block sso)"
 declare -F sso_subs >/dev/null && grep -q 'pxf_admin_sync_now || rc=1' <<<"$(declare -f sso_cmd)" && grep -q 'dr_run pxf_admin_sync_now || rc=1' <<<"$(declare -f sso_cmd)"; t $(( $? == 0 )) "ghostnode sso admin-sync (auch nach „ghostnode rootadmin …“): Pixelfed + Darkroom sofort mit"
 : > "$WEB_DIR/tools/sso-admin.php"; printf '# RootAdmin\nanna\nbert\ncara\n' > "$CONF_DIR/superusers"

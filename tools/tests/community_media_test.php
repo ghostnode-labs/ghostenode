@@ -140,7 +140,7 @@ $held = $m;
 $cases = []; $as('anna');
 set_setting('log_discord', json_encode(['streams' => ['event' => ['on' => true, 'channel' => '123456789012345678', 'min' => 'info', 'digest' => 0]], 'nsfw_channel' => '123456789012345679']));
 foreach (['sfw', 'nsfw'] as $r) { $m = $media('anna', $r, 5 * 86400); touch(nc_dir() . '/' . $m . '.bin', time() - 40 * 86400); $p = $post('anna', [$m], $r); $as('bea'); nc_report($W('bea'), $p, 'Spam'); $as('anna'); nc_delete($W('anna'), $p); $cases["selbst ($r)"] = [$m, $p, 'open']; }
-$m = $media('modi'); $p = $post('modi', [$m]); $as('bea'); nc_report($W('bea'), $p, 'x', 'minor'); $as('modi'); nc_mod($M('modi'), 'delete', ['id' => $p]); $cases['Moderation, eigener Beitrag'] = [$m, $p, 'open'];
+$m = $media('modi'); $p = $post('modi', [$m]); $as('bea'); nc_report($W('bea'), $p, 'x'); $as('modi'); nc_mod($M('modi'), 'delete', ['id' => $p]); $cases['Moderation, eigener Beitrag'] = [$m, $p, 'open'];
 $m = $media('anna'); $p = $post('anna', [$m]); $report($p, 'bea'); $as('modi'); nc_mod($M('modi'), 'delete', ['id' => $p]); $cases['Moderation, fremder Beitrag'] = [$m, $p, 'done'];
 $m = $media('anna'); $p = $post('anna', [$m]); $report($p, 'bea'); rm_mod($M('modi'), (int)rm_legacy()['id'], 'delete', ['id' => $p]); $cases['Kanal-Moderation'] = [$m, $p, 'done'];
 $m = $media('bea'); $p = $post('bea', [$m]); $report($p, 'anna'); $m9 = $media('bea'); $post('bea', [$m9]); $as('bea'); rm_delete_vrc($vid('bea')); $cases['alle eigenen Nachrichten'] = [$m, $p, 'open'];

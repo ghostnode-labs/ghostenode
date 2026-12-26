@@ -82,6 +82,22 @@
                 .catch(x => toast('' + x.message, true));
         };
     }
+    // Melden mit Auswahl – „Verdacht auf Minderjährige“ wird als eigener Grund mitgeschickt
+    function reportBox(art, id) {
+        const old = art.querySelector(':scope > .nw-report'); if (old) { old.remove(); return; }
+        const box = document.createElement('div'); box.className = 'nw-row nw-report';
+        const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Grund der Meldung');
+        [['minor', 'Verdacht auf Minderjährige'], ['spam', 'Spam oder Werbung'], ['other', 'Etwas anderes']].forEach(r => { const o = document.createElement('option'); o.value = r[0]; o.textContent = r[1]; sel.appendChild(o); });
+        sel.value = 'other';
+        const note = document.createElement('input'); note.type = 'text'; note.maxLength = 200; note.placeholder = 'Warum? (geht an die Moderation)'; note.setAttribute('aria-label', 'Warum? (geht an die Moderation)');
+        const go = document.createElement('button'); go.type = 'button'; go.textContent = 'Melden';
+        go.onclick = e => {
+            e.stopPropagation();
+            const reason = note.value.trim() || sel.options[sel.selectedIndex].textContent;
+            api('nw_report', { id, reason, category: sel.value === 'minor' ? 'minor' : '' }).then(() => { box.remove(); toast('Danke – gemeldet.'); }).catch(x => toast('' + x.message, true));
+        };
+        box.append(sel, note, go); art.appendChild(box);
+    }
     function bindPosts(root, reload) {
         root.onclick = e => {
             const art = e.target.closest('.nw-post'); const id = art && art.dataset.id;
@@ -100,7 +116,7 @@
             if (b.hasAttribute('data-thread')) return toggleThread(art);
             if (b.hasAttribute('data-del')) { if (confirm('Beitrag löschen?')) api('nw_delete', { id }).then(reload).catch(x => toast('' + x.message, true)); return; }
             if (b.hasAttribute('data-edit')) { const old = $('.nw-text', art).textContent; const t = prompt('Beitrag bearbeiten:', old); if (t != null && t !== old) api('nw_edit', { id, text: t }).then(reload).catch(x => toast('' + x.message, true)); return; }
-            if (b.hasAttribute('data-report')) { const r = prompt('Warum meldest du diesen Beitrag? (geht an die Moderation)'); if (r) api('nw_report', { id, reason: r }).then(() => toast('Danke – gemeldet.')).catch(x => toast('' + x.message, true)); return; }
+            if (b.hasAttribute('data-report')) { reportBox(art, id); return; }
             if (b.hasAttribute('data-modhide')) { const n = prompt('Ausblenden – Notiz für das Protokoll:'); if (n != null) api('nw_mod', { do: 'hide', data: JSON.stringify({ id: +id, note: n }) }).then(reload).catch(x => toast('' + x.message, true)); }
         };
     }

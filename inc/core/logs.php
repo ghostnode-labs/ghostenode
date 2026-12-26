@@ -579,6 +579,9 @@ function log_query(string $stream, array $f, int $per = 50): array {
     if (($ac = trim((string)($f['actor'] ?? ''))) !== '') { $w[] = 'actor = ?'; $a[] = $ac; }
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($f['from'] ?? ''))) { $w[] = 'ts >= ?'; $a[] = strtotime($f['from'] . ' 00:00:00'); }
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($f['to'] ?? ''))) { $w[] = 'ts <= ?'; $a[] = strtotime($f['to'] . ' 23:59:59'); }
+    if ($hide = array_values(array_map(fn($i) => 'Meldung #' . (int)$i, $f['hide_reports'] ?? []))) {   // Meldungen, die die lesende Person selbst betreffen
+        $w[] = 'target NOT IN (' . implode(',', array_fill(0, count($hide), '?')) . ')'; array_push($a, ...$hide);
+    }
     $where = $w ? ' WHERE ' . implode(' AND ', $w) : '';
     $db = site_db();
     $c = $db->prepare('SELECT COUNT(*) FROM ' . $table . $where); $c->execute($a); $total = (int)$c->fetchColumn();

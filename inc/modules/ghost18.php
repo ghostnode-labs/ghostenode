@@ -91,7 +91,7 @@ const G18_TEXT_GROUPS = [
                    'remote control page (E5): toys from browser to browser – receive, grant, control, app partner links'],
     'spielzeug' => ['Spielzeug', 'Spielzeug im Browser (E4): Seiten Spielzeug, Spielereien, Labor, Editoren, Extras, Kreativ – jeweils ein kurzer Einleitungstext',
                    'toys in the browser (E4): pages toys, games, lab, editors, extras, creative – one short intro each'],
-    'beitraege' => ['Beiträge', 'gemeinsame Ansicht der Beiträge, die Erwachsene selbst freigegeben haben (GhostStrip, 18+-Beiträge der Community): Bilder erst nach Klick, Freigaben, Melden',
+    'beitraege' => ['Beiträge', 'gemeinsame Ansicht der Beiträge, die Erwachsene selbst freigegeben haben (GhostStrip, 18+-Beiträge der Community und GhostSocials): Bilder erst nach Klick, Freigaben, Melden',
                     'shared view of posts adults have released themselves (GhostStrip, 18+ community posts): images only after a click, sharing permissions, reporting'],
     'profil'   => ['Profil & Inhalte', 'Ghost18Profil mit Kink-Liste (Stufe, Rolle, wer es sieht), Abgleich mit bekannten Personen, Sammlung, Paar-Profil, Vorlagen',
                    'Ghost18 profile with kink list (level, role, who sees it), match with people you know, collection, couple profile, templates'],

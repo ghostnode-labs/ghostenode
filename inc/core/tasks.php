@@ -159,7 +159,8 @@ function task_run(string $id): string {
             } catch (Throwable $e) { error_log('er_adopt: ' . $e->getMessage()); }
             if (setting('gwf_schema', '0') === '0' && setting('sozapi_schema', '0') === '0' && setting('er_team', '0') === '0') return 'nichts zu tun';   // oder dringend aus GhostSocials bzw. Räumen/Alben
             require_once APP_ROOT . '/inc/modules/gwfmod.php';
-            return gwf_urgent_retry() . ' nachgeholt · ' . gwf_normal_send() . ' weitere Hinweise';
+            if (setting('gwf_schema', '0') !== '0') { gwf_minor_expire(time()); gwf_jobs_run(time()); gwf_authority_remind(time()); gwf_authority_sync(time()); }   // Fristen „minderjährig“, offene Aufträge, Erinnerung
+            return gwf_urgent_retry() . ' nachgeholt · ' . (gwf_normal_send() + (setting('gwf_schema', '0') !== '0' ? gwf_blocked_send() : 0)) . ' weitere Hinweise';
         case 'logs':   // 9.6: Logs → Discord (inc/core/logs.php)
             require_once __DIR__ . '/logs.php';
             return log_send_due();

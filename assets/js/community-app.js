@@ -48,7 +48,7 @@
     }
 
     // ---------- Melden (Grund „Hass gegen queere oder Furry-Menschen“ steht bei der Moderation ganz oben) ----------
-    var REASONS = [['hate_queer', 'Hass gegen queere oder Furry-Menschen'], ['spam', 'Spam oder Werbung'], ['other', 'Etwas anderes']];
+    var REASONS = [['hate_queer', 'Hass gegen queere oder Furry-Menschen'], ['minor', 'Verdacht auf Minderjährige'], ['spam', 'Spam oder Werbung'], ['other', 'Etwas anderes']];
     function reportBox(p) {
         var d = el('details', 'gc-report'), s = el('summary', '', 'Melden'); d.appendChild(s);
         var f = el('div', 'gc-row'), sel = el('select'); sel.setAttribute('aria-label', 'Grund der Meldung');
@@ -56,7 +56,7 @@
         f.appendChild(sel);
         f.appendChild(btn('Melden', function () {
             var c = sel.value, label = c === 'other' ? 'Sonstiges' : sel.options[sel.selectedIndex].textContent;
-            return api('report', { id: p.id, reason: label, category: c === 'hate_queer' ? 'hate_queer' : '' }).then(function () { d.open = false; });
+            return api('report', { id: p.id, reason: label, category: c === 'hate_queer' || c === 'minor' ? c : '' }).then(function () { d.open = false; });
         }));
         d.appendChild(f);
         return d;

@@ -258,17 +258,53 @@ foreach ([$A, $K, $MN] as $x) {
 }
 $u = $as($M); test_2fa_off();
 t(throws(fn() => gwf_decide($u, $r1, 'show')) && admin_gwf_html($u) === '', '18+-Moderation ohne 2FA-Anmeldung: nichts');
-$u = $as($M); $h = admin_gwf_html($u);
+$u = $as($M); $h = admin_gwf_html($u, 0, $r1);   // „minderjährig“: Inhalt erst auf Öffnen
 t(str_contains($h, 'Verdacht auf Minderjährige: nichts weitergeben') && str_contains($h, 'Testbeitrag E1 &lt;b&gt;x&lt;/b&gt;') && str_contains($h, 'Notiz &lt;i&gt;') && str_contains($h, 'möglicherweise minderjährig') && str_contains($h, '@' . user_load($B)['username']), 'Karte: Hinweis, Text und Notiz maskiert, Grund, Urheber:in');
 t(!str_contains($h, user_load($A)['username']) && !str_contains($h, user_load($D)['username']) && !str_contains($h, '<img') && !str_contains($h, ' download'), '… ohne Meldende, ohne eingebettete Bilder, ohne Download');
 t(gwf_open_count($u) === 2 && (admin_open_items(['meld18' => 1])['meld18'][2] ?? 0) === 2 && gwf_mod_data($u)['open'][0]['urgent'], 'Zähler je Beitrag, dringende zuerst');
 t(gwf_mod_media($u, $r1, $m1) === ['image/gif', $gif] && gwf_mod_media($u, $r2, $m1) === null && gwf_mod_media($u, $r2, $f1) !== null && gwf_mod_media($u, 999999, $m1) === null, 'Bild nur zum gemeldeten Beitrag');
-$resp = $get("/admin.php?tab=meld18", $M);
+$resp = $get("/admin.php?tab=meld18&gw=$r1", $M);
 t($resp[0] === 200 && str_contains($resp[1], 'Testbeitrag E1') && str_contains($resp[1], 'name="do" value="show"'), 'Zentrale über HTTP: Karte für 18+-Moderation');
 $resp2 = $get("/admin.php?tab=meld18", $K);
 t($resp2[0] === 200 && !str_contains($resp2[1], 'Testbeitrag E1') && !str_contains($resp2[1], 'meld18') && !str_contains($resp2[1], 'Meldungen warten'), '… ohne Recht keine Spur');
 $pic = $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $M); $pic2 = $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $K);
 t($pic[1] === $gif && str_contains($pic[2], 'no-store') && $pic2[1] !== $gif, 'Bild-Adresse: nur mit Recht, nicht zwischengespeichert');
+
+// M6: „Behörde verständigt“ und „Jetzt versiegeln“ über admin.php – ohne CSRF-Marke passiert nichts
+$post_ = function (array $in, int $uid) use ($port): array {
+    $b = @file_get_contents("http://127.0.0.1:$port/admin.php", false, stream_context_create(['http' => ['method' => 'POST', 'header' => "Host: site.test\r\nX-Test-Uid: $uid\r\nContent-Type: application/x-www-form-urlencoded\r\n", 'content' => http_build_query($in), 'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 90]]));
+    return [preg_match('~^HTTP/\S+ (\d+)~', implode("\n", $http_response_header ?? []), $mm) ? (int)$mm[1] : 0, (string)$b];
+};
+$seals = fn() => (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = '18+-Meldung: Original versiegelt'")->fetchColumn();
+$ev = fn() => gwf_evidence_row('comm', $K1);
+foreach (['authority', 'seal'] as $do) {
+    $r = $post_(['tab' => 'meld18', 'action' => 'gwf_mod', 'do' => $do, 'id' => $r1, 'case' => 'AZ'], $M);
+    t($r[0] >= 300 && (int)$ev()['authority_at'] === 0 && (int)$ev()['sealed_at'] === 0 && $seals() === 0, "M6: „{$do}“ ohne CSRF-Marke abgelehnt (HTTP {$r[0]})");
+}
+gwf_authority($as($M), $r1, true, 'AZ 1');   // noch ohne Schlüssel: nicht versiegelt
+$h2 = admin_gwf_html($as($M));
+t(str_contains($h2, 'noch nicht versiegelt') && str_contains($h2, 'name="do" value="seal"'), 'M6: „Jetzt versiegeln“ ist eine eigene Aktion');
+$pub = sodium_crypto_box_keypair(); file_put_contents("$tmp/beweis.pub", base64_encode(sodium_crypto_box_publickey($pub)) . "\n"); putenv("GN_BEWEIS_PUB=$tmp/beweis.pub");
+$first = $ev(); admin_gwf_post('gwf_mod', ['do' => 'seal', 'id' => $r1], $as($M));
+t((int)$ev()['sealed_at'] > 0 && $ev()['authority_at'] === $first['authority_at'] && $ev()['authority_by'] === $first['authority_by'] && $seals() === 1, '… versiegelt mit eigenem Protokolleintrag, „Behörde verständigt“ unverändert');
+// G1: „Verdacht bestätigen“ ohne CSRF-Marke
+$db->prepare('INSERT OR IGNORE INTO gwf_report_block (user_id, by_id, at) VALUES (?, 0, ?)')->execute([$D, time()]);
+$V = $post($vB, 'Testbeitrag CSRF', $now - 30); $rep($D, 'comm', $V, 'minor'); $vr = $rid('comm', $V);
+$r = $post_(['tab' => 'meld18', 'action' => 'gwf_mod', 'do' => 'confirm', 'id' => $vr], $M);
+t($r[0] >= 300 && !gwf_evidence_row('comm', $V) && $cst($V) === 'visible', "G1: „confirm“ ohne CSRF-Marke abgelehnt (HTTP {$r[0]})");
+$db->exec('DELETE FROM gwf_report_block');
+// Gegenprobe: dieselbe Anfrage mit Sitzung und CSRF-Marke wirkt (die Ablehnung oben lag also an der Marke)
+$g = $get('/admin.php?tab=meld18', $M);
+preg_match_all('/^Set-Cookie: ([^;\r\n]+)/mi', $g[2], $ck); preg_match('/name="_csrf" value="([^"]+)"/', $g[1], $tk);
+$db->prepare("UPDATE gwf_evidence SET authority_at = 0, sealed_at = 0 WHERE src = 'comm' AND ref = ?")->execute([$K1]);
+$r = @file_get_contents("http://127.0.0.1:$port/admin.php", false, stream_context_create(['http' => ['method' => 'POST', 'header' => "Host: site.test\r\nCookie: " . implode('; ', $ck[1]) . "\r\nContent-Type: application/x-www-form-urlencoded\r\n", 'content' => http_build_query(['_csrf' => $tk[1] ?? '', 'tab' => 'meld18', 'action' => 'gwf_mod', 'do' => 'authority', 'id' => $r1, 'case' => 'AZ 3']), 'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 90]]));
+t((int)$ev()['authority_at'] > 0 && $ev()['case_no'] === 'AZ 3', 'Gegenprobe: mit CSRF-Marke wirkt die Anfrage');
+gwf_authority($as($M), $r1, false); putenv('GN_BEWEIS_PUB');
+$reset(); $cdb->exec('DELETE FROM comm_posts');
+$K1 = $post($vB, 'Testbeitrag E1 <b>x</b>', $now - 50, [$m1 = $media($vB)]); $S4 = $sp(4, $B, 'Testbeitrag E2');
+$rep($D, 'comm', $K1, 'other'); $rep($A, 'comm', $K1, 'minor', 'Notiz <i>'); $rep($A, 'strip', $S4, 'consent');
+$r1 = $rid('comm', $K1); $r2 = $rid('strip', $S4);
+$h = admin_gwf_html($as($M), 0, $r1); $gif = gwf_mod_media($as($M), $r1, $m1)[1] ?? '';
 
 $lgB = fn() => (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = '18+-Meldung: Bild angesehen'")->fetchColumn();
 $b0 = $lgB(); $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $M); $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $K);
@@ -283,6 +319,9 @@ t($cst($K1) === 'visible' && $cnt("gwf_reports WHERE ref = '$K1' AND status = 'o
 $rep($D, 'comm', $K1, 'consent');
 t($cnt("gwf_reports WHERE ref = '$K1' AND reporter_uid = $D AND status = 'open' AND instant = 0") === 1 && $cst($K1) === 'visible', '… auch nicht eine andere schon entschiedene Person');
 $r1 = $rid('comm', $K1);
+gwf_decide($as($M), $r1, 'hide');
+t($cnt("gwf_reports WHERE ref = '$K1' AND status = 'open'") >= 1 && $cst($K1) === 'hidden', 'ausgeblendet, Verdacht unbestätigt: der Fall bleibt offen');
+gwf_confirm($as($M), (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'comm' AND ref = '$K1' AND status = 'open' AND reason = 'minor'")->fetchColumn());
 gwf_decide($as($M), $r1, 'hide');
 t($cst($K1) === 'hidden' && !$seen($D, 'comm', $K1) && $cnt("gwf_hidden WHERE ref = '$K1' AND reason = 'mod'") === 1 && gwf_mod_data($as($M))['hidden'][0]['ref'] === $K1, '„dauerhaft ausblenden“: beide Stellen');
 gwf_decide($as($M), gwf_mod_data($as($M))['hidden'][0]['id'], 'show');
@@ -333,8 +372,20 @@ $reset(); gwf_share_set($as($M), 'comm', true, true); $enter($SU); $vM = $vidOf(
 $O1 = $post($vM, 'Testbeitrag O1', $now - 40); $O2 = $post($vB, 'Testbeitrag O2', $now - 39);
 $rep($A, 'comm', $O1, 'consent', 'Notiz an andere'); $rep($M, 'comm', $O2, 'other'); $o1 = $rid('comm', $O1); $o2 = $rid('comm', $O2);
 $u = $as($M); $h = admin_gwf_html($u);
-t(throws(fn() => gwf_decide($u, $o1, 'show'), '/jemand anderes/') && throws(fn() => gwf_decide($u, $o2, 'hide'), '/jemand anderes/') && throws(fn() => gwf_reporter_block($u, $o1), '/jemand anderes/') && $cst($O1) === 'hidden', '18+-Moderation entscheidet nie über eigene Beiträge oder eigene Meldungen');
-t(!str_contains($h, 'Notiz an andere') && !str_contains($h, 'value="show"') && str_contains($h, GWF_OWN_TEXT), '… Karte ohne Knöpfe und ohne Notizen zum eigenen Beitrag');
+$msg = function (callable $f): string { try { $f(); return ''; } catch (GwfError $e) { return $e->getMessage() . '|' . $e->getCode(); } };
+t($msg(fn() => gwf_decide($u, $o1, 'show')) === $msg(fn() => gwf_decide($u, 999999, 'show')) && $msg(fn() => gwf_decide($u, $o2, 'hide')) === $msg(fn() => gwf_decide($u, 999999, 'hide'))
+    && $msg(fn() => gwf_reporter_block($u, $o1)) === $msg(fn() => gwf_reporter_block($u, 999999)) && $msg(fn() => gwf_authority($u, $o1, true)) === $msg(fn() => gwf_authority($u, 999999, true))
+    && $msg(fn() => gwf_seal_now($u, $o1)) === $msg(fn() => gwf_seal_now($u, 999999)) && $msg(fn() => gwf_confirm($u, $o1)) === $msg(fn() => gwf_confirm($u, 999999))
+    && gwf_mod_open($u, $o1) === null && $cst($O1) === 'hidden', 'V1: über die Nummer verhält sich ein eigener Fall wie einer, den es nicht gibt');
+$d = gwf_mod_data($u);
+t($d['open'] === [] && $d['hidden'] === [] && $d['authority'] === [] && gwf_open_count($u) === 0 && !str_contains($h, 'Notiz an andere') && !str_contains($h, 'Testbeitrag O') && !str_contains($h, 'name="id" value="' . $o1 . '"') && str_contains($h, 'Keine offenen Meldungen'), 'V1: Karte, Listen und Zähler ohne eigene Fälle');
+t(gwf_minor_open($u) === false && !str_contains(json_encode(nc_mod_queue(['vrc_id' => $vM, '_mod' => true, '_nsfw' => true, '_mod18' => true])['reports']), 'Testbeitrag O1'), '… auch ohne Erinnerung und nicht in der Community-Warteschlange');
+$seen_ = gwf_own_report_ids($u);
+$rows = log_query('event', ['hide_reports' => $seen_], 500)['rows']; $all = log_query('event', [], 500)['rows'];
+$tg = fn(array $r) => array_column($r, 'target');
+t(in_array('Meldung #' . $o1, $tg($all), true) && !in_array('Meldung #' . $o1, $tg($rows), true) && in_array($o2, $seen_, true) && gwf_own_report_ids($as($owner)) === [], '… und nicht im Protokoll (Besitzerin sieht alles)');
+t(count(gwf_mod_data($as($owner))['open']) === 2, 'Besitzerin sieht beide Fälle');
+$u = $as($M);
 $W = function (int $uid) use ($as): array { $as($uid); return nxweb_who($uid); };
 foreach (['unhide', 'approve', 'hide'] as $do) t(throws(fn() => nc_mod($W($M), $do, ['id' => (int)$O1]), '/jemand anderes/') && $cst($O1) === 'hidden', "… auch nicht über die Community-Moderation ($do)");
 $as($M); $web = ['vrc_id' => 'web', '_mod' => true, '_nsfw' => true, '_mod18' => true];
@@ -414,8 +465,8 @@ t(count(gwf_mod_data($as($M))['blocked']) === 1 && !str_contains(admin_gwf_html(
 // ---------- Community-Meldungen (nc_report) und 18+-Vorlagen ----------
 $reset(); $db->exec('DELETE FROM inbox_mail');
 $cB = $post($vB, 'Testbeitrag N18', $now - 10); $cS = $post($vB, 'Testbeitrag NS', $now - 10, [], 'sfw'); $wD = $W($D);
-nc_report($wD, (int)$cB, 'Spam oder Werbung'); nc_report($W($A), (int)$cS, 'möglicherweise minderjährig'); nc_report($W($A), (int)$cS, 'x', 'hate_queer');
-t($cnt('inbox_mail') === 0, 'normale 18+-Meldung und jugendfreie Beiträge: kein Hinweis');
+nc_report($wD, (int)$cB, 'Spam oder Werbung'); nc_report($W($A), (int)$cS, 'x', 'hate_queer');
+t($cnt('inbox_mail') === 0, 'normale 18+-Meldung und Vorrang zu Jugendfreiem: kein Hinweis');
 $ans = nc_report($W($A), (int)$cB, 'möglicherweise minderjährig');
 t(count($mails($M)) === 1 && $ans === ['ok' => true, 'msg' => 'Gemeldet – danke! Ein Moderator sieht es sich an.'] && $cst($cB) === 'visible', 'nc_report „minderjährig“ zu 18+: Hinweis, Meldung wie bisher');
 t(gwf_open_count($as($M)) === 1 && str_contains(admin_gwf_html($as($M)), 'Community-Moderation: 1'), 'Zähler in der Zentrale nennt die Community');

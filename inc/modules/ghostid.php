@@ -377,6 +377,8 @@ function gid_keep_link(array $al): bool {
     if (gid_ids_sanctioned($al)) return true;
     require_once __DIR__ . '/gcvoice.php';
     foreach (gv_active_locks() as $l) if (in_array('gn_' . (int)$l['user_id'], $al, true)) return true;
+    require_once __DIR__ . '/gwfeed.php';
+    if (gwf_has_strikes($al)) return true;
     return false;
 }
 function gid_forget_user(int $uid): void {

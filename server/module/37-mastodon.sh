@@ -422,7 +422,7 @@ mstdn_nginx_hardening_locations() {   # R2: Eingang begrenzt + nur ActivityPub (
     echo "        add_header Content-Security-Policy \"sandbox; default-src 'none'\" always;"
     echo "        add_header Referrer-Policy \"no-referrer\" always;"
     echo "        add_header Content-Disposition \"inline\" always;"
-    echo "        add_header Cross-Origin-Resource-Policy \"same-origin\" always;"
+    echo "        add_header Cross-Origin-Resource-Policy \"same-site\" always;"   # nur hier: signierte Bilder auch auf der Hauptdomain (gleiche Site)
     echo "        add_header Strict-Transport-Security \"max-age=31536000\" always;"
     echo "    }"
     echo "    # hochgeladene/zwischengespeicherte Medien: nie als Seite ausführbar (sandbox), Kopfzeilen des Servers wiederholt (add_header erbt nicht)"
@@ -2968,7 +2968,7 @@ mstdn_check_r8() {   # ghostnode mastodon check / ghostnode check: Update-Prüfu
     fi
     if [ -f "$ng" ] && [ -s "${MSTDN_LE:-/etc/letsencrypt/live}/$MSTDN_HOST/fullchain.pem" ]; then
         local pblock; pblock=$(awk '/location \^~ \/gn-private\//{f=1} f{print} f&&/^    \}/{exit}' "$ng")
-        if grep -q '^        internal;$' <<<"$pblock" && grep -q 'access_log off;' <<<"$pblock" && grep -q 'disable_symlinks on;' <<<"$pblock" && grep -qF "alias $MSTDN_DATA/private_media/;" <<<"$pblock" && grep -q 'limit_req zone=gn_mstdn_media' "$ng" && grep -q 'proxy_no_cache 1;' "$ng"; then ok "nginx: private Medien nur intern (X-Accel-Redirect, ohne Protokoll, ohne Links), /gn/m/ begrenzt + nie zwischengespeichert"
+        if grep -q '^        internal;$' <<<"$pblock" && grep -q 'access_log off;' <<<"$pblock" && grep -q 'disable_symlinks on;' <<<"$pblock" && grep -qF 'Cross-Origin-Resource-Policy "same-site"' <<<"$pblock" && grep -qF "alias $MSTDN_DATA/private_media/;" <<<"$pblock" && grep -q 'limit_req zone=gn_mstdn_media' "$ng" && grep -q 'proxy_no_cache 1;' "$ng"; then ok "nginx: private Medien nur intern (X-Accel-Redirect, ohne Protokoll, ohne Links), /gn/m/ begrenzt + nie zwischengespeichert"
         else fail "nginx: private Medien (/gn-private/ intern, /gn/m/ begrenzt) fehlen – ghostnode mastodon update"; fi
     fi
     if [ -d "$MSTDN_DATA/private_media" ] && [ "$(stat -c '%a' "$MSTDN_DATA/private_media" 2>/dev/null)" = 2750 ] && [ "$(stat -c '%g' "$MSTDN_DATA/private_media" 2>/dev/null)" = "$(getent group "$MSTDN_PRIVATE_GROUP" | cut -d: -f3)" ] && grep -q '^GHOSTSOZIALS_MEDIA_SECRET=' "$MSTDN_ENV" 2>/dev/null; then

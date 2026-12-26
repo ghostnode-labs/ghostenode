@@ -8,7 +8,7 @@
 require_once __DIR__ . '/gwfmod.php';
 
 const G18F_URL = 'g18.php?s=beitraege';
-const G18F_SRC_LABEL = ['strip' => 'GhostStrip', 'comm' => 'Community'];
+const G18F_SRC_LABEL = ['strip' => 'GhostStrip', 'comm' => 'Community', 'social' => 'GhostSocials'];
 /** Formular-Aktion „Freigaben zurücknehmen“ – steht in TWOFA_NO2FA_FREE (Schutz steigt: geht auch aus einer Anmeldung ohne 2FA) */
 const G18F_REVOKE_ACT = 'g18f_revoke';
 const G18F_ACTS = ['g18f_filter', 'g18f_images', 'g18f_share', G18F_REVOKE_ACT, 'g18f_hint', 'g18f_hide', 'g18f_report', 'g18f_switch'];
@@ -21,7 +21,10 @@ function g18f_on(): bool {
 
 /** Eintrag in Seitenleiste bzw. Seite: Schalter an – oder die Person hat noch eine Freigabe, die sie zurücknehmen können muss */
 function g18f_visible(?array $me): bool {
-    return g18f_on() || (!empty($me['id']) && empty($me['preview']) && gwf_share_on((int)$me['id'], 'comm'));
+    if (g18f_on()) return true;
+    if (empty($me['id']) || !empty($me['preview'])) return false;
+    foreach (GWF_SHARE_SOURCES as $s) if (gwf_share_on((int)$me['id'], $s)) return true;
+    return false;
 }
 
 /** den Schalter bedienen: nur Besitzerin und RootAdmin (nie „Ansicht als Rolle“) */
@@ -44,7 +47,7 @@ function g18f_has_share(?array $me): bool {
     if (empty($me['id'])) return false;   // auch in „Ansicht als Rolle“: nur der neutrale Zurücknehmen-Knopf, nie Inhalte
     $uid = (int)$me['id'];
     try {
-        if (gwf_share_on($uid, 'comm')) return true;
+        foreach (GWF_SHARE_SOURCES as $s) if (gwf_share_on($uid, $s)) return true;
         if (!g18f_on()) return false;
         gwf_deps();
         return strip_optin_on($uid);
@@ -244,17 +247,18 @@ function g18f_card_html(array $i, string $size, bool $show, string $cursor): str
     if ($i['media']) {
         if ($show) {
             foreach ($i['media'] as $n => $m) {
-                $url = $src === 'strip' ? 'strip.php?m=' . rawurlencode($m['id']) . '&p=' . rawurlencode($ref) : 'g18.php?gwm=' . rawurlencode($m['id']);
+                $url = $src === 'social' ? $m['url'] : ($src === 'strip' ? 'strip.php?m=' . rawurlencode($m['id']) . '&p=' . rawurlencode($ref) : 'g18.php?gwm=' . rawurlencode($m['id']));
                 $alt = $m['alt'] !== '' ? $m['alt'] : 'Bild ' . ($n + 1) . ' zum Beitrag von ' . $who;
                 $h .= '<img class="g18f-img" src="' . e($url) . '" alt="' . e($alt) . '"' . ($m['w'] && $m['h'] ? ' width="' . (int)$m['w'] . '" height="' . (int)$m['h'] . '"' : '')
                     . ' loading="lazy" decoding="async" referrerpolicy="no-referrer" data-no-i18n>';
             }
         } else $h .= '<div class="g18f-ph">' . g18f_form('g18f_images', ['on' => '1', 'c' => $cursor], g18f_button('Bilder zeigen', '', $by), 'g18-inline', $id) . '</div>';
     }
+    if (!empty($i['video'])) $h .= '<p class="g18-small g18f-video">Video – in GhostSocials ansehen</p>';
     if ($i['text'] !== '') $h .= '<p class="g18f-text" data-no-i18n>' . e($i['text']) . '</p>';
     $h .= '<div class="g18-row g18f-actions">';
     // „Öffnen“ führt zur Quelle, die selbst wieder prüft (die Community hat keine Adresse je Beitrag)
-    $h .= '<a class="btn btn-sm" rel="noreferrer"' . $by . ' href="' . e($src === 'strip' ? 'strip.php?p=' . rawurlencode($ref) : 'nexus.php#t=community:feed') . '">Öffnen</a>';
+    $h .= '<a class="btn btn-sm" rel="noreferrer"' . $by . ' href="' . e($src === 'social' ? $i['link'] : ($src === 'strip' ? 'strip.php?p=' . rawurlencode($ref) : 'nexus.php#t=community:feed')) . '">Öffnen</a>';
     if ($i['own']) $h .= g18f_form('g18f_hide', ['src' => $src, 'ref' => $ref, 'on' => '1', 'c' => $cursor], g18f_button('Hier nicht zeigen', '', $by));
     $h .= '</div>';
     if (!$i['own']) {
@@ -274,6 +278,15 @@ function g18f_sizes(array $items): array {
     $need = (4 - array_sum($w) % 4) % 4;
     for ($k = count($w) - 1; $k >= 0 && $need > 0; $k--) { $add = min($need, 4 - $w[$k]); $w[$k] += $add; $need -= $add; }
     return array_map(fn($n) => ['sz-s', 'sz-s', 'sz-m', 'sz-l', 'sz-xl'][$n], $w);
+}
+
+/** CSP nur für diese Seite: Bilder zusätzlich von GhostSocials (Adresse aus der Konfiguration) – '' = keine Änderung nötig */
+function g18f_csp(?array $me): string {
+    try {
+        if (!in_array('social', gwf_sources($me), true)) return '';
+        $u = rtrim(gwf_social_url(), '/');
+        return preg_match('#^https://[a-z0-9.-]+$#D', $u) ? str_replace("img-src 'self' data:;", "img-src 'self' data: " . $u . ';', G18_CSP) : '';
+    } catch (Throwable $e) { error_log('gwfeed: CSP – ' . get_class($e)); return ''; }
 }
 
 /** die ganze Ansicht (nur aus g18_render_shell, nach bestandenem Tor) */
