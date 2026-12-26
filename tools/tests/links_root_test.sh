@@ -87,6 +87,26 @@ eval "$(root_func gn_lock_readonly)"
 ( CMD=links; ARGS=(status); gn_lock_readonly ) && ! ( CMD=links; ARGS=(einrichten); gn_lock_readonly ); t $(( $? == 0 )) "status liest nur, einrichten nimmt die Sperre"
 grep -q "links.php'" "$REPO/server/module/04-web.sh"; t $(( $? == 0 )) "Apache: Kamera auf links.php erlaubt"
 
+# ---- Kamera-Kopfzeile: nur links.php (und alter18.php), auch für bestehende Einrichtungen mit „update“
+CAM='Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"'
+DENY='Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"'
+MIC='Header always set Permissions-Policy "camera=(), microphone=(self), geolocation=(), usb=(), payment=(), browsing-topics=()"'
+# Ausdrücke mit camera=(self) in setup_web: genau die beiden Seiten
+is "$(awk '/^<(If|ElseIf) /{e=$0} /^Header always set Permissions-Policy "camera=\(self\)/{print e}' "$REPO/server/module/04-web.sh" | grep -o "/[a-z0-9]*\.php" | sort | tr '\n' ' ')" "/alter18.php /links.php " "setup_web: camera=(self) nur alter18.php und links.php"
+! grep -rh 'add_header Permissions-Policy' "$REPO/server/module" | grep -q 'camera=(self)' && ! has "$MOD" 'add_header Permissions-Policy'; t $(( $? == 0 )) "nginx: nirgends camera=(self), Kurz-Domain ohne Kamera"
+grep -qF 'lnk_apache_migrate' "$REPO/server/module/73-update.sh" && grep -qF 'upd_run_webseite' "$REPO/server/ghostnode-root.sh"; t $(( $? == 0 )) "„update“ zieht die Kamera-Freigabe nach"
+LNK_APACHE_CONF=$T/security.conf; APACHE_OK=1; apachectl() { [ "$APACHE_OK" = 1 ]; }
+# Stand mit alter18 + community (ohne links.php)
+printf 'ServerTokens Prod\n<If "%%{REQUEST_URI} == %s">\n%s\n</If>\n<ElseIf "%%{REQUEST_URI} == %s">\n%s\n</ElseIf>\n<Else>\n%s\n</Else>\nProtocols http/1.1\n' "'/alter18.php'" "$CAM" "'/community.php'" "$MIC" "$DENY" > "$LNK_APACHE_CONF"
+( lnk_apache_migrate ) >/dev/null 2>&1
+awk '/alter18/{a=NR} /links\.php.">/{l=NR} /^<Else>/{e=NR} END{exit !(a && l>a && e>l)}' "$LNK_APACHE_CONF" && grep -A1 -F "== '/links.php'" "$LNK_APACHE_CONF" | grep -qxF "$CAM" && grep -qxF "$MIC" "$LNK_APACHE_CONF" && grep -qxF "$DENY" "$LNK_APACHE_CONF"; t $(( $? == 0 )) "Migration: Eintrag vor <Else>, Rest bleibt"
+cp "$LNK_APACHE_CONF" "$T/sec.1"; ( lnk_apache_migrate ) >/dev/null 2>&1; cmp -s "$LNK_APACHE_CONF" "$T/sec.1"; t $(( $? == 0 )) "Migration wiederholbar"
+printf 'ServerTokens Prod\n%s\nProtocols http/1.1\n' "$DENY" > "$LNK_APACHE_CONF"; ( lnk_apache_migrate ) >/dev/null 2>&1
+is "$(grep -c -xF "$CAM" "$LNK_APACHE_CONF") $(grep -c -xF "$DENY" "$LNK_APACHE_CONF") $(grep -c '^<Else>' "$LNK_APACHE_CONF")" "2 1 1" "Migration aus einer einzelnen Zeile: alter18 + links, sonst gesperrt"
+printf '%s\n' "$DENY" > "$LNK_APACHE_CONF"; APACHE_OK=0; ( lnk_apache_migrate ) >/dev/null 2>&1; APACHE_OK=1; is "$(cat "$LNK_APACHE_CONF")" "$DENY" "configtest-Fehler: alter Stand zurück"
+printf 'ServerTokens Prod\n' > "$LNK_APACHE_CONF"; ( lnk_apache_migrate ) >/dev/null 2>&1; is "$(cat "$LNK_APACHE_CONF")" "ServerTokens Prod" "ohne eigene Zeile: nichts ändern"
+printf 'Header always set Permissions-Policy "fremd=()"\n' > "$LNK_APACHE_CONF"; : > "$OUT"; ( lnk_apache_migrate ) >/dev/null 2>&1; has "$OUT" 'nicht erkannt' && is "$(wc -l < "$LNK_APACHE_CONF" | tr -d ' ')" "1" "unbekannte Zeile: nur Warnung"
+
 # ---- 3. echtes nginx (nur 127.0.0.1), PHP durch einen FastCGI-Schein ersetzt
 NGBIN=$(type -P nginx || true)
 if [ -n "$NGBIN" ] && command -v node >/dev/null 2>&1; then

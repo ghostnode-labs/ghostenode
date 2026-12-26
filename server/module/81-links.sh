@@ -15,6 +15,30 @@ LNK_SOCK=${LNK_SOCK:-/run/php/ghostnode.sock}     # PHP-Pool der Webseite (gn-we
 LNK_ACME=${LNK_ACME:-/var/www/letsencrypt}
 LNK_NAME=ghostnode-links
 lnk_val() { [ -f "$LNK_ENV" ] || return 0; sed -n "s/^$1='\(.*\)'\$/\1/p" "$LNK_ENV" | tail -n 1; }   # Wert lesen, ohne die Datei auszuführen
+# Kamera für links.php (Scanner) in Apache erlauben: vorhandene Einrichtungen, bei denen „ghostnode update“ die Datei nicht neu
+# schreibt (setup_web läuft nur bei install/secrets) – idempotent, configtest + Rückbau. Neue bekommen es aus setup_web.
+lnk_apache_migrate() {
+    local f=${LNK_APACHE_CONF:-/etc/apache2/conf-available/ghostnode-security.conf} snap
+    local deny='Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"'
+    local cam='Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"'
+    [ -f "$f" ] || return 0
+    grep -qF "== '/links.php'" "$f" && return 0
+    grep -qi 'Permissions-Policy' "$f" || return 0   # keine eigene Zeile: die Webseite setzt den Kopf selbst
+    snap=$(mktemp) || return 1; cp -a "$f" "$snap"
+    if grep -qx '<Else>' "$f"; then   # Ausnahmen (alter18/community) sind da: eigene vor dem ersten <Else> einfügen
+        awk -v cam="$cam" '!d && $0 == "<Else>" { print "# Kamera auch auf links.php (🔗 GhostLinks: Scanner im Browser, Bilder bleiben dort)"
+            print "<ElseIf \"%{REQUEST_URI} == '"'"'/links.php'"'"'\">"; print cam; print "</ElseIf>"; d = 1 } { print }' "$snap" > "$f.tmp"
+    elif grep -qxF "$deny" "$f"; then   # alte einzelne Zeile: Ausnahmen für alter18.php und links.php, sonst gesperrt
+        awk -v deny="$deny" -v cam="$cam" '$0 == deny {
+            print "<If \"%{REQUEST_URI} == '"'"'/alter18.php'"'"'\">"; print cam; print "</If>"
+            print "<ElseIf \"%{REQUEST_URI} == '"'"'/links.php'"'"'\">"; print cam; print "</ElseIf>"
+            print "<Else>"; print; print "</Else>"; next } { print }' "$snap" > "$f.tmp"
+    else rm -f "$snap"; warn "Apache: Permissions-Policy-Zeile nicht erkannt – Kamera für links.php nicht freigegeben (Scanner: Bild oder Eingabe gehen weiter)."; return 1; fi
+    cat "$f.tmp" > "$f"; rm -f "$f.tmp"
+    if apachectl configtest >/dev/null 2>&1; then svc reload apache2 >/dev/null 2>&1 || true; ok "Apache: Kamera für links.php (GhostLinks-Scanner) erlaubt"
+    else cat "$snap" > "$f"; rm -f "$snap"; warn "Apache: Kamera-Freigabe für links.php nicht übernommen (configtest schlug fehl, alter Stand ist zurück)."; return 1; fi
+    rm -f "$snap"
+}
 lnk_opt() { local a; for a in "${ARGS[@]}"; do case "$a" in --domain=*) printf '%s' "${a#--domain=}"; return 0 ;; esac; done; return 0; }
 lnk_valid() { [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{2,59})$ ]]; }
 lnk_host() {   # --domain= > gespeichert; leer = nicht eingerichtet. Nie die Adresse der Webseite selbst.
