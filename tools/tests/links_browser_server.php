@@ -15,8 +15,8 @@ $anna = auth_create('anna', 'Test-Passwort-123!', $mem, 'Anna');
 site_db()->prepare('INSERT INTO user_permissions (user_id, permission, granted_by, note, created, expires) VALUES (?, ?, NULL, ?, ?, NULL)')->execute([$anna, 'ghostlinks.create', '', time()]);
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); chdir(' . var_export($root, true) . ');'
-    . ' if (preg_match("#^/assets/[A-Za-z0-9_./-]+$#", $u) && !str_contains($u, "..") && is_file("." . $u)) { $t = ["js" => "text/javascript", "css" => "text/css", "svg" => "image/svg+xml", "json" => "application/json", "webp" => "image/webp", "png" => "image/png"]; header("Content-Type: " . ($t[pathinfo($u, PATHINFO_EXTENSION)] ?? "application/octet-stream")); readfile("." . $u); exit; }'
-    . ' define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $_SERVER["GN_LINKS_SITE"] = "https://ghostnode-labs.dev";'
+    . ' if (preg_match("#^/assets/[A-Za-z0-9_./-]+$#", $u) && !str_contains($u, "..") && is_file("." . $u)) { $t = ["js" => "text/javascript", "css" => "text/css", "svg" => "image/svg+xml", "json" => "application/json", "webp" => "image/webp", "png" => "image/png", "wasm" => "application/wasm"]; header("Content-Type: " . ($t[pathinfo($u, PATHINFO_EXTENSION)] ?? "application/octet-stream")); readfile("." . $u); exit; }'
+    . ' define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $_SERVER["GN_LINKS_SITE"] = "https://ghostnode-labs.dev"; require "tools/tests/_gl_art_fake.php";'
     . ' if ($u === "/__testlogin") { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; auth_session(); test_2fa_login(' . $anna . '); echo "ok"; exit; }'
     . ' if (in_array($u, ["/links.php", "/l.php", "/session.php"], true)) { $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1); exit; } http_response_code(404);');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);

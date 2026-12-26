@@ -9,8 +9,8 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), os = requi
 const root = path.resolve(__dirname, '../..');
 const box = { window: null, document: { querySelectorAll: () => [] }, TextEncoder, TextDecoder, Uint8Array, Uint32Array, Float32Array, Intl, Date, URL, Math };
 box.window = box; vm.createContext(box);
-for (const f of ['qr', 'gl-content', 'gl-render', 'gl-decode', 'gl-export', 'gl-tools']) vm.runInContext(fs.readFileSync(path.join(root, 'assets/js', f + '.js'), 'utf8'), box, { filename: f + '.js' });
-const { QR, GLContent: C, GLRender: R, GLDecode: D, GLExport: X, GLTools: T } = box;
+for (const f of ['qr', 'gl-content', 'gl-render', 'gl-decode', 'gl-export', 'gl-tools', 'gl-code']) vm.runInContext(fs.readFileSync(path.join(root, 'assets/js', f + '.js'), 'utf8'), box, { filename: f + '.js' });
+const { QR, GLContent: C, GLRender: R, GLDecode: D, GLExport: X, GLTools: T, GLCode: K } = box;
 let ok = 0, bad = 0;
 const t = (c, name) => { if (c) ok++; else { bad++; console.log('✖ ' + name); } };
 const throws = (f) => { try { f(); return false; } catch (e) { return true; } };
@@ -97,5 +97,23 @@ try {
     t(txt.includes('Etikett-Eins') && txt.includes('Etikett-Zwei') && txt.includes('SCAN MICH ÄÖ (1)'), 'pdftotext liest Texte: ' + JSON.stringify(txt.slice(0, 80)));
 } catch (e) { if (e.code === 'ENOENT') console.log('pdftotext fehlt – übersprungen'); else t(false, 'pdftotext: ' + e.message); }
 fs.rmSync(tmp, { recursive: true, force: true });
+// ---------- Scanner: Artikelnummern und Inhalte ----------
+const art = (f, v) => JSON.stringify(K.classify(f, v));
+t(K.gtinOk('4006381333931') && !K.gtinOk('4006381333932') && K.gtinOk('96385074') && K.gtinOk('036000291452') && K.gtinOk('14012345678908'), 'GS1-Prüfziffer EAN-13/8, UPC-A, GTIN-14');
+t(K.classify('EAN13', '4006381333931').lookup === 'product' && K.classify('EAN13', '4006381333931').type === 'EAN-13', 'EAN-13 → Produkt');
+t(K.classify('EAN13', '0036000291452').type === 'UPC-A' && K.classify('UPCA', '036000291452').number === '0036000291452' && K.classify('', '036000291452').type === 'UPC-A', 'UPC-A in jeder Schreibweise');
+t(K.upceToUpca('01234565') === '012345000065' && K.classify('UPCE', '01234565').number === '0012345000065' && K.classify('UPCE', '0012345000065').upca === '012345000065' && K.classify('', '01234565').type === 'UPC-E', 'UPC-E → UPC-A');
+t(K.classify('EAN13', '9783446254190').lookup === 'isbn' && K.classify('', 'ISBN 978-3-446-25419-0').number === '9783446254190' && K.classify('', '3-446-25419-6').number === '9783446254190' && K.classify('', '3446254197').valid === false, 'ISBN-13 und ISBN-10');
+t(K.classify('EAN13', '9771234567003').issn === '1234-5679' && K.classify('EAN13', '9771234567003').lookup === null && K.classify('EAN13', '9790001012346').lookup === null, 'ISSN und ISMN: erkannt, kein Abruf');
+t(K.classify('EAN13', '4006381333932').valid === false && K.classify('EAN13', '4006381333932').lookup === null, 'falsche Prüfziffer: kein Abruf');
+t(K.classify('ITF', '14012345678908').lookup === null && K.classify('ITF', '04006381333931').gtin13 === '4006381333931', 'ITF-14: nur mit führender 0 nachschlagbar');
+t(art('QR', '4006381333931') === 'null' && art('Code128', '4006381333931') === 'null' && art('', '12345') === 'null' && art('', 'https://example.org') === 'null', 'kein Artikel: QR, Code 128, andere Längen');
+const wifi = K.payload('WIFI:T:WPA;S:Caf\\;e\\:Netz;P:a\\\\b;H:true;;');
+t(wifi.kind === 'wifi' && wifi.ssid === 'Caf;e:Netz' && wifi.password === 'a\\b' && wifi.hidden === true && K.payload(C.build('wifi', { ssid: 'Café;Netz', password: 'geheim;pw:123' })).password === 'geheim;pw:123', 'WLAN samt Maskierung (auch eigener Generator)');
+const card = K.payload(C.build('vcard', { first: 'Jürgen', last: 'Müller', email: 'j@example.org', phone: '+49 30 123456' }));
+t(card.kind === 'contact' && /Jürgen/.test(card.name) && card.email[0] === 'j@example.org' && card.tel[0].includes('30'), 'vCard aus dem eigenen Generator');
+t(K.payload('MECARD:N:Muster,Erika;TEL:123;;').name === 'Erika Muster', 'MECARD');
+t(K.payload('otpauth://totp/x?secret=ABC').kind === 'secret' && K.payload('Hallo').kind === 'other', 'Geheimnis-Codes erkannt');
+
 console.log(`links_qr_test: ${ok} ok, ${bad} Fehler`);
 process.exit(bad ? 1 : 0);

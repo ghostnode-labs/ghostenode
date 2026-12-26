@@ -5,6 +5,7 @@
  * <title>GhostLinks</title>
  *   „Meine Links“   nur angemeldet mit Recht ghostlinks.create (Logik: inc/modules/ghostlinks.php, Aufruf der Links: l.php)
  *   „QR-Code“, „Stapel“, „Scanner“, „Verlauf“   für alle, auch ohne Konto – läuft komplett im Browser (assets/js/gl-*.js), nichts wird gesendet
+ *                   (Ausnahme: „Artikel nachschlagen“ im Scanner schickt nur die Artikelnummer, inc/modules/gl_article.php)
  */
 require_once __DIR__ . '/inc/core/auth.php';
 require_once __DIR__ . '/inc/core/pages.php';
@@ -12,6 +13,11 @@ auth_require_setup();
 require_once __DIR__ . '/inc/modules/ghostlinks.php';
 
 $me = current_user();
+// Scanner: Artikel nachschlagen (auch ohne Konto) – nur auf Klick, der Server fragt den Anbieter
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'article') {
+    require_once __DIR__ . '/inc/modules/gl_article.php';
+    gl_article_endpoint($me);
+}
 $may = gl_has($me, 'ghostlinks.create');
 $h = fn($v) => e((string)$v);
 
@@ -39,7 +45,7 @@ $stats = $links ? gl_stats(array_column($links, 'id')) : [];
 $adult = gl_adult_ok($me);
 $tab = $may || $links ? 'links' : 'qr';
 
-// Kamera nur hier (Scanner); sonst wie überall gesperrt
+// Kamera nur hier (Scanner); sonst wie überall gesperrt. Apache: server/module/04-web.sh und lnk_apache_migrate (81-links.sh)
 header('Permissions-Policy: camera=(self), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()');
 
 /** Felder des Link-Formulars */
@@ -70,6 +76,8 @@ $fields = function (array $v, string $p) use ($h, $adult): string {
 <script src="assets/js/gl-export.js" defer></script>
 <script src="assets/js/gl-app.js" defer></script>
 <script src="assets/js/gl-tools.js" defer></script>
+<script src="assets/js/gl-code.js" defer></script>
+<script src="assets/js/gl-scan.js" defer></script>
 </head><body class="gl">
 <main class="wrapper gl-wrap" id="main">
 <div id="gl-gen" data-site="<?php echo $h(gl_site()); ?>" data-tab="<?php echo $tab; ?>">
@@ -164,7 +172,11 @@ $fields = function (array $v, string $p) use ($h, $adult): string {
 </section>
 
 <section data-gl-panel="batch" class="gl-grid" hidden><div class="gl-card sz-xl"><h2>Stapel: viele Codes auf einmal</h2><div id="gl-batch" class="gl-body"></div></div></section>
-<section data-gl-panel="scan" class="gl-grid" hidden><div class="gl-card sz-xl"><h2>QR-Code lesen</h2><div id="gl-scan" class="gl-body"></div></div></section>
+<section data-gl-panel="scan" class="gl-grid" hidden>
+    <div class="gl-card sz-m"><h2>QR- und Strichcode lesen</h2><div id="gl-scan" class="gl-body"><noscript>Der Scanner braucht JavaScript.</noscript></div></div>
+    <div class="gl-card sz-m"><h2>Ergebnis</h2><div id="gl-scan-out" class="gl-body gl-result" aria-live="polite"><p class="gl-note">Noch nichts gelesen.</p></div></div>
+    <div class="gl-card sz-xl"><h2>Zuletzt gelesen</h2><div id="gl-scan-hist" class="gl-body"></div></div>
+</section>
 <section data-gl-panel="history" class="gl-grid" hidden><div class="gl-card sz-xl"><h2>Verlauf</h2><div id="gl-history" class="gl-body"></div></div></section>
 </div>
 <div id="gl-printarea" aria-hidden="true"></div>
