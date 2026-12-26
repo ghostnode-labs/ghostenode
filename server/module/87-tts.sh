@@ -96,7 +96,7 @@ gtts_preflight() {
     case "$(uname -m)" in x86_64|aarch64) ;; *) die "GhostTTS gibt es nur für x86_64/aarch64." ;; esac
     gtts_pins_ok || die "Sperrliste oder Stimmen-Liste fehlt oder wurde verändert ($(gtts_src)) – nichts geändert. Zuerst: ghostnode update"
     local minor; minor=$(python3 -c 'import sys; print(sys.version_info[0] * 100 + sys.version_info[1])' 2>/dev/null)
-    [[ "$minor" =~ ^31[123]$ ]] || die "GhostTTS braucht Python 3.11 bis 3.13."
+    [[ "$minor" =~ ^31[1-4]$ ]] || die "GhostTTS braucht Python 3.11 bis 3.14 (hier: $(python3 -V 2>/dev/null || echo keins))."
     python3 -c 'import ensurepip, venv' 2>/dev/null || install_quiet python3-venv || die "python3-venv fehlt."
 }
 gtts_venv() {

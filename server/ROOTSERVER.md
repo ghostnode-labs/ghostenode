@@ -628,7 +628,7 @@ ghostnode translate logs [--zeilen=N]
 ghostnode translate remove [--ja]   # Dienst, Pakete, Modelle, Schlüssel; der DeepL-Schlüssel bleibt
 ```
 
-- **Voraussetzungen:** Webseite auf diesem Server, systemd, Python 3.11–3.13, x86_64/aarch64, freier Platz für Pakete + Modelle **plus 5 GB Reserve**.
+- **Voraussetzungen:** Webseite auf diesem Server, systemd, Python 3.11–3.14, x86_64/aarch64, freier Platz für Pakete + Modelle **plus 5 GB Reserve**.
 - **Start bei Bedarf** (Standard): systemd-Socket → `systemd-socket-proxyd` → Übersetzer; nach 15 Minuten Leerlauf endet er (0 MB). Fehlt `systemd-socket-proxyd` oder mit `--dauerhaft`, läuft er ständig.
 - **Gemessen** (Cloud-Sandbox, 4 Kerne, de+en, **nicht** auf dem Zielserver): Kaltstart bis zur ersten Antwort 1–2 s (Dateien im Zwischenspeicher; nach einem Neustart länger), kurze Sätze 0,2–0,5 s, Arbeitsspeicher ca. 0,5 GB nach einer Richtung, 0,9 GB mit beiden. **5000 Zeichen dauern 22–25 s bei 2 Kernen** (unter Last mehr) – die Webseite wartet beim eigenen Server höchstens 100 s und meldet dann, den Text zu kürzen.
 - **Speichergrenze** (`MemoryMax`): 768 MB + 2 × entpackte Modellgröße, mindestens 1,5 GB (de, en, fr: 1,8 GB). Belegt werden mit allen Modellen etwa 270 MB + 1,7 × Modellgröße (de, en, fr: ca. 1,1 GB).
