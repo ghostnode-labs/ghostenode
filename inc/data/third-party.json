@@ -27,6 +27,32 @@
   "adult": false
  },
  {
+  "kind": "bibliothek",
+  "name": "zxing-wasm 3.1.9",
+  "version": "3.1.9",
+  "where": "assets/vendor/zxing-wasm-3.1.9/ + LICENSE, LICENSE.zxing-cpp (Nutzung: assets/js/gl-scan-worker.js, Scanner in GhostLinks; erst beim Öffnen des Scanners geladen, vom eigenen Server)",
+  "source_url": "https://github.com/Sec-ant/zxing-wasm",
+  "licence": "MIT · Apache-2.0",
+  "licence_note": "MIT (Copyright Ze-Zheng Wu) · enthält zxing-cpp (Apache-2.0) als WASM – beide mit AGPL-3.0 vereinbar",
+  "copyright": "Ze-Zheng Wu; zxing-cpp contributors",
+  "note": "(reader.js und zxing_reader.wasm, unverändert)",
+  "date": "2026-12-26",
+  "adult": false
+ },
+ {
+  "kind": "daten",
+  "name": "Artikel- und Buchangaben des Scanners in GhostLinks",
+  "version": "",
+  "where": "inc/modules/gl_article.php (nur auf Klick, nur die Nummer, nur vom Server abgerufen; höchstens 30 Tage zwischengespeichert)",
+  "source_url": "https://world.openfoodfacts.org",
+  "licence": "ODbL-1.0 · CC0-1.0",
+  "licence_note": "Open Food Facts, Open Beauty/Pet Food/Products Facts: ODbL 1.0 (Inhalte DbCL), Nennung mit Link beim Ergebnis; Deutsche Nationalbibliothek (SRU): CC0 1.0",
+  "copyright": "Open Food Facts contributors; Deutsche Nationalbibliothek",
+  "note": "",
+  "date": "2026-12-26",
+  "adult": false
+ },
+ {
   "kind": "daten",
   "name": "Liste von Wegwerf-E-Mail-Domains",
   "version": "",
