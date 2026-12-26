@@ -154,7 +154,7 @@ $l = gwf_strip_inbound($in);
 t($seenStrip() === [$sid(3), $sid(1)], 'Meldung aus GhostStrip: „minderjährig“ blendet sofort aus, andere Gründe nicht');
 t($l['halten'] === [$sid(3)] && $l['nie'] === [$sid(2)] && $l['quelle'] === [$sid(2)] && $l['loeschen'] === [] && $l['beweis'] === [], 'Listen: andere Gründe aufbewahren; „minderjährig“ nie eine Kopie, an der Quelle verbergen: ' . json_encode($l));
 $ev = gwf_evidence_row('strip', $sid(2));
-t($ev && json_decode($ev['files'], true)[0]['sha256'] !== '' && (int)$ev['due'] > time() + (GWF_MINOR_DAYS - 1) * 86400 && (int)$ev['posted'] > 0 && !str_contains(json_encode($ev), 'Testbeitrag'), 'Nachweis ohne Bild und ohne Text, mit Frist');
+t($ev && json_decode($ev['files'], true)[0]['sha256'] !== '' && (int)$ev['due'] === 0 && (int)$ev['posted'] > 0 && !str_contains(json_encode($ev), 'Testbeitrag'), 'Nachweis ohne Bild und ohne Text – GhostStrip: keine Frist ab Meldung');
 $rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '" . $sid(2) . "'")->fetchColumn();
 mkdir("$SD/h/m", 0750, true); $fh = str_repeat('c', 32) . '.jpg'; file_put_contents("$SD/h/m/$fh", "\xff\xd8\xff\xe0held");
 $held = $sp(2, $B, $now - 20, 'Testbeitrag S2 aufbewahrt'); $held['media'][0]['f'] = $fh; $held['since'] = time();
@@ -608,6 +608,44 @@ gwf_authority($as($owner), $rid, false);
 $clean(); $db->exec('DELETE FROM gwf_released'); gwf_report($as($A), 'social', '1001', 'minor'); gwf_decide($as($owner), (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'social' AND ref = '1001'")->fetchColumn(), 'show');
 gwf_fork_reset(); gwf_report($as($C), 'social', '1001', 'minor'); $q = $calls('peer.report');
 t(($q[0]['hide'] ?? null) === false && !isset(gwf_hidden_set('social', true)['1001']), 'GhostSocials: nach der Freigabe blendet eine weitere Meldung nicht erneut aus');
+$clean(); $db->exec('DELETE FROM gwf_released');
+
+// ---------- GhostStrip wie die anderen; „unverändert“ bei GhostSocials; Alt-Fristen; Texte; überfällig ----------
+$clean(); $db->exec('DELETE FROM gwf_released'); $ix([$SP[1], $sp(2, $B, $now - 20, 'Testbeitrag S2')]);
+gwf_report($as($A), 'strip', $sid(2), 'minor'); $rid = (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'strip' AND ref = '" . $sid(2) . "'")->fetchColumn();
+t((int)gwf_evidence_row('strip', $sid(2))['due'] === 0 && in_array($sid(2), gwf_strip_lists()['quelle'], true) && !in_array($sid(2), gwf_strip_lists()['loeschen'], true) && gwf_minor_expire(time() + 400 * 86400) === 0, 'GhostStrip: an der Quelle verborgen, ohne Bestätigung nie gelöscht');
+t(str_contains(gwf_decide($as($owner), $rid, 'hide'), 'noch nicht entschieden'), '… „ausblenden“ erledigt den Fall nicht');
+t(!gwf_overdue('strip', $sid(2)) && !gwf_overdue_open($as($owner)), 'neuer Fall: nicht überfällig');
+$db->exec("UPDATE gwf_reports SET created = created - 40 * 86400 WHERE src = 'strip'"); $db->exec("UPDATE gwf_evidence SET reported = reported - 40 * 86400 WHERE src = 'strip'");
+[$U1] = $mk18('Testbeitrag NEUER'); gwf_report($as($C), 'comm', $U1, 'minor');
+$h = admin_gwf_html($as($owner));
+t(gwf_overdue('strip', $sid(2)) && gwf_mod_data($as($owner))['open'][0]['src'] === 'strip' && str_contains($h, 'Überfällig · ') && substr_count($h, 'Überfällig · ') === 1, 'nach 30 Tagen: oben und als „überfällig“');
+$db->exec('DELETE FROM inbox_mail'); $db->exec('DELETE FROM gwf_notify'); gwf_urgent_send();
+$txt = (string)json_encode(inbox_get($owner, (int)(inbox_list($owner, 5)[0]['id'] ?? 0)), JSON_UNESCAPED_UNICODE);
+t(str_contains($txt, 'Überfälliges') && !str_contains($txt, 'Testbeitrag') && !str_contains($txt, 'minderj'), '… die tägliche Erinnerung sagt es, neutral');
+t(gwf_minor_expire(time() + 400 * 86400) === 0, '… und gelöscht wird trotzdem nichts');
+gwf_confirm($as($owner), $rid); t(!gwf_overdue('strip', $sid(2)) && (int)gwf_evidence_row('strip', $sid(2))['due'] > time(), 'bestätigt: Frist läuft, nicht mehr überfällig');
+// S2: Löschen in der Zentrale verspricht ohne Bestätigung keine Frist
+$clean(); [$D1] = $mk18('Testbeitrag OHNEFRIST'); gwf_report($as($A), 'comm', $D1, 'minor');
+$m = gwf_decide($as($owner), (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'comm' AND ref = '$D1'")->fetchColumn(), 'delete');
+t(str_contains($m, 'noch nicht bestätigt') && !str_contains($m, 'Frist'), 'Meldungstext ohne Versprechen einer Frist');
+// S1: Fristen aus früheren Ständen ohne Bestätigung anhalten
+$clean(); [$O1] = $mk18('Testbeitrag ALTFRIST'); gwf_report($as($A), 'comm', $O1, 'minor');
+[$O2] = $mk18('Testbeitrag ALTFRIST2'); gwf_report($as($C), 'comm', $O2, 'minor');
+$db->exec("UPDATE gwf_evidence SET due = 12345"); $db->exec("UPDATE gwf_evidence SET authority_at = 999 WHERE ref = '$O2'");
+$db->exec('DROP TABLE gwf_released'); set_setting('gwf_schema', '10');
+$mig = $tmp . '/mig.php'; file_put_contents($mig, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(' . var_export(json_encode($GLOBALS['__db_cfg'] ?? null), true) . ', true); if ($c) $GLOBALS["__db_cfg"] = $c; require ' . var_export($root . '/inc/core/pages.php', true) . '; require ' . var_export($root . '/inc/modules/gwfeed.php', true) . '; gwf_schema(); echo setting("gwf_schema", "0");');
+$out = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($mig));
+t($out === '11' && (int)gwf_evidence_row('comm', $O1)['due'] === 0 && (int)gwf_evidence_row('comm', $O2)['due'] === 12345, 'Stand 11: unbestätigte Fristen auf 0, mit Behördenvermerk unverändert');
+// M1: „unverändert“ aus ungekürztem, unmaskiertem Text und Bild-Nummern
+$p = fn(string $check, array $ids, array $more = []) => $more + ['id' => '1001', 'sub' => (string)$B, 'at' => 1, 'user' => 'konto', 'name' => 'n', 'text' => mb_substr($check, 0, 1000), 'check' => $check,
+    'media' => array_map(fn($i) => ['path' => '/gn/m/' . $i . '/f/small/1700000000/7/' . str_repeat('A', 43)], $ids), 'video' => false];
+$fp = fn(array $x) => gwf_social_fp(gwf_peer_item($x, [(string)$B]));
+$long = str_repeat('a ', 700);
+t($fp($p($long, [1, 2])) !== '' && $fp($p($long, [1, 2])) === $fp(['media' => $p($long, [1, 2])['media']] + $p($long, [1, 2])), 'gleicher Stand, gleicher Wert');
+t($fp($p($long, [1, 2])) !== $fp($p($long . 'x', [1, 2])) && $fp($p($long, [1, 2])) !== $fp($p($long, [1, 3])) && $fp($p($long, [1, 2])) !== $fp($p($long, [1])), 'Änderung hinter der gekürzten Anzeige oder ein Bildtausch zählt');
+t($fp($p('hallo @jemand', [1])) === gwf_fingerprint('social', '1001', gwf_peer_item($p('hallo @jemand', [1]), [(string)$B])), 'mit @Erwähnung derselbe Text auf beiden Seiten');
+t($fp($p('t', [1], ['video' => true])) === '' && gwf_social_fp(['check' => 't']) === '' && $fp(['media' => [['path' => '/x.png']]] + $p('t', [1])) === '', 'fehlende Angaben: zählt als geändert');
 $clean(); $db->exec('DELETE FROM gwf_released');
 
 // ---------- schwerer Grund bleibt, „weitere nicht gespeichert“ ----------

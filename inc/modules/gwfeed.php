@@ -66,7 +66,7 @@ function gwf_schema(): void {
     static $done = false;
     if ($done) return;
     $db = site_db();
-    if (setting('gwf_schema', '0') !== '10' || !in_array('gwf_jobs', db_tables($db), true)) {
+    if (setting('gwf_schema', '0') !== '11' || !in_array('gwf_jobs', db_tables($db), true)) {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share (user_id INTEGER NOT NULL, src TEXT NOT NULL, uname TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, src))");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, src TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_hidden (src TEXT NOT NULL, ref TEXT NOT NULL, reason TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, reason))");
@@ -94,7 +94,9 @@ function gwf_schema(): void {
         if (!in_array('reminded_at', db_columns($db, 'gwf_evidence'), true)) $db->exec('ALTER TABLE gwf_evidence ADD COLUMN reminded_at INTEGER NOT NULL DEFAULT 0');
         // Stand 10: von der Zentrale freigegebener Stand eines Beitrags (nur Prüfsumme von Text und Bildliste)
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_released (src TEXT NOT NULL, ref TEXT NOT NULL, fp TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref))");
-        set_setting('gwf_schema', '10');
+        // Stand 11: Fristen aus früheren Ständen ohne Bestätigung anhalten (ohne Behördenvermerk bzw. dessen Freigabe) – nichts läuft von selbst
+        $db->exec("UPDATE gwf_evidence SET due = 0 WHERE due > 0 AND gone_at = 0 AND authority_at = 0 AND released_at = 0 AND src IN ('comm', 'social', 'strip')");
+        set_setting('gwf_schema', '11');
     }
     $done = true;
 }
@@ -517,11 +519,22 @@ function gwf_peer_item($x, array $subs): ?array {
         $media[] = ['id' => '', 'path' => $m['path'], 'alt' => is_string($m['alt'] ?? null) ? mb_substr(mb_scrub($m['alt']), 0, 1500) : '',
             'w' => max(0, min(20000, (int)($m['w'] ?? 0))), 'h' => max(0, min(20000, (int)($m['h'] ?? 0)))];
     }
-    return ['id' => $id, 'sub' => $sub, 'at' => $at, 'user' => $user, 'name' => is_string($x['name'] ?? null) ? mb_substr(mb_scrub($x['name']), 0, 100) : '',
+    $whole = count((array)($x['media'] ?? [])) === count($media);   // ein verworfenes Bild = Stand nicht vollständig bekannt
+    return ['whole' => $whole, 'id' => $id, 'sub' => $sub, 'at' => $at, 'user' => $user, 'name' => is_string($x['name'] ?? null) ? mb_substr(mb_scrub($x['name']), 0, 100) : '',
         'text' => mb_substr(mb_scrub($text), 0, 1001), 'check' => mb_scrub($check),
         'media' => $media, 'video' => ($x['video'] ?? false) === true];
 }
 
+/**
+ * Stand eines Beitrags aus GhostSocials: ungekürzter, unmaskierter Text ('check') und die Nummern der Bilder (stehen im signierten Pfad,
+ * GWF_SOCIAL_PATH_RE). '' = nicht vollständig bestimmbar (fehlende Angaben, Video, verworfenes Bild) – zählt als „geändert“.
+ */
+function gwf_social_fp(?array $x): string {
+    if (!$x || !is_string($x['check'] ?? null) || !is_array($x['media'] ?? null) || !empty($x['video']) || ($x['whole'] ?? false) !== true) return '';
+    $ids = [];
+    foreach ($x['media'] as $m) { if (!preg_match('~^/gn/m/([0-9]{1,20})/~', (string)($m['path'] ?? ''), $n)) return ''; $ids[] = $n[1]; }
+    return $x['check'] === '' && !$ids ? '' : hash('sha256', $x['check'] . "\0" . implode(',', $ids));
+}
 /** genau EIN Beitrag $ref des Kontos $authorUid, so wie $viewerUid ihn dort sehen darf – null = nicht (mehr) da bzw. nicht abrufbar */
 function gwf_social_post(int $viewerUid, int $authorUid, string $ref): ?array {
     if (!gwf_ref_ok('social', $ref) || $authorUid <= 0 || ($GLOBALS['__gwf_peer_spent'] ?? 0.0) > GWF_SOCIAL_SECONDS) return null;
@@ -584,7 +597,7 @@ function gwf_list_social(array $ctx, ?array $after, int $limit, ?string $only, a
                 $uid = $authors[$x['sub']];
                 $item = ['src' => 'social', 'ref' => $x['id'], 'uid' => $uid, 'own' => $uid === $ctx['uid'], 'name' => $x['name'], 'user' => $x['user'], 'at' => $x['at'],
                     'text' => $x['check'], 'media' => array_map(fn($m) => ['url' => rtrim($base, '/') . $m['path']] + $m, $x['media']),
-                    'video' => $x['video'], 'link' => $base . '@' . $x['user'] . '/' . $x['id']];
+                    'video' => $x['video'], 'link' => $base . '@' . $x['user'] . '/' . $x['id'], 'fp' => gwf_social_fp($x)];   // Stand vor dem Maskieren
                 if (!gwf_item_ok($ctx, $item, $persons[$x['sub']], $hidden)) continue;
                 $item['text'] = gwf_mask_mentions($x['text'], $x['user']);   // gefiltert wird oben der volle Text ('check'), gezeigt der kurze
                 foreach ($item['media'] as &$m) $m['alt'] = gwf_mask_mentions($m['alt'], $x['user']);

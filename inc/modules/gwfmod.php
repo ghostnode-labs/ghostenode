@@ -34,6 +34,7 @@ const GWF_OWN_TEXT = 'Eigene Beiträge und eigene Meldungen entscheidet jemand a
 const GWF_DESTROY_TEXT = 'Die Behörde ist noch nicht verständigt. Danach gibt es nur noch die Prüfsumme.';
 const GWF_DESTROY_CONFIRM = 'vernichten';
 const GWF_REMIND_SECONDS = 90 * 86400;
+const GWF_OVERDUE_SECONDS = 30 * 86400;   // unbestätigter Fall so lange offen: „überfällig“ (nur Hinweis, nie Löschung)
 const GWF_REMIND_SUBJECT = 'GhostNode: Erinnerung aus der Zentrale';
 const GWF_DECISIONS = ['show' => 'wieder', 'hide' => 'ausgeblendet', 'revoke' => 'entzogen', 'delete' => 'geloescht'];
 
@@ -66,8 +67,7 @@ function gwf_fingerprint(string $src, string $ref, ?array $item = null): string 
         $p = nc_post_row((int)$ref);
         return $p ? hash('sha256', (string)$p['text'] . "\0" . (string)$p['media']) : '';
     }
-    $text = (string)($item['text'] ?? '');
-    return $text !== '' ? hash('sha256', $text) : '';
+    return (string)($item['fp'] ?? gwf_social_fp($item));
 }
 /** hat die Zentrale genau diesen Stand freigegeben? */
 function gwf_released_unchanged(array $item): bool {
@@ -114,7 +114,7 @@ function gwf_report_store(int $uid, array $item, string $reason, string $note, b
     if ($open && $reason === 'minor' && $open['reason'] === 'consent') {
         $db->prepare('UPDATE gwf_reports SET reason = ?, by_blocked = ? WHERE id = ?')->execute([$reason, $bb, (int)$open['id']]);
         $was = (int)$open['instant'] === 1 && !$blocked;
-        if (!$blocked) gwf_minor_register($src, $ref, (int)$item['uid'], $was, $item['files'] ?? []);   // jetzt gilt die Regel für „minderjährig“
+        if (!$blocked) gwf_minor_register($src, $ref, (int)$item['uid'], $item['files'] ?? []);   // jetzt gilt die Regel für „minderjährig“
         if ($src === 'social') gwf_job_add('social', $ref, 'report', $blocked ? GWF_PEER_NORMAL : ($was ? GWF_PEER_HIDE : GWF_PEER_URGENT));
         if ($src === 'strip') gwf_trigger_strip();
     }
@@ -147,7 +147,7 @@ function gwf_report_store(int $uid, array $item, string $reason, string $note, b
         }
     }
     // „minderjährig“: Nachweis ohne Bild, nie eine Kopie; die Frist zur Löschung läuft nur bei einer Meldung, die auch sofort ausblendet
-    if ($reason === 'minor' && !$bb) gwf_minor_register($src, $ref, (int)$item['uid'], $counted, $item['files'] ?? []);
+    if ($reason === 'minor' && !$bb) gwf_minor_register($src, $ref, (int)$item['uid'], $item['files'] ?? []);
     // GhostSocials: dort in die Meldeliste – sonst könnte die Person den Beitrag endgültig löschen. Dort verborgen wird nur bei „minderjährig“;
     // „ohne Einverständnis“ wirkt (Entscheidung der Besitzerin) nur in dieser Ansicht.
     if ($src === 'social') gwf_job_add('social', $ref, 'report', $blocked ? GWF_PEER_NORMAL : ($reason === 'minor' && $counted ? GWF_PEER_HIDE : ($instant ? GWF_PEER_URGENT : GWF_PEER_NORMAL)));
@@ -208,20 +208,34 @@ function gwf_minor_set(string $src): array {
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(string)$r['ref']] = $r;
     return $out;
 }
-function gwf_minor_register(string $src, string $ref, int $authorUid, bool $timer, array $files = []): void {
+function gwf_minor_register(string $src, string $ref, int $authorUid, array $files = []): void {
     if (!in_array($src, ['comm', 'strip', 'social'], true)) return;   // nur diese Quellen haben eine Frist; alles andere zeigte sonst eine, die nichts ausführt
     gwf_schema();
     $db = site_db(); $now = gwf_now();
     $p = gwf_proof($src, $ref);
     $files = gwf_clean_files($files) ?: $p['files'];
-    // Community und GhostSocials: nie von selbst – die Frist beginnt erst mit „Verdacht bestätigen“ (gwf_confirm). GhostStrip wie bisher.
-    $timer = $timer && $src === 'strip';
-    $due = $timer ? $now + GWF_MINOR_DAYS * 86400 : 0;
+    // nie von selbst: die Frist beginnt in allen Quellen erst mit „Verdacht bestätigen“ (gwf_confirm)
     $db->prepare('INSERT OR IGNORE INTO gwf_evidence (src, ref, author_uid, posted, reported, reason, files, due) VALUES (?, ?, ?, ?, ?, \'minor\', ?, ?)')
-        ->execute([$src, $ref, $authorUid, $p['posted'], $now, json_encode($files), $due]);
+        ->execute([$src, $ref, $authorUid, $p['posted'], $now, json_encode($files), 0]);
     if ($files) $db->prepare("UPDATE gwf_evidence SET files = ? WHERE src = ? AND ref = ? AND files = '[]'")->execute([json_encode($files), $src, $ref]);
     if ($p['posted']) $db->prepare('UPDATE gwf_evidence SET posted = ? WHERE src = ? AND ref = ? AND posted = 0')->execute([$p['posted'], $src, $ref]);
-    if ($timer) $db->prepare('UPDATE gwf_evidence SET due = ?, peer_released = 0 WHERE src = ? AND ref = ? AND due = 0')->execute([$due, $src, $ref]);
+}
+/** unbestätigter Fall, der schon länger als GWF_OVERDUE_SECONDS offen ist? */
+function gwf_overdue(string $src, string $ref): bool {
+    if (!in_array($src, ['comm', 'strip', 'social'], true)) return false;
+    $st = site_db()->prepare("SELECT MIN(created) FROM gwf_reports WHERE src = ? AND ref = ? AND status = 'open' AND reason = 'minor' AND by_blocked = 0"); $st->execute([$src, $ref]);
+    $first = (int)$st->fetchColumn(); $st->closeCursor();
+    if ($first <= 0) return false;
+    $ev = gwf_evidence_row($src, $ref);
+    if (!gwf_confirmable($ev)) return false;
+    if ($ev && (int)$ev['reported'] > 0) $first = min($first, (int)$ev['reported']);
+    return $first <= gwf_now() - GWF_OVERDUE_SECONDS;
+}
+/** gibt es für $me einen überfälligen Fall? */
+function gwf_overdue_open(?array $me = null): bool {
+    foreach (site_db()->query("SELECT DISTINCT src, ref FROM gwf_reports WHERE status = 'open' AND reason = 'minor' AND by_blocked = 0")->fetchAll(PDO::FETCH_ASSOC) as $r)
+        if (gwf_overdue((string)$r['src'], (string)$r['ref']) && (!$me || !gwf_mod_own($me, (string)$r['src'], (string)$r['ref']))) return true;
+    return false;
 }
 /** wartet ein „minderjährig“-Fall, über den noch niemand entschieden hat? (dann täglich ein Hinweis; auch eigene Dateien – dort ohne Frist) */
 function gwf_minor_open(?array $me = null): bool {
@@ -364,7 +378,7 @@ function gwf_confirm(?array $me, int $reportId): string {
     $st = site_db()->prepare('SELECT MAX(author_uid) FROM gwf_reports WHERE src = ? AND ref = ?'); $st->execute([$src, $ref]);
     $author = (int)$st->fetchColumn(); $st->closeCursor();
     site_db()->prepare("UPDATE gwf_reports SET by_blocked = 0, urgent = 1 WHERE src = ? AND ref = ? AND status = 'open' AND reason = 'minor'")->execute([$src, $ref]);
-    gwf_minor_register($src, $ref, $author, true);
+    gwf_minor_register($src, $ref, $author);
     site_db()->prepare('UPDATE gwf_evidence SET due = ?, peer_released = 0 WHERE src = ? AND ref = ? AND due = 0')->execute([gwf_now() + GWF_MINOR_DAYS * 86400, $src, $ref]);   // hier beginnt die Frist
     site_db()->prepare('DELETE FROM gwf_released WHERE src = ? AND ref = ?')->execute([$src, $ref]);
     gwf_hide($src, $ref, 'minor', $author, (int)$me['id']);
@@ -664,7 +678,7 @@ function gwf_comm_before_delete(int $id, bool $self, bool $author = false): bool
     $ev = gwf_evidence_row('comm', (string)$id);
     $suspect = gwf_comm_suspect($id, $ev);
     if ($suspect) {
-        if (!$ev && gwf_comm_minor_open($id)) gwf_minor_register('comm', (string)$id, gwf_comm_author_uid($id), false);   // Prüfsumme festhalten, solange es geht
+        if (!$ev && gwf_comm_minor_open($id)) gwf_minor_register('comm', (string)$id, gwf_comm_author_uid($id));   // Prüfsumme festhalten, solange es geht
         if ($author) gwf_evidence_self_deleted($id);
         $ev = gwf_evidence_row('comm', (string)$id);
     }
@@ -874,7 +888,7 @@ function gwf_comm_minor_case(array $p, array $who, bool $explicit = false): void
     $db->prepare("INSERT INTO gwf_reports (src, ref, author_uid, reporter_uid, reason, note, created, status, instant, by_blocked) VALUES ('comm', ?, ?, ?, 'minor', '', ?, 'open', 0, ?)")
         ->execute([$ref, $author, $uid, gwf_now(), $blocked]);
     $id = (int)$db->lastInsertId();
-    if (!$blocked) gwf_minor_register('comm', $ref, $author, false);
+    if (!$blocked) gwf_minor_register('comm', $ref, $author);
     gwf_log('aus der Community übernommen', $id, null);
     if (!$blocked) gwf_urgent();
 }
@@ -1084,7 +1098,7 @@ function gwf_urgent_send(): int {
                 if ($q->rowCount() < 1) continue;
                 $claimed = true;
                 set_setting('inbox_push_' . $uid, '0');   // der Push dieses Hinweises fällt nicht unter die 5-Minuten-Pause anderer Mails
-                if (gwf_hint_mail($uid, GWF_URGENT_SUBJECT, 'In der Zentrale wartet eine dringende Meldung. Bitte melde dich dort an.')) $sent++;
+                if (gwf_hint_mail($uid, GWF_URGENT_SUBJECT, 'In der Zentrale wartet eine dringende Meldung. Bitte melde dich dort an.' . (gwf_overdue_open($me) ? ' Darunter ist Überfälliges.' : ''))) $sent++;
                 else $db->prepare('UPDATE gwf_notify SET at = 0 WHERE user_id = ?')->execute([$uid]);
             } catch (Throwable $e) {
                 error_log('gwfeed: Hinweis – ' . get_class($e));
@@ -1269,7 +1283,9 @@ function gwf_mod_data(?array $me): array {
         $d->closeCursor();
     }
     $open = array_values($groups);
-    $rank = fn(array $g) => $g['urgent'] ? 0 : ($g['blocked'] ? 1 : 2);
+    foreach ($open as &$g) $g['overdue'] = gwf_overdue($g['src'], $g['ref']);
+    unset($g);
+    $rank = fn(array $g) => $g['overdue'] ? -1 : ($g['urgent'] ? 0 : ($g['blocked'] ? 1 : 2));
     usort($open, fn($a, $b) => ($rank($a) <=> $rank($b)) ?: ($a['id'] <=> $b['id']));
     foreach ($open as &$g) {   // „minderjährig“: Inhalt erst auf ausdrückliches Öffnen (gwf_mod_open)
         $g['minor'] = $g['evidence'] || ($g['blocked'] && $g['src'] !== 'box');
@@ -1371,8 +1387,9 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
             // offener Verdacht: für alle weg, Original erst nach der Frist, der Fall bleibt offen (sofort vernichten nur über gwf_destroy_now)
             if (gwf_comm_suspect((int)$ref)) {
                 gwf_delete_source($me, (int)$ref);
-                gwf_log('für alle gelöscht, Original bleibt bis zum Ende der Frist', $reportId, $me);
-                return 'Für alle gelöscht. Das Original wird erst nach der Frist endgültig gelöscht, der Fall bleibt offen.';
+                gwf_log('für alle gelöscht, Original bleibt aufbewahrt', $reportId, $me);
+                return (int)(gwf_evidence_row('comm', $ref)['due'] ?? 0) ? 'Für alle gelöscht. Das Original wird erst nach der Frist endgültig gelöscht, der Fall bleibt offen.'
+                    : 'Für alle gelöscht. Das Original bleibt aufbewahrt, der Fall bleibt offen – der Verdacht ist noch nicht bestätigt.';
             }
             gwf_delete_source($me, (int)$ref); gwf_evidence_gone('comm', $ref);
         }
@@ -1389,7 +1406,7 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
         }
     }
     // ohne bestätigten Verdacht wird nichts gelöscht und der Fall bleibt offen (tägliche Erinnerung), bis bestätigt oder freigegeben ist
-    if (in_array($do, ['hide', 'revoke'], true) && in_array($src, ['comm', 'social'], true) && gwf_confirmable(gwf_evidence_row($src, $ref))) {
+    if (in_array($do, ['hide', 'revoke'], true) && in_array($src, ['comm', 'social', 'strip'], true) && gwf_confirmable(gwf_evidence_row($src, $ref))) {
         $st = site_db()->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = ? AND ref = ? AND status = 'open' AND reason = 'minor' AND by_blocked = 0"); $st->execute([$src, $ref]);
         $open = (int)$st->fetchColumn(); $st->closeCursor();
         if ($open) {
@@ -1421,7 +1438,7 @@ function gwf_destroy_now(?array $me, int $reportId, string $confirm): string {
     if ($confirm !== GWF_DESTROY_CONFIRM) throw new GwfError(GWF_DESTROY_TEXT . ' Bitte die Rückfrage bestätigen.', 400);
     $author = gwf_comm_author_uid($id);
     gwf_hide('comm', (string)$id, 'mod', $author, (int)$me['id']);
-    if (!$ev) gwf_minor_register('comm', (string)$id, $author, true);   // Prüfsumme festhalten, solange es die Dateien noch gibt
+    if (!$ev) gwf_minor_register('comm', (string)$id, $author);   // Prüfsumme festhalten, solange es die Dateien noch gibt
     gwf_delete_source($me, $id);
     gwf_comm_destroy($id);
     gwf_evidence_gone('comm', (string)$id);
