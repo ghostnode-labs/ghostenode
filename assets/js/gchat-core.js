@@ -756,7 +756,7 @@
                     t.message(conv, m);
                     return false;
                 }
-                if (m.reply && ((await find(t, conv, m.reply.id)) || {}).deleted) m.reply.text = '';
+                if (m.reply && (((await find(t, conv, m.reply.id)) || {}).deleted || (await t.has('delmark', conv + '|' + m.reply.id)))) m.reply.text = '';
                 t.put('mid', conv + '|' + p.id, { at });
                 t.message(conv, m);
                 return true;
