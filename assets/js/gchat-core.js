@@ -53,7 +53,7 @@
 
     const PROTOS = ['nexus-v1', 'nexus-ses2'], EMOJI = ['❤️', '😂', '👍', '😮', '😢', '🔥', '🦊', '🐾'];
     const TEXT_MAX = 4000, PAYLOAD_MAX = 20000, RETRY_MS = 86400000, HEAL_MS = 6 * 3600000, OWN_CHECK_MS = 10 * 60000, ACK_STEP = 25, STEP = 5;
-    const LINES_MAX = 20, LINE_MS = 3600000, REWIND_MS = 5 * 60000, TRY_MS = 10 * 60000, DAY_MS = 86400000, MID_MAX = 10000, MID_MS = 180 * DAY_MS;
+    const LINES_MAX = 20, LINE_MS = 3600000, REWIND_MS = 5 * 60000, TRY_MS = 10 * 60000, DAY_MS = 86400000, MID_MAX = 10000, MID_MS = 180 * DAY_MS, LATE_MAX = 20;
     const INBOX_MAX = 300, INBOX_OWN = 3000;
     const PERSON = /^(?:usr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/, DEV = /^[0-9a-f]{16}$/, MSG_ID = /^[0-9A-Za-z_-]{1,40}$/, GCONV = /^g:[0-9a-f]{16}$/;
     /** Fehler des Speichers: nie ist die Nachricht schuld, und weitermachen hat keinen Sinn */
@@ -373,7 +373,7 @@
                 if (!sent.length) return true;
                 // wessen Paket gerade nicht zu holen war (auch ein eigenes Gerät), der bekommt es später: je Gerät vorgemerkt
                 if (!['hello', 'read'].includes(payload.t)) for (const x of targets) if (errors.has(x.person) && need2.has(peerKey(x.person, x.device)))
-                    t.put('redo', now() + '-late' + rid(), { to: x.person, device: x.device, payload, late: true });
+                    t.put('redo', now() + '-late' + rid(), lateEntry(x.person, x.device, payload));
                 if (local) await local(t);
                 return false;
             });
@@ -548,57 +548,112 @@
                 return true;
             });
         }
+        // Vorgemerktes zu einer Nachricht: der Inhalt kommt beim Nachliefern immer aus dem Verlauf (gelöscht → gar nicht, bearbeitet → neu)
+        const msgType = v => v === 'msg' || v === 'hr';
+        const kindOf = v => v.kind || (v.payload && v.payload.t) || '';
+        const refOf = v => v.ref || str(v.payload && (msgType(v.payload.t) ? v.payload.id : v.payload.ref));
+        const convOf = v => v.conv || (v.to === me ? low(v.payload && v.payload.conv) : v.to);
+        /** Eintrag für ein einzelnes Gerät: bei Nachrichten nur die Nummer; Reaktionen und Steuernachrichten behalten ihren Inhalt */
+        function lateEntry(to, device, p) {
+            const e = { to, device, late: true, kind: p.t };
+            e.conv = convOf({ to, payload: p });
+            e.ref = refOf({ payload: p });
+            if (!msgType(p.t)) e.payload = p;
+            return e;
+        }
+        /** Was jetzt noch hinausgehen darf → Nutzlast mit heutigem Stand, sonst null (Bezugsnachricht gelöscht oder nicht mehr da) */
+        async function current(t, x) {
+            const kind = kindOf(x), p = x.payload;
+            if (!(msgType(kind) || kind === 'edit' || kind === 'react')) return p;
+            const conv = convOf(x), m = await find(t, conv, refOf(x));
+            if (!m || m.deleted) return null;
+            if (kind === 'react') return p;
+            if (kind === 'edit') return Object.assign({}, p, { text: m.text });
+            const out = { t: m.hr === undefined ? 'msg' : 'hr', id: m.id, at: m.at, conv, text: m.text };
+            for (const k of ['img', 'voice', 'hr']) if (m[k] !== undefined) out[k] = m[k];
+            if (m.reply) {   // ein Zitat aus einer inzwischen gelöschten Nachricht geht ohne Text
+                const q = await find(t, conv, m.reply.id);
+                out.reply = q && q.deleted ? Object.assign({}, m.reply, { text: '' }) : m.reply;
+            }
+            return out;
+        }
+        /** „gelöscht“: alles Vorgemerkte zu dieser Nachricht fällt weg – die Löschung selbst bleibt */
+        async function forget(t, conv, id) {
+            for (const x of await t.list('redo')) { const v = x.value; if (kindOf(v) !== 'del' && refOf(v) === id && convOf(v) === conv) t.del('redo', x.id); }
+        }
         /**
          * Einem einzelnen Gerät nachliefern, das beim Senden nicht erreichbar war (höchstens 30 Tage). Die Rechte werden neu geprüft: nur
          * solange das Gerät bestätigt und noch angemeldet ist und die Person nicht blockiert. Vorübergehendes: kurze, wachsende Pause;
-         * unbrauchbares Paket oder Paketgrenze: ab 10 Minuten
+         * unbrauchbares Paket oder Paketgrenze: ab 10 Minuten. round: je Abruf eine Blockierliste, eine Geräteliste je Person, höchstens
+         * LATE_MAX Einträge; nach dem ersten Fehlschlag ruhen die übrigen Einträge desselben Geräts
          */
-        async function deliverLate(item) {
-            const x = item.value, key = 'redo|' + item.id;
-            if (x.next > now() && x.next <= now() + 6 * 3600000) return;
+        async function deliverLate(item, round) {
+            let x = item.value;
+            const dev = peerKey(x.to, x.device);
             const done = () => store.tx(async t => { t.del('redo', item.id); });
-            const later = (first, max) => store.tx(async t => {
-                if (!(await t.has('redo', item.id))) return;
-                const wait = x.wait ? Math.min(max, Math.max(first, x.wait * 2)) : first;
-                t.put('redo', item.id, Object.assign({}, x, { next: now() + wait, wait }));
-            });
             if (now() - parseInt(item.id, 10) > 30 * DAY_MS) { await done(); return; }
+            // ältere Einträge tragen noch den Inhalt: sofort entfernen
+            if (x.payload && msgType(x.payload.t)) {
+                const bare = Object.assign(lateEntry(x.to, x.device, x.payload), x.next ? { next: x.next, wait: x.wait } : {});
+                await store.tx(async t => { if (await t.has('redo', item.id)) t.put('redo', item.id, bare); });
+                x = bare;
+            }
+            if (round.held.has(dev) || round.count >= LATE_MAX) return;
+            const later = (first, max) => {
+                round.held.add(dev);
+                return store.tx(async t => {
+                    if (!(await t.has('redo', item.id))) return;
+                    const wait = x.wait ? Math.min(max, Math.max(first, x.wait * 2)) : first;
+                    t.put('redo', item.id, Object.assign({}, x, { next: now() + wait, wait }));
+                });
+            };
+            if (!(await store.tx(t => current(t, x)))) { await done(); return; }
+            round.count++;
             try {
-                if (x.to !== me && ((await call('blocks', {})).items || []).some(b => low(b.uid) === x.to)) { await done(); return; }
-                const seen = await look([x.to]), d = seen[x.to].ok.find(y => y.device === x.device);
+                if (x.to !== me) {
+                    round.blocks = round.blocks || call('blocks', {});
+                    if (((await round.blocks).items || []).some(b => low(b.uid) === x.to)) { await done(); return; }
+                }
+                if (!round.seen.has(x.to)) round.seen.set(x.to, look([x.to]));
+                const seen = await round.seen.get(x.to), d = seen[x.to].ok.find(y => y.device === x.device);
                 if (!d) {
                     const p = T.pinOf(await store.get('pin', x.to), x.device);
                     if (p && p.st === 'new') await later(5000, 60000); else await done();   // abgelehnt oder entfernt: verwerfen
                     return;
                 }
                 const target = Object.assign({ person: x.to }, d), bundles = await bundlesFor(seen, [target], false);
-                let sealed = false;
+                let kept = false;
                 await store.tx(async t => {
                     if (!(await t.has('redo', item.id))) return;
-                    sealed = await seal(t, await t.get('dev', 'self'), target, x.payload, bundles.get(peerKey(x.to, x.device)), false);
-                    if (sealed) t.del('redo', item.id);
+                    const p = await current(t, x);   // Stand im selben Schritt wie das Verschlüsseln
+                    if (p && !(await seal(t, await t.get('dev', 'self'), target, p, bundles.get(dev), false))) { kept = true; return; }
+                    t.del('redo', item.id);
                 });
-                if (!sealed) await later(10 * 60000, 6 * 3600000);
+                if (kept) await later(10 * 60000, 6 * 3600000);
             } catch (e) {
                 if (HALT.includes(e.code) || STORE_ERR.includes(e.code) || e.code === 'locked' || e.status === 401 || e.status === 403) throw e;
+                round.held.add(dev);
                 if (e.limit === 'bundles') await later(10 * 60000, 6 * 3600000);
                 else if (e.status === 400) await done();
                 else await later(5000, 60000);
             }
-            tried.delete(key);
         }
         /** neu zu Verschlüsselndes (nach „rueckgespult“, Meldungen über entfernte Geräte) */
         async function redo() {
             let n = 0;
-            for (const item of await store.list('redo')) {
-                if (item.value.late) { await deliverLate(item); continue; }
-                if (n >= STEP * 4) break;
+            const items = await store.list('redo'), round = { count: 0, held: new Set(), blocks: null, seen: new Map() };
+            for (const { value: x } of items) if (x.late && x.next > now() && x.next <= now() + 6 * 3600000) round.held.add(peerKey(x.to, x.device));
+            for (const item of items) {
+                if (item.value.late) { await deliverLate(item, round); continue; }
+                if (n >= STEP * 4) continue;
                 if (!due('redo|' + item.id)) continue;
                 n++;
                 const x = item.value, done = () => store.tx(async t => { t.del('redo', item.id); });
                 try {
-                    if (x.group) { if (groups) await groups.send(x.group, x.payload); }
-                    else if (!x.device) await dispatch(x.to, x.payload, null, x.again);
+                    const payload = await store.tx(t => current(t, x));
+                    if (!payload) { await done(); continue; }
+                    if (x.group) { if (groups) await groups.send(x.group, payload); }
+                    else if (!x.device) await dispatch(x.to, payload, null, x.again);
                     else {
                         const seen = await look([x.to]), d = seen[x.to].ok.find(y => y.device === x.device);
                         if (!d) {
@@ -610,7 +665,8 @@
                         const target = Object.assign({ person: x.to }, d), bundles = await bundlesFor(seen, [target], false);
                         await store.tx(async t => {
                             if (!(await t.has('redo', item.id))) return;
-                            await seal(t, await t.get('dev', 'self'), target, x.payload, bundles.get(peerKey(x.to, x.device)), false);
+                            const now2 = await current(t, x);
+                            if (now2) await seal(t, await t.get('dev', 'self'), target, now2, bundles.get(peerKey(x.to, x.device)), false);
                             t.del('redo', item.id);
                         });
                         continue;
@@ -695,6 +751,7 @@
                 if (m.me !== fromMe || (grp && !fromMe && m.from !== str(from))) return false;
                 Object.assign(m, { deleted: true, text: '', reacts: {} });
                 delete m.img; delete m.hr; delete m.reply; delete m.voice;
+                await forget(t, conv, m.id);
             } else return false;
             t.message(conv, m);
             return false;
