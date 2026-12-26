@@ -143,8 +143,14 @@ bot_heim_apply() {   # nur die zwei Zeilen in bot.env ersetzen (Rest bleibt), Bo
     bot_heim_values
     tmp=$(mktemp "$f.XXXXXX") || { die "bot.env ließ sich nicht schreiben."; return 1; }
     chmod 600 "$tmp"
-    { grep -a -v -E '^(HOME_GUILD_ID|OWNER_ID)=' "$f" || true
-      for v in "${BOT_HEIM_VARS[@]}"; do printf "%s='%s'\n" "$v" "${!v}"; done; } > "$tmp" || { rm -f "${tmp:?}"; die "bot.env ließ sich nicht schreiben."; return 1; }
+    local rc=0 ganz=1
+    grep -a -v -E '^(HOME_GUILD_ID|OWNER_ID)=' "$f" > "$tmp" || rc=$?   # 1 = nichts übrig; alles darüber ist ein Fehler (volle Platte)
+    [ "$rc" -le 1 ] || ganz=0
+    for v in "${BOT_HEIM_VARS[@]}"; do printf "%s='%s'\n" "$v" "${!v}" >> "$tmp" || ganz=0; done
+    # vor dem Ersetzen: alle übrigen Zeilen und die neuen wirklich da?
+    cmp -s <(awk '!/^(HOME_GUILD_ID|OWNER_ID)=/' "$f") <(awk '!/^(HOME_GUILD_ID|OWNER_ID)=/' "$tmp") || ganz=0
+    for v in "${BOT_HEIM_VARS[@]}"; do grep -qxF "$v='${!v}'" "$tmp" || ganz=0; done
+    [ "$ganz" = 1 ] || { rm -f "${tmp:?}"; die "bot.env ließ sich nicht vollständig schreiben (Platte voll?) – sie bleibt unverändert. Danach: ghostnode bot"; return 1; }
     mv -f "$tmp" "$f"
     svc restart ghostnode-bot
     bot_check
@@ -159,7 +165,13 @@ bot_heim_status() {
         [ -z "$own" ] || [ "$own" = "$social" ] || warn "Hier ist zusätzlich $own gespeichert – das widerspricht; es gilt $social."
     elif [ -n "$own" ]; then ok "Besitzerin: $own"
     else warn "Besitzerin: nicht gesetzt – es wird nichts freigeschaltet."; bot_heim_hinweis; fi
-    if [ "$RUN_MODE" = systemd ] && [ -f "$f" ] && [ "$(bot_env_val "$f" HOME_GUILD_ID)" != "$guild" ]; then warn "bot.env ist nicht auf diesem Stand – ghostnode bot"; fi
+    if [ "$RUN_MODE" = systemd ] && [ -f "$f" ]; then
+        local ist; ist=$(bot_env_val "$f" OWNER_ID)
+        # mit Wert aus der GhostSocial API braucht bot.env keine OWNER_ID – eine abweichende wäre trotzdem falsch
+        if [ "$(bot_env_val "$f" HOME_GUILD_ID)" != "$guild" ] || { [ -z "$social" ] && [ "$ist" != "$own" ]; } || { [ -n "$social" ] && [ -n "$ist" ] && [ "$ist" != "$social" ]; }; then
+            warn "bot.env ist nicht auf diesem Stand – ghostnode bot"
+        fi
+    fi
     if [ "$RUN_MODE" != systemd ]; then ok "Bot: läuft in Pterodactyl (Stand dort prüfen)"
     elif is_active ghostnode-bot; then ok "Bot läuft"; else warn "Bot läuft nicht – journalctl -u ghostnode-bot -n 30"; fi
     return 0
@@ -191,6 +203,8 @@ cmd_bot_heim() {   # ghostnode bot heimserver <Server-ID> [--besitzerin=<Discord
             die "Widerspruch: In der GhostSocial API ist schon die Besitzerin $social eingetragen (socialapi-bot.env), angegeben wurde $owner. Nichts geändert – ohne --besitzerin aufrufen oder zuerst dort ändern (ghostnode socialapi zugang)."; return 1
         fi
     fi
+    local wer=${social:-${owner:-${GN_BOT_OWNER_ID:-}}}
+    [ "$ziel" != "$wer" ] || { die "Server-ID und Besitzerin-ID sind dieselbe ($ziel) – eine davon ist falsch kopiert (Server: „Server-ID kopieren“, Konto: „Benutzer-ID kopieren“). Nichts geändert."; return 1; }
     GN_BOT_HOME_GUILD=$ziel
     if [ -n "$social" ]; then GN_BOT_OWNER_ID=""   # keine zweite: der Wert der GhostSocial API gilt
     elif [ "$has_owner" = 1 ]; then GN_BOT_OWNER_ID=$owner; fi

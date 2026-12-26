@@ -188,8 +188,14 @@ gtts_bot_refresh() {   # nur diese vier Zeilen der bot.env ersetzen (Rest bleibt
     gtts_bot_values
     tmp=$(mktemp "$f.XXXXXX") || { warn "bot.env ließ sich nicht schreiben – ghostnode bot"; return 0; }
     chmod 600 "$tmp"
-    { grep -a -v -E '^(LIBRETRANSLATE_URL|LIBRETRANSLATE_KEY|TTS_URL|TTS_KEY)=' "$f" || true
-      for v in "${GTTS_BOT_VARS[@]}"; do printf "%s='%s'\n" "$v" "${!v}"; done; } > "$tmp" || { rm -f "${tmp:?}"; warn "bot.env ließ sich nicht schreiben – ghostnode bot"; return 0; }
+    local rc=0 ganz=1
+    grep -a -v -E '^(LIBRETRANSLATE_URL|LIBRETRANSLATE_KEY|TTS_URL|TTS_KEY)=' "$f" > "$tmp" || rc=$?   # 1 = nichts übrig; alles darüber ist ein Fehler (volle Platte)
+    [ "$rc" -le 1 ] || ganz=0
+    for v in "${GTTS_BOT_VARS[@]}"; do printf "%s='%s'\n" "$v" "${!v}" >> "$tmp" || ganz=0; done
+    # vor dem Ersetzen: alle übrigen Zeilen und die neuen wirklich da?
+    cmp -s <(awk '!/^(LIBRETRANSLATE_URL|LIBRETRANSLATE_KEY|TTS_URL|TTS_KEY)=/' "$f") <(awk '!/^(LIBRETRANSLATE_URL|LIBRETRANSLATE_KEY|TTS_URL|TTS_KEY)=/' "$tmp") || ganz=0
+    for v in "${GTTS_BOT_VARS[@]}"; do grep -qxF "$v='${!v}'" "$tmp" || ganz=0; done
+    [ "$ganz" = 1 ] || { rm -f "${tmp:?}"; warn "bot.env ließ sich nicht vollständig schreiben (Platte voll?) – sie bleibt unverändert. Danach: ghostnode bot"; return 0; }
     if cmp -s "$tmp" "$f"; then rm -f "${tmp:?}"; return 0; fi
     mv -f "$tmp" "$f"
     systemctl try-restart ghostnode-bot >/dev/null 2>&1 || true

@@ -240,6 +240,14 @@ hasf "$CONF_DIR/bot.env" "TTS_URL='http://127.0.0.1:18172'" && hasf "$CONF_DIR/b
 printf "GN_LIBRETRANSLATE_URL='http://127.0.0.1:18170'\nGN_LIBRETRANSLATE_KEY='lkey'\nGN_DEEPL_KEY='geheim-deepl'\n" > "$GTR_ENV"; : > "$LOG"; run gtts_bot_refresh
 hasf "$CONF_DIR/bot.env" "LIBRETRANSLATE_KEY='lkey'" && ! grep -q DEEPL "$CONF_DIR/bot.env" && [ "$(grep -c TTS_KEY "$CONF_DIR/bot.env")" = 1 ]; ok_ "… Übersetzer dazu, ohne DeepL, ohne Doppelte"
 : > "$LOG"; run gtts_bot_refresh; ! has "$LOG" try-restart; ok_ "… unverändert: kein Neustart"
+# volle Platte / Lesefehler: bot.env wird nie geleert oder gekürzt
+cp "$CONF_DIR/bot.env" "$T/bot.voll"
+for art in fehler kurz; do
+    if [ "$art" = fehler ]; then grep() { case "$*" in *'LIBRETRANSLATE_URL|'*) return 2 ;; esac; command grep "$@"; }
+    else grep() { case "$*" in *'-v -E ^(LIBRETRANSLATE_URL|'*) command grep "$@" | head -n 1; return 0 ;; esac; command grep "$@"; }; fi
+    : > "$LOG"; run gtts_bot_refresh; unset -f grep
+    cmp -s "$CONF_DIR/bot.env" "$T/bot.voll" && ! has "$LOG" try-restart && [ -z "$(find "$CONF_DIR" -name 'bot.env.*')" ]; ok_ "bot.env bleibt ganz bei Schreibfehler ($art)"
+done
 grep -q 'gtts_bot_values' "$GN_MOD_DIR/10-bot.sh" && grep -qF 'save_kv "$CONF_DIR/bot.env" "${GTTS_BOT_VARS[@]}"' "$GN_MOD_DIR/10-bot.sh"; ok_ "ghostnode bot schreibt die Werte mit"
 [ "$(grep -c 'gtts_bot_refresh' "$GN_MOD_DIR/84-translate.sh")" = 2 ]; ok_ "Übersetzer ein/aus aktualisiert den Bot"
 

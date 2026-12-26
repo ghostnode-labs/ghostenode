@@ -105,6 +105,31 @@ rm -f "$CONF_DIR/bot.env" "$CONF_DIR/socialapi-bot.env"
 run "$GUILD"; t $(( $? == 0 )) "ohne bot.env"; t "$(yes_if test ! -e "$CONF_DIR/bot.env" -a ! -s "$CALLS")" "keine bot.env angelegt, kein Neustart"
 RUN_MODE=egg; run "$GUILD"; t "$(yes_if grep -q 'Pterodactyl' "$OUT")" "egg: Hinweis"; RUN_MODE=systemd
 
+# ---- volle Platte / Lesefehler: bot.env wird nie geleert oder gekürzt
+printf "DISCORD_TOKEN='attrappe'\nPORT='18092'\nBOT_DATA='/x'\n" > "$CONF_DIR/bot.env"; cp "$CONF_DIR/bot.env" "$T/bot.vorher"
+reste() { find "$CONF_DIR" -name 'bot.env.*' | wc -l; }
+for art in 2 kurz; do
+    if [ "$art" = 2 ]; then grep() { case "$*" in *'HOME_GUILD_ID|OWNER_ID'*) return 2 ;; esac; command grep "$@"; }
+    else grep() { case "$*" in *'-v -E ^(HOME_GUILD_ID|OWNER_ID)='*) command grep "$@" | head -n 1; return 0 ;; esac; command grep "$@"; }; fi   # Ausgabe abgeschnitten
+    run "$GUILD"; t "$(yes_if test $? -ne 0)" "Schreibfehler ($art): Abbruch"
+    unset -f grep
+    t "$(yes_if cmp -s "$CONF_DIR/bot.env" "$T/bot.vorher")" "Schreibfehler ($art): bot.env unverändert"
+    t "$(yes_if test ! -s "$CALLS" -a "$(reste)" = 0)" "Schreibfehler ($art): kein Neustart, keine Reste"
+done
+printf "HOME_GUILD_ID='%s'\n" "$GUILD" > "$CONF_DIR/bot.env"
+run "$OTHER"; t $(( $? == 0 )) "bot.env nur mit den ersetzten Zeilen (grep findet nichts) ist in Ordnung"
+
+# ---- status vergleicht auch OWNER_ID
+printf "DISCORD_TOKEN='attrappe'\n" > "$CONF_DIR/bot.env"
+run "$GUILD" --besitzerin="$OWNER"; run status; t "$(yes_if test "$(grep -c 'nicht auf diesem Stand' "$OUT")" = 0)" "status: bot.env passt"
+sed -i '/^OWNER_ID=/d' "$CONF_DIR/bot.env"; run status; t "$(yes_if grep -q 'nicht auf diesem Stand' "$OUT")" "status: OWNER_ID fehlt in bot.env"
+printf "OWNER_ID='%s'\n" "$OTHER" >> "$CONF_DIR/bot.env"; run status; t "$(yes_if grep -q 'nicht auf diesem Stand' "$OUT")" "status: fremde OWNER_ID in bot.env"
+
+# ---- Server-ID und Besitzerin-ID nie gleich
+cp "$SECRETS" "$T/secrets.vorher"; cp "$CONF_DIR/bot.env" "$T/bot.vorher"
+run "$GUILD" --besitzerin="$GUILD"; t "$(yes_if test $? -ne 0)" "gleiche ID: abgelehnt"; t "$(yes_if unchanged)" "gleiche ID: nichts geändert"; t "$(yes_if grep -q '^DIE .*dieselbe' "$OUT")" "gleiche ID: Meldung"
+run "$OWNER"; t "$(yes_if test $? -ne 0)" "Server-ID = gespeicherte Besitzerin: abgelehnt"; t "$(yes_if unchanged)" "… nichts geändert"
+
 # ---- Sperre, Einbindung, Options-Parser
 CMD=bot; ARGS=(heimserver status); gn_lock_readonly; t $(( $? == 0 )) "status ohne Sperre"
 ARGS=(heimserver); gn_lock_readonly; t $(( $? == 0 )) "ohne Ziel = status, ohne Sperre"
