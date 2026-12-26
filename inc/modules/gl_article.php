@@ -63,7 +63,7 @@ function gl_art_parse_off(array $j): ?array {
         if (is_numeric($v) && (float)$v >= 0 && (float)$v < 100000) $nut[$k] = round((float)$v, 3);
     }
     $score = strtolower(gl_art_text($p['nutriscore_grade'] ?? '', 20));
-    $type = (string)($p['product_type'] ?? 'food');
+    $type = is_string($p['product_type'] ?? null) ? $p['product_type'] : 'food';
     return [
         'type' => in_array($type, ['food', 'beauty', 'petfood', 'product'], true) ? $type : 'food',
         'name' => $first('product_name_de', 'product_name', 'generic_name_de'),
@@ -80,12 +80,15 @@ function gl_art_parse_off(array $j): ?array {
 }
 /** SRU-Antwort (oai_dc) → Buch, [] = nichts gefunden, null = Antwort unbrauchbar. Ohne DTD und ohne Netzzugriff. */
 function gl_art_parse_dnb(string $xml): ?array {
-    if ($xml === '' || stripos($xml, '<!DOCTYPE') !== false || stripos($xml, '<!ENTITY') !== false || !class_exists('DOMDocument')) return null;
+    // nur UTF-8 (in anderen Kodierungen sähe die Textprüfung eine DTD nicht)
+    if ($xml === '' || str_contains($xml, "\0") || !mb_check_encoding($xml, 'UTF-8') || !class_exists('DOMDocument')) return null;
+    if (preg_match('/^(?:\xEF\xBB\xBF)?<\?xml[^>]*\bencoding\s*=\s*["\'](?!utf-8["\'])/i', $xml)) return null;
+    if (stripos($xml, '<!DOCTYPE') !== false || stripos($xml, '<!ENTITY') !== false) return null;
     $d = new DOMDocument();
     $old = libxml_use_internal_errors(true);
     $ok = $d->loadXML($xml, LIBXML_NONET);
     libxml_clear_errors(); libxml_use_internal_errors($old);
-    if (!$ok) return null;
+    if (!$ok || $d->doctype !== null) return null;
     $count = $d->getElementsByTagNameNS('http://www.loc.gov/zing/srw/', 'numberOfRecords')->item(0);
     if (!$count) return null;
     if ((int)$count->textContent === 0) return [];
@@ -141,10 +144,15 @@ function gl_art_cache_put(string $kind, string $number, array $res, int $now): v
     if (@file_put_contents($tmp, json_encode($res + ['at' => $now], JSON_UNESCAPED_UNICODE)) === false || !@rename($tmp, $f)) { @unlink($tmp); return; }
     if (random_int(1, 50) === 1) gl_art_cache_trim($now);
 }
-/** Abgelaufenes weg, danach die ältesten, bis die Höchstzahl passt */
+/** Abgelaufenes weg (nicht gefunden 1 Tag, gefunden 30 Tage; Unlesbares sofort), danach die ältesten, bis die Höchstzahl passt */
 function gl_art_cache_trim(int $now, int $max = GL_ART_CACHE_MAX): void {
     $files = [];
-    foreach (glob(gl_art_cache_dir() . '/*') ?: [] as $f) { $t = (int)@filemtime($f); if ($now - $t > GL_ART_FOUND) @unlink($f); else $files[$f] = $t; }
+    foreach (glob(gl_art_cache_dir() . '/*') ?: [] as $f) {
+        $j = str_ends_with($f, '.cache') ? json_decode((string)@file_get_contents($f), true) : null;
+        if (str_ends_with($f, '.tmp') && $now - (int)@filemtime($f) < 3600) continue;   // wird gerade geschrieben
+        if (!is_array($j) || !isset($j['found'], $j['at']) || $now - (int)$j['at'] >= ($j['found'] ? GL_ART_FOUND : GL_ART_MISSING)) @unlink($f);
+        else $files[$f] = (int)$j['at'];
+    }
     if (count($files) <= $max) return;
     asort($files);
     foreach (array_slice(array_keys($files), 0, count($files) - $max) as $f) @unlink($f);

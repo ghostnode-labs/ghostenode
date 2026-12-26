@@ -27,6 +27,7 @@ echo '<?php' > "$WEB_DIR/l.php"; echo '<?php' > "$WEB_DIR/inc/modules/ghostlinks
 eval "$(root_func save_kv)"
 eval "$(root_block voice)"    # kv_upsert
 eval "$(root_block links)"
+eval "$(root_func apache_conf_umbauen)"
 declare -F lnk_install lnk_update lnk_auto lnk_status lnk_remove lnk_check cmd_links lnk_nginx_conf >/dev/null; t $(( $? == 0 )) "gn-links-Block gefunden"
 LNK_ENV=$CONF_DIR/links.env
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
@@ -106,6 +107,15 @@ is "$(grep -c -xF "$CAM" "$LNK_APACHE_CONF") $(grep -c -xF "$DENY" "$LNK_APACHE_
 printf '%s\n' "$DENY" > "$LNK_APACHE_CONF"; APACHE_OK=0; ( lnk_apache_migrate ) >/dev/null 2>&1; APACHE_OK=1; is "$(cat "$LNK_APACHE_CONF")" "$DENY" "configtest-Fehler: alter Stand zurück"
 printf 'ServerTokens Prod\n' > "$LNK_APACHE_CONF"; ( lnk_apache_migrate ) >/dev/null 2>&1; is "$(cat "$LNK_APACHE_CONF")" "ServerTokens Prod" "ohne eigene Zeile: nichts ändern"
 printf 'Header always set Permissions-Policy "fremd=()"\n' > "$LNK_APACHE_CONF"; : > "$OUT"; ( lnk_apache_migrate ) >/dev/null 2>&1; has "$OUT" 'nicht erkannt' && is "$(wc -l < "$LNK_APACHE_CONF" | tr -d ' ')" "1" "unbekannte Zeile: nur Warnung"
+
+# Schreibfehler beim Umbau: nie leeren, nie „OK“
+printf 'ServerTokens Prod\n<Else>\n%s\n</Else>\n' "$DENY" > "$LNK_APACHE_CONF"; cp -a "$LNK_APACHE_CONF" "$T/sec.ok"; chmod 604 "$LNK_APACHE_CONF"
+for kaputt in 'awk() { return 1; }' 'awk() { return 0; }' 'awk() { echo abgeschnitten; }' 'awk() { command awk "$@" | head -n 2; }' 'cp() { return 1; }' 'mv() { return 1; }' 'mktemp() { return 1; }'; do
+    : > "$OUT"; ( eval "$kaputt"; lnk_apache_migrate ) >/dev/null 2>&1; rc=$?
+    [ "$rc" != 0 ] && cmp -s "$LNK_APACHE_CONF" "$T/sec.ok" && ! has "$OUT" '^OK ' && has "$OUT" '^WARN Apache'; t $(( $? == 0 )) "Schreibfehler ($kaputt): alter Stand, keine OK-Meldung"
+done
+( lnk_apache_migrate ) >/dev/null 2>&1; is "$(stat -c %a "$LNK_APACHE_CONF")" "604" "Rechte der Datei bleiben"
+[ -z "$(ls "$LNK_APACHE_CONF".* 2>/dev/null)" ]; t $(( $? == 0 )) "keine Zwischendateien bleiben liegen"
 
 # ---- 3. echtes nginx (nur 127.0.0.1), PHP durch einen FastCGI-Schein ersetzt
 NGBIN=$(type -P nginx || true)

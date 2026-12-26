@@ -33,6 +33,7 @@ VW_PORT=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()
 eval "$(root_func save_kv)"
 eval "$(root_block voice)"      # kv_upsert, mumble_ini_set, mumble_ini_path (Block gn-voice)
 eval "$(root_block voiceweb)"
+eval "$(root_func apache_conf_umbauen)"
 declare -F vw_install vw_update vw_status vw_remove vw_env_write vw_web_env vw_mumble_ini vw_apache_migrate vw_unit vw_nginx vw_cert cmd_voice vw_check >/dev/null; t $(( $? == 0 )) "gn-voiceweb-Block gefunden (Funktionen vorhanden)"
 ( unset VW_PORT VW_DIR VW_DATA VW_ENV VW_NGINX_DIR VW_LE_LIVE VW_APACHE_CONF VW_UNIT_DIR; CONF_DIR=/etc/ghostnode; eval "$(root_block voiceweb)"
   [ "$VW_PORT" = 18105 ] && [ "$VW_DIR" = /opt/ghostnode/voiceweb ] && [ "$VW_DATA" = /var/lib/ghostnode-voiceweb ] && [ "$VW_ENV" = /etc/ghostnode/voiceweb.env ] \
@@ -165,6 +166,11 @@ awk '/^<If .*alter18/{a=NR} /^<ElseIf .*community/{b=NR} /^<Else>/{c=NR} END{exi
 cp "$VW_APACHE_CONF" "$T/a1"; : > "$LOG"; ( vw_apache_migrate ) >/dev/null 2>&1; cmp -s "$VW_APACHE_CONF" "$T/a1" && ! has "$LOG" 'apachectl'; t $(( $? == 0 )) "Apache: zweiter Lauf ändert nichts"
 printf 'Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"\n' > "$VW_APACHE_CONF"; cp "$VW_APACHE_CONF" "$T/a2"; APACHE_OK=0; : > "$OUT"
 ( vw_apache_migrate ) >/dev/null 2>&1; cmp -s "$VW_APACHE_CONF" "$T/a2" && has "$OUT" 'WARN Apache: Mikrofon-Freigabe nicht übernommen'; t $(( $? == 0 )) "Apache: configtest schlägt fehl → alter Stand zurück"
+APACHE_OK=1
+for kaputt in 'awk() { return 1; }' 'awk() { return 0; }' 'cp() { return 1; }'; do
+    : > "$OUT"; ( eval "$kaputt"; vw_apache_migrate ) >/dev/null 2>&1; rc=$?
+    [ "$rc" != 0 ] && cmp -s "$VW_APACHE_CONF" "$T/a2" && ! has "$OUT" '^OK ' && has "$OUT" '^WARN Apache'; t $(( $? == 0 )) "Apache: Schreibfehler ($kaputt) → alter Stand, keine OK-Meldung"
+done
 APACHE_OK=1; printf 'ServerTokens Prod\n' > "$VW_APACHE_CONF"; cp "$VW_APACHE_CONF" "$T/a3"; : > "$LOG"
 ( vw_apache_migrate ) >/dev/null 2>&1; cmp -s "$VW_APACHE_CONF" "$T/a3" && ! has "$LOG" apachectl; t $(( $? == 0 )) "Apache ohne Permissions-Policy: unverändert (die Webseite setzt den Kopf selbst)"
 

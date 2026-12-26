@@ -319,6 +319,23 @@ t($r['found'] && $r['data']['title'] === 'Schnell, dein Leben : Roman' && $r['da
 t(str_starts_with(end($GLOBALS['__gl_art_calls']), 'https://services.dnb.de/sru/dnb?'), 'ISBN geht nur an die DNB');
 t(gl_art_parse_dnb('<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/passwd">]><x>&a;</x>') === null && gl_art_parse_dnb('kein xml') === null && gl_art_parse_dnb(gl_art_fake_dnb(false)) === [], 'DNB-Antwort: keine DTD, kaputt = Fehler, leer = nichts');
 t(gl_art_parse_off(['status' => 1, 'product' => ['product_name' => "a\u{202e}b\x00c", 'nutriments' => ['fat_100g' => 'viel']]])['name'] === 'a b c', 'fremde Texte: Steuer- und Richtungszeichen raus');
+$utf16 = "\xff\xfe" . mb_convert_encoding('<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x [<!ENTITY a "b">]>' . substr(gl_art_fake_dnb(true), 38), 'UTF-16LE', 'UTF-8');
+t(gl_art_parse_dnb($utf16) === null, 'DNB: UTF-16 mit DTD abgelehnt');
+t(gl_art_parse_dnb('<?xml version="1.0" encoding="ISO-8859-1"?>' . substr(gl_art_fake_dnb(true), 38)) === null, 'DNB: nur UTF-8');
+$warns = 0; set_error_handler(function () use (&$warns) { $warns++; return true; });
+$pt = gl_art_parse_off(['status' => 1, 'product' => ['product_type' => ['food'], 'product_name' => 'x']]);
+restore_error_handler();
+t($pt['type'] === 'food' && $warns === 0, 'product_type kein Text: ohne Warnung');
+// Fristen ohne neue Anfrage (Aufgabe „glcache“)
+require_once $root . '/inc/core/tasks.php';
+foreach (glob(gl_art_cache_dir() . '/*') ?: [] as $f) unlink($f);
+gl_art_cache_put('product', '1111111111116', ['found' => false, 'data' => null], time() - 90000);
+gl_art_cache_put('product', '2222222222222', ['found' => false, 'data' => null], time() - 3000);
+gl_art_cache_put('product', '3333333333338', ['found' => true, 'data' => ['name' => 'x']], time() - 29 * 86400);
+gl_art_cache_put('product', '4444444444444', ['found' => true, 'data' => ['name' => 'x']], time() - 31 * 86400);
+t(isset(TASKS['glcache']) && TASKS['glcache'][4] === true && TASKS['glcache'][3] <= 1440 && is_string(task_run('glcache')), 'Aufgabe „glcache“ (standardmäßig an, mindestens täglich)');
+$left = array_map(fn($f) => substr(basename($f), 8, 1), glob(gl_art_cache_dir() . '/*') ?: []); sort($left);
+t($left === ['2', '3'], 'Artikel: „nicht gefunden“ nach 1 Tag, „gefunden“ nach 30 Tagen gelöscht (' . implode('', $left) . ')');
 $keep = $GLOBALS['__net_http'];
 foreach (['https://evil.example.com/x', 'http://world.openfoodfacts.org/x', 'https://127.0.0.1/x', 'https://world.openfoodfacts.org.evil.de/x', 'https://world.openfoodfacts.org:8443/x'] as $i => $to) {
     $rates(); $hops = [];

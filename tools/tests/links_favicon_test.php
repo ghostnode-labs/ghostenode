@@ -103,9 +103,12 @@ $rep = $make('https://still.de/e'); gl_report($rep['code'], 'phishing', '', '203
 $db->prepare('INSERT INTO gl_links (code, user_id, target, active, approved) VALUES (?, ?, ?, 1, 1)')->execute(['nackte-ip', $uid, 'https://93.184.216.34/x']);
 $db->prepare('INSERT INTO gl_links (code, user_id, target, active, approved) VALUES (?, ?, ?, 1, 1)')->execute(['puny', $uid, 'https://xn--bcher-kva.de/']);
 $db->prepare('INSERT INTO gl_links (code, user_id, target, active, approved) VALUES (?, ?, ?, 1, 1)')->execute(['port', $uid, 'https://still.de:8443/']);
-foreach (['Passwort' => $pw['code'], 'begrenzt' => $lim['code'], 'Altersprüfung' => $ad['code'], 'gesperrt' => $off['code'], 'gemeldet' => $rep['code'], 'nackte IP' => 'nackte-ip', 'Punycode' => 'puny', 'Port' => 'port', 'unbekannt' => 'gibtsnicht'] as $name => $c)
+foreach (['Passwort' => $pw['code'], 'begrenzt' => $lim['code'], 'Altersprüfung' => $ad['code'], 'gesperrt' => $off['code'], 'nackte IP' => 'nackte-ip', 'Punycode' => 'puny', 'Port' => 'port', 'unbekannt' => 'gibtsnicht'] as $name => $c)
     t(gl_fav_target(gl_find($c)) === null && !gl_fav_update(gl_find($c)) && gl_fav_response($c)[1] === GL_FAV_NEUTRAL, 'kein Abruf, keine Anzeige: ' . $name);
 t($calls === [], 'dabei nie ein Abruf');
+t(gl_fav_response($rep['code'])[0] === 'image/png', 'offene Meldung: am Symbol nicht erkennbar (für niemanden, der den Link sieht)');
+$db->exec('UPDATE gl_links SET blocked = 1 WHERE id = ' . (int)$rep['id']);
+t(gl_fav_response($rep['code'])[1] === GL_FAV_NEUTRAL, '… erst das Sperren entfernt es');
 $db->exec("UPDATE users SET created_at = '" . date('Y-m-d H:i:s') . "' WHERE id = " . $uid);
 $new = $make('https://neu-konto.de/');
 t(!gl_fav_update($new) && $calls === [], 'neues Konto, nicht freigegebenes Ziel: kein Symbol');
@@ -134,6 +137,23 @@ for ($i = 0; $i < 6; $i++) { $f = gl_fav_file("t$i.de"); file_put_contents($f, '
 file_put_contents(gl_fav_file('alt.de'), 'x'); touch(gl_fav_file('alt.de'), time() - GL_FAV_OK - 10);
 gl_fav_trim(null, 3);
 t(count(glob(gl_fav_dir() . '/*.png') ?: []) === 3 && is_file(gl_fav_file('t0.de')) && !is_file(gl_fav_file('alt.de')), 'aufgeräumt und begrenzt, Neuestes bleibt');
+
+// ---------- Zeitbudget je Lauf: keine neue Namensauflösung mehr, wenn die Zeit um ist ----------
+$reset(); $calls = []; $pages = []; $lookups = 0;
+$keep = $GLOBALS['__net_resolve'];
+$GLOBALS['__net_resolve'] = function (string $h) use (&$lookups): array { $lookups++; usleep(800000); return ['93.184.216.34']; };
+$t0 = microtime(true); gl_fav_task(null, 1.5); $took = microtime(true) - $t0;
+t($lookups === 1 && $took < 3.0, 'Zeitbudget: nach ' . $lookups . ' Namensauflösung(en), ' . round($took, 1) . ' s');
+$GLOBALS['__net_resolve'] = $keep;
+t(GL_FAV_BUDGET === 20.0, 'Gesamtbudget je Lauf 20 s');
+
+// ---------- Fristen auch bei abgeschaltetem Abruf ----------
+set_setting('ghostlinks_favicon', '0');
+file_put_contents(gl_fav_file('uralt.de'), 'x'); touch(gl_fav_file('uralt.de'), time() - GL_FAV_OK - 10);
+file_put_contents(gl_fav_dir() . '/quota.json', '{}'); touch(gl_fav_dir() . '/quota.json', time() - 90000);
+gl_fav_task();
+t(!is_file(gl_fav_file('uralt.de')) && !is_file(gl_fav_dir() . '/quota.json'), 'abgeschaltet: Abgelaufenes wird trotzdem gelöscht');
+set_setting('ghostlinks_favicon', '1');
 
 // ---------- Aufruf eines Kurzlinks holt nie etwas ----------
 $src = (string)file_get_contents($root . '/l.php');

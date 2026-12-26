@@ -8,8 +8,10 @@
  *  - Abgefragt werden nur /favicon.ico bzw. die Startseite des Hosts – nie der Ziel-Link selbst (Pfade/Parameter können geheim sein).
  *  - Gespeichert je Host (kein Bezug zu Konten oder Links): 30 Tage, Fehlschlag 1 Tag, begrenzt. Ausgeliefert wird nur das neu kodierte
  *    PNG (höchstens 64×64), nie die fremde Datei, nie SVG.
- *  - Nichts bei Links mit Altersprüfung, Passwort oder begrenzten Aufrufen, bei gesperrten, gemeldeten oder auffälligen Zielen und bei
- *    noch nicht freigegebenen Zielen neuer Konten.
+ *  - Nichts bei Links mit Altersprüfung, Passwort oder begrenzten Aufrufen, bei gesperrten oder auffälligen Zielen und bei noch nicht
+ *    freigegebenen Zielen neuer Konten. Eine offene Meldung ändert nichts (sonst wäre sie am Symbol erkennbar) – erst das Sperren.
+ *  - Die Namensauflösung hat in PHP keine eigene Zeitgrenze: vor jeder (auch bei Weiterleitungen) wird die Restzeit geprüft,
+ *    dazu RES_OPTIONS (kürzere Wartezeit des Systems-Auflösers, soweit er es beachtet).
  */
 require_once __DIR__ . '/ghostlinks.php';
 
@@ -24,6 +26,10 @@ const GL_FAV_USER_DAY = 40;
 const GL_FAV_USER_MIN = 3;
 const GL_FAV_ALL_MIN = 10;
 const GL_FAV_RUN = 10;
+/** Gesamtzeit je Lauf bzw. je Host (Sekunden); darunter beginnt nichts Neues mehr */
+const GL_FAV_BUDGET = 20.0;
+const GL_FAV_HOST_TIME = 12.0;
+const GL_FAV_REST = 1.0;
 /** eigenes neutrales Zeichen (Weltkugel aus Linien) */
 const GL_FAV_NEUTRAL = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64" fill="none" stroke="#8696ab" stroke-width="1.2"><circle cx="8" cy="8" r="6.4"/><ellipse cx="8" cy="8" rx="2.8" ry="6.4"/><path d="M1.6 8h12.8"/></svg>';
 
@@ -39,9 +45,7 @@ function gl_fav_target(?array $r, ?int $now = null): ?array {
     // auffällig: nackte IP, Sonderzeichen-Namen (Punycode), ungewöhnlicher Port
     if (!in_array($scheme, ['http', 'https'], true) || isset($p['port']) || !gl_hostname_ok($host) || preg_match('/(^|\.)xn--/', $host)) return null;
     try { if (gl_target_check((string)$r['target'])['adult']) return null; } catch (GlError $e) { return null; }
-    $st = site_db()->prepare("SELECT 1 FROM gl_reports WHERE link_id = ? AND status = 'open'"); $st->execute([(int)$r['id']]);
-    $reported = (bool)$st->fetchColumn(); $st->closeCursor();
-    return $reported ? null : ['scheme' => $scheme, 'host' => $host];
+    return ['scheme' => $scheme, 'host' => $host];
 }
 /** Zwischenspeicher noch gültig? (auch ein gemerkter Fehlschlag zählt) */
 function gl_fav_fresh(string $host, ?int $now = null): bool {
@@ -144,9 +148,12 @@ function gl_fav_links(string $html, string $base): array {
     return $out;
 }
 /** → PNG oder null. Fragt nur /favicon.ico, sonst die Startseite und deren Symbol-Angabe. */
-function gl_fav_fetch(string $scheme, string $host): ?string {
-    $o = ['schemes' => ['http', 'https'], 'ports' => [80, 443], 'redirects' => 3, 'timeout' => 6, 'connect' => 4, 'deadline' => microtime(true) + 12,
-        'agent' => 'GhostNode (+' . gl_site() . ')', 'host_ok' => fn(string $h): bool => !gl_blocked_target('https://' . $h . '/', $h)];
+function gl_fav_fetch(string $scheme, string $host, ?float $end = null): ?string {
+    $end = $end ?? microtime(true) + GL_FAV_HOST_TIME;
+    @putenv('RES_OPTIONS=timeout:2 attempts:1');
+    // host_ok läuft vor jeder Namensauflösung (auch je Weiterleitung): ist die Zeit um, beginnt keine mehr
+    $o = ['schemes' => ['http', 'https'], 'ports' => [80, 443], 'redirects' => 3, 'timeout' => 6, 'connect' => 4, 'deadline' => $end,
+        'agent' => 'GhostNode (+' . gl_site() . ')', 'host_ok' => fn(string $h): bool => $end - microtime(true) >= GL_FAV_REST && !gl_blocked_target('https://' . $h . '/', $h)];
     $root = $scheme . '://' . $host . '/';
     $img = function (string $url) use ($o): ?string {
         $r = net_fetch($url, $o + ['max' => GL_FAV_IMG_MAX, 'headers' => ['Accept: image/png,image/x-icon,image/webp,image/jpeg,image/gif']]);
@@ -172,20 +179,24 @@ function gl_fav_quota(int $uid, int $now): bool {
     return $ok;
 }
 /** holt das Symbol für einen Link, wenn erlaubt, nötig und die Bremse es zulässt. true = es gab einen Abruf */
-function gl_fav_update(?array $r, ?int $now = null): bool {
+function gl_fav_update(?array $r, ?int $now = null, ?float $runEnd = null): bool {
     $now = $now ?? time();
+    if ($runEnd !== null && $runEnd - microtime(true) < GL_FAV_REST) return false;
     $t = gl_fav_target($r, $now);
     if (!$t || gl_fav_fresh($t['host'], $now)) return false;
     if (!is_dir(gl_fav_dir()) && !@mkdir(gl_fav_dir(), 0700, true)) return false;
     require_once __DIR__ . '/nexuswarn.php';
     if (nw_rate_over('gl-fav|u' . (int)$r['user_id'], GL_FAV_USER_MIN) || nw_rate_over('gl-fav-all', GL_FAV_ALL_MIN) || !gl_fav_quota((int)$r['user_id'], $now)) return false;
     @touch(gl_fav_file($t['host'], 'none'), $now);   // zuerst merken: parallele Läufe und Abbrüche fragen nicht erneut
-    $png = gl_fav_fetch($t['scheme'], $t['host']);
+    $own = microtime(true) + GL_FAV_HOST_TIME;
+    $short = $runEnd !== null && $runEnd < $own;   // weniger als die volle Zeit für diesen Host
+    $png = gl_fav_fetch($t['scheme'], $t['host'], $short ? $runEnd : $own);
     if ($png !== null) {
         $f = gl_fav_file($t['host']); $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.tmp';
         if (@file_put_contents($tmp, $png) !== false && @rename($tmp, $f)) { @touch($f, $now); @unlink(gl_fav_file($t['host'], 'none')); }
         else @unlink($tmp);
-    } else @unlink(gl_fav_file($t['host']));
+    } elseif ($short && $runEnd - microtime(true) < GL_FAV_REST) @unlink(gl_fav_file($t['host'], 'none'));   // am Budget gescheitert: später mit voller Zeit
+    else @unlink(gl_fav_file($t['host']));
     return true;
 }
 /** nach dem Anlegen/Ändern: erst die Antwort ausliefern, dann holen (nur unter PHP-FPM – sonst übernimmt die Aufgabe) */
@@ -203,18 +214,24 @@ function gl_fav_trim(?int $now = null, int $max = GL_FAV_MAX_FILES): void {
         $age = $now - (int)@filemtime($f);
         if ($age >= (str_ends_with($f, '.png') ? GL_FAV_OK : GL_FAV_FAIL)) @unlink($f); else $files[$f] = -$age;
     }
+    $q = gl_fav_dir() . '/quota.json';   // Tageszähler je Konto: nach einem Tag weg
+    if (is_file($q) && $now - (int)@filemtime($q) >= GL_FAV_FAIL) @unlink($q);
     if (count($files) <= $max) return;
     asort($files);
     foreach (array_slice(array_keys($files), 0, count($files) - $max) as $f) @unlink($f);
 }
 /** Hintergrund-Takt: fehlende oder abgelaufene Symbole nachholen, neueste Links zuerst */
-function gl_fav_task(?int $now = null): int {
+function gl_fav_task(?int $now = null, float $budget = GL_FAV_BUDGET): int {
+    gl_fav_trim($now);   // Fristen gelten auch bei abgeschaltetem Abruf
     if (!gl_fav_on()) return 0;
-    gl_fav_trim($now);
+    $end = microtime(true) + $budget;
     $rows = site_db()->query("SELECT l.*, u.active AS u_active, u.expires_at AS u_expires, u.created_at AS u_created FROM gl_links l JOIN users u ON u.id = l.user_id
                               WHERE l.adult = 0 AND l.pass_hash = '' AND l.max_hits = 0 AND l.blocked = 0 AND l.active = 1 ORDER BY l.updated DESC, l.id DESC LIMIT 5000")->fetchAll(PDO::FETCH_ASSOC);
     $n = 0;
-    foreach ($rows as $r) { if (gl_fav_update($r, $now)) $n++; if ($n >= GL_FAV_RUN) break; }
+    foreach ($rows as $r) {
+        if ($n >= GL_FAV_RUN || $end - microtime(true) < GL_FAV_REST) break;
+        if (gl_fav_update($r, $now, $end)) $n++;
+    }
     return $n;
 }
 /** Ausliefern (l.php ?icon=1): nur das eigene PNG aus dem Zwischenspeicher, sonst das neutrale Zeichen – nie ein Abruf */
