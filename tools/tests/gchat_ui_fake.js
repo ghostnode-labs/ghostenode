@@ -63,22 +63,25 @@ async function start() {
                 if (!uid) return out(401, { error: 'Bitte anmelden.', code: 'locked', retry: true });
                 if (q.headers['x-csrf-token'] !== 'tok-test') return out(403, { error: 'Anfrage abgelehnt.', code: 'csrf' });
                 const b = raw ? JSON.parse(raw) : {};
+                if (b.data && a === 'blob_put' && box.panic) return out(503, { error: 'Not-Aus: Bilder und Sprachnachrichten sind gerade gesperrt.', code: 'panic', retry: true });
                 if (x.stateFail && a === 'state') throw x.stateFail;
                 if (x.deny) { const e = x.deny(uid, a, b); if (e) throw e; }
                 const list = () => ({ items: Array.from(x.blocks[uid] || []).map(id => ({ uid: id, name: x.names[id] || '' })) });
                 if (a === 'blocks') return out(200, list());
-                if (a === 'block') { const set = (x.blocks[uid] = x.blocks[uid] || new Set()); if (b.on) set.add(b.uid); else set.delete(b.uid); return out(200, list()); }
-                if (a === 'state') return out(200, { me: uid, name: x.name || '', preview: false, panic: !!x.panic, devices: Object.entries(box.devs).filter(([, d]) => d.uid === uid).map(([device, d]) => ({ device, kind: d.kind === undefined ? 'web' : d.kind, mine: true, created: d.created, last_seen: d.created, shared: false })) });
+                if (a === 'block') { const set = (x.blocks[uid] = x.blocks[uid] || new Set()); if (b.on) set.add(b.uid); else set.delete(b.uid); box.blocks[uid] = [...set]; return out(200, list()); }
+                if (a === 'state') return out(200, { me: uid, name: x.name || '', preview: false, panic: !!x.panic || box.panic, devices: Object.entries(box.devs).filter(([, d]) => d.uid === uid).map(([device, d]) => ({ device, kind: d.kind === undefined ? 'web' : d.kind, mine: true, created: d.created, last_seen: d.created, shared: false })) });
                 if (a === 'logout') return out(200, { ok: true });
                 if (a === 'report') { x.reports.push({ uid, body: b }); return out(200, { ok: true }); }
                 if (/^backup_/.test(a)) return out(200, bk(uid, a, b));
                 // Sammelabfrage (Webseite ab der nächsten Ausbaustufe): many = true → vorhanden, sonst unbekannt wie beim heutigen Server
+                if (a === 'devices_many' && !x.many) throw F.err(400, 'unknown', 'Unbekannte Aktion.');
                 if (a === 'devices_many' && x.many) {
                     assert(Array.isArray(b.uids) && b.uids.length <= 50);
                     const items = {};
                     for (const u2 of b.uids.slice(0, x.many === 'part' ? 1 : 50)) items[u2] = (await box.api(uid)('devices', { uid: u2 })).devices;
                     return out(200, { items, names: Object.assign(Object.fromEntries(b.uids.filter(u2 => x.names[u2] && items[u2] && items[u2].length).map(u2 => [u2, x.names[u2]])), x.extraNames) });
                 }
+                if (a === 'blob_get') { const r2 = await box.api(uid)(a, b); return send(200, 'application/octet-stream', Buffer.from(r2.__blob, 'base64')); }
                 if (a === 'devices' && x.names[b.uid] && b.uid !== uid) return out(200, Object.assign(await box.api(uid)(a, b), { name: x.names[b.uid] }));
                 return out(200, await box.api(uid)(a, b));
             } catch (e) {

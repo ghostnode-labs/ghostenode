@@ -1,14 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /*
  * GhostCommunity E5-B7 – Ansicht „Chats“: Unterhaltungsliste, Verlauf, Eingabe, Geräte-Hinweise, Sicherheitsnummer.
- * Vorher laden: gchat-ui-kit.js. ctx (aus gchat-ui.js): { store, chat, net, me, bk, prefs, savePrefs, people, nameOf, idShort, fail, go }.
+ * Vorher laden: gchat-ui-kit.js, gchat-ui-media.js, gchat-ui-group.js. ctx (aus gchat-ui.js): { store, chat, net, me, bk, prefs, savePrefs, people, nameOf, idShort, fail, go }.
  * „Melden“ schickt nur selbst ausgewählte Nachrichten (Text) unverschlüsselt ans Team – erst nach der Vorschau, nie von selbst.
  * Fremdtexte nur als Textknoten (kit.safeText / kit.linked).
  */
 (function (root) {
     'use strict';
     const K = root.GChatUIKit, { T, h, clear, icon, iconButton, button, safeText, safeName } = K;
-    const HUNG_MS = 10 * 60000, TEXT_MAX = 4000, PERSON = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/;
+    const HUNG_MS = 10 * 60000, TEXT_MAX = 4000, PERSON = /^(?:usr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/;
+    const TYPING_MS = 6000, isGroup = id => /^g:/.test(id);
     const EMOJI_PICK = ['😀', '😂', '🙂', '😉', '😊', '😍', '🤔', '😮', '😢', '😭', '😡', '👍', '👎', '👏', '🙏', '🎉', '🔥', '✨', '❤️', '💜', '🦊', '🐺', '🐾', '☕'];
     // Gründe wie ER_DM_REASONS (inc/modules/encreport.php); Grenzen: ER_DM_MSGS, ER_DM_TEXT, ER_DM_NOTE
     const REASONS = () => [['minor', T('Verdacht auf Minderjährige')], ['harass', T('Belästigung oder Drohung')], ['sexual', T('Unerwünschte sexuelle Inhalte')], ['scam', T('Betrug oder Spam')], ['other', T('Sonstiges')]];
@@ -23,10 +24,27 @@
         const listBox = h('ul', { class: 'gc-convs' });
         const search = h('input', { type: 'search', class: 'gc-search', 'aria-label': T('Unterhaltungen durchsuchen'), placeholder: T('Suchen …'), autocomplete: 'off', oninput: e => { query = e.target.value.toLowerCase(); sigList = ''; refresh(); } });
         const listPane = h('div', { class: 'gc-list' },
-            h('div', { class: 'gc-list-head' }, h('h1', { tabindex: '-1', 'data-focus': '' }, T('Chats')), button(T('Neue Unterhaltung'), newChat, { class: 'primary' })),
+            h('div', { class: 'gc-list-head' }, h('h1', { tabindex: '-1', 'data-focus': '' }, T('Chats')), button(T('Neue Unterhaltung'), newChat, { class: 'primary' }),
+                chat.groups ? button(T('Neue Gruppe'), () => gui.newGroup()) : null),
             search, listBox);
         const convPane = h('div', { class: 'gc-conv' });
         const wrap = h('div', { class: 'gc-split' }, listPane, convPane);
+        let groups = new Map(), typingTimer = null;
+        const media = root.GChatUIMedia.create(ctx, {
+            conv: () => current,
+            replyFor: () => (reply ? { id: reply.id, text: safeText(reply.text).slice(0, 140), me: !!reply.me } : null),
+            draft: () => (el && el.input ? el.input.value.trim() : ''),
+            nameOf: m => (m.me ? T('Du') : nameOf(m.from || current)),
+            rerender: () => { sigMsgs = sigBanner = ''; el = null; if (current) open(current, false); },
+            sent: id => {
+                if (el && el.id === id && el.input) { el.input.value = ''; reply = editing = null; renderContext(); updateCount(); el.input.focus(); }
+                dirtyDraft = null;
+                store.module.del(draftKey(id)).catch(() => {});
+                sigMsgs = '';
+                refresh();
+            },
+        });
+        const gui = root.GChatUIGroup.create(ctx, { open: id => open(id, true), refresh: () => { sigList = sigMsgs = sigBanner = ''; el = null; return open(current, false); }, back: () => back() });
         host.append(wrap);
         let el = null;   // Teile der offenen Unterhaltung
 
@@ -41,24 +59,28 @@
                 map.set(conv, c);
             }
             for (const p of pins) if (p.id !== ctx.me && !map.has(p.id)) map.set(p.id, { id: p.id, last: null, text: [] });
-            if (current && !map.has(current)) map.set(current, { id: current, last: null, text: [] });
+            groups = new Map(chat.groups ? (await chat.groups.all()).map(g => ['g:' + g.id, g]) : []);
+            for (const id of groups.keys()) if (!map.has(id)) map.set(id, { id, last: null, text: [] });
+            for (const id of Array.from(map.keys())) if (isGroup(id) && !groups.has(id)) map.delete(id);
+            if (current && !map.has(current) && !isGroup(current)) map.set(current, { id: current, last: null, text: [] });
             return Array.from(map.values()).map(c => Object.assign(c, { unread: unread[c.id] || 0 }))
                 .sort((a, b) => (b.last ? b.last.at : 0) - (a.last ? a.last.at : 0) || a.id.localeCompare(b.id));
         }
-        const nameOf = id => (id === 'system' ? T('Hinweise') : ctx.nameOf(id));
-        const titleOf = id => (id === 'system' ? T('Hinweise') : ctx.title(id));
+        const groupName = id => safeName((groups.get(id) || {}).name || '') || T('Gruppe');
+        const nameOf = id => (id === 'system' ? T('Hinweise') : isGroup(id) ? groupName(id) : ctx.nameOf(id));
+        const titleOf = id => (id === 'system' ? T('Hinweise') : isGroup(id) ? groupName(id) : ctx.title(id));
         /** unter dem Namen: woher er kommt und immer die Kurzkennung */
-        const originOf = id => (id === 'system' ? '' : (ctx.fromVrc(id) ? T('laut VRChat') + ' · ' : '') + ctx.idShort(id));
+        const originOf = id => (id === 'system' ? '' : isGroup(id) ? T('Gruppe · {n} Mitglieder', { n: ((groups.get(id) || {}).members || []).length }) : (ctx.fromVrc(id) ? T('laut VRChat') + ' · ' : '') + ctx.idShort(id));
         const preview = m => {
             if (!m) return T('Noch keine Nachrichten');
             if (m.deleted) return T('Nachricht gelöscht');
             if (m.sys) return T('Hinweis');
-            const t = safeText(m.text) || (m.img ? T('Bild – in der App ansehen') : m.voice ? T('Sprachnachricht – in der App ansehen') : '');
-            return (m.me ? T('Du') + ': ' : '') + t.replace(/\s+/g, ' ').slice(0, 80);
+            const t = safeText(m.text) || (m.img ? T('Bild') : m.voice ? T('Sprachnachricht') : '');
+            return (m.me ? T('Du') + ': ' : m.from ? ctx.nameOf(m.from) + ': ' : '') + t.replace(/\s+/g, ' ').slice(0, 80);
         };
         function renderList(all) {
             const shown = all.filter(c => !query || titleOf(c.id).toLowerCase().includes(query) || c.id.includes(query) || c.text.some(t => t.includes(query)));
-            const sig = JSON.stringify([current, query, shown.map(c => [c.id, titleOf(c.id), originOf(c.id), ctx.blocks.has(c.id), c.last && c.last.at, preview(c.last), c.unread])]);
+            const sig = JSON.stringify([current, query, shown.map(c => [c.id, titleOf(c.id), originOf(c.id), ctx.blocks.has(c.id), c.last && c.last.at, preview(c.last), c.unread, !!(groups.get(c.id) || {}).invite])]);
             if (sig === sigList) return;
             sigList = sig;
             // Zeilen bleiben dieselben Elemente, nur Inhalt und Reihenfolge ändern sich: sonst ginge ein Klick oder der Fokus beim Neuzeichnen verloren
@@ -72,7 +94,7 @@
                 clear(b).append(...[
                     h('span', { class: 'gc-row-top' }, h('bdi', { class: 'gc-row-name' }, titleOf(c.id)), h('span', { class: 'gc-row-time' }, c.last ? K.short(c.last.at) : '')),
                     c.id === 'system' ? null : h('span', { class: 'gc-row-origin' }, originOf(c.id) + (ctx.blocks.has(c.id) ? ' · ' + T('blockiert') : '')),
-                    h('span', { class: 'gc-row-bottom' }, h('bdi', { class: 'gc-row-last' }, preview(c.last)),
+                    h('span', { class: 'gc-row-bottom' }, h('bdi', { class: 'gc-row-last' }, (groups.get(c.id) || {}).invite ? T('Einladung') : preview(c.last)),
                         c.unread ? h('span', { class: 'gc-badge' }, String(c.unread), h('span', { class: 'gc-sr' }, ' ' + T('ungelesen'))) : null)].filter(Boolean));
                 want.push(b.parentElement);
             }
@@ -92,7 +114,7 @@
 
         // ------------------------------------------------------------ Neue Unterhaltung
         function parsePerson(text) {
-            const s = String(text).trim().toLowerCase(), url = s.match(/\/user\/(usr_[0-9a-f-]{36}|[0-9a-z]{10})/);
+            const s = String(text).trim().toLowerCase(), url = s.match(/\/user\/(usr_[0-9a-f-]{36}|[0-9a-z]{10})(?![0-9a-z-])/);
             if (url) return url[1];
             // alte 10-stellige Kennungen nur aus einem Profil-Link: sonst gälte jedes Wort mit zehn Buchstaben als Kennung
             return PERSON.test(s) && /^(usr_|gn_)/.test(s) ? s : '';
@@ -127,9 +149,10 @@
 
         // ------------------------------------------------------------ Unterhaltung
         async function open(id, focus) {
-            if (id !== current) { flushDraft(); current = id; reply = editing = null; el = null; sigMsgs = sigBanner = ''; }
+            if (id !== current) { flushDraft(); stopTyping(); media.release(); current = id; reply = editing = null; el = null; sigMsgs = sigBanner = ''; }
             else if (el && !focus) return refresh();
             wrap.classList.toggle('has-conv', !!id);
+            if (isGroup(id) && chat.groups) { const g = await chat.groups.info(id.slice(2)); if (g) groups.set(id, g); else { back(); return; } }
             if (!el) build(id);
             await loadDraft(id);
             sigList = '';
@@ -140,35 +163,57 @@
         }
         /** Beim Öffnen nach den Geräten beider Seiten sehen (nur wenn schon verglichen): sonst bliebe das Schild nach einem neuen Gerät grün */
         async function lookAgain(id) {
-            if (id === 'system' || !(await store.module.get(markKey(id)).catch(() => null))) return;
+            if (id === 'system' || isGroup(id) || !(await store.module.get(markKey(id)).catch(() => null))) return;
             try { await chat.safety(id); } catch (e) { return; }
             await refresh();
         }
         function build(id) {
             clear(convPane);
             const title = h('h2', { tabindex: '-1' }, h('bdi', {}, titleOf(id)));
-            const blocked = ctx.blocks.has(id), shield = iconButton('nummer', T('Sicherheitsnummer vergleichen'), () => safety(id));
+            const blocked = ctx.blocks.has(id), group = isGroup(id) ? groups.get(id) : null, shield = iconButton('nummer', T('Sicherheitsnummer vergleichen'), () => safety(id));
             const msgs = h('div', { class: 'gc-msgs', tabindex: '-1' }), banners = h('div', { class: 'gc-banners' });
             const head = h('header', { class: 'gc-conv-head' },
                 iconButton('zurueck', T('Zurück zur Liste'), back, { class: 'gc-iconbtn gc-back' }),
-                h('div', { class: 'gc-conv-title' }, title, id === 'system' ? null : h('button', { type: 'button', class: 'gc-id gc-idbtn', title: T('Ganze Kennung anzeigen'), onclick: () => K.info(T('Kennung'), [id, originOf(id)]) }, originOf(id))),
-                id === 'system' ? null : [shield, iconButton('bearbeiten', T('Name ändern'), () => rename(id)), iconButton('warn', T('Nachrichten melden'), () => report(id)),
+                h('div', { class: 'gc-conv-title' }, title, id === 'system' ? null
+                    : group ? h('button', { type: 'button', class: 'gc-id gc-idbtn', title: T('Mitglieder anzeigen'), onclick: () => gui.info(group.id) }, originOf(id))
+                    : h('button', { type: 'button', class: 'gc-id gc-idbtn', title: T('Ganze Kennung anzeigen'), onclick: () => K.info(T('Kennung'), [id, originOf(id)]) }, originOf(id))),
+                group ? [iconButton('gruppe', T('Mitglieder und Gruppe'), () => gui.info(group.id)), iconButton('warn', T('Nachrichten melden'), () => reportWho(id))]
+                    : id === 'system' ? null : [shield, iconButton('bearbeiten', T('Name ändern'), () => rename(id)), iconButton('warn', T('Nachrichten melden'), () => report(id)),
                     iconButton('gc-blockiert', blocked ? T('Blockierung aufheben') : T('Person blockieren'), () => block(id, !blocked), { 'aria-pressed': String(blocked) })]);
-            el = { id, title, msgs, banners, shield, blocked, input: null, send: null, ctxBar: null, count: null, picker: null };
+            const typing = h('p', { class: 'gc-typing', role: 'status', 'aria-live': 'polite' });
+            el = { id, title, msgs, banners, typing, shield, blocked, group, input: null, send: null, ctxBar: null, count: null, picker: null };
             convPane.append(head, banners, msgs);
-            if (id !== 'system') convPane.append(blocked ? h('div', { class: 'gc-composer gc-blocked' }, h('p', {}, T('Du hast diese Person blockiert. Ihr könnt euch nicht schreiben.')), button(T('Blockierung aufheben'), () => block(id, false))) : composer(id));
+            if (group && group.invite) return;   // Einladung: erst ansehen, dann schreiben (renderMessages zeigt die Auswahl)
+            if (id !== 'system') convPane.append(typing);
+            if (group && group.left) convPane.append(h('div', { class: 'gc-composer gc-blocked' }, h('p', {}, T('Du bist nicht mehr in dieser Gruppe.')), button(T('Aus der Liste entfernen'), () => gui.forget(group.id))));
+            else if (id !== 'system') convPane.append(blocked ? h('div', { class: 'gc-composer gc-blocked' }, h('p', {}, T('Du hast diese Person blockiert. Ihr könnt euch nicht schreiben.')), button(T('Blockierung aufheben'), () => block(id, false))) : composer(id));
         }
         // ------------------------------------------------------------ Melden (auch in blockierter Unterhaltung)
-        async function report(id) {
-            const list = (await store.history(id)).filter(m => !m.sys && !m.deleted && reportText(m)).slice(-REPORT_SHOWN);
-            if (!list.length) { K.info(T('Nachrichten melden'), [T('Hier gibt es keine Textnachrichten, die du melden kannst.')]); return; }
-            reportPick(id, list, { picked: new Set(), reason: '', note: '' });
+        async function report(id, given, inGroup) {
+            const list = given || (await store.history(id)).filter(reportable).slice(-REPORT_SHOWN);
+            if (!list.length) { K.info(T('Nachrichten melden'), [T('Hier gibt es nichts, was du melden kannst.')]); return; }
+            reportPick(id, list, { picked: new Set(), reason: '', note: '', group: !!inGroup });
         }
-        const who = (id, m) => (m.me ? T('Du') : nameOf(id));
+        const who = (id, m) => (m.me ? T('Du') : nameOf(m.from || id));
+        /** Bilder und Sprachnachrichten gehen nie mit: nur der Platzhalter (den setzt der Server selbst) und der geschriebene Text dazu */
+        const kindOf = m => (m.img ? 'img' : m.voice ? 'voice' : '');
+        const reportable = m => !m.sys && !m.deleted && !!(kindOf(m) || reportText(m));
+        const mediaText = m => (kindOf(m) === 'img' ? T('[Bild, nicht übertragen]') : T('[Sprachnachricht, nicht übertragen]')) + (reportText(m) ? '\n' + T('Text dazu: {text}', { text: reportText(m) }) : '');
+        const shownText = m => (kindOf(m) ? mediaText(m) : reportText(m));
+        /** in Gruppen meldet man eine Person: zuerst wählen, dann wie im Einzelchat (nur ihre und die eigenen Nachrichten) */
+        async function reportWho(conv) {
+            const list = await store.history(conv), people = Array.from(new Set(list.filter(m => reportable(m) && !m.me && m.from).map(m => m.from)));
+            if (!people.length) { K.info(T('Nachrichten melden'), [T('Hier gibt es nichts, was du melden kannst.')]); return; }
+            K.dialog({
+                title: T('Wen meldest du?'), focusTitle: true,
+                body: [h('div', { class: 'gc-menu' }, people.map(u => button(nameOf(u), () => { K.closeDialog(null); report(u, list.filter(m => reportable(m) && (m.me || m.from === u)).slice(-REPORT_SHOWN), true); })))],
+                actions: [{ label: T('Abbrechen'), value: null }],
+            });
+        }
         function reportPick(id, list, s) {
             const err = h('p', { class: 'gc-error', role: 'alert' });
             const rows = h('ul', { class: 'gc-pick', 'aria-label': T('Nachrichten auswählen') }, list.map(m => {
-                const c = K.check(h('span', {}, h('span', { class: 'gc-hint' }, who(id, m) + ' · ' + K.dateTime(m.at)), h('bdi', { class: 'gc-pick-text' }, reportText(m).slice(0, 200))), s.picked.has(m.id), on => {
+                const c = K.check(h('span', {}, h('span', { class: 'gc-hint' }, who(id, m) + ' · ' + K.dateTime(m.at)), h('bdi', { class: 'gc-pick-text' }, shownText(m).slice(0, 200))), s.picked.has(m.id), on => {
                     err.textContent = '';
                     if (!on) { s.picked.delete(m.id); return; }
                     if (s.picked.size < REPORT_MAX) { s.picked.add(m.id); return; }
@@ -182,7 +227,7 @@
             const note = h('textarea', { rows: '2', maxlength: String(REPORT_NOTE), value: s.note, oninput: e => { s.note = e.target.value; } });
             K.dialog({
                 title: T('Nachrichten melden'), focusTitle: true,
-                body: [h('p', {}, T('Wähle die Nachrichten aus, die das Team sehen soll (höchstens {n}, nur Text).', { n: REPORT_MAX })), rows,
+                body: [h('p', {}, T('Wähle die Nachrichten aus, die das Team sehen soll (höchstens {n}). Bilder und Sprachnachrichten selbst werden nie gesendet – nur, dass es sie gab, und der geschriebene Text dazu.', { n: REPORT_MAX })), rows,
                     K.field(T('Grund'), reason), K.field(T('Kurzer Text dazu (freiwillig)'), note), err],
                 actions: [{ label: T('Abbrechen'), value: null }, {
                     label: T('Weiter zur Vorschau'), primary: true, run: () => {
@@ -197,7 +242,7 @@
             rows.scrollTop = rows.scrollHeight;   // die neuesten stehen unten
         }
         function reportPreview(id, list, s, chosen) {
-            const msgs = chosen.map(m => ({ at: m.at, from: m.me ? 'me' : 'them', text: reportText(m) })), note = safeText(s.note).replace(/\s+/g, ' ').trim();
+            const msgs = chosen.map(m => Object.assign({ at: m.at, from: m.me ? 'me' : 'them', text: reportText(m) }, kindOf(m) ? { kind: kindOf(m) } : {}, s.group ? { group: true } : {})), note = safeText(s.note).replace(/\s+/g, ' ').trim();
             const err = h('p', { class: 'gc-error', role: 'alert' });
             K.dialog({
                 title: T('Vorschau: Das wird gesendet'), focusTitle: true, alert: true,
@@ -205,7 +250,7 @@
                     h('p', {}, T('Gemeldet wird: {name}', { name: nameOf(id) })),
                     h('p', {}, T('Grund: {grund}', { grund: REASONS().find(r => r[0] === s.reason)[1] })),
                     note ? h('p', {}, T('Dein Text:'), ' ', h('bdi', {}, note)) : null,
-                    h('ul', { class: 'gc-pick' }, chosen.map((m, i) => h('li', {}, h('p', { class: 'gc-hint' }, who(id, m) + ' · ' + K.dateTime(m.at)), h('p', { class: 'gc-text', dir: 'auto' }, msgs[i].text)))),
+                    h('ul', { class: 'gc-pick' }, chosen.map((m, i) => h('li', {}, h('p', { class: 'gc-hint' }, who(id, m) + ' · ' + K.dateTime(m.at)), h('p', { class: 'gc-text', dir: 'auto' }, shownText(chosen[i]))))),
                     s.reason === 'minor' ? h('p', { class: 'gc-warn' }, T('Speichere, verschicke und leite keine Bilder oder Bildschirmfotos weiter, die Minderjährige zeigen – auch nicht als Beweis. Bei akuter Gefahr wende dich an die Polizei.')) : null,
                     h('p', { class: 'gc-hint' }, T('Das Team sieht die Meldung als „nicht bestätigt“. Die gemeldete Person erfährt nichts davon. Schlüssel und der übrige Verlauf werden nicht gesendet.')), err],
                 actions: [{ label: T('Zurück'), run: () => { root.setTimeout(() => reportPick(id, list, s), 0); return true; } }, { label: T('Abbrechen'), value: null }, {
@@ -238,7 +283,7 @@
         }
         function back() {
             const id = current;
-            flushDraft(); current = ''; el = null; reply = editing = null; sigList = '';
+            flushDraft(); stopTyping(); media.release(); current = ''; el = null; reply = editing = null; sigList = '';
             wrap.classList.remove('has-conv');
             clear(convPane);
             refresh().then(() => { const b = listBox.querySelector('[data-id="' + id + '"]'); (b || listPane.querySelector('h1')).focus(); });
@@ -257,11 +302,12 @@
                 EMOJI_PICK.map(x => h('button', { type: 'button', class: 'gc-emoji', onclick: () => insert(x) }, x)));
             const send = h('button', { type: 'submit', class: 'gc-iconbtn gc-send', 'aria-label': T('Senden'), title: T('Senden') }, icon('senden'));
             const ctxBar = h('div', { class: 'gc-ctx', hidden: true });
+            const extra = media.composer();
             const form = h('form', { class: 'gc-composer', onsubmit: e => { e.preventDefault(); submit(); } },
-                ctxBar, picker,
-                h('div', { class: 'gc-compose-row' }, iconButton('reaktion', T('Emoji einfügen'), () => togglePicker(), { class: 'gc-iconbtn gc-emoji-btn', 'aria-expanded': 'false' }), input, send),
+                ctxBar, picker, extra.stop, extra.bar,
+                h('div', { class: 'gc-compose-row' }, iconButton('reaktion', T('Emoji einfügen'), () => togglePicker(), { class: 'gc-iconbtn gc-emoji-btn', 'aria-expanded': 'false' }), extra.buttons, input, send),
                 count);
-            input.addEventListener('input', () => { updateCount(); saveDraftSoon(); });
+            input.addEventListener('input', () => { updateCount(); saveDraftSoon(); typed(id, input.value); });
             input.addEventListener('keydown', e => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !root.matchMedia('(pointer: coarse)').matches) { e.preventDefault(); submit(); }
             });
@@ -334,6 +380,7 @@
             busy = true;
             el.send.disabled = true;
             el.input.value = '';
+            stopTyping();
             if (dirtyDraft && dirtyDraft.id === id) { root.clearTimeout(draftTimer); dirtyDraft = null; }   // sonst käme das Gesendete als Entwurf zurück
             togglePickerClose();
             const before = new Set((await store.history(id)).map(m => m.id));
@@ -360,6 +407,25 @@
                 await refresh();
             }
         }
+        // ------------------------------------------------------------ „schreibt gerade“
+        let typingFor = '';
+        function typed(id, value) {
+            if (ctx.prefs.typing === false || isGroup(id) || ctx.blocks.has(id)) return;
+            typingFor = value.trim() ? id : '';
+            chat.typing(id, !!value.trim()).catch(() => {});
+        }
+        function stopTyping() {
+            if (typingFor) chat.typing(typingFor, false).catch(() => {});
+            typingFor = '';
+        }
+        /** von der Gegenseite: höchstens 6 s nach dem letzten Zeichen zeigen */
+        function showTyping(person, on) {
+            if (!el || el.id !== person || !el.typing || ctx.prefs.typing === false || ctx.blocks.has(person)) return;
+            root.clearTimeout(typingTimer);
+            const node = el.typing, text = on ? T('{name} schreibt …', { name: nameOf(person) }) : '';
+            if (node.textContent !== text) node.textContent = text;
+            if (on) typingTimer = root.setTimeout(() => { node.textContent = ''; }, TYPING_MS);
+        }
         const togglePickerClose = () => { if (el.picker) { el.picker.hidden = true; const b = convPane.querySelector('.gc-emoji-btn'); if (b) b.setAttribute('aria-expanded', 'false'); } };
         const act = fn => async () => { try { await fn(); } catch (e) { ctx.fail(e); } await refresh(); };
 
@@ -373,7 +439,7 @@
             el.input.focus();
         }
         async function removeMsg(id, m) {
-            if (!(await K.confirm(T('Nachricht löschen?'), [T('Die Nachricht wird bei dir und bei der anderen Person ausgeblendet. Was schon gelesen wurde, ist bekannt.')], T('Löschen'), true))) return;
+            if (!(await K.confirm(T('Nachricht löschen?'), [isGroup(id) ? T('Die Nachricht wird bei allen in der Gruppe ausgeblendet. Was schon gelesen wurde, ist bekannt.') : T('Die Nachricht wird bei dir und bei der anderen Person ausgeblendet. Was schon gelesen wurde, ist bekannt.')], T('Löschen'), true))) return;
             await act(() => chat.remove(id, m.id))();
             el && el.input.focus();
         }
@@ -432,6 +498,7 @@
 
         // ------------------------------------------------------------ Verlauf zeichnen
         const sysText = m => {
+            if (m.kind === 'grp') return gui.lineText(m);
             let t = safeText(m.text).replace(/^\s*\u26A0\s*/, '');
             const a = t.match(/^Nachricht konnte nicht entschlüsselt werden \((.*)\)\.$/);
             if (a) return T('Nachricht konnte nicht entschlüsselt werden ({grund}).', { grund: T(a[1]) });
@@ -443,21 +510,23 @@
         function quote(id, m, byId) {
             const o = byId.get(m.reply.id);
             if (!o || o.sys) return h('p', { class: 'gc-quote' }, T('Zitat (nicht prüfbar)'));
-            const who = o.me ? T('Du') : nameOf(id);
+            const who = o.me ? T('Du') : nameOf(o.from || id);
             return h('button', { type: 'button', class: 'gc-quote', onclick: () => jump(o.id), 'aria-label': T('Zur beantworteten Nachricht') }, h('strong', {}, h('bdi', {}, who)),
-                h('bdi', {}, o.deleted ? T('Nachricht gelöscht') : safeText(o.text).slice(0, 140) || preview(o)));
+                h('bdi', {}, o.deleted ? T('Nachricht gelöscht') : safeText(o.text).slice(0, 140) || (o.img ? T('Bild') : o.voice ? T('Sprachnachricht') : preview(o))));
         }
         function message(id, m, q, byId) {
             if (m.sys) return h('div', { class: 'gc-sys' }, icon(m.kind ? 'geraete' : 'warn', 20), m.kind === 'rev' ? h('span', { class: 'gc-sr' }, T('Hinweis')) : null, h('span', {}, sysText(m)), h('span', { class: 'gc-time' }, K.short(m.at)));
-            const who = m.me ? T('Du') : nameOf(id), st = m.me ? stateOf(m, q) : null;
+            const who = m.me ? T('Du') : nameOf(m.from || id), st = m.me ? stateOf(m, q) : null;
             const body = [];
+            if (isGroup(id) && !m.me) body.push(h('p', { class: 'gc-from' }, h('bdi', {}, who)));
             if (m.reply && !m.deleted) body.push(quote(id, m, byId));
             if (m.deleted) body.push(h('p', { class: 'gc-gone' }, T('Nachricht gelöscht')));
             else {
                 if (m.hr) body.push(h('p', { class: 'gc-note-line' }, T('Herzfrequenz: {n}', { n: m.hr })));
-                if (m.img) body.push(h('p', { class: 'gc-note-line' }, T('Bild – in der App ansehen')));
-                if (m.voice) body.push(h('p', { class: 'gc-note-line' }, T('Sprachnachricht – in der App ansehen')));
+                if (m.img || m.voice) body.push(media.bubble(m));
                 if (m.text) body.push(h('p', { class: 'gc-text', dir: 'auto' }, K.linked(m.text, K.openLink)));
+                if (m.unsure) body.push(h('p', { class: 'gc-missed' }, T('Absender nicht eindeutig: Der Schlüssel dieser Nachricht wurde auch unter einem anderen Namen geschickt.')));
+                if (m.missed && m.missed.length) body.push(h('p', { class: 'gc-missed' }, T('Nicht erreicht: {namen}', { namen: m.missed.map(u => ctx.nameOf(u)).join(', ') })));
             }
             const chips = !m.deleted && m.reacts ? Object.entries(m.reacts).map(([x, list]) => {
                 if (!root.GChatCore.EMOJI.includes(x) || !list.length) return null;
@@ -479,12 +548,27 @@
             a.scrollIntoView({ block: 'center' });
             a.focus();
         }
+        /** ungefragt in eine Gruppe geholt: nichts anzeigen und nichts senden, bis die Person entschieden hat */
+        function invitation(id, g) {
+            const admin = g.admin, sig = JSON.stringify(['invite', K.lang(), nameOf(admin), g.name]);
+            if (sig === sigMsgs) return;
+            sigMsgs = sig;
+            clear(el.msgs).append(h('div', { class: 'gc-invite' },
+                h('p', {}, T('{name} hat dich in die Gruppe „{gruppe}“ aufgenommen. Ihr hattet noch keinen Kontakt.', { name: ctx.nameOf(admin), gruppe: groupName(id) })),
+                h('p', { class: 'gc-hint' }, T('Bis du sie ansiehst, wird nichts angezeigt und nichts von dir gesendet.')),
+                h('div', { class: 'gc-actions' },
+                    button(T('Ansehen'), act(async () => { await chat.groups.accept(g.id); el = null; sigMsgs = sigBanner = sigList = ''; await open(id, false); }), { class: 'primary' }),
+                    button(T('Verlassen'), act(async () => { await chat.groups.leave(g.id); back(); })),
+                    button(T('Blockieren'), act(async () => { if (!(await K.confirm(T('{name} blockieren?', { name: ctx.nameOf(admin) }), [T('Ihr könnt euch dann nicht mehr schreiben. Die Gruppe wird verlassen.')], T('Blockieren'), true))) return; await ctx.setBlock(admin, true); await chat.groups.leave(g.id); back(); }), { class: 'danger' }))));
+        }
         async function renderMessages(id) {
+            if (el.group && el.group.invite) { invitation(id, el.group); return; }
             const list = await store.history(id), q = await queue();
+            media.keep(list);
             const late = e => e.conv === id && (e.failed || Date.now() - e.at > HUNG_MS);
             // „gelesen“ hängt still; die Meldung über ein entferntes Gerät bekommt eine eigene Zeile und lässt sich nicht verwerfen
             const stuck = Array.from(q.values()).filter(e => late(e) && ['react', 'edit', 'del'].includes(e.kind)), untold = Array.from(q.values()).some(e => late(e) && e.kind === 'devrev');
-            const sig = JSON.stringify([K.lang(), nameOf(id), list, Array.from(q.values()).map(e => [e.mid, e.failed, Date.now() - e.at > HUNG_MS]), stuck.length, untold]);
+            const sig = JSON.stringify([K.lang(), nameOf(id), !!ctx.panic, list.map(m => (m.from ? nameOf(m.from) : '')), list, Array.from(q.values()).map(e => [e.mid, e.failed, Date.now() - e.at > HUNG_MS]), stuck.length, untold]);
             if (!el || el.id !== id || sig === sigMsgs) return;
             const first = !sigMsgs, box = el.msgs, atEnd = first || box.scrollHeight - box.scrollTop - box.clientHeight < 60, top = box.scrollTop;
             sigMsgs = sig;
@@ -588,12 +672,24 @@
         }
         /** Name und Herkunft im Kopf nachziehen (der Name kann erst später oder geändert ankommen) */
         function renderHead(id) {
+            // Mitgliedschaft geändert (verlassen, entfernt): Kopf und Eingabe neu bauen
+            const g = isGroup(id) ? groups.get(id) : null;
+            if (g && el.group && (!!g.left !== !!el.group.left || !!g.invite !== !!el.group.invite)) { el = null; sigMsgs = sigBanner = ''; build(id); }
             const name = titleOf(id), origin = originOf(id);
             const b = el.title.querySelector('bdi'), btn = el.title.parentElement.querySelector('.gc-idbtn');
             if (b.textContent !== name) b.textContent = name;
             if (btn && btn.textContent !== origin) btn.textContent = origin;
         }
+        function groupBanner(id) {
+            const g = groups.get(id), open2 = g && !g.invite ? g.pending : [];
+            const sig = JSON.stringify([K.lang(), (open2 || []).map(u => ctx.nameOf(u))]);
+            if (!el || el.id !== id || sig === sigBanner) return;
+            sigBanner = sig;
+            clear(el.banners).append(...(open2 && open2.length ? [h('div', { class: 'gc-banner warn', role: 'status' }, icon('warn'),
+                h('div', {}, h('p', {}, T('Deine Änderung ist noch nicht allen mitgeteilt: {namen}. Es wird weiter versucht. Lass den Chat offen, bis alle es wissen.', { namen: open2.map(u => ctx.nameOf(u)).join(', ') }))))] : []));
+        }
         async function renderBanners(id) {
+            if (isGroup(id)) { groupBanner(id); return; }
             const all = id === 'system' ? [] : await chat.notices(id);
             const info = id === 'system' ? null : await store.get('info', id);
             const changed = info && info.changed ? { why: info.why || '' } : null;
@@ -642,12 +738,13 @@
             const id = current;
             reading = true;
             try {
+                if ((groups.get(id) || {}).invite) return;
                 const unread = (await chat.unread())[id];
                 const last = (await store.history(id)).filter(m => !m.me && !m.sys && !m.deleted).pop();
                 // je neuester Nachricht nur einmal: sonst schriebe und fragte jeder Abruf, auch wenn das Senden gerade nicht geht
                 if (unread || (last && seenUpTo[id] !== last.id)) {
                     if (last) seenUpTo[id] = last.id;
-                    if (ctx.prefs.receipts) await chat.sendRead(id); else if (unread) await chat.markRead(id);
+                    if (ctx.prefs.receipts && !isGroup(id)) await chat.sendRead(id); else if (unread) await chat.markRead(id);
                     if (unread) { sigList = ''; await refresh(); ctx.badge(); }
                 }
             } catch (e) { /* „gelesen“ still: nie stören */ } finally { reading = false; }
@@ -660,6 +757,7 @@
                 do {
                     again = false;
                     renderList(await conversations());
+                    if (current && isGroup(current) && !groups.has(current)) back();
                     if (current && el) { renderHead(current); await renderBanners(current); await renderMessages(current); }
                 } while (again);
             })().catch(e => { if (e && e.code !== 'locked') ctx.fail(e); }).finally(() => { running = null; });
@@ -669,6 +767,8 @@
             open, refresh, markSeen, back, newChat,
             current: () => current,
             flush: flushDraft,
+            typing: showTyping,
+            destroy: () => { flushDraft(); stopTyping(); media.release(); },
         };
     }
     root.GChatUIChat = { create, views };

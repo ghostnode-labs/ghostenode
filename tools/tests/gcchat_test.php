@@ -222,6 +222,7 @@ try {
     t(is_int($r['bundles'][0]['opk']['id']) && is_int($r['bundles'][0]['spk']['id']), 'Browser: Paket mit Ganzzahl-IDs');
     for ($i = 0; $i < CH_BUNDLES_PER_HOUR + 2; $i++) { $r = web('ann', 'bundles', ['uid' => $V['bob'], 'skip' => [$kB['dev']]]); if ($r['_code'] === 429) break; }
     t($r['_code'] === 429 && $i === CH_BUNDLES_PER_HOUR - 1, 'Browser: höchstens 60 Paket-Abrufe je Stunde und Zielperson (' . $i . ')');
+    t(($r['limit'] ?? '') === 'bundles' && ($r['code'] ?? '') === 'rate', 'Browser: die Paketgrenze ist als solche erkennbar (limit=bundles)');
     t(web('ann', 'bundles', ['uid' => 'usr_eeeeeeee-1111-2222-3333-444444444444'])['code'] === 'NODEV' && web('ann', 'devices', ['uid' => $V['cat']])['code'] === 'NODEV', 'kein Gerät/kein Konto → NODEV');
 
     // ---------- Senden, Abholen, Bestätigen ----------
@@ -243,6 +244,13 @@ try {
     t(count($r['msgs']) === 1 && is_int($r['msgs'][0]['id']), 'Browser holt');
     web('ann', 'ack', ['device' => $kW['dev'], 'inst' => $iA, 'ids' => [$r['msgs'][0]['id']]]);
     t(count(web('ann', 'fetch', ['device' => $kW['dev'], 'inst' => $iA])['msgs']) === 0, 'bestätigt = gelöscht');
+    // „schreibt gerade“: nur flüchtige Einträge brauchen und verbrauchen keine seq; gemischt bleibt sie Pflicht
+    app('bob', 'fetch', ['device' => $kB['dev']]);
+    $eph = $msg($V['bob'], $kB['dev']) + ['eph' => 1];
+    $seqOf = fn() => (int)$q('SELECT seq FROM chat_devices WHERE device_id = ?', [$kW['dev']]);
+    $before = $seqOf(); $had = (int)$q('SELECT COUNT(*) FROM chat_inbox WHERE to_device = ?', [$kB['dev']]); $r = $send(['msgs' => [$eph]]);
+    t(($r['ok'] ?? 0) === 1 && $seqOf() === $before && count(app('bob', 'fetch', ['device' => $kB['dev']])['eph'] ?? []) === 1 && (int)$q('SELECT COUNT(*) FROM chat_inbox WHERE to_device = ?', [$kB['dev']]) === $had, 'flüchtig: ohne seq, nur in chat_eph, nie im Briefkasten');
+    t($send(['msgs' => [$eph, $msg($V['bob'], $kB['dev'])]])['code'] === 'seq', 'mit einem normalen Eintrag bleibt die seq Pflicht');
 
     // ---------- Antwort verloren: Wiederholung, nie verloren, nie doppelt, nie festhängen ----------
     $inbox = fn(string $d) => (int)$q('SELECT COUNT(*) FROM chat_inbox WHERE to_device = ?', [$d]);
@@ -376,6 +384,13 @@ try {
     t($send('other', 'Kind') === 429 && $rows()[1]['code'] === 'minor' && $rows()[0]['code'] === 'harass', 'gewählter Grund als eigenes Feld; „Kind“ im freien Text zählt zur allgemeinen Grenze');
     $ex = gcc_export($U['ann'])['reports'] ?? [];
     t(count($ex) === 15 && $ex[0]['messages'][1]['text'] === 'meine Antwort' && !str_contains((string)json_encode($ex), $V['bob']) && !isset(gcc_export($U['bob'])['reports'][0]), 'Datenexport: eigene Meldungen; die gemeldete Person erfährt nichts');
+    // Bilder und Sprachnachrichten: fester Platzhalter und der geschriebene Text dazu; nie Bild, Aufnahme oder Schlüssel
+    $md = er_dm_messages([['at' => 1700000000000, 'from' => 'them', 'kind' => 'img', 'text' => "schau mal\u{202E}", 'img' => ['k' => 'GEHEIM']], ['at' => 1700000000001, 'from' => 'them', 'kind' => 'voice', 'text' => '', 'voice' => ['k' => 'GEHEIM'], 'group' => true]]);
+    t($md === [['at' => 1700000000000, 'from' => 'them', 'text' => ER_DM_MEDIA['img'] . "\n" . ER_DM_CAPTION . 'schau mal', 'kind' => 'img'], ['at' => 1700000000001, 'from' => 'them', 'text' => ER_DM_MEDIA['voice'], 'kind' => 'voice', 'group' => true]] && !str_contains((string)json_encode($md), 'GEHEIM'), 'Melden: Medien als Platzhalter mit Bildbeschreibung/Text, mit „in Gruppe“');
+    $long = 0; try { er_dm_messages([['at' => 1, 'from' => 'them', 'kind' => 'img', 'text' => str_repeat('a', ER_DM_TEXT + 1)]]); } catch (CcError $e) { $long = 1; }
+    t($long === 1, 'Melden: zu lange Bildbeschreibung abgelehnt');
+    $badKind = 0; foreach (['video', ['img'], 1] as $k) { try { er_dm_messages([['at' => 1, 'from' => 'them', 'kind' => $k, 'text' => 'x']]); } catch (CcError $e) { $badKind++; } }
+    t($badKind === 3, 'Melden: unbekannte Art abgelehnt');
     $seen = json_encode([web('bob', 'state'), web('bob', 'blocks'), web('bob', 'devices', ['uid' => $V['ann']])]);
     t(!str_contains((string)$seen, 'Zeile') && !str_contains((string)$seen, 'Belästigung'), 'die gemeldete Person sieht davon nichts');
     $log = $tmp . '/tor.log';
@@ -385,6 +400,9 @@ try {
     $id = web('ann', 'blob_put', ['data' => base64_encode(random_bytes(100)), 'allow' => [$V['bob']]])['id'] ?? '';
     $ch = curl_of((string)$PORT['tor'], 'gchatapi.php?a=blob_get', json_encode(['id' => $id]), webhead('ann')); $bin = (string)curl_exec($ch); curl_close($ch);
     t(strlen($id) === 32 && strlen($bin) === 100, 'Bild hoch und zurück (Binärantwort)');
+    ch_over(ch_db(), 'blob_web', $V['ann'], GCC_BLOB_PER_HOUR, 3600, GCC_BLOB_PER_HOUR - 1);   // eine Datei lief oben schon
+    $r = web('ann', 'blob_put', ['data' => base64_encode(random_bytes(100)), 'allow' => [$V['bob']]]);
+    t($r['_code'] === 429 && $r['code'] === 'rate', 'Browser: höchstens ' . GCC_BLOB_PER_HOUR . ' Anhänge je Stunde und Konto');
     set_setting('discord_nsfw_off', '1');
     $r = web('ann', 'album_get', ['album' => 1, 'photo' => 1]); t($r['_code'] === 503 && $r['code'] === 'panic', 'Not-Aus: Album-Bilder wie blob_get gesperrt');
     t(web('ann', 'backup_list')['_code'] === 200 && (web('ann', 'album_photos', ['album' => 999999])['code'] ?? '') !== 'panic', 'Not-Aus: Sicherung und übriges bleiben offen');

@@ -154,6 +154,9 @@ einmal aus (`fetch` → `eph`) und löscht sie dann. Er sieht dabei nur „A sch
 | `eph: 1` | flüchtig: `chat_eph`, nur wenn das Empfänger-Gerät „online“ ist, höchstens 20 s, ≤ 4 KB, höchstens 30 Aufrufe mit `eph` je Minute und Konto (je Aufruf ≤ 50 Einträge); sonst still verworfen. Nie im 30-Tage-Briefkasten. |
 | `mention: 1` | nach der normalen Ablage: Hinweis „A hat B erwähnt“ in `chat_mentions` (ohne Inhalt/Gruppe), nur wenn B diese Nachricht wirklich bekommt (echtes Gerät von B, B hat A nicht blockiert), je Paar höchstens einer in 10 min, höchstens 7 Tage gespeichert. Die Aufgabe „vrcpush“ schickt daraus „📣 Erwähnung im Nexus-Chat – <Name> hat dich in einem Gruppenchat erwähnt.“ (Push-Einstellung „@Erwähnungen“, Ruhezeit gilt). |
 
+Ein `send`, dessen Einträge **alle** `eph: 1` tragen, braucht keine `seq` und verbraucht keine (sonst käme ein Tipp-Hinweis zwischen eine Sendung und
+ihre Wiederholung). Der Browser-Chat (dm.<Domain>) nutzt 3.6 schon; die App kennt `tkey` und `eph` noch nicht und ignoriert sie.
+
 `fetch {token, device}` → `{msgs:[…], opks, sig_opks, sig_kybers, eph:[{from, from_dev, body, at}]}` – `eph` braucht kein `ack`.
 
 Echtzeit: nach `send` stupst die Webseite den Live-Dienst an (`POST /live/notify {box, kind}` mit `kind` = `chat`, `chat_typing`),
