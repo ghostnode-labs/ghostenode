@@ -113,7 +113,7 @@ gtr_preflight() {
     case "$(uname -m)" in x86_64|aarch64) ;; *) die "GhostTranslate gibt es nur für x86_64/aarch64." ;; esac
     gtr_pins_ok || die "Sperrliste oder Modell-Liste fehlt oder wurde verändert ($(gtr_src)) – nichts geändert. Zuerst: ghostnode update"
     local minor; minor=$(python3 -c 'import sys; print(sys.version_info[0] * 100 + sys.version_info[1])' 2>/dev/null)
-    [[ "$minor" =~ ^31[123]$ ]] || die "GhostTranslate braucht Python 3.11 bis 3.13."
+    [[ "$minor" =~ ^31[1-4]$ ]] || die "GhostTranslate braucht Python 3.11 bis 3.14 (hier: $(python3 -V 2>/dev/null || echo keins))."
     python3 -c 'import ensurepip, venv' 2>/dev/null || install_quiet python3-venv || die "python3-venv fehlt."
 }
 

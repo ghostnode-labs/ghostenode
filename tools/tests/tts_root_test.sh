@@ -302,5 +302,12 @@ CMD=tts; eval "$(root_func gn_lock_readonly)"
 ARGS=(status); gn_lock_readonly && ARGS=(check) && gn_lock_readonly && ARGS=(stimmen) && gn_lock_readonly; ok_ "Lesendes ohne globale Sperre"
 ARGS=(install); ! gn_lock_readonly && ARGS=(stimmen add) && ! gn_lock_readonly; ok_ "Änderungen mit Sperre"
 
+# Python-Version: 3.11 bis 3.14 (Ubuntu 26.04 bringt 3.14 mit), andere mit klarer Meldung
+eval "echt_$(declare -f python3)"
+python3() { case "$*" in *'version_info[0] * 100'*) echo "$PYV" ;; *) echt_python3 "$@" ;; esac; }
+for PYV in 311 312 313 314; do run gtts_preflight; t $(( $? == 0 )) "Python $PYV geht"; done
+for PYV in 310 315 ''; do run gtts_preflight; t $(( $? != 0 )) "Python „$PYV“ abgelehnt"; has "$OUT" 'DIE .*braucht Python 3.11 bis 3.14'; ok_ "… mit Meldung"; done
+eval "$(declare -f echt_python3 | sed '1s/echt_//')"
+
 echo "GhostTTS (Root): $PASS bestanden, $FAILN fehlgeschlagen"
 [ "$FAILN" = 0 ]
