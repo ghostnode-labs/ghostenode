@@ -108,7 +108,7 @@
                         if (cache.get(entry.id) !== entry) return;
                         if (entry.url) { root.URL.revokeObjectURL(entry.url); entry.url = ''; }
                         entry.started = false;
-                        clear(entry.node).append(note(T(M.TEXT.voice), 'gc-warn'));
+                        clear(entry.node).append(note(T('Die Sprachnachricht konnte nicht abgespielt werden. Prüfe die Tonausgabe (Lautsprecher oder Kopfhörer) und versuch es noch einmal.'), 'gc-warn'));
                         voiceNode(entry, m);
                     }, { once: true });
                     const p = audio.play();

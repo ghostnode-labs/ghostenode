@@ -145,15 +145,20 @@ function withExif(jpeg) {
             await their.waitFor({ timeout: 30000 });
             await p.evaluate(() => { document.addEventListener('error', e => { if (e.target && e.target.tagName === 'AUDIO') window.gnAudioErr = (e.target.error ? e.target.error.code + ' ' + e.target.error.message : '?'); }, true); });
             await their.click();
-            await p.locator('.gc-msg.them audio').waitFor().catch(async e => {   // Grund nennen (z. B. Rechner ohne Tongerät)
-                throw new Error('kein Abspieler: ' + await p.evaluate(() => (window.gnAudioErr || 'kein Fehlerereignis') + ' | ' + [...document.querySelectorAll('.gc-msg.them .gc-att')].map(x => x.textContent).join(' / ')) + ' – ' + e.message.split('\n')[0]);
+            const player = () => p.locator('.gc-msg.them audio').waitFor({ timeout: 10000 }).then(() => true, async e => {
+                const why = await p.evaluate(() => window.gnAudioErr || 'kein Fehlerereignis');
+                // Rechner ohne Tonausgabe (kommt auf GitHub in Firefox vor): Dann müssen Hinweis und Knopf für den neuen Versuch da sein
+                if (/MediaSink/.test(why)) { await p.locator('.gc-msg.them .gc-att', { hasText: 'Prüfe die Tonausgabe' }).waitFor(); await their.last().waitFor(); return false; }
+                throw new Error('kein Abspieler: ' + why + ' – ' + e.message.split('\n')[0]);
             });
-            // Abspielfehler: Hinweis, und der Knopf für einen neuen Versuch ist wieder da und spielt
-            await p.locator('.gc-msg.them audio').last().evaluate(a => a.dispatchEvent(new Event('error')));
-            await their.last().waitFor();
-            assert.strictEqual(await p.locator('.gc-msg.them audio').count(), 0);
-            await their.last().click();
-            await p.locator('.gc-msg.them audio').waitFor();
+            if (await player()) {   // Abspielfehler: Hinweis, und der Knopf für einen neuen Versuch ist wieder da und spielt
+                await p.locator('.gc-msg.them audio').last().evaluate(a => a.dispatchEvent(new Event('error')), undefined, { timeout: 5000 }).catch(async e => { if (!/MediaSink/.test(await p.evaluate(() => window.gnAudioErr || ''))) throw e; });   // der echte Tonfehler kann schneller sein
+                await p.locator('.gc-msg.them .gc-att', { hasText: 'Prüfe die Tonausgabe' }).waitFor();
+                await their.last().waitFor();
+                assert.strictEqual(await p.locator('.gc-msg.them audio').count(), 0);
+                await their.last().click();
+                await player();
+            }
             await noCsp(p);
             return m.voice.m;
         });
