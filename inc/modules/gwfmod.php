@@ -71,8 +71,9 @@ function gwf_fingerprint(string $src, string $ref, ?array $item = null): string 
     return (string)($item['fp'] ?? gwf_social_fp($item));
 }
 /**
- * GhostSocials nach „Wieder zeigen“: den Vergleichswert holen, sobald der Beitrag dort wieder sichtbar ist. Gelingt das nicht gleich, holt ihn der
- * Takt nach (gwf_released_fill) und merkt ihn nur, wenn der Beitrag noch so ist wie bei der letzten Meldung; sonst bleibt er leer.
+ * GhostSocials nach „Wieder zeigen“: den Vergleichswert holen, sobald der Beitrag dort wieder sichtbar ist; gelingt das nicht gleich, holt ihn der
+ * Takt nach (gwf_released_fill). Gemerkt wird er nur, wenn der Beitrag noch so ist wie bei der letzten Meldung (der Stand, über den entschieden wurde) –
+ * sonst gälte die Freigabe für etwas, das während des Verbergens ausgetauscht wurde; dann bleibt er leer.
  */
 function gwf_released_social(string $ref, int $viewer): void {
     $db = site_db();
@@ -80,10 +81,10 @@ function gwf_released_social(string $ref, int $viewer): void {
     $db->prepare("UPDATE gwf_released SET fp = '', at = ?, viewer = ?, until_at = ? WHERE src = 'social' AND ref = ?")->execute([gwf_now(), $viewer, gwf_now() + GWF_RELEASED_RETRY, $ref]);
     $st = $db->prepare("SELECT COUNT(*) FROM gwf_jobs WHERE src = 'social' AND ref = ? AND act = 'release'"); $st->execute([$ref]);
     $waits = (int)$st->fetchColumn() > 0; $st->closeCursor();
-    if (!$waits) gwf_released_fill($ref, true);   // Freigabe dort angekommen
+    if (!$waits) gwf_released_fill($ref);   // Freigabe dort angekommen
 }
 /** ausstehende Vergleichswerte holen (Aufgabe „teamhinweis“) → Zahl der gemerkten. Nie werfend. */
-function gwf_released_fill(?string $only = null, bool $fresh = false): int {
+function gwf_released_fill(?string $only = null): int {
     $n = 0;
     try {
         gwf_schema();
@@ -97,8 +98,7 @@ function gwf_released_fill(?string $only = null, bool $fresh = false): int {
             $x = $author > 0 ? gwf_social_post((int)$r['viewer'], $author, $ref) : null;
             if (!$x) continue;   // noch nicht sichtbar bzw. nicht erreichbar: später noch einmal
             $fp = gwf_social_fp($x);
-            // später geholt zählt nur, was seit der Meldung unverändert ist
-            if (!$fresh && ($r['base'] === '' || $fp !== $r['base'])) $fp = '';
+            if ($r['base'] === '' || $fp !== $r['base']) $fp = '';   // nur der Stand, über den entschieden wurde
             $db->prepare("UPDATE gwf_released SET fp = ?, until_at = 0 WHERE src = 'social' AND ref = ?")->execute([$fp, $ref]);
             if ($fp !== '') $n++;
         }

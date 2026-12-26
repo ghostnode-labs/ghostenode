@@ -658,6 +658,9 @@ $show = function () use ($clean, $db, $as, $A, $owner, $posts): string {
 $rid = (int)$show(); gwf_fork_reset(); gwf_decide($as($owner), $rid, 'show');
 $acts = array_column(gwf_fork_calls(), 'act');
 t($val() !== '' && array_search('peer.release', $acts, true) !== false && array_search('peer.list', $acts, true) > array_search('peer.release', $acts, true), 'erst freigeben, dann den Stand holen und merken');
+// während des Verbergens ausgetauscht: die Freigabe gilt nicht für das Neue
+$rid = (int)$show(); gwf_fork_set(['posts' => array_map(fn($x) => $x['id'] === '1001' ? ['check' => ($x['check'] ?? $x['text']) . ' getauscht', 'text' => $x['text'] . ' getauscht'] + $x : $x, $posts)]); gwf_decide($as($owner), $rid, 'show');
+t($val() === '' && gwf_released_fill() === 0, 'sofort geholt, aber anders als bei der Meldung: kein Wert');
 // Freigabe kommt erst später an: nachholen, wenn unverändert
 $later = function (array $now) use ($show, $db, $as, $owner, $posts): void {
     $rid = (int)$show(); gwf_fork_set(['mode' => 'down', 'posts' => $posts]); gwf_decide($as($owner), $rid, 'show');
