@@ -91,9 +91,32 @@ Du bekommst eine ZIP-Datei oder einen Druckbogen mit Schnittmarken.
 
 ## Scanner
 
-Der Reiter **Scanner** liest einen QR-Code über die Kamera. Er zeigt den Inhalt an, öffnet ihn aber nicht von selbst. Mit **Im neuen Tab öffnen** öffnest du einen Link erst, wenn du es willst.
+Der Reiter **Scanner** liest QR-Codes und Strichcodes: QR, EAN-13 und EAN-8, UPC-A und UPC-E, Code 128, Code 39, ITF, Data Matrix, Aztec und PDF417. Er läuft in jedem aktuellen Browser. Die Bilder bleiben auf deinem Gerät.
 
-Der Scanner braucht einen Browser, der QR-Codes selbst lesen kann. Ist das nicht der Fall, zeigt er einen Hinweis.
+So kannst du einen Code lesen:
+
+- **Kamera starten:** Erlaube die Kamera, wenn der Browser fragt. Hast du mehrere Kameras, wählst du unter **Kamera** eine aus. Am Handy wird zuerst die Rückkamera genommen. Kann die Kamera leuchten, gibt es den Knopf **Licht**. Die Kamera geht aus, sobald ein Code gelesen ist, mit **Kamera stoppen** oder wenn du den Reiter verlässt.
+- **Bild:** Wähle eine Bilddatei, ziehe sie in den Reiter oder füge ein Bildschirmfoto mit **Strg+V** ein.
+- **Eintippen oder Handscanner:** Tippe die Nummer ein oder lies sie mit einem USB-Handscanner in das Feld. Bestätige mit **Enter**.
+
+Das **Ergebnis** öffnet nichts von selbst. Bei einem Link siehst du zuerst die ganze Adresse und den Zielnamen, mit **Öffnen** gehst du hin, mit **Als Kurzlink anlegen** übernimmst du ihn (wenn du Kurzlinks anlegen darfst). WLAN- und Kontakt-Codes werden aufgeschlüsselt angezeigt. Mit **Kopieren** nimmst du den Inhalt mit.
+
+### Artikel nachschlagen
+
+Bei einer Artikelnummer prüft der Scanner zuerst die Prüfziffer. Mit **Artikel nachschlagen** fragt unser Server die Angaben ab; dabei geht nur die Nummer hinaus, nicht deine IP-Adresse. Mit **Immer nachschlagen (merken)** passiert das ohne Klick.
+
+- **Bücher (ISBN):** Titel, Autor, Verlag und Jahr von der Deutschen Nationalbibliothek.
+- **Lebensmittel und andere Waren (EAN, UPC):** Name, Marke, Menge, Kategorie, bei Lebensmitteln Zutaten, Allergene, Nutri-Score und Nährwerte von Open Food Facts und den Schwester-Datenbanken (Open Database License).
+
+Die Angaben stammen von Freiwilligen. Prüfe sie auf der Packung, besonders die Allergene. Ist nichts eingetragen, bekommst du Links, um selbst zu suchen oder den Artikel einzutragen.
+
+Unter **Zuletzt gelesen** stehen deine letzten 30 Codes, nur in diesem Browser. Du kannst den Verlauf abschalten oder löschen. WLAN-Zugänge, Kontakte und Codes mit Geheimnissen werden nie gemerkt.
+
+### Wenn die Kamera nicht geht
+
+- **Nicht erlaubt:** Erlaube die Kamera über das Schloss-Symbol in der Adresszeile.
+- **Belegt:** Schließe andere Programme, die die Kamera nutzen.
+- **Keine Kamera:** Nutze ein Bild oder tippe die Nummer ein.
 
 ## Verlauf
 
