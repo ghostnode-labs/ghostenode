@@ -104,7 +104,13 @@
                     const audio = h('audio', { class: 'gc-audio', controls: true, preload: 'auto', src: url, 'aria-label': T('Sprachnachricht, {dauer}', { dauer: length }) });
                     clear(entry.node).append(audio, h('span', { class: 'gc-hint' }, length));
                     if (!audio.canPlayType(mime)) { clear(entry.node).append(note(T('Dieser Browser kann dieses Format nicht abspielen. Hör es in der App an.'), 'gc-warn')); return; }
-                    audio.addEventListener('error', () => { clear(entry.node).append(note(T(M.TEXT.voice), 'gc-warn')); }, { once: true });
+                    audio.addEventListener('error', () => {   // Hinweis und neuer Versuch (ein einmaliger Abspielfehler darf die Nachricht nicht unhörbar machen)
+                        if (cache.get(entry.id) !== entry) return;
+                        if (entry.url) { root.URL.revokeObjectURL(entry.url); entry.url = ''; }
+                        entry.started = false;
+                        clear(entry.node).append(note(T(M.TEXT.voice), 'gc-warn'));
+                        voiceNode(entry, m);
+                    }, { once: true });
                     const p = audio.play();
                     if (p && p.catch) p.catch(() => { /* Start erst per Klick */ });
                     audio.focus();

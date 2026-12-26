@@ -148,6 +148,12 @@ function withExif(jpeg) {
             await p.locator('.gc-msg.them audio').waitFor().catch(async e => {   // Grund nennen (z. B. Rechner ohne Tongerät)
                 throw new Error('kein Abspieler: ' + await p.evaluate(() => (window.gnAudioErr || 'kein Fehlerereignis') + ' | ' + [...document.querySelectorAll('.gc-msg.them .gc-att')].map(x => x.textContent).join(' / ')) + ' – ' + e.message.split('\n')[0]);
             });
+            // Abspielfehler: Hinweis, und der Knopf für einen neuen Versuch ist wieder da und spielt
+            await p.locator('.gc-msg.them audio').last().evaluate(a => a.dispatchEvent(new Event('error')));
+            await their.last().waitFor();
+            assert.strictEqual(await p.locator('.gc-msg.them audio').count(), 0);
+            await their.last().click();
+            await p.locator('.gc-msg.them audio').waitFor();
             await noCsp(p);
             return m.voice.m;
         });
