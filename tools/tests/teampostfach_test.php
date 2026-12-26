@@ -268,6 +268,28 @@ try {
     req('/postfach.php?box=info', $jR);
     t(user_pref($UR, 'pf_box', '') === 'info', 'HTTP: Wechsel auf info@ gemerkt');
 
+    // Eigenes Postfach ausblenden: weg aus der Auswahl, nie gemischt, Hinweis bei neuen Mails, jederzeit erreichbar und zurück
+    req('/postfach.php?box=mein', $jR);
+    $r = req('/postfach.php', $jR, ['action' => 'own_box', 'hide' => '1']);
+    inbox_mark($UR, $pid, false);
+    $r = req('/postfach.php', $jR);
+    t(preg_match('/<option value="contact" selected/', $r['body']) && !str_contains($r['body'], 'value="mein"') && !str_contains($r['body'], 'Privat Rita') && preg_match('/data-pf-own><a href="postfach\.php\?box=mein"/', $r['body']),
+        'HTTP ausgeblendet: contact@ statt eigenem Postfach, eigenes nicht in der Auswahl, Hinweis auf neue Mails ohne Inhalt');
+    $r = req('/postfach.php?box=mein', $jR); $r2 = req('/postfach.php', $jR);
+    t(str_contains($r['body'], 'Privat Rita') && !str_contains($r2['body'], 'Privat Rita') && user_pref($UR, 'pf_box', '') !== 'mein', 'HTTP ausgeblendet: über den Link weiter lesbar, danach wieder contact@');
+    inbox_mark($UR, $pid, true);
+    $r = req('/postfach.php?id=' . $pid, $jR); $r2 = req('/postfach.php', $jR);
+    t(str_contains($r['body'], 'Privat Rita') && !str_contains($r2['body'], 'data-pf-own>'), 'HTTP ausgeblendet: Benachrichtigungs-Link öffnet die eigene Mail, ohne Ungelesenes kein Hinweis');
+    req('/postfach.php', $jR, ['action' => 'own_box', 'hide' => '0']);
+    $r = req('/postfach.php', $jR);
+    t(preg_match('/<option value="mein"/', $r['body']) && user_pref($UR, 'pf_own_hide', '') === '0', 'HTTP: eigenes Postfach wieder in der Auswahl');
+    req('/postfach.php', $jN, ['action' => 'own_box', 'hide' => '1']);
+    t(user_pref($UN, 'pf_own_hide', '') === '', 'HTTP ohne Recht: Ausblenden wirkt nicht (das eigene Postfach bleibt)');
+    $jO = $tmp . '/jO'; req('/__testlogin2fa/' . roles_owner_id(), $jO);
+    $r = req('/postfach.php', $jO);
+    t(roles_owner_id() > 0 && !str_contains($r['body'], 'value="mein"') && str_contains($r['body'], 'contact@'), 'HTTP Besitzerin: eigenes Postfach ist von Anfang an ausgeblendet');
+    req('/postfach.php?box=info', $jR);
+
     // 🛡️ nur mail.admin (Besitzerin 2026-12-20): Team-Postfach lesen inkl. Lese-Aktionen (wie admin.mail.read), nie schreiben
     $jMA = $tmp . '/jMA'; req('/__testlogin2fa/' . $UMA, $jMA);
     $r = req('/postfach.php?box=contact&id=' . $tid, $jMA);

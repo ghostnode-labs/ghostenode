@@ -59,13 +59,17 @@ $bxRaw = $isPost ? (string)($_POST['box'] ?? '') : (string)($_GET['box'] ?? '');
 $bxRaw = preg_match('/^[a-z]{2,12}$/', $bxRaw) ? $bxRaw : '';
 $personalOnly = !$isPost && (isset($_GET['id']) || isset($_GET['antwort']) || isset($_GET['gesendet']) || isset($_GET['neu']) || in_array($_GET['ordner'] ?? '', ['filter', 'programme'], true));
 $box = ''; $teamNote = '';
+// 📮 Eigenes Postfach aus der Auswahl nehmen (Einstellung „pf_own_hide“ je Konto; Besitzerin 2026-12-26: bei ihr Standard „ausgeblendet“ – nur contact@):
+// Es bleibt getrennt und privat, neue Mails dort meldet ein kleiner Hinweis mit Link. Wirkt nur, solange ein Team-Postfach wirklich lesbar ist.
+$ownPref = $teamAny ? user_pref($uid, 'pf_own_hide', '') : '';
+$ownHide = $teamAny && $teamBoxes && ($ownPref === '1' || ($ownPref === '' && roles_is_real_owner($me))) && $teamDeny($teamBoxes[0]) === '';
 if ($teamAny) {
     $want = $bxRaw;
-    if ($want === '' && !$isPost && !$personalOnly) { $want = user_pref($uid, 'pf_box', ''); if ($want === '') $want = in_array('contact', $teamBoxes, true) ? 'contact' : ($teamBoxes[0] ?? 'mein'); }
+    if ($want === '' && !$isPost && !$personalOnly) { $want = user_pref($uid, 'pf_box', ''); if ($ownHide && $want === 'mein') $want = ''; if ($want === '') $want = in_array('contact', $teamBoxes, true) ? 'contact' : ($teamBoxes[0] ?? 'mein'); }
     if ($want !== '' && $want !== 'mein' && (in_array($want, $teamBoxes, true) || ($isPost && isset(TEAM_BOXES[$want])))) {
         if (($why = $teamDeny($want)) === '') $box = $want; else $teamNote = $why;
     }
-    if (!$isPost && $bxRaw !== '' && ($bxRaw === 'mein' || $bxRaw === $box) && user_pref($uid, 'pf_box', '') !== $bxRaw && !vo_active()) user_pref_set($uid, 'pf_box', $bxRaw);   // Wahl merken
+    if (!$isPost && $bxRaw !== '' && ($bxRaw === 'mein' || $bxRaw === $box) && !($ownHide && $bxRaw === 'mein') && user_pref($uid, 'pf_box', '') !== $bxRaw && !vo_active()) user_pref_set($uid, 'pf_box', $bxRaw);   // Wahl merken
 }
 $owner = $box !== '' ? team_box_id($box) : $uid;
 $boxAddr = $box !== '' ? team_box_address($box) : '';
@@ -93,6 +97,14 @@ if ($isPost) {
     };
     $back = 'postfach.php';
     switch ($act) {
+        case 'own_box':   // eigenes Postfach in der Auswahl zeigen/ausblenden (nur mit Team-Recht, nur das eigene Konto)
+            if (!$teamAny) { $_SESSION['pf_flash'] = ['err', 'Unbekannte Aktion.']; break; }
+            $hide = (string)($_POST['hide'] ?? '') === '1';
+            user_pref_set($uid, 'pf_own_hide', $hide ? '1' : '0');
+            if ($hide && user_pref($uid, 'pf_box', '') === 'mein') user_pref_delete($uid, 'pf_box');
+            $_SESSION['pf_flash'] = ['ok', $hide ? 'Dein eigenes Postfach steht nicht mehr in der Auswahl. Neue Mails dort zeigt ein kleiner Hinweis.' : 'Dein eigenes Postfach steht wieder in der Auswahl.'];
+            if ($hide) $bxq = '';
+            break;
         case 'unread': inbox_mark($owner, $id, false); mcow_mirror_mail($owner, $id, 'unseen'); $_SESSION['pf_flash'] = ['ok', 'Als ungelesen markiert.']; break;
         case 'read':   inbox_mark($owner, $id, true); mcow_mirror_mail($owner, $id, 'seen'); $back .= '?id=' . $id; break;
         case 'delete':   // erst Papierkorb, im Papierkorb endgültig
@@ -204,6 +216,7 @@ $addr = inbox_address($uid);
 $main = inbox_user_address($me);
 $shown = $box !== '' ? $boxAddr : (mail_enabled() ? $main : $addr);   // Adresse unten in der Ordnerleiste
 $aliases = mail_enabled() ? inbox_aliases($uid) : [];
+$ownUnread = $ownHide && $box !== '' ? inbox_counts($uid)['unread'] : 0;   // Hinweis auf das ausgeblendete eigene Postfach
 $teamUnread = $teamAny && $teamBoxes && $teamDeny($teamBoxes[0]) === '' ? team_unread_counts() : [];   // Zahlen erst mit 2FA (Konto + Anmeldung), sonst nichts aus den Team-Postfächern
 $sentBy = [];   // 📮 „Gesendet“ im Team-Postfach: wer hat geschrieben (Anzeigename)
 if ($box !== '') foreach ($sent as $r) { $sb = (int)$r['user_id']; if (!isset($sentBy[$sb])) { $su = user_load($sb); $sentBy[$sb] = $su ? user_label($su) : 'gelöschtes Konto'; } }
@@ -307,7 +320,7 @@ body.pf{padding:0;display:block}
 .pf-addr{display:flex;align-items:center;gap:6px;min-width:0}
 .pf-addr code{flex:1;min-width:0;font-size:.8rem;padding:5px 8px;border:1px solid var(--border-color);border-radius:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pf-box{display:grid;gap:6px;margin:0}.pf-box label{font-size:.8rem;color:var(--text-muted)}
-.pf-box-row{display:flex;gap:6px;align-items:center;min-width:0}.pf-box select{flex:1;min-width:0;font:inherit;font-size:.85rem;min-height:32px;padding:4px 8px;letter-spacing:0;border-radius:6px}
+.pf-one{margin:0;font-weight:700;font-size:.9rem;overflow-wrap:anywhere}.pf-box-row{display:flex;gap:6px;align-items:center;min-width:0}.pf-box select{flex:1;min-width:0;font:inherit;font-size:.85rem;min-height:32px;padding:4px 8px;letter-spacing:0;border-radius:6px}
 .pf-meter{height:6px;border-radius:3px;background:rgba(134,150,171,.25);overflow:hidden}.pf-meter span{display:block;height:100%;background:var(--accent-cyan);border-radius:3px}
 .pf-meter.hi span{background:var(--accent-gold)}
 .pf-dets{display:grid;gap:2px}.pf-grid.nxm-c2 .pf-dets{display:flex;flex-wrap:wrap;gap:4px 20px}.pf-grid.nxm-c2 .pf-dets details[open]{flex-basis:100%}
@@ -404,11 +417,15 @@ body.pf{padding:0;display:block}
     <h1 id="pf-h1">Postfach</h1>
     <?php if ($teamAny): ?>
     <form method="GET" action="postfach.php" class="pf-box" aria-label="Postfach wählen">
+        <?php if ($ownHide && $box !== '' && count($teamBoxes) === 1): ?><p class="pf-one" data-pf-one data-no-i18n><?php echo e($boxAddr); ?></p>
+        <?php else: ?>
         <label for="pf-box">Postfach</label>
         <div class="pf-box-row"><select name="box" id="pf-box" data-pf-box>
             <?php foreach ($teamBoxes as $b): $ba = team_box_address($b); $bu = (int)($teamUnread[$b] ?? 0); ?><option value="<?php echo e($b); ?>"<?php echo $box === $b ? ' selected' : ''; ?> data-no-i18n><?php echo e($ba !== '' ? $ba : $b . '@'); ?><?php echo $bu ? ' (' . $bu . ')' : ''; ?></option><?php endforeach; ?>
-            <option value="mein"<?php echo $box === '' ? ' selected' : ''; ?> data-no-i18n><?php echo e((mail_enabled() ? $main : $addr)); ?></option>
+            <?php if (!$ownHide || $box === ''): ?><option value="mein"<?php echo $box === '' ? ' selected' : ''; ?> data-no-i18n><?php echo e((mail_enabled() ? $main : $addr)); ?></option><?php endif; ?>
         </select><button class="btn btn-sm" type="submit" data-pf-box-go>Wechseln</button></div>
+        <?php endif; ?>
+        <?php if ($ownHide && $box !== '' && $ownUnread > 0): ?><p class="pf-muted" style="margin:0" data-pf-own><a href="postfach.php?box=mein">Neue Mails in deinem eigenen Postfach</a> <span class="pf-n"><?php echo $ownUnread; ?><span class="pf-sr"> ungelesen</span></span></p><?php endif; ?>
         <?php if ($teamNote !== ''): ?><p class="pf-muted pf-deny" role="note"><?php echo e($teamNote); ?></p><?php elseif ($box !== ''): ?><p class="pf-muted" style="margin:0">Team-Postfach – alle mit dem Recht sehen denselben Stand.</p><?php endif; ?>
     </form>
     <?php endif; ?>
@@ -433,6 +450,8 @@ body.pf{padding:0;display:block}
             <p>Gemeinsames Postfach für <code data-no-i18n><?php echo e($boxAddr); ?></code>: Jede Mail kommt hier genau einmal an. Gelesen, Stern, Spam und Papierkorb gelten für alle, die Team-Postfächer lesen dürfen.</p>
             <p>Antworten gehen mit dem Absender „<?php echo e(team_display_name()); ?>“ und zählen zu deiner eigenen Tagesgrenze. Senden, Löschen, Spam und das Leeren des Papierkorbs werden protokolliert.</p>
             <p>Nachrichten werden nach <?php echo INBOX_RETENTION_DAYS; ?> Tagen gelöscht, Anhänge nie gespeichert.</p>
+            <?php if ($ownHide): ?><p>Dein eigenes Postfach ist ausgeblendet und bleibt privat. <a href="postfach.php?box=mein">Eigenes Postfach öffnen</a></p>
+            <form method="POST" action="postfach.php"><input type="hidden" name="action" value="own_box"><input type="hidden" name="hide" value="0"><button class="btn btn-sm">Eigenes Postfach wieder anzeigen</button></form><?php else: ?><form method="POST" action="postfach.php"><input type="hidden" name="action" value="own_box"><input type="hidden" name="hide" value="1"><button class="btn btn-sm">Eigenes Postfach ausblenden</button></form><?php endif; ?>
         </details><?php else: ?>
         <details><summary>Über dein Postfach</summary>
         <?php if (mail_enabled()): ?>
