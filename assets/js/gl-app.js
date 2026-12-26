@@ -70,7 +70,7 @@
         return cache[src];
     }
     /** Datei des Nutzers: nur Rastergrafik (PNG, JPEG, WebP, GIF), am Inhalt geprüft – nie SVG */
-    async function userImage(file) {
+    async function userImage(file, max) {
         if (!file) return null;
         if (file.size > 8 * 1024 * 1024) throw new Error('Das Bild ist größer als 8 MB.');
         const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
@@ -78,7 +78,7 @@
         const ok = (b[0] === 0x89 && sig.slice(1, 4) === 'PNG') || (b[0] === 0xff && b[1] === 0xd8) || (sig.slice(0, 4) === 'RIFF' && sig.slice(8, 12) === 'WEBP') || sig.slice(0, 4) === 'GIF8';
         if (!ok) throw new Error('Nur PNG, JPEG, WebP oder GIF – keine SVG-Dateien.');
         const url = URL.createObjectURL(file);
-        try { return await raster(url, 1024); } finally { URL.revokeObjectURL(url); }
+        try { return await raster(url, max || 1024); } finally { URL.revokeObjectURL(url); }
     }
 
     // ---------- Bauen ----------

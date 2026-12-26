@@ -120,26 +120,26 @@ vw_mumble_ini() {   # murmur: alle Web-Sitzungen kommen von EINER Adresse (der B
     return 0
 }
 vw_apache_migrate() {   # Mikrofon NUR für community.php erlauben (vorhandene Apache-Datei; neue bekommen es aus setup_web) – idempotent, configtest + Rückbau
-    local f=$VW_APACHE_CONF snap deny='Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"'
+    local f=$VW_APACHE_CONF need="<ElseIf \"%{REQUEST_URI} == '/community.php'\">" rc=0 prog deny='Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"'
     local mic='Header always set Permissions-Policy "camera=(), microphone=(self), geolocation=(), usb=(), payment=(), browsing-topics=()"'
     local cam='Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"'
     [ -f "$f" ] || return 0
     grep -q 'microphone=(self)' "$f" && return 0
     grep -qi 'Permissions-Policy' "$f" || return 0   # keine eigene Zeile: die Webseite setzt den Kopf selbst (community.php erlaubt das Mikrofon)
-    snap=$(mktemp); cp -a "$f" "$snap"
     if grep -qx '<Else>' "$f"; then   # Aufbau mit Kamera-Ausnahme für alter18.php: ElseIf vor dem ersten <Else> einfügen
-        awk -v mic="$mic" '!d && $0 == "<Else>" { print "# Mikrofon nur auf community.php (🎙 Sprachraum, GhostVoice Web) – überall sonst weiter gesperrt"
-            print "<ElseIf \"%{REQUEST_URI} == '"'"'/community.php'"'"'\">"; print mic; print "</ElseIf>"; d = 1 } { print }' "$snap" > "$f.tmp"
+        prog='!d && $0 == "<Else>" { print "# Mikrofon nur auf community.php (🎙 Sprachraum, GhostVoice Web) – überall sonst weiter gesperrt"
+            print need; print mic; print "</ElseIf>"; d = 1 } { print }'
     elif grep -qxF "$deny" "$f"; then   # alte einzelne Zeile: kompletter Aufbau (Kamera alter18.php, Mikrofon community.php, sonst gesperrt)
-        awk -v deny="$deny" -v mic="$mic" -v cam="$cam" '$0 == deny {
-            print "<If \"%{REQUEST_URI} == '"'"'/alter18.php'"'"'\">"; print cam; print "</If>"
-            print "<ElseIf \"%{REQUEST_URI} == '"'"'/community.php'"'"'\">"; print mic; print "</ElseIf>"
-            print "<Else>"; print; print "</Else>"; next } { print }' "$snap" > "$f.tmp"
-    else rm -f "$snap"; warn "Apache: Permissions-Policy-Zeile nicht erkannt – Mikrofon für community.php nicht freigegeben (Sprachraum im Browser blockiert)."; return 1; fi
-    cat "$f.tmp" > "$f"; rm -f "$f.tmp"
-    if apachectl configtest >/dev/null 2>&1; then svc reload apache2 >/dev/null 2>&1 || true; ok "Apache: Mikrofon nur für community.php erlaubt"
-    else cat "$snap" > "$f"; rm -f "$snap"; warn "Apache: Mikrofon-Freigabe nicht übernommen (configtest schlug fehl, alter Stand ist zurück)."; return 1; fi
-    rm -f "$snap"
+        prog='$0 == deny { print "<If \"%{REQUEST_URI} == '"'"'/alter18.php'"'"'\">"; print cam; print "</If>"
+            print need; print mic; print "</ElseIf>"; print "<Else>"; print; print "</Else>"; next } { print }'
+    else warn "Apache: Permissions-Policy-Zeile nicht erkannt – Mikrofon für community.php nicht freigegeben (Sprachraum im Browser blockiert)."; return 1; fi
+    apache_conf_umbauen "$f" "$need" awk -v deny="$deny" -v mic="$mic" -v cam="$cam" -v need="$need" "$prog" || rc=$?
+    case $rc in
+        0) svc reload apache2 >/dev/null 2>&1 || true; ok "Apache: Mikrofon nur für community.php erlaubt" ;;
+        2) warn "Apache: Mikrofon-Freigabe nicht übernommen (configtest schlug fehl, alter Stand ist zurück)." ;;
+        *) warn "Apache: Mikrofon-Freigabe nicht übernommen (Datei ließ sich nicht schreiben, alter Stand bleibt)." ;;
+    esac
+    return "$rc"
 }
 vw_unit_text() {   # Inhalt der systemd-Unit (auf stdout; ohne Geheimnisse)
     cat <<EOF

@@ -51,7 +51,7 @@
     const clear = el => { el.replaceChildren(); return el; };
 
     // ---------------------------------------------------------------- Bilder (keine Emojis als Symbole)
-    const OWN = ['zurueck', 'reaktion', 'bearbeiten', 'mehr', 'schliessen', 'sperren', 'nummer', 'nummer-ok', 'nummer-neu'];
+    const OWN = ['zurueck', 'reaktion', 'bearbeiten', 'mehr', 'schliessen', 'sperren', 'nummer', 'nummer-ok', 'nummer-neu', 'bild', 'mikro', 'gruppe'];
     function icon(name, size) {
         const s = String(size || 28);
         return h('img', { class: 'gc-icon', src: 'assets/img/' + (OWN.includes(name) ? 'gchat/' : 'pages/') + name + '.svg', alt: '', width: s, height: s, 'aria-hidden': 'true' });

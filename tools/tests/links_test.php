@@ -197,6 +197,14 @@ t($get('/mein-link_1', $short)[0] === 302, 'altes Konto: direkt');
 $db->exec("UPDATE users SET created_at = '" . date('Y-m-d H:i:s') . "' WHERE id = " . $anna);
 $db->exec("UPDATE gl_links SET approved = 1 WHERE code = 'mein-link_1'");
 
+// Symbol der Ziel-Webseite: eigene Adresse, zählt nicht als Aufruf, Ziel wird dabei nicht verraten
+$hits = (int)$one("SELECT hits FROM gl_links WHERE code = 'mein-link_1'");
+foreach (['/mein-link_1?icon=1' => $short, '/l.php?c=mein-link_1&icon=1' => [], '/gibtsnicht?icon=1' => $short] as $pth => $o) {
+    [$c, $h, $b] = $get($pth, $o);
+    t($c === 200 && $h['content-type'] === 'image/svg+xml' && $h['x-content-type-options'] === 'nosniff' && str_contains($h['content-security-policy'], 'sandbox') && !isset($h['location']) && !isset($h['set-cookie']) && !str_contains($b, 'example.org'), 'Symbol-Adresse: ' . $pth);
+}
+t((int)$one("SELECT hits FROM gl_links WHERE code = 'mein-link_1'") === $hits, 'Symbol-Abruf zählt nicht');
+
 // Passwort + Bremse
 gl_create($U($owner), ['target' => 'https://example.org/pw-ziel', 'code' => 'geschuetzt', 'password' => 'sesam-oeffne']);
 t(!str_contains((string)gl_find('geschuetzt')['pass_hash'], 'sesam'), 'Passwort nur gehasht');
@@ -274,6 +282,92 @@ $get('/login?as=' . $bert, ['as' => $bert]);
 $get('/links.php', ['as' => $bert, 'csrf' => true, 'post' => ['action' => 'delete', 'id' => (int)gl_find('mit-token')['id']]]);
 t(gl_find('mit-token') !== null, 'fremder Link per Formular nicht löschbar');
 t(($get('/links.php', ['post' => ['action' => 'create', 'target' => 'https://example.org/']])[0]) !== 200 && gl_find('mein-link_1') !== null, 'Gast-POST abgelehnt');
+
+// ---------- Scanner: Artikel nachschlagen (Anbieter nur als Attrappe) ----------
+require_once $root . '/inc/modules/gl_article.php';
+require_once __DIR__ . '/_gl_art_fake.php';
+[$c, $h, $b] = $get('/links.php', ['post' => ['action' => 'article', 'kind' => 'product', 'number' => '123'], 'headers' => ['Origin: https://evil.test']]);
+t($c === 403 && str_contains($h['content-type'] ?? '', 'application/json') && (json_decode($b, true)['ok'] ?? null) === false, 'Endpunkt: fremde Herkunft abgelehnt');
+[$c, , $b] = $get('/links.php', ['post' => ['action' => 'article', 'kind' => 'product', 'number' => '123'], 'headers' => ['Origin: https://site-test.de']]);
+t($c === 400 && (json_decode($b, true)['ok'] ?? null) === false, 'Endpunkt: auch ohne Konto, ungültige Nummer → 400');
+$get('/login?as=' . $anna, ['as' => $anna]);
+t($get('/links.php', ['as' => $anna, 'post' => ['action' => 'article', 'kind' => 'product', 'number' => '123']])[0] === 403, 'Endpunkt: angemeldet nur mit CSRF-Token');
+t($get('/links.php', ['as' => $anna, 'csrf' => true, 'post' => ['action' => 'article', 'kind' => 'product', 'number' => '123']])[0] === 400, 'Endpunkt: mit Token bis zur Nummernprüfung');
+
+foreach (['reader.js' => '456a27a109cfc6019695f19de634e8aac9e92b0b984757036de467a3c4f31057', 'zxing_reader.wasm' => '98354cd653ca45dd875673c34ab4b0e995672f3eda758d6ab79a1ed8b77811f1'] as $f => $sum)
+    t(hash_file('sha256', $root . '/assets/vendor/zxing-wasm-3.1.9/' . $f) === $sum, 'Bibliothek unverändert: ' . $f);
+t(!preg_match('/\beval\(|new Function\(/', (string)file_get_contents($root . '/assets/vendor/zxing-wasm-3.1.9/reader.js')), 'Bibliothek ohne eval');
+foreach (['4006381333931' => 'product', '96385074' => 'product', '0036000291452' => 'product', '9783446254190' => 'isbn'] as $num => $k) t(gl_art_valid($k, (string)$num), 'nachschlagbar: ' . $k . ' ' . $num);
+foreach ([['product', '4006381333932'], ['product', '9783446254190'], ['product', '9771234567003'], ['product', "4006381333931\n"], ['product', '400638133393.'], ['isbn', '4006381333931'], ['isbn', '9790001012346'], ['x', '4006381333931'], ['product', '../../etc']] as [$k, $num]) t(!gl_art_valid($k, $num), 'abgelehnt: ' . $k . ' ' . json_encode($num));
+$rates = fn() => array_map('unlink', glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: []);
+$rates(); $GLOBALS['__gl_art_calls'] = [];
+$r = gl_art_lookup('product', '4006381333931', null, '198.51.100.7');
+$u0 = $GLOBALS['__gl_art_calls'][0] ?? '';
+t($r['ok'] && $r['found'] && str_starts_with($r['data']['name'], 'Test-Aufstrich') && $r['data']['allergens'] === ['Milch', 'Schalenfrüchte'] && $r['data']['categories'] === ['Brotaufstriche', 'Hazelnut spreads'] && $r['data']['nutriscore'] === 'e', 'Produkt: Angaben aufbereitet, deutscher Name zuerst');
+t(str_starts_with($u0, 'https://world.openfoodfacts.org/api/v2/product/4006381333931?product_type=all&') && !str_contains($u0, 'image') && !str_contains($u0, '198.51'), 'Abruf: fester Host, nur die Nummer, keine Bilder');
+$r2 = gl_art_lookup('product', '4006381333931', null, '198.51.100.8');
+t($r2['found'] && count($GLOBALS['__gl_art_calls']) === 1, 'zweites Mal aus dem Zwischenspeicher');
+gl_art_lookup('product', '4006381333931', null, '198.51.100.8', time() + 31 * 86400);
+t(count($GLOBALS['__gl_art_calls']) === 2, 'gefunden: nach 30 Tagen neu');
+$m = gl_art_lookup('product', '96385074', null, '198.51.100.9');
+gl_art_lookup('product', '96385074', null, '198.51.100.9');
+t($m['ok'] && !$m['found'] && count($GLOBALS['__gl_art_calls']) === 3, 'nicht gefunden: wird gemerkt');
+gl_art_lookup('product', '96385074', null, '198.51.100.9', time() + 86401);
+t(count($GLOBALS['__gl_art_calls']) === 4, '… aber nur einen Tag');
+$r = gl_art_lookup('isbn', '9783446254190', null, '198.51.100.9');
+t($r['found'] && $r['data']['title'] === 'Schnell, dein Leben : Roman' && $r['data']['author'] === 'Schenk, Sylvie' && $r['data']['year'] === '2016' && $r['data']['id'] === '1107954711', 'Buch aus der DNB-Antwort');
+t(str_starts_with(end($GLOBALS['__gl_art_calls']), 'https://services.dnb.de/sru/dnb?'), 'ISBN geht nur an die DNB');
+t(gl_art_parse_dnb('<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/passwd">]><x>&a;</x>') === null && gl_art_parse_dnb('kein xml') === null && gl_art_parse_dnb(gl_art_fake_dnb(false)) === [], 'DNB-Antwort: keine DTD, kaputt = Fehler, leer = nichts');
+t(gl_art_parse_off(['status' => 1, 'product' => ['product_name' => "a\u{202e}b\x00c", 'nutriments' => ['fat_100g' => 'viel']]])['name'] === 'a b c', 'fremde Texte: Steuer- und Richtungszeichen raus');
+$utf16 = "\xff\xfe" . mb_convert_encoding('<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x [<!ENTITY a "b">]>' . substr(gl_art_fake_dnb(true), 38), 'UTF-16LE', 'UTF-8');
+t(gl_art_parse_dnb($utf16) === null, 'DNB: UTF-16 mit DTD abgelehnt');
+t(gl_art_parse_dnb('<?xml version="1.0" encoding="ISO-8859-1"?>' . substr(gl_art_fake_dnb(true), 38)) === null, 'DNB: nur UTF-8');
+$warns = 0; set_error_handler(function () use (&$warns) { $warns++; return true; });
+$pt = gl_art_parse_off(['status' => 1, 'product' => ['product_type' => ['food'], 'product_name' => 'x']]);
+restore_error_handler();
+t($pt['type'] === 'food' && $warns === 0, 'product_type kein Text: ohne Warnung');
+// Fristen ohne neue Anfrage (Aufgabe „glcache“)
+require_once $root . '/inc/core/tasks.php';
+foreach (glob(gl_art_cache_dir() . '/*') ?: [] as $f) unlink($f);
+gl_art_cache_put('product', '1111111111116', ['found' => false, 'data' => null], time() - 90000);
+gl_art_cache_put('product', '2222222222222', ['found' => false, 'data' => null], time() - 3000);
+gl_art_cache_put('product', '3333333333338', ['found' => true, 'data' => ['name' => 'x']], time() - 29 * 86400);
+gl_art_cache_put('product', '4444444444444', ['found' => true, 'data' => ['name' => 'x']], time() - 31 * 86400);
+t(isset(TASKS['glcache']) && TASKS['glcache'][4] === true && TASKS['glcache'][3] <= 1440 && is_string(task_run('glcache')), 'Aufgabe „glcache“ (standardmäßig an, mindestens täglich)');
+$left = array_map(fn($f) => substr(basename($f), 8, 1), glob(gl_art_cache_dir() . '/*') ?: []); sort($left);
+t($left === ['2', '3'], 'Artikel: „nicht gefunden“ nach 1 Tag, „gefunden“ nach 30 Tagen gelöscht (' . implode('', $left) . ')');
+$keep = $GLOBALS['__net_http'];
+foreach (['https://evil.example.com/x', 'http://world.openfoodfacts.org/x', 'https://127.0.0.1/x', 'https://world.openfoodfacts.org.evil.de/x', 'https://world.openfoodfacts.org:8443/x'] as $i => $to) {
+    $rates(); $hops = [];
+    $GLOBALS['__net_http'] = function ($meth, $url) use (&$hops, $to) { $hops[] = $url; return ['code' => 302, 'headers' => ['location' => $to], 'body' => '']; };
+    $r = gl_art_lookup('product', '5000112637922', null, '198.51.100.10');
+    t(!$r['ok'] && $r['status'] === 502 && count($hops) === 1, 'Weiterleitung nicht verfolgt: ' . $to);
+}
+$rates(); $hops = [];
+$GLOBALS['__net_http'] = function ($meth, $url) use (&$hops) { $hops[] = $url; return count($hops) === 1 ? ['code' => 302, 'headers' => ['location' => 'https://world.openbeautyfacts.org/api/v2/product/4005808803033'], 'body' => '']
+    : ['code' => 200, 'headers' => [], 'body' => json_encode(['status' => 1, 'product' => ['product_type' => 'beauty', 'product_name' => 'Creme']])]; };
+$r = gl_art_lookup('product', '4005808803033', null, '198.51.100.10');
+t($r['ok'] && $r['found'] && $r['data']['type'] === 'beauty' && count($hops) === 2, 'Weiterleitung zur Schwester-Datenbank');
+$GLOBALS['__net_resolve'] = fn() => ['10.0.0.5']; $hops = [];
+t(!gl_art_lookup('product', '5000112637922', null, '198.51.100.11')['ok'] && !$hops, 'Anbieter löst auf interne Adresse auf: kein Abruf');
+$GLOBALS['__net_resolve'] = fn() => ['93.184.216.34'];
+$GLOBALS['__net_http'] = fn() => ['code' => 503, 'headers' => [], 'body' => '<html>'];
+t(!gl_art_lookup('product', '5000112637922', null, '198.51.100.12')['ok'] && gl_art_cache_get('product', '5000112637922', time()) === null, 'Fehler des Anbieters wird nicht gemerkt');
+$GLOBALS['__net_http'] = $keep;
+$ean = function (int $i): string { $body = '200000000' . str_pad((string)$i, 3, '0', STR_PAD_LEFT); $sum = 0; foreach (str_split(strrev($body)) as $p => $d) $sum += (int)$d * ($p % 2 ? 1 : 3); return $body . ((10 - $sum % 10) % 10); };
+$rates(); $GLOBALS['__gl_art_calls'] = []; $st = [];
+for ($i = 0; $i < 20; $i++) $st[] = gl_art_lookup('product', $ean($i), null, '198.51.100.20')['ok'];
+t(in_array(false, $st, true) && count($GLOBALS['__gl_art_calls']) <= 2 * GL_ART_FETCH_USER, 'Drosselung je Person');
+$rates(); $GLOBALS['__gl_art_calls'] = []; $st = [];
+for ($i = 20; $i < 40; $i++) $st[] = gl_art_lookup('product', $ean($i), null, '198.51.100.' . (100 + $i))['ok'];
+t(in_array(false, $st, true) && count($GLOBALS['__gl_art_calls']) <= 2 * GL_ART_FETCH_ALL['off'] && GL_ART_FETCH_ALL['off'] * 2 < 15, 'Drosselung gesamt (unter der Grenze des Anbieters)');
+$all = implode(' ', array_map('file_get_contents', glob(gl_art_cache_dir() . '/*') ?: []));
+t(!str_contains($all, '198.51.100') && !str_contains($all, 'anna'), 'Zwischenspeicher ohne Personenbezug');
+gl_art_cache_trim(time(), 3);
+t(count(glob(gl_art_cache_dir() . '/*') ?: []) === 3, 'Zwischenspeicher begrenzt');
+gl_art_cache_trim(time() + GL_ART_FOUND + 60);
+t(!glob(gl_art_cache_dir() . '/*'), 'Abgelaufenes wird gelöscht');
+unset($GLOBALS['__net_http'], $GLOBALS['__net_resolve']);
 proc_terminate($proc); proc_close($proc);
 
 // ---------- Moderation ----------

@@ -69,7 +69,17 @@ details.gl-more > summary, .gl-edit > summary { cursor: pointer; min-height: 32p
 .gl-tag.warn { border-color: var(--accent-red); color: var(--accent-red); }
 .gl-flash { border-color: var(--accent-green); overflow-wrap: anywhere; } .gl-flash.err { border-color: var(--accent-red); }
 .gl-result pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; }
-#gl-scan video { max-width: 100%; max-height: 60vh; border-radius: 8px; }
+#gl-scan video { width: 100%; max-height: 60vh; border-radius: 8px; background: #000; }
+.gl-fav { width: 20px; height: 20px; vertical-align: text-bottom; object-fit: contain; }
+.gl-dl { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: .85rem; }
+.gl-dl dt { color: var(--text-muted); }
+.gl-dl dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.gl-host { overflow-wrap: anywhere; font-size: 1rem; }
+.gl-nutri { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.gl-nutri caption { text-align: left; font-weight: 600; margin-bottom: 4px; }
+.gl-nutri th, .gl-nutri td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border-color); font-weight: 400; }
+.gl-nutri td { text-align: right; white-space: nowrap; }
+@media (max-width: 480px) { .gl-dl { grid-template-columns: minmax(0, 1fr); } .gl-dl dd { margin-bottom: 6px; } }
 #gl-printarea { display: none; }
 @media print {
     body.gl > *, body.gl .gl-wrap > * { display: none !important; }

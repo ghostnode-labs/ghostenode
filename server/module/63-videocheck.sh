@@ -165,21 +165,24 @@ vchk_write_unit() {   # vchk_write_unit DATEI TEXT → 0 = geändert
 }
 # Kamera für alter18.php in Apache erlauben (vorhandene Einrichtungen; neue bekommen es aus setup_web) – idempotent, configtest + Rückbau
 vchk_apache_migrate() {
-    local f=$VCHK_APACHE_CONF old='Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"' snap
+    local f=$VCHK_APACHE_CONF old='Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"'
     [ -f "$f" ] || return 0
     grep -q 'camera=(self)' "$f" && return 0
     # gar keine Permissions-Policy in der Apache-Datei: nichts zu tun – die Webseite setzt den Kopf selbst (alter18.php erlaubt die Kamera)
     grep -qi 'Permissions-Policy' "$f" || { ok "Apache: keine eigene Permissions-Policy – die Webseite setzt sie selbst (Kamera auf alter18.php erlaubt)"; return 0; }
     grep -qxF "$old" "$f" || { warn "Apache: Permissions-Policy-Zeile nicht gefunden – Kamera für alter18.php nicht freigegeben (Video-Hilfe im Browser blockiert)."; return 1; }
-    snap=$(mktemp); cp -a "$f" "$snap"
-    awk -v old="$old" '$0 == old {
+    local need="<If \"%{REQUEST_URI} == '/alter18.php'\">" rc=0
+    apache_conf_umbauen "$f" "$need" awk -v old="$old" -v need="$need" '$0 == old {
         print "# Kamera nur auf alter18.php (🎥 Video-Hilfe der 18+-Prüfung, inc/modules/videocheck.php) – überall sonst weiter gesperrt"
-        print "<If \"%{REQUEST_URI} == '"'"'/alter18.php'"'"'\">"
+        print need
         print "Header always set Permissions-Policy \"camera=(self), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()\""
-        print "</If>"; print "<Else>"; print; print "</Else>"; next } { print }' "$snap" > "$f.tmp" && cat "$f.tmp" > "$f"; rm -f "$f.tmp"
-    if apachectl configtest >/dev/null 2>&1; then svc reload apache2 >/dev/null 2>&1 || true; ok "Apache: Kamera nur für alter18.php erlaubt"
-    else cat "$snap" > "$f"; warn "Apache: Kamera-Freigabe für alter18.php nicht übernommen (configtest schlug fehl, alter Stand ist zurück)."; rm -f "$snap"; return 1; fi
-    rm -f "$snap"
+        print "</If>"; print "<Else>"; print; print "</Else>"; next } { print }' || rc=$?
+    case $rc in
+        0) svc reload apache2 >/dev/null 2>&1 || true; ok "Apache: Kamera nur für alter18.php erlaubt" ;;
+        2) warn "Apache: Kamera-Freigabe für alter18.php nicht übernommen (configtest schlug fehl, alter Stand ist zurück)." ;;
+        *) warn "Apache: Kamera-Freigabe für alter18.php nicht übernommen (Datei ließ sich nicht schreiben, alter Stand bleibt)." ;;
+    esac
+    return "$rc"
 }
 VCHK_PING_PY='import socket, sys, json
 s = socket.socket(socket.AF_UNIX); s.settimeout(90)

@@ -28,6 +28,9 @@ const ER_DM_REASONS = ['minor' => 'Verdacht auf Minderjährige', 'harass' => 'Be
 const ER_DM_MSGS = 20;      // höchstens so viele Nachrichten je Meldung
 const ER_DM_TEXT = 4000;    // Zeichen je Nachricht (wie das Eingabefeld des Chats)
 const ER_DM_NOTE = 300;
+/** Bilder und Sprachnachrichten: gespeichert wird nur, DASS es sie gab – nie Inhalt, Beschreibung oder Schlüssel (der Text steht hier fest) */
+const ER_DM_MEDIA = ['img' => '[Bild, nicht übertragen]', 'voice' => '[Sprachnachricht, nicht übertragen]'];
+const ER_DM_CAPTION = 'Text dazu: ';   // Bildbeschreibung bzw. Text zu einem Medium
 const ER_NOTICE = 'Nicht bestätigt – der Text stammt von der meldenden Person und kann gefälscht sein';
 const ER_MSG_UNVERIFIED = 'Gemeldet – als „nicht bestätigt“. Die Webseite konnte den Inhalt nicht prüfen; das Team sieht diesen Hinweis.';
 const ER_MSG_UNVERIFIED_PHOTO = 'Gemeldet – als „nicht bestätigt“. Die Webseite konnte das Bild nicht prüfen und speichert es deshalb nicht; das Team sieht nur den Verweis auf das Bild im Album und deine Begründung.';
@@ -325,10 +328,15 @@ function er_dm_messages($in): array {
     $out = [];
     foreach ($in as $m) {
         if (!is_array($m) || !in_array($m['from'] ?? null, ['me', 'them'], true) || !is_int($m['at'] ?? null) || $m['at'] < 0 || !is_string($m['text'] ?? null)) throw $bad('Meldung ungültig.');
+        $kind = $m['kind'] ?? '';
+        if ($kind !== '' && !(is_string($kind) && isset(ER_DM_MEDIA[$kind]))) throw $bad('Meldung ungültig.');
         if (strlen($m['text']) > ER_DM_TEXT * 8) throw $bad('Eine Nachricht ist zu lang.');
         $text = er_dm_clean($m['text']);
-        if ($text === '' || mb_strlen($text) > ER_DM_TEXT) throw $bad($text === '' ? 'Meldung ungültig.' : 'Eine Nachricht ist zu lang.');
-        $out[] = ['at' => $m['at'], 'from' => $m['from'], 'text' => $text];
+        if (mb_strlen($text) > ER_DM_TEXT) throw $bad('Eine Nachricht ist zu lang.');
+        // Medien: der Platzhalter kommt von hier, dazu nur der geschriebene Text (Bildbeschreibung) – nie das Bild, die Aufnahme oder Schlüssel
+        if ($kind !== '') $text = ER_DM_MEDIA[$kind] . ($text !== '' ? "\n" . ER_DM_CAPTION . $text : '');
+        if ($text === '') throw $bad('Meldung ungültig.');
+        $out[] = ['at' => $m['at'], 'from' => $m['from'], 'text' => $text] + ($kind !== '' ? ['kind' => $kind] : []) + (($m['group'] ?? false) === true ? ['group' => true] : []);
     }
     if (!in_array('them', array_column($out, 'from'), true)) throw $bad('Wähle mindestens eine Nachricht der anderen Person aus.');
     return $out;

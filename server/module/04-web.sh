@@ -3,6 +3,24 @@
 # GhostNode – Modul gn-web: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
 # >>> gn-web (Webseite: Apache/nginx vorne, Server-Blöcke, Reverse-Proxy je Dienst – Tests: tools/tests/basis_root_test.sh)
+# Vorhandene Apache-Datei sicher umbauen (Kamera-/Mikrofon-Ausnahmen): apache_conf_umbauen DATEI PFLICHTZEILE BEFEHL…
+# BEFEHL bekommt als letztes Argument eine Kopie der Datei und schreibt den neuen Stand auf stdout. Übernommen wird er nur, wenn alles
+# geklappt hat, er nicht leer ist, die Pflichtzeile enthält und nicht kürzer ist; ersetzt wird per mv im selben Ordner (Rechte/Besitzer
+# bleiben). 0 = übernommen, 1 = nicht geschrieben (alter Stand unberührt), 2 = configtest fehlgeschlagen (alter Stand zurück).
+apache_conf_umbauen() {
+    local f=$1 need=$2 alt neu; shift 2
+    alt=$(mktemp "$f.alt.XXXXXX") || return 1
+    neu=$(mktemp "$f.neu.XXXXXX") || { rm -f "$alt"; return 1; }
+    if ! { cp -a "$f" "$alt" && cp -a "$f" "$neu" && "$@" "$alt" > "$neu" && [ -s "$neu" ] && grep -qxF -- "$need" "$neu" \
+            && [ "$(wc -l < "$neu")" -ge "$(wc -l < "$alt")" ] && mv -f "$neu" "$f"; }; then
+        rm -f "$alt" "$neu"; return 1
+    fi
+    if ! apachectl configtest >/dev/null 2>&1; then
+        mv -f "$alt" "$f" || warn "Apache: alter Stand ließ sich nicht zurücklegen – er liegt in $alt"
+        return 2
+    fi
+    rm -f "$alt"
+}
 setup_web() {
     # Bot-Dashboard-Anmeldung über die Webseite (botdash.php): gemeinsamer Schlüssel, automatisch auf beiden Seiten
     local GN_BOT_SSO_SECRET="${BOT_SSO_SECRET:-}" GN_BOT_SSO_URL="https://${BOT_HOST:-discord.$DOMAIN}" GN_LIVE_SECRET="${LIVE_SECRET:-}"

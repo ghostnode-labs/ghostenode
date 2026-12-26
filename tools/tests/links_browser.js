@@ -168,7 +168,7 @@ const t = (ok, name) => { n++; if (!ok) fails++; if (!ok || process.env.VERBOSE)
         t((await page.textContent('#gl-msg')).includes('Keine gültige'), 'kaputte Vorlagen-Datei abgelehnt');
         await page.setInputFiles('#gl-style input[type=file] >> nth=0', { name: 'x.svg', mimeType: 'image/png', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') }).catch(() => {});
         await page.click('[data-gl-tab=scan]');
-        t(await page.isVisible('#gl-scan .gl-note'), 'Scanner: ohne BarcodeDetector klare Meldung');
+        t(await page.isVisible('#gl-cam-start') && await page.isVisible('#gl-scan-manual'), 'Scanner: Kamera-Knopf und Eingabe auch ohne BarcodeDetector');   // Dekodieren: links_scan_browser.js
         await page.click('[data-gl-tab=history]');
         t((await page.locator('#gl-history li').count()) >= 1, 'Verlauf zeigt Einträge');
 

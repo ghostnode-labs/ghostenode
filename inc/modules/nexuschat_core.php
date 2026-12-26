@@ -12,6 +12,7 @@
  *            Zustellung – auch wenn beide gleichzeitig ankommen. Nach einer eindeutigen Fehlerantwort gilt für die nächste Sendung eine neue Nummer.
  *            409 „rueckgespult“ {seq} = kleinere Nummer oder dieselbe mit anderem Inhalt (alter oder kopierter Stand): nichts zugestellt.
  *            Sitzungen verwerfen und neu verschlüsseln; weiter geht es mit neuer Instanz-Kennung + publish reset oder mit einer Nummer über seq.
+ *            Sendungen, die NUR flüchtige Einträge (eph) enthalten, brauchen keine seq und verbrauchen keine.
  *            Browser: {ok, miss: [Geräte, die es nicht (mehr) gibt]}; Body über CH_BODY_MAX Zeichen → 400 „long“, nichts zugestellt.
  *   publish  reset (neue Instanz-Kennung) löscht die alten Einmal-Schlüssel und stellt den Zähler auf 0 → weiter ab 1. Dieselbe Anfrage darf beliebig
  *            wiederholt werden: mit schon gespeicherter Instanz-Kennung wird nichts mehr zurückgesetzt. opk.id steigt immer: Nummern, die der Server
@@ -31,6 +32,13 @@ class CcError extends NxError {
 
 function ch_db(): PDO { return db_get('vrchat'); }
 function ch_key(string $b64): string { $r = base64_decode($b64, true); if ($r === false || strlen($r) !== 32) throw new NxError('Schlüssel ungültig.'); return $r; }
+/** öffentlicher X25519-Schlüssel: Punkte kleiner Ordnung (z. B. lauter Nullen) ergeben immer dasselbe Geheimnis – libsodium lehnt sie ab.
+ *  Ein echt erzeugter Schlüssel ist nie so einer; wer damit scheitert, bräche nur beim Absender die Verschlüsselung. */
+function ch_x25519(string $b64): string {
+    $r = ch_key($b64);
+    try { sodium_crypto_scalarmult(random_bytes(32), $r); } catch (SodiumException $e) { throw new NxError('Schlüssel ungültig.'); }
+    return $r;
+}
 const CH_SHARED_TTL = 86400;      // „geteiltes Gerät“ im Browser: nach 24 h weg
 const CH_OPK_MAX = 200;           // gespeicherte Einmal-Schlüssel je Gerät (die App legt höchstens 90 an)
 const CH_APP_DEVICES = 10;
@@ -270,9 +278,9 @@ function ch_action(array $acc, string $a, array $in): array {
     $db = ch_db();
     switch ($a) {
         case 'publish': {
-            $ikd = ch_key((string)($in['ik_dh'] ?? '')); $iks = ch_key((string)($in['ik_sig'] ?? ''));
+            $ikd = ch_x25519((string)($in['ik_dh'] ?? '')); $iks = ch_key((string)($in['ik_sig'] ?? ''));
             $spk = (array)($in['spk'] ?? []);
-            $sp = ch_key((string)($spk['pub'] ?? '')); $sig = base64_decode((string)($spk['sig'] ?? ''), true);
+            $sp = ch_x25519((string)($spk['pub'] ?? '')); $sig = base64_decode((string)($spk['sig'] ?? ''), true);
             if ($sig === false || strlen($sig) !== 64 || !sodium_crypto_sign_verify_detached($sig, 'spk' . $sp . $ikd, $iks)) throw new NxError('Signatur des Pre-Keys ungültig.');
             $dev = substr(hash('sha256', $iks), 0, 16);
             $web = $acc['_web'] ?? null;
@@ -284,8 +292,11 @@ function ch_action(array $acc, string $a, array $in): array {
             // Einmal-Schlüssel vorher lesen; ein ungültiger bricht ab, die davor zählen (App wie bisher: das Gerät ist trotzdem angemeldet)
             $opks = []; $opkErr = null;
             foreach (array_slice((array)($in['opks'] ?? []), 0, 100) as $o) {
-                try { $opks[] = [(int)($o['id'] ?? 0), base64_encode(ch_key((string)($o['pub'] ?? '')))]; }
+                try { ch_key((string)($o['pub'] ?? '')); }
                 catch (NxError $e) { $opkErr = $e; break; }
+                // unbrauchbarer Punkt: nur diesen Schlüssel nicht speichern (kein Fehler für die App), der Browser bekommt ihn zurückgemeldet
+                try { $opks[] = [(int)($o['id'] ?? 0), base64_encode(ch_x25519((string)($o['pub'] ?? '')))]; }
+                catch (NxError $e) { if ($web) $opkErr = $e; continue; }
                 if ($web && (!is_int($o['id'] ?? null) || $o['id'] < 1)) $opkErr = new CcError(400, 'Einmal-Schlüssel ungültig.', 'opks');
             }
             if ($web) { if ($opkErr) throw $opkErr; usort($opks, fn($x, $y) => $x[0] <=> $y[0]); }
@@ -419,7 +430,7 @@ function ch_action(array $acc, string $a, array $in): array {
             // Fremde Einmal-Schlüssel nicht leerziehen lassen. Die App bekommt danach weiter Pakete, nur ohne Einmal-Schlüssel (wie bei leerem Vorrat) – Senden scheitert nie daran
             $web = $acc['_web'] ?? null;
             $over = $uid !== strtolower((string)$acc['vrc_id']) && ch_over($db, $web ? 'bundles' : 'bundles_app', $acc['vrc_id'] . '|' . $uid, CH_BUNDLES_PER_HOUR, 3600);
-            if ($over && $web) throw new CcError(429, 'Zu viele Anfragen für diese Person – später noch einmal.', 'rate');
+            if ($over && $web) throw new CcError(429, 'Zu viele Anfragen für diese Person – später noch einmal.', 'rate', ['limit' => 'bundles']);
             $skip = array_map('strval', (array)($in['skip'] ?? []));
             $wantSig = !empty($in['sig']);   // Abfragender kann signal-v1
             $res = [];
@@ -443,7 +454,10 @@ function ch_action(array $acc, string $a, array $in): array {
             $sentHour = (int)$n->fetchColumn(); $n->closeCursor();
             if ($sentHour > 3000) throw empty($acc['_web']) ? new NxError('Zu viele Nachrichten – kurz Pause.') : new CcError(429, 'Zu viele Nachrichten – kurz Pause.', 'rate');
             // Sendezähler (Browser immer, sonst freiwillig): ein zurückgespielter Stand würde Schlüssel und Nonce noch einmal benutzen
-            $seq = $in['seq'] ?? null; $useSeq = $seq !== null || !empty($acc['_web']);
+            // Ausnahme: nur flüchtige Pakete („schreibt gerade …“) tragen eigene Zufallsschlüssel, nie den Ratchet, und zählen nicht mit – sonst
+            // käme ein Tipp-Hinweis zwischen eine Sendung und ihre Wiederholung und der Server meldete fälschlich „rueckgespult“
+            $allEph = !array_filter($msgs, fn($m) => empty($m['eph']));
+            $seq = $in['seq'] ?? null; $useSeq = !$allEph && ($seq !== null || !empty($acc['_web']));
             if ($useSeq && (!is_int($seq) || $seq < 1)) throw new CcError(400, 'Sendezähler fehlt.', 'seq');
             $chk = $db->prepare('SELECT * FROM chat_devices WHERE device_id = ? AND vrc_id = ?');
             $ins = $db->prepare('INSERT INTO chat_inbox (to_device, to_uid, from_uid, from_device, body, created) VALUES (?, ?, ?, ?, ?, ?)');

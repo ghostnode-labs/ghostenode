@@ -52,6 +52,8 @@ $view = $short ? (string)($_SERVER['GN_LINKS_VIEW'] ?? '') : (isset($_GET['melde
 $code = $short ? (string)($_SERVER['GN_LINKS_CODE'] ?? '') : ($q('w') !== '' ? $q('w') : $q('c'));
 $preview = $short ? (string)($_SERVER['GN_LINKS_PLUS'] ?? '') === '+' : $q('p') === '1';
 $code = strtolower($code);
+// Symbol der Ziel-Webseite (nur aus dem Zwischenspeicher, zählt nicht als Aufruf)
+if ($code !== '' && $q('icon') === '1') { require_once __DIR__ . '/inc/modules/gl_favicon.php'; gl_fav_send($code); }
 $gate = !$short && $q('w') !== '';
 // Formular „Melden“: „no-referrer“ ließe den Browser „Origin: null“ senden – die Herkunftsprüfung unten braucht die echte Adresse (nur an uns selbst)
 if ($view === 'melden') header('Referrer-Policy: same-origin');
@@ -76,7 +78,7 @@ if ($view === 'melden') {
         . '<label class="hp" aria-hidden="true">Webseite (leer lassen)<input type="text" name="website" tabindex="-1" autocomplete="off"></label><button type="submit">Meldung senden</button></form>');
 }
 if ($code === '') {
-    $page(200, 'GhostLinks', '<h1>GhostLinks</h1><p>Kurzlinks mit QR-Code – ein Dienst von GhostNode.</p><p><a class="btn" href="' . $h($site) . '/links.php">Zur Webseite</a> <a href="' . $h($short ? '/_melden' : $self . '?melden=1') . '">Link melden</a></p>');
+    $page(200, 'GhostLinks', '<h1>GhostLinks</h1><p>Kurzlinks mit QR-Code – ein Dienst von GhostNode.</p><p>Für den Inhalt der verlinkten Seiten sind deren Betreiber verantwortlich, nicht GhostNode (ausgenommen Links, die GhostNode selbst setzt). Rechtswidrige Ziele bitte melden, wir sperren sie.</p><p><a class="btn" href="' . $h($site) . '/links.php">Zur Webseite</a> <a href="' . $h($short ? '/_melden' : $self . '?melden=1') . '">Link melden</a></p>');
 }
 
 // ---------- Kurzlink ----------
@@ -134,9 +136,12 @@ if ($preview || ($isNew && !($locked && $limited))) {
     $direct = $locked || $limited || $isNew;
     if ($direct && !$head && !gl_count($r, $kind, $mark)) $none('gone');
     $weiter = '<a class="btn" rel="noreferrer noopener" href="' . $h($direct ? $r['target'] : $path) . '">Zum Ziel</a>';
+    require_once __DIR__ . '/inc/modules/gl_favicon.php';
+    if (gl_fav_target($r)) $weiter = '<img class="fav" src="' . $h($short ? '/' . $code . '?icon=1' : $self . '?c=' . rawurlencode($code) . '&icon=1') . '" alt="" width="32" height="32"> ' . $weiter;
     $page(200, 'Vorschau', '<h1>Wohin führt dieser Link?</h1><p class="url">' . $h($r['target']) . '</p>'
         . ($isNew ? '<p>Dieser Link ist neu und zeigt deshalb zuerst sein Ziel. Öffne ihn nur, wenn du ihn erwartet hast.</p>' : '')
-        . '<p>' . $weiter . ' <a href="' . $h($melden) . '">Link melden</a></p>');
+        . '<p>' . $weiter . ' <a href="' . $h($melden) . '">Link melden</a></p>'
+        . '<p>Für den Inhalt der verlinkten Seite ist deren Betreiber verantwortlich, nicht GhostNode (ausgenommen Links, die GhostNode selbst setzt).</p>');
 }
 if (!$head && !gl_count($r, $kind, $mark)) $none('gone');
 header('Location: ' . $r['target'], true, $post ? 303 : 302);

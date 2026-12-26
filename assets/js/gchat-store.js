@@ -27,7 +27,7 @@
  *
  *   store.tx(async t => …)  EINE Änderung: läuft unter der Konto-Sperre, liest frisch, schreibt am Ende ALLES in EINER Transaktion.
  *       t.get(ablage, id) · t.has(ablage, id) · t.list(ablage, präfix?) → [{ id, at, value }] · t.put(ablage, id, wert, at?) · t.del(ablage, id)
- *       t.bumpTrust() · t.nextSeq() → Sendezähler · t.outbox({ to, device, body, … }) → id · t.inbox({ type, from, device, data }) → id
+ *       t.bumpTrust() · t.nextSeq() → Sendezähler · t.outbox({ to, device, body, msgs?: [≤ 50 { to, device, body }], … }) → id · t.inbox({ type, from, device, data }) → id
  *       t.seen(hash) → bool · t.markSeen(hash) · t.message(conv, { id, at, … }) · t.delMessage(conv, msg)
  *       t.hello(person, gerät, abstandMs?) · t.hellos() → [{ person, device, at }] · t.helloDone(person, gerät)
  *       t.dropSessions(person?) → { peers, outbox }   Sitzungen verwerfen („rueckgespult“, Wieder-Annehmen): merkt je Gerät ein „hello“ vor und
@@ -79,7 +79,7 @@
     const WAIT_MS = 60000;
     const LOADED = Date.now();   // Seite geladen = die Kennung war spätestens jetzt vom Server bestätigt (bfcache: bleibt alt, das ist gewollt)
     const KV_BACKUP = /^(rc_read:|al_)/;
-    const KEEP = ['msg', 'mid', 'lines', 'unread', 'readsent', 'seen', 'held', 'heldinfo'];   // darf ein neues Gerät desselben Kontos übernehmen
+    const KEEP = ['msg', 'mid', 'lines', 'unread', 'readsent', 'seen', 'held', 'heldinfo', 'grp', 'gpeer', 'gpend', 'gkey', 'gnote', 'gleft', 'gwait', 'delmark'];   // darf ein neues Gerät desselben Kontos übernehmen
 
     const TEXT = {
         locked: 'Der verschlüsselte Chat ist gesperrt.',
@@ -456,7 +456,9 @@
                 },
                 async outbox(entry) {
                     if (!entry || typeof entry.to !== 'string' || typeof entry.device !== 'string' || typeof entry.body !== 'string') throw fail('args');
-                    if (entry.body.length > BODY_MAX) throw fail('long');
+                    // Gruppen: mehrere Empfänger in einer Sendung
+                    if (entry.msgs !== undefined && !(Array.isArray(entry.msgs) && entry.msgs.length && entry.msgs.length <= 50 && entry.msgs.every(m => m && typeof m.to === 'string' && typeof m.device === 'string' && typeof m.body === 'string'))) throw fail('args');
+                    if (entry.body.length > BODY_MAX || (entry.msgs || []).some(m => m.body.length > BODY_MAX)) throw fail('long');
                     const id = pad(await t._count('out'), 16);
                     t.put('outbox', id, entry);
                     return id;

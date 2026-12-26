@@ -34,7 +34,7 @@ t('Jeder Text der Oberfläche und der Module steht im gebauten Wörterbuch (asse
         for (const m of s.matchAll(/\bT\(\s*'((?:[^'\\]|\\.)*)'/g)) keys.add(m[1]);
         for (const m of s.matchAll(/\bT\([^'()]*\?\s*'((?:[^'\\]|\\.)*)'\s*:\s*'((?:[^'\\]|\\.)*)'\)/g)) { keys.add(m[1]); keys.add(m[2]); }
     }
-    for (const m of ['gchat-core.js', 'gchat-backup.js', 'gchat-store.js', 'gchat-pair.js']) {
+    for (const m of ['gchat-core.js', 'gchat-backup.js', 'gchat-store.js', 'gchat-pair.js', 'gchat-media.js', 'gchat-groups.js']) {
         if (!fs.existsSync(path.join(JS, m))) continue;
         for (const v of Object.values(require(path.join(JS, m)).TEXT)) keys.add(v);
     }

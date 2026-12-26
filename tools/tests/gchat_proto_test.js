@@ -12,7 +12,7 @@ const chat = require('./gchat_proto_chat.js');
 
 const COUNT = 600;
 // Prüfsumme der gemeinsamen Vektoren – dieselbe steht in der App (apps/vrc-nexus/tests/e2e-vectors.test.js)
-const SHA256 = 'c2df571b017a1b4286bb8a12f4d8d0499af7bbf3eb0b2e50c0008f4de6f2f481';
+const SHA256 = 'eaf91ef2f9de28c21c99a610d21d7d334c0bb4a86a20d3bdcdadc115117e471c';
 const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'chat-e2e', 'vectors.json'));
 const out = console.log.bind(console);
 const noisy = [];

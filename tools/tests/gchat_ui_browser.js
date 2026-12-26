@@ -594,7 +594,7 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
                     if (!(await p.locator('.gc-composer').isVisible())) await openConv(p, B);
                     await waitText(p, 'Kommst du heute');
                     await p.locator('.gc-composer textarea').fill('Ja, gern. Ich bin ab 20 Uhr da.');
-                    await p.getByRole('button', { name: 'Senden' }).click();
+                    await p.getByRole('button', { name: 'Senden', exact: true }).click();
                     await waitText(p, 'ab 20 Uhr').catch(async e => { throw new Error('nicht sichtbar, ' + w + '/' + theme + ': ' + (await p.locator('#gchat').innerText()).replace(/\n/g, ' ').slice(0, 900)); });
                     let got;
                     for (let i = 0; i < 20 && !got; i++) { await p.waitForTimeout(300); await peer.sync(); got = (await peer.store.history(me)).filter(m => !m.me && !m.sys).pop(); }

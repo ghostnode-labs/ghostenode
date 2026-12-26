@@ -213,6 +213,7 @@
                 check(T('Helles Thema „Warm“'), K.theme() === 'warm', on => K.setTheme(on ? 'warm' : 'ghostnode'))),
             card('m', T('Privatsphäre'),
                 check(T('Lesebestätigungen senden'), ctx.prefs.receipts, on => { ctx.prefs.receipts = on; ctx.savePrefs(); }, T('Die andere Person sieht dann, dass du gelesen hast.')),
+                check(T('„… schreibt gerade“ zeigen'), ctx.prefs.typing !== false, on => { ctx.prefs.typing = on; ctx.savePrefs(); }, T('Gilt für beide Richtungen. Der Server sieht dabei, wer wem gerade schreibt. Die App zeigt das noch nicht.')),
                 button(T('Verlauf vor dem Löschen schützen'), async () => { const ok = await root.GChatStore.persist(); K.info(T('Speicher'), [ok ? T('Der Browser behält die Daten.') : T('Der Browser hat abgelehnt. Mit einer Sicherung bist du trotzdem geschützt.')]); })),
             card('m', T('Sperren und abmelden'),
                 h('p', {}, T('Sperren blendet die Nachrichten in allen Tabs aus. Abmelden beendet auch die Anmeldung auf dieser Adresse.')),

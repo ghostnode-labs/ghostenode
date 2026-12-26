@@ -18,6 +18,7 @@ const GCC_REQ_PER_MIN = 240;
 const GCC_FRESH = 600;                         // so lange gilt eine Anmeldung als „frisch“ (App-Gerät aus dem Browser entfernen)
 /** größte JSON-Anfrage je Aktion (sonst 1 MB): Anhang 7 MB, gemeldetes Album-Bild (Klartext) bzw. Sicherung 2 MB als Base64 */
 const GCC_BODY_MAX = ['blob_put' => 10 * 1048576, 'album_report' => 18 * 1048576, 'backup_put' => 4 * 1048576];
+const GCC_BLOB_PER_HOUR = 120;                 // Bilder und Sprachnachrichten je Konto aus dem Browser (dazu 200 MB je Tag im Briefkasten-Kern)
 const GCC_BACKUP_MAX = 2097152;                // Byte (entschlüsselt aus Base64); Spalte: TEXT → unter MySQL MEDIUMTEXT
 const GCC_BACKUP_COUNT = 4;
 const GCC_BACKUP_PUT_PER_DAY = 60;
@@ -99,6 +100,7 @@ function gcc_web_action(array $acc, string $a, array $in): array {
     if (in_array($a, ['blob_put', 'blob_get'], true) && nx_panic_on()) throw new CcError(503, 'Not-Aus: Bilder und Sprachnachrichten sind gerade gesperrt.', 'panic');
     $db = ch_db();
     ch_sweep($db);
+    if ($a === 'blob_put' && ch_over($db, 'blob_web', (string)$acc['vrc_id'], GCC_BLOB_PER_HOUR, 3600)) throw new CcError(429, 'Zu viele Bilder und Sprachnachrichten – später noch einmal.', 'rate');
     switch ($a) {
         case 'state': return gcc_state($db, $acc);
         case 'backup_list': return ['items' => gcc_backup_list($db, $web['uid'], (string)$acc['vrc_id'])];
