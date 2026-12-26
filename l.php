@@ -76,7 +76,7 @@ if ($view === 'melden') {
         . '<label class="hp" aria-hidden="true">Webseite (leer lassen)<input type="text" name="website" tabindex="-1" autocomplete="off"></label><button type="submit">Meldung senden</button></form>');
 }
 if ($code === '') {
-    $page(200, 'GhostLinks', '<h1>GhostLinks</h1><p>Kurzlinks mit QR-Code – ein Dienst von GhostNode.</p><p>Für den Inhalt der verlinkten Seiten sind deren Betreiber verantwortlich, nicht GhostNode. Rechtswidrige Ziele bitte melden, wir sperren sie.</p><p><a class="btn" href="' . $h($site) . '/links.php">Zur Webseite</a> <a href="' . $h($short ? '/_melden' : $self . '?melden=1') . '">Link melden</a></p>');
+    $page(200, 'GhostLinks', '<h1>GhostLinks</h1><p>Kurzlinks mit QR-Code – ein Dienst von GhostNode.</p><p>Für den Inhalt der verlinkten Seiten sind deren Betreiber verantwortlich, nicht GhostNode (ausgenommen Links, die GhostNode selbst setzt). Rechtswidrige Ziele bitte melden, wir sperren sie.</p><p><a class="btn" href="' . $h($site) . '/links.php">Zur Webseite</a> <a href="' . $h($short ? '/_melden' : $self . '?melden=1') . '">Link melden</a></p>');
 }
 
 // ---------- Kurzlink ----------
@@ -137,7 +137,7 @@ if ($preview || ($isNew && !($locked && $limited))) {
     $page(200, 'Vorschau', '<h1>Wohin führt dieser Link?</h1><p class="url">' . $h($r['target']) . '</p>'
         . ($isNew ? '<p>Dieser Link ist neu und zeigt deshalb zuerst sein Ziel. Öffne ihn nur, wenn du ihn erwartet hast.</p>' : '')
         . '<p>' . $weiter . ' <a href="' . $h($melden) . '">Link melden</a></p>'
-        . '<p>Für den Inhalt der verlinkten Seite ist deren Betreiber verantwortlich, nicht GhostNode.</p>');
+        . '<p>Für den Inhalt der verlinkten Seite ist deren Betreiber verantwortlich, nicht GhostNode (ausgenommen Links, die GhostNode selbst setzt).</p>');
 }
 if (!$head && !gl_count($r, $kind, $mark)) $none('gone');
 header('Location: ' . $r['target'], true, $post ? 303 : 302);

@@ -297,7 +297,7 @@ $ownCards = function (string $pos) use ($own, $pv): void {
                 <li>Beim Aufruf eines Kurzlinks setzen wir <b>keine Cookies</b> und speichern <b>keine IP-Adresse</b> in der Datenbank. Gezählt wird nur je Tag und Geräteart. Die Kurz-Domain schreibt kein Zugriffsprotokoll; das Ziel erfährt nicht, von welcher Seite du kommst.</li>
                 <li>Gegen Missbrauch: Ein kurzzeitiger Zähler mit einer Prüfsumme der IP-Adresse bremst Passwort-Versuche und Meldungen; massenhafte Aufrufe von einem Anschluss begrenzt der Server im Arbeitsspeicher (Art. 6 Abs. 1 lit. f DSGVO). Melden geht ohne Konto.</li>
                 <li>GhostNode ruft Ziele nicht ab. Links, die nur nach einer Altersprüfung öffnen, leiten erst auf der GhostNode-Webseite weiter.</li>
-                <li>Für die Inhalte der verlinkten Seiten ist deren Betreiber verantwortlich, nicht GhostNode. Wir machen sie uns nicht zu eigen und prüfen sie nicht vorab. Erfahren wir von rechtswidrigen Inhalten, sperren wir den Link. Auf der verlinkten Seite gilt deren eigene Datenschutzerklärung.</li>
+                <li>Kurzlinks legen Mitglieder an. Für die Inhalte der verlinkten Seiten ist deren Betreiber verantwortlich, nicht GhostNode; ausgenommen sind Links, die GhostNode selbst setzt. Wir machen sie uns nicht zu eigen und prüfen sie nicht vorab. Erfahren wir von rechtswidrigen Inhalten, sperren wir den Link. Auf der verlinkten Seite gilt deren eigene Datenschutzerklärung.</li>
             </ul>
         </section>
 
