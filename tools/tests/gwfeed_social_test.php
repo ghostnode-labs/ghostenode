@@ -636,7 +636,7 @@ $db->exec("UPDATE gwf_evidence SET due = 12345"); $db->exec("UPDATE gwf_evidence
 $db->exec('DROP TABLE gwf_released'); set_setting('gwf_schema', '10');
 $mig = $tmp . '/mig.php'; file_put_contents($mig, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(' . var_export(json_encode($GLOBALS['__db_cfg'] ?? null), true) . ', true); if ($c) $GLOBALS["__db_cfg"] = $c; require ' . var_export($root . '/inc/core/pages.php', true) . '; require ' . var_export($root . '/inc/modules/gwfeed.php', true) . '; gwf_schema(); echo setting("gwf_schema", "0");');
 $out = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($mig));
-t($out === '11' && (int)gwf_evidence_row('comm', $O1)['due'] === 0 && (int)gwf_evidence_row('comm', $O2)['due'] === 12345, 'Stand 11: unbestätigte Fristen auf 0, mit Behördenvermerk unverändert');
+t($out === '12' && (int)gwf_evidence_row('comm', $O1)['due'] === 0 && (int)gwf_evidence_row('comm', $O2)['due'] === 12345, 'Stand 11: unbestätigte Fristen auf 0, mit Behördenvermerk unverändert');
 // M1: „unverändert“ aus ungekürztem, unmaskiertem Text und Bild-Nummern
 $p = fn(string $check, array $ids, array $more = []) => $more + ['id' => '1001', 'sub' => (string)$B, 'at' => 1, 'user' => 'konto', 'name' => 'n', 'text' => mb_substr($check, 0, 1000), 'check' => $check,
     'media' => array_map(fn($i) => ['path' => '/gn/m/' . $i . '/f/small/1700000000/7/' . str_repeat('A', 43)], $ids), 'video' => false];
@@ -646,6 +646,28 @@ t($fp($p($long, [1, 2])) !== '' && $fp($p($long, [1, 2])) === $fp(['media' => $p
 t($fp($p($long, [1, 2])) !== $fp($p($long . 'x', [1, 2])) && $fp($p($long, [1, 2])) !== $fp($p($long, [1, 3])) && $fp($p($long, [1, 2])) !== $fp($p($long, [1])), 'Änderung hinter der gekürzten Anzeige oder ein Bildtausch zählt');
 t($fp($p('hallo @jemand', [1])) === gwf_fingerprint('social', '1001', gwf_peer_item($p('hallo @jemand', [1]), [(string)$B])), 'mit @Erwähnung derselbe Text auf beiden Seiten');
 t($fp($p('t', [1], ['video' => true])) === '' && gwf_social_fp(['check' => 't']) === '' && $fp(['media' => [['path' => '/x.png']]] + $p('t', [1])) === '', 'fehlende Angaben: zählt als geändert');
+$clean(); $db->exec('DELETE FROM gwf_released');
+
+// ---------- Vergleichswert: ab vier Bildern nie; bei GhostSocials erst nach der Freigabe dort ----------
+t($fp($p('t', [1, 2, 3])) !== '' && $fp($p('t', [1, 2, 3, 4])) === '', 'ab vier gelieferten Bildern: zählt als geändert');
+$val = fn() => (string)$db->query("SELECT fp FROM gwf_released WHERE src = 'social' AND ref = '1001'")->fetchColumn();
+$show = function () use ($clean, $db, $as, $A, $owner, $posts): string {
+    $clean(); $db->exec('DELETE FROM gwf_released'); gwf_fork_set(['posts' => $posts]); gwf_report($as($A), 'social', '1001', 'minor');
+    return (string)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'social' AND ref = '1001'")->fetchColumn();
+};
+$rid = (int)$show(); gwf_fork_reset(); gwf_decide($as($owner), $rid, 'show');
+$acts = array_column(gwf_fork_calls(), 'act');
+t($val() !== '' && array_search('peer.release', $acts, true) !== false && array_search('peer.list', $acts, true) > array_search('peer.release', $acts, true), 'erst freigeben, dann den Stand holen und merken');
+// Freigabe kommt erst später an: nachholen, wenn unverändert
+$later = function (array $now) use ($show, $db, $as, $owner, $posts): void {
+    $rid = (int)$show(); gwf_fork_set(['mode' => 'down', 'posts' => $posts]); gwf_decide($as($owner), $rid, 'show');
+    gwf_fork_set(['posts' => $now]); set_setting('gwf_peer_down', '0'); $db->exec('UPDATE gwf_jobs SET next_at = 0'); gwf_jobs_run(time()); gwf_released_fill();
+};
+$rid = (int)$show(); gwf_fork_set(['mode' => 'down', 'posts' => $posts]); gwf_decide($as($owner), $rid, 'show'); t($val() === '', 'nicht erreichbar: noch kein Wert');
+$later($posts); $v1 = $val();
+t($v1 !== '', '… im Takt nachgeholt, solange unverändert');
+$later(array_map(fn($x) => $x['id'] === '1001' ? ['check' => ($x['check'] ?? $x['text']) . ' neu', 'text' => $x['text'] . ' neu'] + $x : $x, $posts));
+t($val() === '' && gwf_released_fill() === 0, '… inzwischen bearbeitet: bleibt leer');
 $clean(); $db->exec('DELETE FROM gwf_released');
 
 // ---------- schwerer Grund bleibt, „weitere nicht gespeichert“ ----------

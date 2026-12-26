@@ -34,6 +34,7 @@ const GWF_OWN_TEXT = 'Eigene Beiträge und eigene Meldungen entscheidet jemand a
 const GWF_DESTROY_TEXT = 'Die Behörde ist noch nicht verständigt. Danach gibt es nur noch die Prüfsumme.';
 const GWF_DESTROY_CONFIRM = 'vernichten';
 const GWF_REMIND_SECONDS = 90 * 86400;
+const GWF_RELEASED_RETRY = 7 * 86400;      // so lange wird der Vergleichswert nach einer Freigabe nachgeholt
 const GWF_OVERDUE_SECONDS = 30 * 86400;   // unbestätigter Fall so lange offen: „überfällig“ (nur Hinweis, nie Löschung)
 const GWF_REMIND_SUBJECT = 'GhostNode: Erinnerung aus der Zentrale';
 const GWF_DECISIONS = ['show' => 'wieder', 'hide' => 'ausgeblendet', 'revoke' => 'entzogen', 'delete' => 'geloescht'];
@@ -69,6 +70,41 @@ function gwf_fingerprint(string $src, string $ref, ?array $item = null): string 
     }
     return (string)($item['fp'] ?? gwf_social_fp($item));
 }
+/**
+ * GhostSocials nach „Wieder zeigen“: den Vergleichswert holen, sobald der Beitrag dort wieder sichtbar ist. Gelingt das nicht gleich, holt ihn der
+ * Takt nach (gwf_released_fill) und merkt ihn nur, wenn der Beitrag noch so ist wie bei der letzten Meldung; sonst bleibt er leer.
+ */
+function gwf_released_social(string $ref, int $viewer): void {
+    $db = site_db();
+    $db->prepare("INSERT OR IGNORE INTO gwf_released (src, ref) VALUES ('social', ?)")->execute([$ref]);
+    $db->prepare("UPDATE gwf_released SET fp = '', at = ?, viewer = ?, until_at = ? WHERE src = 'social' AND ref = ?")->execute([gwf_now(), $viewer, gwf_now() + GWF_RELEASED_RETRY, $ref]);
+    $st = $db->prepare("SELECT COUNT(*) FROM gwf_jobs WHERE src = 'social' AND ref = ? AND act = 'release'"); $st->execute([$ref]);
+    $waits = (int)$st->fetchColumn() > 0; $st->closeCursor();
+    if (!$waits) gwf_released_fill($ref, true);   // Freigabe dort angekommen
+}
+/** ausstehende Vergleichswerte holen (Aufgabe „teamhinweis“) → Zahl der gemerkten. Nie werfend. */
+function gwf_released_fill(?string $only = null, bool $fresh = false): int {
+    $n = 0;
+    try {
+        gwf_schema();
+        $db = site_db();
+        $st = $db->prepare("SELECT ref, base, viewer FROM gwf_released WHERE src = 'social' AND fp = '' AND until_at > ?" . ($only !== null ? ' AND ref = ?' : '') . ' LIMIT 10');
+        $st->execute($only !== null ? [gwf_now(), $only] : [gwf_now()]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $ref = (string)$r['ref'];
+            $a = $db->prepare("SELECT MAX(author_uid) FROM gwf_reports WHERE src = 'social' AND ref = ?"); $a->execute([$ref]);
+            $author = (int)$a->fetchColumn(); $a->closeCursor();
+            $x = $author > 0 ? gwf_social_post((int)$r['viewer'], $author, $ref) : null;
+            if (!$x) continue;   // noch nicht sichtbar bzw. nicht erreichbar: später noch einmal
+            $fp = gwf_social_fp($x);
+            // später geholt zählt nur, was seit der Meldung unverändert ist
+            if (!$fresh && ($r['base'] === '' || $fp !== $r['base'])) $fp = '';
+            $db->prepare("UPDATE gwf_released SET fp = ?, until_at = 0 WHERE src = 'social' AND ref = ?")->execute([$fp, $ref]);
+            if ($fp !== '') $n++;
+        }
+    } catch (Throwable $e) { error_log('gwfeed: Vergleichswert – ' . get_class($e)); }
+    return $n;
+}
 /** hat die Zentrale genau diesen Stand freigegeben? */
 function gwf_released_unchanged(array $item): bool {
     $st = site_db()->prepare('SELECT fp FROM gwf_released WHERE src = ? AND ref = ?'); $st->execute([$item['src'], $item['ref']]);
@@ -86,6 +122,10 @@ function gwf_report_store(int $uid, array $item, string $reason, string $note, b
     $db = site_db(); $src = $item['src']; $ref = $item['ref']; $now = gwf_now();
     $instant = in_array($reason, GWF_REPORT_INSTANT, true);
     $slow = $slow || gwf_released_unchanged($item);   // von der Zentrale freigegeben und unverändert: nur Fall und Hinweis
+    if ($src === 'social' && ($seen = (string)($item['fp'] ?? gwf_social_fp($item))) !== '') {   // Stand bei dieser Meldung
+        $db->prepare("INSERT OR IGNORE INTO gwf_released (src, ref) VALUES ('social', ?)")->execute([$ref]);
+        $db->prepare("UPDATE gwf_released SET base = ? WHERE src = 'social' AND ref = ?")->execute([$seen, $ref]);
+    }
     // ohne zuordenbare Person (uid 0) sind es verschiedene Menschen: nicht als „dieselbe“ bremsen oder sperren – nur je Beitrag und insgesamt
     $me = $uid > 0 ? implode(',', gwf_person_uids($uid)) : '0';
     $blocked = !$free && $uid > 0 && gwf_reporter_blocked($uid);
@@ -1373,7 +1413,8 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
             if ($src === 'strip') gwf_trigger_strip();
         }
         // freigegeben: spätere Meldungen blenden den unveränderten Beitrag nicht noch einmal aus
-        $fp = gwf_fingerprint($src, $ref, $src === 'social' && $author > 0 ? gwf_social_post((int)$me['id'], $author, $ref) : null);
+        // GhostSocials: dort ist der Beitrag noch verborgen – der Wert wird erst nach der Freigabe geholt (gwf_released_social)
+        $fp = $src === 'social' ? '' : gwf_fingerprint($src, $ref);
         if ($fp !== '') {
             site_db()->prepare('DELETE FROM gwf_released WHERE src = ? AND ref = ?')->execute([$src, $ref]);
             site_db()->prepare('INSERT INTO gwf_released (src, ref, fp, at) VALUES (?, ?, ?, ?)')->execute([$src, $ref, $fp, gwf_now()]);
@@ -1417,7 +1458,11 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
     if ($src === 'box') { require_once __DIR__ . '/medien_box.php'; mbx_decided($ref, $do, (int)$me['id']); }
     gwf_reports_close($src, $ref, GWF_DECISIONS[$do], (int)$me['id']);
     gwf_log(['show' => 'wieder gezeigt', 'hide' => 'dauerhaft ausgeblendet', 'revoke' => 'Freigabe entzogen', 'delete' => 'an der Quelle gelöscht'][$do], $reportId, $me);
-    if ($do === 'show' && $src === 'social') return gwf_peer_release($ref);
+    if ($do === 'show' && $src === 'social') {
+        $msg = gwf_peer_release($ref);
+        gwf_released_social($ref, (int)$me['id']);
+        return $msg;
+    }
     if ($do === 'show' && $src === 'comm' && (nc_post_row((int)$ref)['status'] ?? '') === 'hidden') return 'Hier wieder frei – in der Community hat ihn eine andere Stelle ausgeblendet.';
     if ($do === 'revoke' && gwf_share_locked($author)) return 'Freigabe entzogen und ausgeblendet. Neu freigeben kann die Person erst, wenn die 18+-Moderation es erlaubt.';
     return ['show' => 'Wird wieder gezeigt.', 'hide' => 'Dauerhaft ausgeblendet.', 'revoke' => 'Freigabe entzogen und ausgeblendet.', 'delete' => 'Gelöscht.'][$do];

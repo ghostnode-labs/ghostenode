@@ -66,7 +66,7 @@ function gwf_schema(): void {
     static $done = false;
     if ($done) return;
     $db = site_db();
-    if (setting('gwf_schema', '0') !== '11' || !in_array('gwf_jobs', db_tables($db), true)) {
+    if (setting('gwf_schema', '0') !== '12' || !in_array('gwf_jobs', db_tables($db), true)) {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share (user_id INTEGER NOT NULL, src TEXT NOT NULL, uname TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, src))");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, src TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_hidden (src TEXT NOT NULL, ref TEXT NOT NULL, reason TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, reason))");
@@ -96,7 +96,10 @@ function gwf_schema(): void {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_released (src TEXT NOT NULL, ref TEXT NOT NULL, fp TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref))");
         // Stand 11: Fristen aus früheren Ständen ohne Bestätigung anhalten (ohne Behördenvermerk bzw. dessen Freigabe) – nichts läuft von selbst
         $db->exec("UPDATE gwf_evidence SET due = 0 WHERE due > 0 AND gone_at = 0 AND authority_at = 0 AND released_at = 0 AND src IN ('comm', 'social', 'strip')");
-        set_setting('gwf_schema', '11');
+        // Stand 12: GhostSocials – Vergleichswert bei der letzten Meldung; Nachholen nach der Freigabe (wer, bis wann)
+        foreach (['base' => "TEXT NOT NULL DEFAULT ''", 'viewer' => 'INTEGER NOT NULL DEFAULT 0', 'until_at' => 'INTEGER NOT NULL DEFAULT 0'] as $c => $def)
+            if (!in_array($c, db_columns($db, 'gwf_released'), true)) $db->exec("ALTER TABLE gwf_released ADD COLUMN $c $def");
+        set_setting('gwf_schema', '12');
     }
     $done = true;
 }
@@ -531,6 +534,7 @@ function gwf_peer_item($x, array $subs): ?array {
  */
 function gwf_social_fp(?array $x): string {
     if (!$x || !is_string($x['check'] ?? null) || !is_array($x['media'] ?? null) || !empty($x['video']) || ($x['whole'] ?? false) !== true) return '';
+    if (count($x['media']) >= 4) return '';   // gemeldet werden höchstens vier, erlaubt sind mehr: weitere Bilder blieben unbemerkt
     $ids = [];
     foreach ($x['media'] as $m) { if (!preg_match('~^/gn/m/([0-9]{1,20})/~', (string)($m['path'] ?? ''), $n)) return ''; $ids[] = $n[1]; }
     return $x['check'] === '' && !$ids ? '' : hash('sha256', $x['check'] . "\0" . implode(',', $ids));
