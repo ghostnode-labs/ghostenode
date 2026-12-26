@@ -712,8 +712,8 @@ t($g['last'] === (int)$db->query("SELECT MAX(id) FROM gwf_reports WHERE src = 'c
 $decide('show', $g['id'], $g);
 t($open($O4) === 0, '… und „Wieder zeigen“ geht nach dem Laden durch');
 $clean(); [$O5] = $mk18('Testbeitrag HOCH'); gwf_report($as($A), 'comm', $O5, 'other'); $g = $card($O5); gwf_report($as($A), 'comm', $O5, 'minor');
-t($card($O5)['last'] === $g['last'] && $stale(fn() => $decide('show', $g['id'], $g)) && $stale(fn() => $decide('hide', $g['id'], $g)) && $stale(fn() => $decide('revoke', $g['id'], $g)) && $stale(fn() => $decide('delete', $g['id'], $g)) && $open($O5) === 1,
-    'von derselben Person hochgestuft (keine neue Nummer): die alte Karte entscheidet nichts');
+t($card($O5)['last'] === $g['last'] && $stale(fn() => $decide('show', $g['id'], $g)) && $stale(fn() => $decide('delete', $g['id'], $g)) && $open($O5) === 1,
+    'von derselben Person hochgestuft (keine neue Nummer): die alte Karte gibt nichts frei und löscht nichts');
 t($stale(fn() => $decide('show', $g['id'], [])), 'ohne Prüfsumme wird nichts entschieden');
 admin_gwf_post('gwf_mod', ['do' => 'confirm', 'id' => $g['id']], $as($owner));
 t((int)gwf_evidence_row('comm', $O5)['due'] > 0, '„Verdacht bestätigen“ scheitert nicht an einer veralteten Karte');
@@ -721,12 +721,48 @@ t($stale(fn() => admin_gwf_post('gwf_mod', ['do' => 'destroy', 'id' => $g['id'],
 $clean(); [$O6] = $mk18('Testbeitrag EDIT'); gwf_report($as($A), 'comm', $O6, 'other'); $g = $card($O6);
 t(!str_contains(admin_gwf_html($as($owner)), 'nach der Meldung bearbeitet'), 'unbearbeitet: kein Vermerk');
 $cdb->prepare('UPDATE comm_posts SET text = ?, edited = ? WHERE id = ?')->execute(['anders', time() + 5, (int)$O6]);
-t($stale(fn() => $decide('show', $g['id'], $g)) && $stale(fn() => $decide('hide', $g['id'], $g)) && $open($O6) === 1, 'ohne neue Meldung bearbeitet: die alte Karte entscheidet nichts');
+t($stale(fn() => $decide('show', $g['id'], $g)) && $open($O6) === 1, 'ohne neue Meldung bearbeitet: die alte Karte gibt nicht frei');
 $h = admin_gwf_html($as($owner));
 t(str_contains($h, 'nach der Meldung bearbeitet') && str_contains($h, 'name="stand" value="' . $card($O6)['stand'] . '"'), 'Karte: Vermerk und neue Prüfsumme');
 $decide('hide', $g['id'], $card($O6));
 $x = current(array_filter(gwf_mod_data($as($owner))['hidden'], fn($x) => $x['src'] === 'comm' && $x['ref'] === $O6));
 t($stale(fn() => $decide('show', $x['id'], [])) && $decide('show', $x['id'], $x) !== '', '„Wieder zeigen“ bei dauerhaft Ausgeblendetem: ebenfalls nur mit Prüfsumme');
+$clean();
+
+// ---------- Ausblenden scheitert nie; „Behörde verständigt“ blendet aus; Freigabe nur für den angezeigten Vermerk ----------
+$visible = fn(string $id) => (string)nc_post_row((int)$id)['status'] === 'visible';
+foreach (['hide', 'revoke'] as $do) {
+    $clean(); [$O7] = $mk18('Testbeitrag WECHSEL ' . $do); gwf_share_set($as($B), 'comm', true, true); gwf_report($as($A), 'comm', $O7, 'other'); $g = $card($O7); gwf_report($as($A), 'comm', $O7, 'minor');
+    $db->prepare('DELETE FROM gwf_hidden WHERE ref = ?')->execute([$O7]);   // damit nur die Entscheidung ausblenden kann
+    $decide($do, $g['id'], $g);
+    t(isset(gwf_hidden_set('comm', true)[$O7]) && $open($O7) === 1, "alte Karte, ungesehen „minderjährig“: $do blendet aus, der Fall bleibt offen");
+    gwf_share_set($as($B), 'comm', true, true);
+}
+$clean(); [$O8] = $mk18('Testbeitrag FUENF'); gwf_report($as($A), 'comm', $O8, 'minor'); $ok = 0;
+for ($i = 1; $i <= 5; $i++) {
+    $g = $card($O8);
+    $cdb->prepare('UPDATE comm_posts SET text = ?, edited = ? WHERE id = ?')->execute(["Fassung $i", time() + $i, (int)$O8]);
+    $db->prepare('DELETE FROM gwf_hidden WHERE ref = ?')->execute([$O8]);
+    try { $decide('hide', $g['id'], $g); $ok += isset(gwf_hidden_set('comm', true)[$O8]) ? 1 : 0; } catch (Throwable $e) {}
+}
+t($ok === 5 && $open($O8) === 1, 'fünfmal bearbeitet, Ausblenden klappt jedes Mal: ' . $ok);
+$mark = fn(int $id) => admin_gwf_post('gwf_mod', ['do' => 'authority', 'id' => $id, 'case' => 'AZ 1'], $as($owner));
+$clean(); [$O9] = $mk18('Testbeitrag GEBREMST'); gwf_report_store($A, gwf_find($as($A), 'comm', $O9), 'minor', '', false, true);
+putenv("GN_BEWEIS_PUB=$tmp/kein-schluessel.pub");
+$was = $visible($O9) && !isset(gwf_hidden_set('comm', true)[$O9]); $mark((int)$card($O9)['id']);
+t($was && !$visible($O9) && isset(gwf_hidden_set('comm', true)[$O9]) && !(int)gwf_evidence_row('comm', $O9)['sealed_at'], '„Behörde verständigt“, Community ohne Siegelschlüssel: ausgeblendet');
+putenv("GN_BEWEIS_PUB=$tmp/beweis.pub");
+$clean(); gwf_fork_set(['posts' => $posts]); gwf_report_store($A, gwf_find($as($A), 'social', '1001'), 'minor', '', false, true);
+$was = !isset(gwf_hidden_set('social', true)['1001']); gwf_fork_reset(); $mark((int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'social' AND ref = '1001'")->fetchColumn()); $takt();
+t($was && isset(gwf_hidden_set('social', true)['1001']) && array_filter($calls('peer.report'), fn($c) => ($c['hide'] ?? null) === true), '„Behörde verständigt“, GhostSocials: hier ausgeblendet und dort verborgen');
+$clean(); [$OA] = $mk18('Testbeitrag VERMERK'); gwf_report($as($A), 'comm', $OA, 'minor'); $rid = (int)$card($OA)['id']; $mark($rid);
+$at = (int)gwf_evidence_row('comm', $OA)['authority_at'];
+$off = fn(array $more) => admin_gwf_post('gwf_mod', ['do' => 'authority_off', 'id' => $rid] + $more, $as($owner));
+t(str_contains(admin_gwf_html($as($owner)), 'name="at" value="' . $at . '"') && $stale(fn() => $off([])), 'Freigabe ohne Angabe zum Vermerk: abgelehnt');
+$db->prepare('UPDATE gwf_evidence SET authority_at = ? WHERE src = ? AND ref = ?')->execute([$at + 60, 'comm', $OA]);   // inzwischen freigegeben und neu vermerkt
+t($stale(fn() => $off(['at' => $at])) && (int)gwf_evidence_row('comm', $OA)['authority_at'] === $at + 60, 'alte Karte nach neuem Vermerk: abgelehnt');
+$off(['at' => $at + 60]);
+t((int)gwf_evidence_row('comm', $OA)['authority_at'] === 0, 'mit dem angezeigten Vermerk: freigegeben');
 $clean();
 
 // ---------- schwerer Grund bleibt, „weitere nicht gespeichert“ ----------

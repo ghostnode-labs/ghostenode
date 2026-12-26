@@ -331,7 +331,7 @@ function gwf_sealed(string $src, string $ref, int $at, bool $lost): string {
     return $lost ? 'fehlt' : ($at > gwf_now() - 86400 ? 'ja' : 'alt');
 }
 /** „Behörde verständigt“ setzen (hält die Löschung an, Original nur noch für root) bzw. freigeben (dann wird es gelöscht) */
-function gwf_authority(?array $me, int $reportId, bool $on, string $case = ''): string {
+function gwf_authority(?array $me, int $reportId, bool $on, string $case = '', ?int $seenAt = null): string {
     gwf_mod_need($me);
     $r = gwf_report_row($reportId);
     $src = (string)($r['src'] ?? ''); $ref = (string)($r['ref'] ?? '');
@@ -350,6 +350,14 @@ function gwf_authority(?array $me, int $reportId, bool $on, string $case = ''): 
         }
         $fehlt = $lost ? ' Achtung: ' . $lost . ' Datei(en) des Nachweises sind nicht mehr da – dafür gibt es nur noch die Prüfsumme.' : '';
         site_db()->prepare('UPDATE gwf_evidence SET authority_at = ?, authority_by = ?, case_no = ?, sealed_at = 0, sealed_lost = 0, released_at = 0 WHERE src = ? AND ref = ? AND authority_at = 0')->execute([gwf_now(), (int)$me['id'], $case, $src, $ref]);
+        // wie „Verdacht bestätigen“: ein noch sichtbarer Beitrag (gebremste Meldung) ist danach nirgends mehr zu sehen
+        $st = site_db()->prepare('SELECT MAX(author_uid) FROM gwf_reports WHERE src = ? AND ref = ?'); $st->execute([$src, $ref]);
+        $author = (int)$st->fetchColumn(); $st->closeCursor();
+        site_db()->prepare('DELETE FROM gwf_released WHERE src = ? AND ref = ?')->execute([$src, $ref]);
+        gwf_hide($src, $ref, 'minor', $author, (int)$me['id']);
+        if ($src === 'comm') gwf_comm_status((int)$ref, GWF_NOTE_HELD);
+        if ($src === 'social') gwf_job_add('social', $ref, 'report', GWF_PEER_HIDE);
+        if ($src === 'box') { require_once __DIR__ . '/medien_box.php'; mbx_decided($ref, 'hide', (int)$me['id']); }
         if ($src === 'comm' && gwf_comm_seal((int)$ref)) site_db()->prepare('UPDATE gwf_evidence SET sealed_at = ? WHERE src = ? AND ref = ? AND sealed_at = 0')->execute([gwf_now(), $src, $ref]);
         if ($src === 'strip') gwf_trigger_strip();
         if ($src === 'social') gwf_peer_authority($ref, true);
@@ -359,6 +367,8 @@ function gwf_authority(?array $me, int $reportId, bool $on, string $case = ''): 
         return $src === 'strip' ? 'Vermerkt: Die Löschung ist angehalten. Versiegelt wird beim nächsten Export-Lauf.' : 'Vermerkt: Die Löschung ist angehalten.';
     }
     if (!(int)$ev['authority_at']) throw new GwfError('Hier ist keine Behörde vermerkt.', 409);
+    // die Freigabe gilt dem Vermerk, der in der Karte stand – nicht einem, der inzwischen neu gesetzt wurde
+    if ($seenAt !== null && $seenAt !== (int)$ev['authority_at']) throw new GwfError('Seit dem Öffnen hat sich etwas geändert – bitte erst ansehen.', 409);
     site_db()->prepare('UPDATE gwf_evidence SET authority_at = 0, authority_by = 0, released_at = ?, due = ?, missing = 0 WHERE src = ? AND ref = ?')->execute([gwf_now(), gwf_now(), $src, $ref]);
     if ($src === 'social') gwf_peer_authority($ref, false);
     gwf_minor_expire(gwf_now());
@@ -1398,7 +1408,7 @@ function gwf_delete_source(array $me, int $postId): void {
  * 'revoke' Freigabe entziehen (und ausblenden) · 'delete' an der Quelle löschen (nur Community). Bei schon dauerhaft Ausgeblendetem geht nur 'show'.
  * Eigene Beiträge und eigene Meldungen entscheidet jemand anderes (außer Besitzerin/RootAdmin). $seen = Nummer der letzten angezeigten Meldung:
  * kam seitdem eine neue dazu, wird nicht ungesehen „wieder gezeigt“.
- * $stand = Prüfsumme der Karte (gwf_case_state).
+ * $stand = Prüfsumme der Karte (gwf_case_state): nötig für 'show' und 'delete'.
  */
 function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0, ?string $stand = null): string {
     gwf_mod_need($me);
@@ -1415,7 +1425,9 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0, ?strin
         $new = (int)$st->fetchColumn(); $st->closeCursor();
         if ($new) throw new GwfError('Zu diesem Beitrag kam gerade eine neue Meldung – bitte erst ansehen und dann entscheiden.', 409);
     }
-    gwf_case_unchanged($src, $ref, $stand);
+    // Ausblenden und Entziehen scheitern nie an einer alten Karte (sonst hielte ständiges Bearbeiten den Beitrag sichtbar); freigeben und löschen schon
+    if (in_array($do, ['show', 'delete'], true)) gwf_case_unchanged($src, $ref, $stand);
+    $stale = $stand !== null && !hash_equals(gwf_case_state($src, $ref), $stand);
     if ($do === 'delete' && $src !== 'comm') throw new GwfError('Diese Quelle wird in ihrer eigenen Verwaltung gelöscht.', 400);
     $ev = gwf_evidence_row($src, $ref);
     if ($ev && (int)$ev['authority_at'] && in_array($do, ['show', 'delete'], true)) throw new GwfError('Behörde verständigt: zuerst die Löschung wieder freigeben.', 409);
@@ -1469,6 +1481,15 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0, ?strin
         }
     }
     if ($src === 'box') { require_once __DIR__ . '/medien_box.php'; mbx_decided($ref, $do, (int)$me['id']); }
+    // ausgeblendet aus einer alten Karte: eine „minderjährig“-Meldung, die womöglich niemand gesehen hat, wird nicht mit geschlossen
+    if ($stale && in_array($do, ['hide', 'revoke'], true)) {
+        $st = site_db()->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = ? AND ref = ? AND status = 'open' AND reason = 'minor'"); $st->execute([$src, $ref]);
+        $open = (int)$st->fetchColumn(); $st->closeCursor();
+        if ($open) {
+            gwf_log('ausgeblendet, Fall bleibt offen (Stand geändert)', $reportId, $me);
+            return 'Ausgeblendet. Seit dem Öffnen kam etwas dazu – der Fall bleibt offen, bitte erst ansehen.';
+        }
+    }
     gwf_reports_close($src, $ref, GWF_DECISIONS[$do], (int)$me['id']);
     gwf_log(['show' => 'wieder gezeigt', 'hide' => 'dauerhaft ausgeblendet', 'revoke' => 'Freigabe entzogen', 'delete' => 'an der Quelle gelöscht'][$do], $reportId, $me);
     if ($do === 'show' && $src === 'social') {

@@ -28,7 +28,7 @@ function admin_gwf_post(string $act, array $in, ?array $me = null): string {
         if ($do === 'seal') return gwf_seal_now($me, $id);
         if ($do === 'destroy') return gwf_destroy_now($me, $id, (string)($in['confirm'] ?? ''), $stand);
         if ($do === 'confirm') return gwf_confirm($me, $id);
-        if ($do === 'authority' || $do === 'authority_off') return gwf_authority($me, $id, $do === 'authority', (string)($in['case'] ?? ''));
+        if ($do === 'authority' || $do === 'authority_off') return gwf_authority($me, $id, $do === 'authority', (string)($in['case'] ?? ''), (int)($in['at'] ?? 0));
         return gwf_decide($me, $id, $do, (int)($in['seen'] ?? 0), $stand);
     } catch (GwfError $e) { throw new InvalidArgumentException($e->getMessage()); }
 }
@@ -192,7 +192,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
                     'fehlt' => 'Ablage fehlt' . ($at !== '' ? ' (zuletzt bestätigt am ' . $at . ')' : ''), 'nein' => 'noch nicht versiegelt'][$x['sealed']]);
             $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['at']) . ($x['case'] !== '' ? ' · Aktenzeichen ' . e($x['case']) : '') . ($x['self_deleted'] ? ' · von der Person selbst gelöscht' : '') . ' · ' . $state
                 . ($x['sealed'] !== 'ja' && $x['src'] === 'comm' && !$x['own'] && !$x['gone'] ? gwf_h_btn('seal', $x['id'], 'Jetzt versiegeln') : '')
-                . ($x['own'] ? '' : gwf_h_btn('authority_off', $x['id'], 'Löschung wieder freigeben', '', 'Das Original wird dann gelöscht. Weiter?')) . '</div>';
+                . ($x['own'] ? '' : gwf_h_btn('authority_off', $x['id'], 'Löschung wieder freigeben', '', 'Das Original wird dann gelöscht. Weiter?', ['at' => $x['at']])) . '</div>';
         }
         $h .= '</div>';
     }
