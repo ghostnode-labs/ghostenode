@@ -50,7 +50,10 @@ setup_bot() {
     # 🔊 Vorlese-Übersetzer: Adressen und Schlüssel der eigenen Dienste (GhostTranslate, GhostTTS) – nur, wenn eingerichtet (Block „gn-tts“)
     local LIBRETRANSLATE_URL="" LIBRETRANSLATE_KEY="" TTS_URL="" TTS_KEY=""; local -a GTTS_BOT_VARS=()
     if declare -F gtts_bot_values >/dev/null; then gtts_bot_values; fi
-    save_kv "$CONF_DIR/bot.env" "${GTTS_BOT_VARS[@]}" DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET DASHBOARD_URL NEXUS_BASE HYPERATE_RELAY BOT_DATA BOT_STATE XDG_CACHE_HOME PORT HOST BOT_SSO_SECRET LAVALINK_URL LAVALINK_PASSWORD YTDLP YTDLP_COOKIES MATRIX_HOMESERVER MATRIX_TOKEN MATRIX_ALLOWED_ROOMS TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_CHATS TELEGRAM_ADULT_CHATS
+    # Heim-Server und Besitzerin („ghostnode bot heimserver“) – nur, wenn gesetzt
+    local HOME_GUILD_ID="" OWNER_ID=""; local -a BOT_HEIM_VARS=()
+    bot_heim_values
+    save_kv "$CONF_DIR/bot.env" "${GTTS_BOT_VARS[@]}" "${BOT_HEIM_VARS[@]}" DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET DASHBOARD_URL NEXUS_BASE HYPERATE_RELAY BOT_DATA BOT_STATE XDG_CACHE_HOME PORT HOST BOT_SSO_SECRET LAVALINK_URL LAVALINK_PASSWORD YTDLP YTDLP_COOKIES MATRIX_HOMESERVER MATRIX_TOKEN MATRIX_ALLOWED_ROOMS TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_CHATS TELEGRAM_ADULT_CHATS
     chmod 600 "$CONF_DIR/bot.env"
     need_port "$BOT_PORT" node
     write_unit ghostnode-bot "GhostNode Discord-Bot (VRC Nexus)" "$dir" bot.js "$CONF_DIR/bot.env" gn-bot "$dir/data" "$CONF_DIR/socialapi-bot.env" "$CONF_DIR/strip-bot.env"   # strip-bot.env: 🔞 *** (Block gn-darkroom)
@@ -105,6 +108,98 @@ except Exception: print("?")' 2>/dev/null || echo "?")
         verbindet) warn "Musik: Bot verbindet sich noch mit Lavalink (beim ersten Start bis zu 1 Minute)" ;;
         aus) [[ ",$SKIP," == *",music,"* ]] || warn "Musik ist aus (Lavalink nicht eingerichtet)" ;;
     esac
+}
+# ---- Heim-Server: nur dort und nur für die Besitzerin schaltet der Bot die Telegram-/GhostChat-Verwaltung frei (er liest HOME_GUILD_ID und OWNER_ID)
+BOT_ID_RE='^[1-9][0-9]{16,19}$'
+bot_env_val() {   # bot_env_val DATEI VAR → Wert aus einer save_kv-Datei (VAR='wert'), ohne die Datei auszuführen
+    [ -f "$1" ] || return 0
+    sed -n "s/^$2='\(.*\)'\$/\1/p" "$1" | tail -n 1
+}
+bot_owner_social() {   # Besitzerin aus socialapi-bot.env (lädt die Unit nach bot.env – dieser Wert gilt dann), sonst leer
+    local v; v=$(bot_env_val "${SA_BOT_ENV:-$CONF_DIR/socialapi-bot.env}" OWNER_ID)
+    [[ "$v" =~ $BOT_ID_RE ]] && printf '%s' "$v"
+    return 0
+}
+bot_heim_values() {   # setzt HOME_GUILD_ID, OWNER_ID und BOT_HEIM_VARS (der Aufrufer deklariert sie lokal) für bot.env
+    local social; social=$(bot_owner_social)
+    HOME_GUILD_ID=""; OWNER_ID=""; BOT_HEIM_VARS=()
+    if [[ "${GN_BOT_HOME_GUILD:-}" =~ $BOT_ID_RE ]]; then HOME_GUILD_ID=$GN_BOT_HOME_GUILD; BOT_HEIM_VARS+=(HOME_GUILD_ID); fi
+    if [ -z "$social" ]; then
+        if [[ "${GN_BOT_OWNER_ID:-}" =~ $BOT_ID_RE ]]; then OWNER_ID=$GN_BOT_OWNER_ID; BOT_HEIM_VARS+=(OWNER_ID); fi
+    elif [ -n "${GN_BOT_OWNER_ID:-}" ] && [ "$GN_BOT_OWNER_ID" != "$social" ]; then
+        warn "Bot: zwei verschiedene Besitzerin-IDs – es gilt die aus der GhostSocial API ($social), nicht $GN_BOT_OWNER_ID. Angleichen: ghostnode bot heimserver <Server-ID> --besitzerin=$social"
+    fi
+    return 0
+}
+bot_heim_hinweis() {
+    echo "  Discord-ID finden: Discord → Einstellungen → Erweitert → Entwicklermodus an, dann Rechtsklick auf den eigenen Namen → „Benutzer-ID kopieren“."
+    echo "  Eintragen: ghostnode bot heimserver <Server-ID> --besitzerin=<Discord-ID> – ohne sie wird nichts freigeschaltet."
+}
+bot_heim_apply() {   # nur die zwei Zeilen in bot.env ersetzen (Rest bleibt), Bot neu starten, prüfen
+    local f=$CONF_DIR/bot.env tmp v
+    if [ "$RUN_MODE" = egg ]; then warn "Der Bot läuft in Pterodactyl – dort die Variablen HOME_GUILD_ID und OWNER_ID eintragen und den Server neu starten."; return 0; fi
+    [ -f "$f" ] || { warn "Der Bot ist noch nicht eingerichtet – die Werte gelten ab der Einrichtung (ghostnode bot)."; return 0; }
+    local HOME_GUILD_ID OWNER_ID; local -a BOT_HEIM_VARS
+    bot_heim_values
+    tmp=$(mktemp "$f.XXXXXX") || { die "bot.env ließ sich nicht schreiben."; return 1; }
+    chmod 600 "$tmp"
+    { grep -a -v -E '^(HOME_GUILD_ID|OWNER_ID)=' "$f" || true
+      for v in "${BOT_HEIM_VARS[@]}"; do printf "%s='%s'\n" "$v" "${!v}"; done; } > "$tmp" || { rm -f "${tmp:?}"; die "bot.env ließ sich nicht schreiben."; return 1; }
+    mv -f "$tmp" "$f"
+    svc restart ghostnode-bot
+    bot_check
+}
+bot_heim_status() {
+    local social guild=${GN_BOT_HOME_GUILD:-} own=${GN_BOT_OWNER_ID:-} f=$CONF_DIR/bot.env
+    social=$(bot_owner_social)
+    step "Discord-Bot: Heim-Server"
+    if [ -n "$guild" ]; then ok "Heim-Server: $guild"; else ok "Heim-Server: nicht gesetzt (Telegram-/GhostChat-Verwaltung aus)"; fi
+    if [ -n "$social" ]; then
+        ok "Besitzerin: $social (aus der GhostSocial API, socialapi-bot.env)"
+        [ -z "$own" ] || [ "$own" = "$social" ] || warn "Hier ist zusätzlich $own gespeichert – das widerspricht; es gilt $social."
+    elif [ -n "$own" ]; then ok "Besitzerin: $own"
+    else warn "Besitzerin: nicht gesetzt – es wird nichts freigeschaltet."; bot_heim_hinweis; fi
+    if [ "$RUN_MODE" = systemd ] && [ -f "$f" ] && [ "$(bot_env_val "$f" HOME_GUILD_ID)" != "$guild" ]; then warn "bot.env ist nicht auf diesem Stand – ghostnode bot"; fi
+    if [ "$RUN_MODE" != systemd ]; then ok "Bot: läuft in Pterodactyl (Stand dort prüfen)"
+    elif is_active ghostnode-bot; then ok "Bot läuft"; else warn "Bot läuft nicht – journalctl -u ghostnode-bot -n 30"; fi
+    return 0
+}
+cmd_bot_heim() {   # ghostnode bot heimserver <Server-ID> [--besitzerin=<Discord-ID>] | status | aus
+    local use="Aufruf: ghostnode bot heimserver <Server-ID> [--besitzerin=<Discord-ID>] | status | aus" a ziel="" owner="" has_owner=0 social
+    for a in "${ARGS[@]:1}"; do
+        case "$a" in
+            --besitzerin=*) owner=${a#--besitzerin=}; has_owner=1 ;;
+            --yes|-y) ;;
+            -*) die "Unbekannte Option: $a – $use"; return 1 ;;
+            *) [ -z "$ziel" ] || { die "$use"; return 1; }; ziel=$a ;;
+        esac
+    done
+    case "$ziel" in
+        ''|status) [ "$has_owner" = 0 ] || { die "$use"; return 1; }; bot_heim_status; return 0 ;;
+        aus|off)
+            [ "$has_owner" = 0 ] || { die "$use"; return 1; }
+            GN_BOT_HOME_GUILD=""; GN_BOT_OWNER_ID=""
+            save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"
+            ok "Heim-Server entfernt – die Telegram-/GhostChat-Verwaltung im Bot ist aus."
+            bot_heim_apply; return 0 ;;
+    esac
+    [[ "$ziel" =~ $BOT_ID_RE ]] || { die "Das ist keine Server-ID (17–20 Ziffern; Rechtsklick auf den Server → „Server-ID kopieren“). Nichts geändert. $use"; return 1; }
+    social=$(bot_owner_social)
+    if [ "$has_owner" = 1 ]; then
+        [[ "$owner" =~ $BOT_ID_RE ]] || { die "--besitzerin ist keine Discord-ID (17–20 Ziffern). Nichts geändert."; return 1; }
+        if [ -n "$social" ] && [ "$owner" != "$social" ]; then
+            die "Widerspruch: In der GhostSocial API ist schon die Besitzerin $social eingetragen (socialapi-bot.env), angegeben wurde $owner. Nichts geändert – ohne --besitzerin aufrufen oder zuerst dort ändern (ghostnode socialapi zugang)."; return 1
+        fi
+    fi
+    GN_BOT_HOME_GUILD=$ziel
+    if [ -n "$social" ]; then GN_BOT_OWNER_ID=""   # keine zweite: der Wert der GhostSocial API gilt
+    elif [ "$has_owner" = 1 ]; then GN_BOT_OWNER_ID=$owner; fi
+    save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"
+    ok "Heim-Server gespeichert: $ziel"
+    if [ -n "$social" ]; then ok "Besitzerin: $social (aus der GhostSocial API)"
+    elif [ -n "${GN_BOT_OWNER_ID:-}" ]; then ok "Besitzerin: $GN_BOT_OWNER_ID"
+    else warn "Noch keine Besitzerin eingetragen – es wird nichts freigeschaltet."; bot_heim_hinweis; fi
+    bot_heim_apply
 }
 # <<< gn-bot
 # Port des Musik-Dienstes (Lavalink, nur 127.0.0.1) – früher eine Zeile im Einstieg direkt nach diesem Modul; genutzt von gn-bot und gn-musik

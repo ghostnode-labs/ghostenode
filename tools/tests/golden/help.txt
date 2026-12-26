@@ -13,6 +13,8 @@ Täglich
                     GhostServers, GhostPictures, GhostStrip, GhostVoice, GhostX; Groß/Klein egal; nicht eingerichtet → nur ein Hinweis)
   update server     nur Systempakete (apt update + upgrade, unbeaufsichtigt; meldet, ob ein Neustart nötig ist) – keine Dienste
   bot               nur den Discord-Bot aktualisieren (Git oder neueste Release-ZIP), neu starten, prüfen
+  bot heimserver <Server-ID> [--besitzerin=<Discord-ID>] | status | aus
+                    Telegram-/GhostChat-Verwaltung im Bot: nur in diesem Discord-Server und nur für die Besitzerin
   check             alles prüfen (Dienste, Seiten, PHP-Erweiterungen, Zertifikate)
   bericht           Zustand zum Weitergeben (Versionen, Dienste, letzte Fehler) – ohne Passwörter
   crons             geplante Aufgaben mit letztem Ergebnis

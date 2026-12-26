@@ -2562,6 +2562,20 @@ Nach `install` oder `update` gibt es den Befehl `ghostnode` (Link auf dieses Scr
 ghostnode update    ghostnode bot    ghostnode check    ghostnode bericht    ghostnode login liste
 ```
 
+### Discord-Bot: Heim-Server (`ghostnode bot heimserver`)
+
+Die Telegram- und GhostChat-Verwaltung schaltet der Bot nur in **einem** Discord-Server und nur für die **Besitzerin** frei.
+
+| Befehl | Wirkung |
+|---|---|
+| `ghostnode bot heimserver <Server-ID> [--besitzerin=<Discord-ID>]` | speichern, `bot.env` schreiben (`HOME_GUILD_ID`, `OWNER_ID`), Bot neu starten und prüfen |
+| `ghostnode bot heimserver status` | beide IDs und ob der Bot läuft |
+| `ghostnode bot heimserver aus` | beide Werte löschen, Bot neu starten |
+
+IDs findest du in Discord: Einstellungen → Erweitert → **Entwicklermodus**, dann Rechtsklick auf den Server („Server-ID kopieren“) bzw. auf den
+eigenen Namen („Benutzer-ID kopieren“). Ohne Besitzerin-ID wird nichts freigeschaltet. Steht in der GhostSocial API schon eine Besitzerin
+(`socialapi-bot.env`), gilt diese; eine abweichende Angabe wird abgelehnt. Die Werte liegen in `secrets.env` und überstehen `ghostnode update`.
+
 ## Eigene Skripte
 
 Eigene Skripte in `server/scripts/` (im Git) legen, dann `ghostnode scriptload` – sie werden geprüft, nach `/opt/ghostnode/scripts/` kopiert und sind als `gn-NAME` aufrufbar; Zeitpläne und Einmal-Ausführung über Steuerzeilen. Details: `server/scripts/README.md`. `ghostnode update` spielt sie ebenfalls ein.
