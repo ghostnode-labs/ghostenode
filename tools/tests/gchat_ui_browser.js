@@ -597,8 +597,9 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
                     await p.getByRole('button', { name: 'Senden', exact: true }).click();
                     await waitText(p, 'ab 20 Uhr').catch(async e => { throw new Error('nicht sichtbar, ' + w + '/' + theme + ': ' + (await p.locator('#gchat').innerText()).replace(/\n/g, ' ').slice(0, 900)); });
                     let got;
-                    for (let i = 0; i < 20 && !got; i++) { await p.waitForTimeout(300); await peer.sync(); got = (await peer.store.history(me)).filter(m => !m.me && !m.sys).pop(); }
-                    assert.ok(got, 'die Antwort kommt bei der Gegenseite an');
+                    const t0 = Date.now();   // je Runde kommt ein Gerät der Gegenseite dazu; unter Last gemessen bis 4 s, auf GitHub langsamer
+                    while (!got && Date.now() - t0 < 40000) { await p.waitForTimeout(300); await peer.sync(); got = (await peer.store.history(me)).filter(m => !m.me && !m.sys).pop(); }
+                    assert.ok(got, 'die Antwort kommt bei der Gegenseite an (' + w + '/' + theme + ', ' + (Date.now() - t0) + ' ms): ' + (await p.locator('.gc-msg.me').last().innerText()).replace(/\n/g, ' ') + ' | ' + (await p.locator('.gc-toast, .gc-offline').allInnerTexts()).join(' / '));
                     await peer.chat.react(me, got.id, '👍', true);
                     await p.locator('.gc-chip').first().waitFor({ timeout: 30000 });
                     await check('verlauf');
