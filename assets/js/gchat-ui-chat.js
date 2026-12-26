@@ -170,7 +170,7 @@
         function build(id) {
             clear(convPane);
             const title = h('h2', { tabindex: '-1' }, h('bdi', {}, titleOf(id)));
-            const blocked = ctx.blocks.has(id), group = isGroup(id) ? groups.get(id) : null, shield = iconButton('nummer', T('Sicherheitsnummer vergleichen'), () => safety(id));
+            const blocked = ctx.blocks.has(id), group = isGroup(id) ? groups.get(id) : null, shield = iconButton('nummer', T('Sicherheitsnummer vergleichen'), () => safety(id), { 'data-state': 'nummer' });
             const msgs = h('div', { class: 'gc-msgs', tabindex: '-1' }), banners = h('div', { class: 'gc-banners' });
             const head = h('header', { class: 'gc-conv-head' },
                 iconButton('zurueck', T('Zurück zur Liste'), back, { class: 'gc-iconbtn gc-back' }),
@@ -470,6 +470,7 @@
                 c.outbox.push(x.id); c.conv = c.conv || p.conv || ''; if (v.failed) c.failed = v.failed;
             }
             for (const x of redo) {
+                if (x.value.late) continue;   // nur noch ein einzelnes Gerät: die Nachricht gilt als gesendet
                 const p = x.value.payload || {}, c = add(p.id, { at: p.at, kind: p.t });
                 if (!c) continue;
                 c.redo.push(x.id); c.conv = c.conv || p.conv || '';
@@ -575,19 +576,35 @@
             const focused = document.activeElement && box.contains(document.activeElement) ? document.activeElement : null;
             const fid = focused && (focused.closest('.gc-msg') || {}).dataset, keep = focused && { id: fid && fid.id, label: focused.getAttribute('aria-label') || focused.textContent };
             const nodes = [], byId = new Map(list.filter(m => !m.sys).map(m => [m.id, m]));
+            // was sich nicht geändert hat, bleibt dasselbe Element: Klick, Fokus, Markierung und laufende Wiedergabe bleiben erhalten
+            const old = new Map(Array.from(box.children).filter(x => x.gcKey).map(x => [x.gcKey, x]));
+            const reuse = (key, sigOne, make) => {
+                const have = old.get(key);
+                if (have && have.gcSig === sigOne) return have;
+                const node = make();
+                node.gcKey = key;
+                node.gcSig = sigOne;
+                return node;
+            };
             let lastDay = '';
             for (const m of list) {
                 const d = K.day(m.at);
-                if (d !== lastDay) { lastDay = d; nodes.push(h('h3', { class: 'gc-day' }, d)); }
-                nodes.push(message(id, m, q, byId));
+                if (d !== lastDay) { lastDay = d; nodes.push(reuse('day:' + d, d, () => h('h3', { class: 'gc-day' }, d))); }
+                const e = m.me ? q.get(m.id) : null, quoted = m.reply && byId.get(m.reply.id);
+                const sigOne = JSON.stringify([K.lang(), !!ctx.panic, ctx.blocks.has(id), m, m.sys ? sysText(m) : nameOf(m.from || id), (m.missed || []).map(u => ctx.nameOf(u)),
+                    m.me && !m.sys ? stateOf(m, q) : null, e ? [e.outbox, e.redo] : null, quoted ? [quoted.text, !!quoted.deleted, quoted.from ? nameOf(quoted.from) : ''] : !!m.reply]);
+                nodes.push(reuse('msg:' + m.id, sigOne, () => message(id, m, q, byId)));
             }
             if (!list.length) nodes.push(h('p', { class: 'gc-empty' }, T('Noch keine Nachrichten. Nachrichten sind von Gerät zu Gerät verschlüsselt.')));
             if (stuck.length) nodes.push(h('div', { class: 'gc-sys' }, icon('warn', 20), h('span', {}, T('Eine Änderung (Reaktion, Bearbeitung oder Löschung) hängt.')),
                 button(T('Verwerfen'), async () => { for (const e of stuck) await drop(id, e, null); }, { class: 'small' })));
             if (untold) nodes.push(h('div', { class: 'gc-sys' }, icon('geraete', 20), h('span', {}, T('Die Meldung über ein entferntes Gerät ist noch nicht zugestellt. Es wird weiter versucht.'))));
-            clear(box).append(...nodes);
+            const want = new Set(nodes);
+            for (const x of Array.from(box.childNodes)) if (!want.has(x)) box.removeChild(x);
+            let at = box.firstChild;
+            for (const x of nodes) if (x === at) at = at.nextSibling; else box.insertBefore(x, at);
             box.scrollTop = atEnd ? box.scrollHeight : top;
-            if (keep) {
+            if (keep && document.activeElement !== focused) {
                 const a = keep.id && Array.from(box.querySelectorAll('.gc-msg')).find(x => x.dataset.id === keep.id);
                 const target = a && Array.from(a.querySelectorAll('button')).find(x => (x.getAttribute('aria-label') || x.textContent) === keep.label);
                 (target || a || box).focus();
@@ -665,10 +682,12 @@
             const state = changed ? 'nummer-neu' : sure ? 'nummer-ok' : 'nummer';
             const label = changed ? T('Sicherheitsnummer vergleichen (neu)') : sure ? T('Sicherheitsnummer vergleichen (bestätigt)') : T('Sicherheitsnummer vergleichen');
             if (el.shield.dataset.state === state && el.shield.getAttribute('aria-label') === label) return;
-            el.shield.dataset.state = state;
             el.shield.setAttribute('aria-label', label);
             el.shield.title = label;
-            clear(el.shield).append(icon(state));
+            if (el.shield.dataset.state !== state) {   // das Symbol nur ersetzen, wenn es ein anderes ist
+                el.shield.dataset.state = state;
+                clear(el.shield).append(icon(state));
+            }
         }
         /** Name und Herkunft im Kopf nachziehen (der Name kann erst später oder geändert ankommen) */
         function renderHead(id) {

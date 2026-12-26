@@ -41,6 +41,7 @@ a { color: var(--link); }
 .gc-btn:disabled, .gc-iconbtn:disabled { opacity: .7; cursor: progress; }
 .gc-iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-width: 44px; padding: 0; border: 1px solid transparent; border-radius: 12px; background: transparent; cursor: pointer; }
 .gc-iconbtn:hover { background: var(--raise); border-color: var(--line); }
+.gc-iconbtn > * { pointer-events: none; }   /* wird das Symbol zwischen Drücken und Loslassen ersetzt, trifft der Klick trotzdem den Knopf */
 input[type=text], input[type=password], input[type=search], select, textarea { width: 100%; min-height: max(40px, var(--gn-hit)); padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; }
 textarea { resize: none; }
 ::placeholder { color: var(--muted); opacity: 1; }

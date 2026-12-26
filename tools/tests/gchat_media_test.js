@@ -920,6 +920,62 @@ t('E1 (Schutz) Einzelchat: erreicht die Nachricht gar kein Gerät der Person, gi
     assert.strictEqual((await msgs(a, B)).length, 0);
 });
 
+// ---------------------------------------------------------------- M1: im Einzelchat einzeln nachliefern
+const failOnce = (box, uid, whom) => { let n = 0; box.fail = (u, x, d) => (u === uid && x === 'bundles' && d.uid === whom && n++ === 0 ? down() : null); };
+const rounds = async (...who) => { for (let i = 0; i < 4; i++) for (const c of who) await c.sync(); };
+t('M1 neues Gerät der Person, dessen Paket-Abfrage einmal scheitert: bekommt die Nachricht später', async () => {
+    const { box, a, b } = await pair(), b2 = await F.client(box, B);
+    failOnce(box, A, B);
+    await a.chat.send(B, { text: 'während' });
+    assert.ok((await a.store.list('redo')).length === 1);
+    box.fail = null; await rounds(a, b, b2);
+    assert.ok((await b.texts(A)).includes('während'));
+    assert.deepStrictEqual(await b2.texts(A), ['während']);
+    assert.strictEqual((await a.store.list('redo')).length, 0);
+    const m = (await msgs(a, B)).pop();
+    assert.ok(!m.unsent && !m.missed);
+});
+t('M1 eigenes zweites Gerät, dessen Paket-Abfrage einmal scheitert: bekommt die Kopie später', async () => {
+    const { box, a } = await pair(), a2 = await F.client(box, A);
+    await a.chat.ownDevices(); await a.chat.decide(A, await a2.id(), true); await a2.chat.ownDevices(); await a2.chat.decide(A, await a.id(), true);
+    failOnce(box, A, A);
+    await a.chat.send(B, { text: 'kopie' });
+    box.fail = null; await rounds(a, a2);
+    assert.ok((await a2.mine(B)).includes('kopie'));
+});
+for (const [label, undo] of [['abgelehnt', async (a, dev) => a.chat.decide(B, dev, false)], ['entfernt', async (a, dev, b2) => { await b2.chat.removeDevice(dev); }], ['blockiert', async (a, dev, b2, box) => { box.blocks[A] = [B]; }]]) {
+    t('M1 (Rechte) vor dem Nachliefern ' + label + ': nichts geht mehr an das Gerät, der Eintrag ist weg', async () => {
+        const { box, a } = await pair(), b2 = await F.client(box, B), dev = await b2.id();
+        failOnce(box, A, B);
+        await a.chat.send(B, { text: 'während' });
+        box.fail = null;
+        await undo(a, dev, b2, box);
+        const before = bodies(box, A).filter(m => m.dev === dev).length;
+        await rounds(a);
+        assert.strictEqual(bodies(box, A).filter(m => m.dev === dev).length, before);
+        assert.strictEqual((await a.store.list('redo')).length, 0);
+    });
+}
+t('Gruppe: fehlt einem eigenen anderen Gerät der Schlüssel, steht einmal ein Hinweis in der Gruppe', async () => {
+    const { box, a, conv } = await trio(), a2 = await F.client(box, A), dev = await a2.id();
+    await a.chat.ownDevices(); await a.chat.decide(A, dev, true);
+    box.view = (u, x, o) => { if (u === A && x === 'bundles') o.bundles = o.bundles.filter(z => z.device !== dev); return o; };
+    for (let i = 0; i < 3; i++) await a.chat.send(conv, { text: 'm' + i });
+    assert.deepStrictEqual((await lines(a, conv)).filter(m => m.act === 'own').map(m => m.device), [dev]);
+});
+t('Anhang: lässt sich der Verlauf nach einem Sendefehler nicht lesen, bleibt der Anhang beim Server', async () => {
+    const { box, a } = await pair();
+    box.fail = (u, x) => { if (u === A && x === 'blob_put') a.store.history = async () => { throw Object.assign(new Error('gesperrt'), { code: 'locked' }); }; return u === A && x === 'bundles' ? down() : null; };
+    await (await F.client(box, B)).id();
+    box.fail = (u, x) => { if (u === A && x === 'blob_put') a.store.history = async () => { throw Object.assign(new Error('gesperrt'), { code: 'locked' }); }; return null; };
+    const real = a.store.tx.bind(a.store);
+    let broken = false;
+    a.store.tx = async fn => { if (broken) throw Object.assign(new Error('gesperrt'), { code: 'locked' }); return real(fn); };
+    const put = box.fail; box.fail = (u, x) => { const r = put(u, x); if (u === A && x === 'blob_put') broken = true; return r; };
+    await a.chat.sendImage(B, png(20, 20), 'x').then(() => assert.fail('ging doch'), () => {});
+    assert.strictEqual(Object.keys(box.blobs).length, 1);
+});
+
 // ---------------------------------------------------------------- Rundlauf gegen die App
 const APP = process.env.GCHAT_APP_BACKEND, OLD = process.env.GCHAT_OLD_BACKEND;
 if (APP) {
