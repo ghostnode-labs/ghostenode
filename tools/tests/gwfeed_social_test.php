@@ -658,20 +658,38 @@ $show = function () use ($clean, $db, $as, $A, $owner, $posts): string {
 $rid = (int)$show(); gwf_fork_reset(); gwf_decide($as($owner), $rid, 'show');
 $acts = array_column(gwf_fork_calls(), 'act');
 t($val() !== '' && array_search('peer.release', $acts, true) !== false && array_search('peer.list', $acts, true) > array_search('peer.release', $acts, true), 'erst freigeben, dann den Stand holen und merken');
-// während des Verbergens ausgetauscht: die Freigabe gilt nicht für das Neue
-$rid = (int)$show(); gwf_fork_set(['posts' => array_map(fn($x) => $x['id'] === '1001' ? ['check' => ($x['check'] ?? $x['text']) . ' getauscht', 'text' => $x['text'] . ' getauscht'] + $x : $x, $posts)]); gwf_decide($as($owner), $rid, 'show');
-t($val() === '' && gwf_released_fill() === 0, 'sofort geholt, aber anders als bei der Meldung: kein Wert');
-// Freigabe kommt erst später an: nachholen, wenn unverändert
-$later = function (array $now) use ($show, $db, $as, $owner, $posts): void {
-    $rid = (int)$show(); gwf_fork_set(['mode' => 'down', 'posts' => $posts]); gwf_decide($as($owner), $rid, 'show');
-    gwf_fork_set(['posts' => $now]); set_setting('gwf_peer_down', '0'); $db->exec('UPDATE gwf_jobs SET next_at = 0'); gwf_jobs_run(time()); gwf_released_fill();
+// nur der sofortige Abruf zählt: danach wird nichts nachgeholt
+$edit = array_map(fn($x) => $x['id'] === '1001' ? ['check' => ($x['check'] ?? $x['text']) . ' neu', 'text' => $x['text'] . ' neu'] + $x : $x, $posts);
+$hides = function () use ($as, $SU, $calls): bool {   // eine neue Meldung „minderjährig“ blendet wieder aus
+    gwf_fork_reset(); gwf_report($as($SU), 'social', '1001', 'minor'); $q = $calls('peer.report');
+    return ($q[0]['hide'] ?? null) === true && isset(gwf_hidden_set('social', true)['1001']);
 };
-$rid = (int)$show(); gwf_fork_set(['mode' => 'down', 'posts' => $posts]); gwf_decide($as($owner), $rid, 'show'); t($val() === '', 'nicht erreichbar: noch kein Wert');
-$later($posts); $v1 = $val();
-t($v1 !== '', '… im Takt nachgeholt, solange unverändert');
-$later(array_map(fn($x) => $x['id'] === '1001' ? ['check' => ($x['check'] ?? $x['text']) . ' neu', 'text' => $x['text'] . ' neu'] + $x : $x, $posts));
-t($val() === '' && gwf_released_fill() === 0, '… inzwischen bearbeitet: bleibt leer');
+require_once __DIR__ . '/../../inc/core/tasks.php';
+$takt = function () use ($db): void { set_setting('gwf_peer_down', '0'); $db->exec('UPDATE gwf_jobs SET next_at = 0'); task_run('teamhinweis'); };
+$rid = (int)$show(); gwf_fork_set(['posts' => []]); gwf_decide($as($owner), $rid, 'show');
+t($val() === '', '(a) Abruf ohne Ergebnis: kein Wert');
+gwf_fork_set(['posts' => $edit]); gwf_report($as($C), 'social', '1001', 'other'); $takt();
+t($val() === '' && $hides(), '(a) bearbeitet, harmlose Zweitmeldung, Takt: kein Wert, eine neue Meldung blendet aus');
+// erste Meldung ohne Ausblenden, sonst sähe dieselbe Person den Beitrag nicht mehr
+$clean(); $db->exec('DELETE FROM gwf_released'); gwf_fork_set(['posts' => $posts]); gwf_report($as($A), 'social', '1001', 'other');
+$rid = (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'social' AND ref = '1001'")->fetchColumn();
+gwf_fork_set(['posts' => $edit]); gwf_report($as($A), 'social', '1001', 'minor'); gwf_decide($as($owner), $rid, 'show');
+t($val() === '' && $hides(), '(b) dieselbe Person meldet nach einer Bearbeitung erneut: kein Wert, eine neue Meldung blendet aus');
+$rid = (int)$show(); gwf_fork_set(['posts' => $edit]); gwf_decide($as($owner), $rid, 'show'); gwf_fork_set(['posts' => $posts]); $takt();
+t($val() === '' && $hides(), '(c) während der Entscheidung getauscht und zurück: kein Wert, eine neue Meldung blendet aus');
+$rid = (int)$show(); gwf_fork_set(['mode' => 'down', 'posts' => $posts]); gwf_decide($as($owner), $rid, 'show'); gwf_fork_set(['posts' => $posts]); $takt();
+t($val() === '', 'nicht erreichbar: bleibt leer, auch im Takt');
+$rid = (int)$show(); gwf_fork_set(['posts' => $posts]); gwf_report($as($A), 'social', '1001', 'minor'); gwf_decide($as($owner), $rid, 'show');
+t($val() !== '' && !$hides(), 'unverändert erneut gemeldet: Wert gemerkt, keine erneute Ausblendung');
+t((int)$db->query("SELECT viewer FROM gwf_released WHERE ref = '1001'")->fetchColumn() === 0, 'wer entschieden hat, steht nicht in der Tabelle');
+gwf_cleanup(time() + GWF_KEEP_SECONDS + 60);
+t((int)$db->query('SELECT COUNT(*) FROM gwf_released')->fetchColumn() === 0, 'nach einem Jahr entfernt');
 $clean(); $db->exec('DELETE FROM gwf_released');
+// Stand 11 → 12: eine bestätigte, laufende Frist bleibt
+[$O3] = $mk18('Testbeitrag LAUFEND'); gwf_report($as($A), 'comm', $O3, 'minor'); $conf('comm', $O3); $due = (int)gwf_evidence_row('comm', $O3)['due'];
+set_setting('gwf_schema', '11'); $out = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($mig));
+t($due > 0 && $out === '12' && (int)gwf_evidence_row('comm', $O3)['due'] === $due, 'Stand 11 → 12 hält keine bestätigte Frist an');
+$clean();
 
 // ---------- schwerer Grund bleibt, „weitere nicht gespeichert“ ----------
 $blockA();

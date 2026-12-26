@@ -34,7 +34,6 @@ const GWF_OWN_TEXT = 'Eigene Beiträge und eigene Meldungen entscheidet jemand a
 const GWF_DESTROY_TEXT = 'Die Behörde ist noch nicht verständigt. Danach gibt es nur noch die Prüfsumme.';
 const GWF_DESTROY_CONFIRM = 'vernichten';
 const GWF_REMIND_SECONDS = 90 * 86400;
-const GWF_RELEASED_RETRY = 7 * 86400;      // so lange wird der Vergleichswert nach einer Freigabe nachgeholt
 const GWF_OVERDUE_SECONDS = 30 * 86400;   // unbestätigter Fall so lange offen: „überfällig“ (nur Hinweis, nie Löschung)
 const GWF_REMIND_SUBJECT = 'GhostNode: Erinnerung aus der Zentrale';
 const GWF_DECISIONS = ['show' => 'wieder', 'hide' => 'ausgeblendet', 'revoke' => 'entzogen', 'delete' => 'geloescht'];
@@ -71,39 +70,24 @@ function gwf_fingerprint(string $src, string $ref, ?array $item = null): string 
     return (string)($item['fp'] ?? gwf_social_fp($item));
 }
 /**
- * GhostSocials nach „Wieder zeigen“: den Vergleichswert holen, sobald der Beitrag dort wieder sichtbar ist; gelingt das nicht gleich, holt ihn der
- * Takt nach (gwf_released_fill). Gemerkt wird er nur, wenn der Beitrag noch so ist wie bei der letzten Meldung (der Stand, über den entschieden wurde) –
- * sonst gälte die Freigabe für etwas, das während des Verbergens ausgetauscht wurde; dann bleibt er leer.
+ * GhostSocials nach „Wieder zeigen“: den Vergleichswert einmal holen, sobald die Freigabe dort angekommen ist. Gemerkt wird er nur, wenn der Beitrag
+ * noch so ist wie bei der Meldung, über die entschieden wurde; gelingt der Abruf nicht, bleibt er leer (dann wirkt eine neue Meldung wie gewohnt).
  */
 function gwf_released_social(string $ref, int $viewer): void {
-    $db = site_db();
-    $db->prepare("INSERT OR IGNORE INTO gwf_released (src, ref) VALUES ('social', ?)")->execute([$ref]);
-    $db->prepare("UPDATE gwf_released SET fp = '', at = ?, viewer = ?, until_at = ? WHERE src = 'social' AND ref = ?")->execute([gwf_now(), $viewer, gwf_now() + GWF_RELEASED_RETRY, $ref]);
-    $st = $db->prepare("SELECT COUNT(*) FROM gwf_jobs WHERE src = 'social' AND ref = ? AND act = 'release'"); $st->execute([$ref]);
-    $waits = (int)$st->fetchColumn() > 0; $st->closeCursor();
-    if (!$waits) gwf_released_fill($ref);   // Freigabe dort angekommen
-}
-/** ausstehende Vergleichswerte holen (Aufgabe „teamhinweis“) → Zahl der gemerkten. Nie werfend. */
-function gwf_released_fill(?string $only = null): int {
-    $n = 0;
     try {
-        gwf_schema();
         $db = site_db();
-        $st = $db->prepare("SELECT ref, base, viewer FROM gwf_released WHERE src = 'social' AND fp = '' AND until_at > ?" . ($only !== null ? ' AND ref = ?' : '') . ' LIMIT 10');
-        $st->execute($only !== null ? [gwf_now(), $only] : [gwf_now()]);
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $ref = (string)$r['ref'];
-            $a = $db->prepare("SELECT MAX(author_uid) FROM gwf_reports WHERE src = 'social' AND ref = ?"); $a->execute([$ref]);
-            $author = (int)$a->fetchColumn(); $a->closeCursor();
-            $x = $author > 0 ? gwf_social_post((int)$r['viewer'], $author, $ref) : null;
-            if (!$x) continue;   // noch nicht sichtbar bzw. nicht erreichbar: später noch einmal
-            $fp = gwf_social_fp($x);
-            if ($r['base'] === '' || $fp !== $r['base']) $fp = '';   // nur der Stand, über den entschieden wurde
-            $db->prepare("UPDATE gwf_released SET fp = ?, until_at = 0 WHERE src = 'social' AND ref = ?")->execute([$fp, $ref]);
-            if ($fp !== '') $n++;
-        }
+        $db->prepare("INSERT OR IGNORE INTO gwf_released (src, ref) VALUES ('social', ?)")->execute([$ref]);
+        $db->prepare("UPDATE gwf_released SET fp = '', at = ?, viewer = 0, until_at = 0 WHERE src = 'social' AND ref = ?")->execute([gwf_now(), $ref]);
+        $st = $db->prepare("SELECT COUNT(*) FROM gwf_jobs WHERE src = 'social' AND ref = ? AND act = 'release'"); $st->execute([$ref]);
+        $waits = (int)$st->fetchColumn() > 0; $st->closeCursor();
+        if ($waits) return;
+        $st = $db->prepare("SELECT base FROM gwf_released WHERE src = 'social' AND ref = ?"); $st->execute([$ref]);
+        $base = (string)$st->fetchColumn(); $st->closeCursor();
+        $st = $db->prepare("SELECT MAX(author_uid) FROM gwf_reports WHERE src = 'social' AND ref = ?"); $st->execute([$ref]);
+        $author = (int)$st->fetchColumn(); $st->closeCursor();
+        if ($base === '' || $author <= 0 || gwf_social_fp(gwf_social_post($viewer, $author, $ref)) !== $base) return;
+        $db->prepare("UPDATE gwf_released SET fp = ? WHERE src = 'social' AND ref = ?")->execute([$base, $ref]);
     } catch (Throwable $e) { error_log('gwfeed: Vergleichswert – ' . get_class($e)); }
-    return $n;
 }
 /** hat die Zentrale genau diesen Stand freigegeben? */
 function gwf_released_unchanged(array $item): bool {
@@ -122,10 +106,9 @@ function gwf_report_store(int $uid, array $item, string $reason, string $note, b
     $db = site_db(); $src = $item['src']; $ref = $item['ref']; $now = gwf_now();
     $instant = in_array($reason, GWF_REPORT_INSTANT, true);
     $slow = $slow || gwf_released_unchanged($item);   // von der Zentrale freigegeben und unverändert: nur Fall und Hinweis
-    if ($src === 'social' && ($seen = (string)($item['fp'] ?? gwf_social_fp($item))) !== '') {   // Stand bei dieser Meldung
-        $db->prepare("INSERT OR IGNORE INTO gwf_released (src, ref) VALUES ('social', ?)")->execute([$ref]);
-        $db->prepare("UPDATE gwf_released SET base = ? WHERE src = 'social' AND ref = ?")->execute([$seen, $ref]);
-    }
+    $state = $src === 'social' ? (string)($item['fp'] ?? gwf_social_fp($item)) : '';
+    // anderer bzw. nicht bestimmbarer Stand als bei der letzten neuen Meldung: kein Vergleichswert
+    if ($src === 'social') $db->prepare("UPDATE gwf_released SET base = '' WHERE src = 'social' AND ref = ? AND base <> ?")->execute([$ref, $state]);
     // ohne zuordenbare Person (uid 0) sind es verschiedene Menschen: nicht als „dieselbe“ bremsen oder sperren – nur je Beitrag und insgesamt
     $me = $uid > 0 ? implode(',', gwf_person_uids($uid)) : '0';
     $blocked = !$free && $uid > 0 && gwf_reporter_blocked($uid);
@@ -173,6 +156,10 @@ function gwf_report_store(int $uid, array $item, string $reason, string $note, b
         $db->prepare("INSERT INTO gwf_reports (src, ref, author_uid, reporter_uid, reason, note, created, status, instant, by_blocked) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)")
             ->execute([$src, $ref, (int)$item['uid'], $uid, $reason, $note, $now, $want, $bb]);
         $id = (int)$db->lastInsertId();
+        if ($src === 'social') {   // Stand nur bei einer wirklich neuen Meldung merken
+            $db->prepare("INSERT OR IGNORE INTO gwf_released (src, ref) VALUES ('social', ?)")->execute([$ref]);
+            $db->prepare("UPDATE gwf_released SET base = ?, at = ? WHERE src = 'social' AND ref = ?")->execute([$state, $now, $ref]);
+        }
     }
     $counted = false;
     if ($want) {   // erst eintragen, dann ALLE zählen (auch die eigene Zeile): gleichzeitige Anfragen oder umgestufte ältere Meldungen kommen nie über die Grenze

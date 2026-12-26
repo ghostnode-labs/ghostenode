@@ -95,8 +95,9 @@ function gwf_schema(): void {
         // Stand 10: von der Zentrale freigegebener Stand eines Beitrags (nur Prüfsumme von Text und Bildliste)
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_released (src TEXT NOT NULL, ref TEXT NOT NULL, fp TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref))");
         // Stand 11: Fristen aus früheren Ständen ohne Bestätigung anhalten (ohne Behördenvermerk bzw. dessen Freigabe) – nichts läuft von selbst
-        $db->exec("UPDATE gwf_evidence SET due = 0 WHERE due > 0 AND gone_at = 0 AND authority_at = 0 AND released_at = 0 AND src IN ('comm', 'social', 'strip')");
-        // Stand 12: GhostSocials – Vergleichswert bei der letzten Meldung; Nachholen nach der Freigabe (wer, bis wann)
+        $had = (int)setting('gwf_schema', '0');
+        if ($had > 0 && $had < 11) $db->exec("UPDATE gwf_evidence SET due = 0 WHERE due > 0 AND gone_at = 0 AND authority_at = 0 AND released_at = 0 AND src IN ('comm', 'social', 'strip')");
+        // Stand 12: GhostSocials – Vergleichswert bei der letzten Meldung (viewer, until_at bleiben ungenutzt)
         foreach (['base' => "TEXT NOT NULL DEFAULT ''", 'viewer' => 'INTEGER NOT NULL DEFAULT 0', 'until_at' => 'INTEGER NOT NULL DEFAULT 0'] as $c => $def)
             if (!in_array($c, db_columns($db, 'gwf_released'), true)) $db->exec("ALTER TABLE gwf_released ADD COLUMN $c $def");
         set_setting('gwf_schema', '12');
@@ -783,6 +784,7 @@ function gwf_cleanup(?int $now = null): int {
     $db = site_db();
     $st = $db->prepare("DELETE FROM gwf_reports WHERE status <> 'open' AND resolved > 0 AND resolved < ?"); $st->execute([$cut]);
     $n = $st->rowCount();
+    $st = $db->prepare('DELETE FROM gwf_released WHERE at < ?'); $st->execute([$cut]); $n += $st->rowCount();
     foreach ($db->query('SELECT user_id FROM gwf_strike GROUP BY user_id HAVING COUNT(*) < ' . GWF_STRIKES)->fetchAll(PDO::FETCH_COLUMN) as $x) {   // ohne Sperre: nach einem Jahr verjährt
         $del = $db->prepare('DELETE FROM gwf_strike WHERE user_id = ? AND at < ?'); $del->execute([(int)$x, $cut]);
         $n += $del->rowCount();
