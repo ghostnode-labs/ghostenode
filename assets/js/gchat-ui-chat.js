@@ -501,6 +501,7 @@
         const sysText = m => {
             if (m.kind === 'grp') return gui.lineText(m);
             let t = safeText(m.text).replace(/^\s*\u26A0\s*/, '');
+            if (m.kind === 'lost') return T(t, { name: nameOf(m.from) }) + (m.n > 1 ? ' (' + m.n + '×)' : '');
             const a = t.match(/^Nachricht konnte nicht entschlüsselt werden \((.*)\)\.$/);
             if (a) return T('Nachricht konnte nicht entschlüsselt werden ({grund}).', { grund: T(a[1]) });
             const b = t.match(/^(\d+) Nachricht\(en\) aus der Zeit vor der Wiederherstellung sind hier nicht lesbar\. Neue Nachrichten kommen wieder an\.$/);

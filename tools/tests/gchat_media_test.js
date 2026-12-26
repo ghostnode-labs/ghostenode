@@ -1017,6 +1017,47 @@ t('Nachliefern: je Abruf eine Blockierliste und eine Paket-Abfrage je Gerät, h�
     assert.deepStrictEqual(await d.neu.texts(A), Array.from({ length: 45 }, (_, i) => 'm' + i), 'in der Reihenfolge');
 });
 
+t('Nachliefern: nicht mehr im Verlauf und nicht gelöscht → eine Hinweiszeile je Gerät mit Anzahl; Gelöschtes bleibt still', async () => {
+    const d = await outage((box, uid) => F.client(box, uid), 'eins');
+    const zwei = await d.a.chat.send(B, { text: 'zwei' }), drei = await d.a.chat.send(B, { text: 'drei' });
+    await d.a.chat.remove(B, drei.id);
+    const gone = (await d.a.store.history(B)).filter(m => m.id === d.m.id || m.id === zwei.id);
+    await d.a.store.tx(async tx => { for (const m of gone) { tx.delMessage(B, m); tx.del('mid', B + '|' + m.id); } });
+    await d.heal();
+    const l = (await lines(d.a, B)).filter(m => m.kind === 'lost');
+    assert.deepStrictEqual(l.map(m => [m.n, m.from, m.text.includes('nicht mehr nachgeliefert')]), [[2, B, true]]);
+    assert.strictEqual((await d.a.store.list('redo')).length, 0);
+    assert.deepStrictEqual(await d.neu.texts(A), []);
+    const e = await outage((box, uid) => F.client(box, uid), 'weg');
+    await e.a.chat.remove(B, e.m.id); await e.heal();
+    assert.strictEqual((await lines(e.a, B)).filter(m => m.kind === 'lost').length, 0);
+});
+const quotes = async make => {
+    const d = await outage(make, 'GEHEIM');
+    await d.heal();
+    await d.b.chat.send(A, { text: 'dazu', reply: { id: d.m.id, text: 'GEHEIM', me: false } }); await d.a.sync();
+    await d.a.chat.send(B, { text: 'selbst', reply: { id: d.m.id, text: 'GEHEIM', me: true } }); await d.b.sync();
+    const all = async c => JSON.stringify(await c.store.history(c === d.b ? A : B));
+    assert.ok((await all(d.a)).includes('GEHEIM') && (await all(d.b)).includes('GEHEIM'));
+    await d.a.chat.remove(B, d.m.id); await d.b.sync();
+    assert.ok(!(await all(d.a)).includes('GEHEIM'), 'beim Löschen: eigener Verlauf');
+    assert.ok(!(await all(d.b)).includes('GEHEIM'), 'beim Empfang der Löschung');
+    await d.b.chat.send(A, { text: 'spät', reply: { id: d.m.id, text: 'GEHEIM', me: false } }); await d.a.sync();
+    assert.ok(!(await all(d.a)).includes('GEHEIM'), 'ein später eintreffendes Zitat bleibt leer');
+};
+t('Löschen leert die Zitate der Nachricht im Verlauf, auch beim Empfänger', () => quotes((box, uid) => F.client(box, uid)));
+t('Senden: ein Gerät in der Wartezeit wird gleich vorgemerkt, ohne sein Paket neu abzufragen', async () => {
+    const d = await outage((box, uid) => F.client(box, uid), 'eins');
+    d.later(61000); await d.a.sync();   // Nachliefern scheitert → Wartezeit läuft
+    const n = d.box.calls.length;
+    await d.a.chat.send(B, { text: 'zwei' });
+    assert.strictEqual(d.box.calls.slice(n).filter(q => q.uid === A && q.a === 'bundles').length, 0);
+    assert.strictEqual((await d.a.store.list('redo')).length, 2);
+    await d.heal();
+    assert.deepStrictEqual(await d.neu.texts(A), ['eins', 'zwei']);
+    assert.ok((await d.b.texts(A)).includes('zwei'));
+});
+
 t('Gruppe: fehlt einem eigenen anderen Gerät der Schlüssel, steht einmal ein Hinweis in der Gruppe', async () => {
     const { box, a, conv } = await trio(), a2 = await F.client(box, A), dev = await a2.id();
     await a.chat.ownDevices(); await a.chat.decide(A, dev, true);

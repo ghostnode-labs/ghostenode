@@ -87,6 +87,8 @@
         nomedia: 'Bilder und Sprachnachrichten gehen in diesem Browser nicht.',
         revoked: 'Diese Person hat ein Gerät entfernt – neue Sicherheitsnummer.',
         ownRevoked: 'Ein Gerät wurde auf einem deiner Geräte aus dem Chat entfernt.',
+        lost: 'Eine ältere Nachricht konnte einem Gerät von {name} nicht mehr nachgeliefert werden.',
+        ownLost: 'Eine ältere Nachricht konnte einem deiner Geräte nicht mehr nachgeliefert werden.',
     };
     function fail(code, text) { const e = new C.GcError(text || TEXT[code] || TEXT.args, code); e.retry = false; return e; }
     const obj = o => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -362,17 +364,22 @@
             // scheitert die Paket-Abfrage, trifft das nur Geräte, die noch keine Sitzung haben – die erreichbaren bekommen die Nachricht
             const errors = new Map(), need2 = new Set(), sent = [];
             for (const x of targets) if (await needsBundle(x)) need2.add(peerKey(x.person, x.device));
-            const bundles = await bundlesFor(seen, targets, false, errors);
+            // wartet ein Gerät nach einem Fehlschlag noch, wird sein Paket nicht schon wieder abgefragt, sondern gleich vorgemerkt – nur, wenn
+            // die Person über ein anderes Gerät erreichbar ist (sonst wird wie immer versucht)
+            const held = await heldDevices(), waits = x => need2.has(peerKey(x.person, x.device)) && held.has(peerKey(x.person, x.device));
+            const open = targets.some(x => x.person === who && !waits(x));
+            const skip = x => open && waits(x);
+            const bundles = await bundlesFor(seen, targets.filter(x => !skip(x)), false, errors);
             const failed = await store.tx(async t => {
                 const r = await t.get('dev', 'self');
                 for (const x of targets) {
                     if (x.person !== who && !sent.length) break;   // nichts für die Gegenseite → auch keine Kopien
-                    if (errors.has(x.person) && need2.has(peerKey(x.person, x.device))) continue;
+                    if (skip(x) || (errors.has(x.person) && need2.has(peerKey(x.person, x.device)))) continue;
                     if (await seal(t, r, x, payload, bundles.get(peerKey(x.person, x.device)), false, again) && x.person === who) sent.push(x.device);
                 }
                 if (!sent.length) return true;
                 // wessen Paket gerade nicht zu holen war (auch ein eigenes Gerät), der bekommt es später: je Gerät vorgemerkt
-                if (!['hello', 'read'].includes(payload.t)) for (const x of targets) if (errors.has(x.person) && need2.has(peerKey(x.person, x.device)))
+                if (!['hello', 'read'].includes(payload.t)) for (const x of targets) if (skip(x) || (errors.has(x.person) && need2.has(peerKey(x.person, x.device))))
                     t.put('redo', now() + '-late' + rid(), lateEntry(x.person, x.device, payload));
                 if (local) await local(t);
                 return false;
@@ -380,6 +387,9 @@
             if (failed) throw errors.get(who) || trustError(await store.get('info', who));
             return sent;
         }
+        /** einzelne Geräte, deren Wartezeit nach einem Fehlschlag noch läuft (eine verstellte Uhr hält nie länger als 6 Stunden auf) */
+        const waiting = v => v.late && v.next > now() && v.next <= now() + 6 * 3600000;
+        const heldDevices = async (items) => new Set((items || await store.list('redo')).map(x => x.value).filter(waiting).map(v => peerKey(v.to, v.device)));
         /** Ausgang senden, streng der Reihe nach. Ohne Antwort bleibt alles stehen und dieselbe Anfrage geht mit derselben Nummer noch einmal
          *  (der Server stellt dann nichts doppelt zu); jede andere Anfrage bekommt eine neue */
         async function flushOnce() {
@@ -577,6 +587,24 @@
             }
             return out;
         }
+        /**
+         * Vorgemerktes fällt weg, weil es nichts mehr hinauszugeben gibt. Gelöschtes still; steht eine Nachricht einfach nicht mehr im
+         * Verlauf, bekommt die Unterhaltung EINE Hinweiszeile je Gerät (mit Anzahl) – nur solange das Gerät noch bestätigt ist
+         */
+        async function giveUp(id, x) {
+            const added = await store.tx(async t => {
+                if (!(await t.has('redo', id))) return false;
+                t.del('redo', id);
+                if (x.group || !msgType(kindOf(x)) || (await find(t, convOf(x), refOf(x)))) return false;
+                if (x.device && (T.pinOf(await t.get('pin', x.to), x.device) || {}).st !== 'ok') return false;
+                const conv = await lineConv(t, x.to), key = 'lost:' + (x.device || x.to);
+                const at0 = ((await t.get('lines', conv)) || []).find(l => l.id === key);
+                const old = at0 ? await t.get('msg', msgKey(conv, at0.at, key)) : null;
+                await line(t, conv, old ? Object.assign(old, { n: (old.n || 1) + 1 }) : { id: key, kind: 'lost', from: x.to, text: x.to === me ? TEXT.ownLost : TEXT.lost, at: now(), n: 1 });
+                return true;
+            });
+            if (added) changed('messages');
+        }
         /** „gelöscht“: alles Vorgemerkte zu dieser Nachricht fällt weg – die Löschung selbst bleibt */
         async function forget(t, conv, id) {
             for (const x of await t.list('redo')) { const v = x.value; if (kindOf(v) !== 'del' && refOf(v) === id && convOf(v) === conv) t.del('redo', x.id); }
@@ -607,7 +635,7 @@
                     t.put('redo', item.id, Object.assign({}, x, { next: now() + wait, wait }));
                 });
             };
-            if (!(await store.tx(t => current(t, x)))) { await done(); return; }
+            if (!(await store.tx(t => current(t, x)))) { await giveUp(item.id, x); return; }
             round.count++;
             try {
                 if (x.to !== me) {
@@ -622,13 +650,15 @@
                     return;
                 }
                 const target = Object.assign({ person: x.to }, d), bundles = await bundlesFor(seen, [target], false);
-                let kept = false;
+                let kept = false, gone = false;
                 await store.tx(async t => {
                     if (!(await t.has('redo', item.id))) return;
                     const p = await current(t, x);   // Stand im selben Schritt wie das Verschlüsseln
-                    if (p && !(await seal(t, await t.get('dev', 'self'), target, p, bundles.get(dev), false))) { kept = true; return; }
+                    if (!p) { gone = true; return; }
+                    if (!(await seal(t, await t.get('dev', 'self'), target, p, bundles.get(dev), false))) { kept = true; return; }
                     t.del('redo', item.id);
                 });
+                if (gone) await giveUp(item.id, x);
                 if (kept) await later(10 * 60000, 6 * 3600000);
             } catch (e) {
                 if (HALT.includes(e.code) || STORE_ERR.includes(e.code) || e.code === 'locked' || e.status === 401 || e.status === 403) throw e;
@@ -641,8 +671,7 @@
         /** neu zu Verschlüsselndes (nach „rueckgespult“, Meldungen über entfernte Geräte) */
         async function redo() {
             let n = 0;
-            const items = await store.list('redo'), round = { count: 0, held: new Set(), blocks: null, seen: new Map() };
-            for (const { value: x } of items) if (x.late && x.next > now() && x.next <= now() + 6 * 3600000) round.held.add(peerKey(x.to, x.device));
+            const items = await store.list('redo'), round = { count: 0, held: await heldDevices(items), blocks: null, seen: new Map() };
             for (const item of items) {
                 if (item.value.late) { await deliverLate(item, round); continue; }
                 if (n >= STEP * 4) continue;
@@ -651,7 +680,7 @@
                 const x = item.value, done = () => store.tx(async t => { t.del('redo', item.id); });
                 try {
                     const payload = await store.tx(t => current(t, x));
-                    if (!payload) { await done(); continue; }
+                    if (!payload) { await giveUp(item.id, x); continue; }
                     if (x.group) { if (groups) await groups.send(x.group, payload); }
                     else if (!x.device) await dispatch(x.to, payload, null, x.again);
                     else {
@@ -699,6 +728,10 @@
             if (!obj(v) || v.v !== 1 || !/^[0-9a-f]{32}$/.test(str(v.b)) || !/^[0-9a-f]{64}$/.test(str(v.h)) || !len(v.k, 32) || !len(v.n, 12)) return null;
             return { v: 1, b: v.b, k: v.k, n: v.n, h: v.h, m: v.m === 'audio/ogg' ? v.m : 'audio/webm', d: Math.min(120000, int(v.d)), s: int(v.s), w: /^[A-Za-z0-9+/=]{0,88}$/.test(str(v.w)) ? v.w : '' };
         }
+        /** Zitate einer gelöschten Nachricht im eigenen Verlauf leeren */
+        async function unquote(t, conv, id) {
+            for (const x of await t.list('msg', conv + '|')) { const q = x.value.reply; if (q && q.id === id && q.text) t.message(conv, Object.assign(x.value, { reply: Object.assign({}, q, { text: '' }) })); }
+        }
         /** eine (empfangene oder eigene) Nachricht auf den Verlauf anwenden, wie apply() der App → neue Nachricht? */
         async function apply(t, conv, p, fromMe, fallbackAt, from, extra) {
             const grp = GCONV.test(conv);
@@ -723,6 +756,7 @@
                     t.message(conv, m);
                     return false;
                 }
+                if (m.reply && ((await find(t, conv, m.reply.id)) || {}).deleted) m.reply.text = '';
                 t.put('mid', conv + '|' + p.id, { at });
                 t.message(conv, m);
                 return true;
@@ -735,6 +769,8 @@
             const m = await find(t, conv, p.ref);
             if (!m && p.t === 'del' && MSG_ID.test(str(p.ref))) {   // die Nachricht kommt erst noch: als gelöscht vormerken
                 t.put('delmark', conv + '|' + p.ref, { me: fromMe, from: str(from), at: now() });
+                await forget(t, conv, p.ref);
+                await unquote(t, conv, p.ref);
                 return false;
             }
             if (!m || m.deleted) return false;
@@ -752,6 +788,7 @@
                 Object.assign(m, { deleted: true, text: '', reacts: {} });
                 delete m.img; delete m.hr; delete m.reply; delete m.voice;
                 await forget(t, conv, m.id);
+                await unquote(t, conv, m.id);
             } else return false;
             t.message(conv, m);
             return false;
