@@ -32,6 +32,7 @@ python3 -I "$HERE/videocheck_py_test.py" > "$T/py.out" 2>&1; t $(( $? == 0 )) "P
 # ---- 1. feste Versionen
 CONF_DIR=$T/etc/ghostnode; mkdir -p "$CONF_DIR"; GN_MOD_DIR=$REPO/server/module; APP_USER=ghostnode; WEB_DIR=$T/web
 eval "$(root_block videocheck)"
+eval "$(root_func apache_conf_umbauen)"
 declare -F vchk_setup vchk_test vchk_status cmd_videocheck vchk_apache_migrate >/dev/null; t $(( $? == 0 )) "gn-videocheck-Block gefunden"
 vchk_pins_ok; t $(( $? == 0 )) "feste Werte gültig, requirements.txt passt zu VCHK_REQ_SHA256"
 py_sha() { python3 -I -B -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("v", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.MODELS[sys.argv[2]][0], m.MODELS[sys.argv[2]][1])' "$PY" "$1"; }
@@ -147,6 +148,10 @@ APACHE_OK=0; vchk_apache_migrate > /dev/null 2>&1; rc=$?
 t $(( rc != 0 )) "Apache: configtest-Fehler gemeldet"
 cmp -s "$T/apache.orig" "$VCHK_APACHE_CONF"; t $(( $? == 0 )) "Apache: configtest-Fehler → alter Stand zurück"
 APACHE_OK=1
+for kaputt in 'awk() { return 1; }' 'awk() { return 0; }' 'cp() { return 1; }'; do
+    : > "$OUT"; ( eval "$kaputt"; vchk_apache_migrate ) >/dev/null 2>&1; rc=$?
+    [ "$rc" != 0 ] && cmp -s "$T/apache.orig" "$VCHK_APACHE_CONF" && ! grep -q '^OK ' "$OUT" && grep -q '^WARN Apache' "$OUT"; t $(( $? == 0 )) "Apache: Schreibfehler ($kaputt) → alter Stand, keine OK-Meldung"
+done
 # Apache-Datei ganz ohne Permissions-Policy → ok statt Warnung, Datei unverändert, kein Neuladen
 printf 'ServerTokens Prod\nProtocols http/1.1\n' > "$VCHK_APACHE_CONF"; cp "$VCHK_APACHE_CONF" "$T/apache.nopp"; : > "$CALLS"; : > "$OUT"
 vchk_apache_migrate > "$T/nopp.out" 2>&1; rc=$?

@@ -45,6 +45,7 @@ function admin_gl_view(): void {
     $on = setting('ghostlinks_new', GL_DEFAULTS['ghostlinks_new']) === '1';
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Regeln</span></div>' . $form('gl_settings')
         . '<label><input type="checkbox" name="new" value="1"' . ($on ? ' checked' : '') . '> Neue Konten: fremde Ziele zeigen erst die Vorschau</label>'
+        . '<label><input type="checkbox" name="favicon" value="1"' . (setting('ghostlinks_favicon', GL_DEFAULTS['ghostlinks_favicon']) === '1' ? ' checked' : '') . '> Symbole (Favicons) der Ziel-Webseiten holen und anzeigen</label>'
         . '<label>Neu sind Konten bis Tag<br><input type="number" name="newdays" min="1" max="365" value="' . gl_setting_int('ghostlinks_newdays') . '"></label>'
         . '<label>Neue Links je Person und Tag<br><input type="number" name="day" min="1" max="10000" value="' . gl_setting_int('ghostlinks_day') . '"></label>'
         . '<label>Links je Person höchstens<br><input type="number" name="max" min="1" max="100000" value="' . gl_setting_int('ghostlinks_max') . '"></label>'

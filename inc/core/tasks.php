@@ -18,6 +18,8 @@ const TASKS = [
     'backup'    => ['💾', 'Automatisches Backup', 'Datenbank & JSON-Daten nach data/backups sichern (ohne Bilder).', 1440, false],
     'linkcheck' => ['🔗', 'Link-Check', 'Alle Links der Link-Hubs prüfen.', 10080, false],
     'vrcpush'   => ['🔔', 'VRC-Nexus-Push', 'VRChat abgleichen und Push-Benachrichtigungen schicken (beobachtete Freunde, Einladungen, Gruppen-Events) – für Handy-Meldungen am besten mit echtem Cron.', 15, true],
+    'glfavicon' => ['🔗', 'GhostLinks-Symbole', 'Symbole (Favicons) der verlinkten Webseiten holen und aufräumen (abschaltbar in der Zentrale → GhostLinks).', 5, true],
+    'glcache'   => ['🧹', 'GhostLinks-Zwischenspeicher', 'Abgelaufene Artikelangaben, Symbole und Zähler von GhostLinks löschen.', 60, true],
     'ghostpush' => ['🔔', 'GhostPush-Zustellung', 'Wartende Benachrichtigungen zustellen (Browser und ntfy-App), z. B. nach der Ruhezeit oder wenn ein Dienst kurz nicht erreichbar war.', 5, true],
     'nexuslic'  => ['🔑', 'Nexus: Lizenz-Erinnerungen', 'Ablauf-Erinnerungen für Lizenz-Schlüssel ins interne Postfach schicken (je Konto einstellbar, je Schlüssel einmal) und offene Übertragungen nach 7 Tagen verfallen lassen.', 360, true],
     'nexusage'  => ['🔞', 'Nexus: 18+-Freigaben', 'Abgelaufene Freigaben „Verified 18+“ aufräumen (NSFW aus). Neu geprüft wird in der App.', 60, true],
@@ -83,6 +85,18 @@ function task_run(string $id): string {
             require_once APP_ROOT . '/inc/modules/medien_webhook.php';
             $n = mwh_run(null, 50);
             return $n ? $n . ' Schritt(e) bearbeitet.' : 'Nichts zu tun.';
+        case 'glcache':
+            require_once APP_ROOT . '/inc/modules/gl_article.php';
+            require_once APP_ROOT . '/inc/modules/gl_favicon.php';
+            gl_art_cache_trim(time());
+            gl_fav_trim();
+            // Zähler je Minute (Prüfsummen von Konto bzw. IP): spätestens nach einem Tag weg
+            foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) if (time() - (int)@filemtime($f) >= 86400) @unlink($f);
+            return 'Aufgeräumt.';
+        case 'glfavicon':
+            require_once APP_ROOT . '/inc/modules/gl_favicon.php';
+            $n = gl_fav_task();
+            return $n ? $n . ' Symbol(e) abgefragt.' : 'Nichts zu tun.';
         case 'feed':
             require_once APP_ROOT . '/inc/modules/feed.php';
             $r = feed_refresh(null, false);

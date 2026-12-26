@@ -37,9 +37,86 @@ Dateiformat	File format	Format de fichier	ファイル形式
 Scan-Abstand in Metern	Scanning distance in metres	Distance de lecture en mètres	読み取り距離（メートル）
 In die Zwischenablage	Copy to clipboard	Copier	クリップボードにコピー
 Stapel: viele Codes auf einmal	Batch: many codes at once	Lot : plusieurs codes à la fois	一括作成
-QR-Code lesen	Read a QR code	Lire un code QR	QRコードを読み取る
 Verlauf löschen	Clear history	Effacer l’historique	履歴を削除
 Einzelheiten sind gerade nicht verfügbar.	Details are not available right now.	Les détails ne sont pas disponibles pour le moment.	詳細は現在表示できません。
 Diese Eckform lesen ältere Scanner-Apps nicht immer – für Druck lieber eckig.	Older scanner apps can’t always read this corner shape – square is safer for print.	Les anciennes applis ne lisent pas toujours cette forme de coin – préférez les coins carrés pour l’impression.	古いスキャナーアプリではこの角の形を読めないことがあります。印刷には四角が安全です。
 Für ältere Scanner-Apps und große Drucke sind eckige Ecken am sichersten.	Square corners are safest for older scanner apps and large prints.	Les coins carrés sont les plus sûrs pour les anciennes applis et les grands tirages.	古いアプリや大きな印刷物には四角い角が最も安全です。
 Du bist für deine Links verantwortlich. Für den Inhalt der verlinkten Seiten haftet deren Betreiber, nicht GhostNode. Rechtswidrige Ziele sperren wir.	You are responsible for your links. The operator of a linked page is liable for its content, not GhostNode. We block unlawful targets.	Tu es responsable de tes liens. Le contenu des pages liées relève de leur exploitant, pas de GhostNode. Nous bloquons les cibles illicites.	作成したリンクの責任は作成者にあります。リンク先の内容についての責任は GhostNode ではなくその運営者にあります。違法なリンク先はブロックします。
+QR- und Strichcode lesen	Read QR codes and barcodes	Lire codes QR et codes-barres	QRコードとバーコードの読み取り
+Noch nichts gelesen.	Nothing read yet.	Rien n’a encore été lu.	まだ何も読み取っていません。
+Zuletzt gelesen	Recently read	Lus récemment	最近の読み取り
+Der Scanner braucht JavaScript.	The scanner needs JavaScript.	Le lecteur nécessite JavaScript.	スキャナーにはJavaScriptが必要です。
+Allergene	Allergens	Allergènes	アレルゲン
+Als Kurzlink anlegen	Create as short link	Créer un lien court	短縮リンクを作成
+Angaben von Freiwilligen – bitte auf der Packung prüfen, besonders bei Allergenen.	Information entered by volunteers – please check the packaging, especially for allergens.	Informations saisies par des bénévoles : vérifiez sur l’emballage, surtout les allergènes.	ボランティアが登録した情報です。特にアレルゲンはパッケージで確認してください。
+Anschrift	Address	Adresse	住所
+Artikel nachschlagen	Look up article	Rechercher l’article	商品を検索
+Artikelnummer	Article number	Numéro d’article	商品番号
+Autor	Author	Auteur	著者
+Ballaststoffe	Fibre	Fibres	食物繊維
+Bei der Deutschen Nationalbibliothek suchen	Search the German National Library	Chercher à la Bibliothèque nationale allemande	ドイツ国立図書館で検索
+Beim Nachschlagen geht nur die Nummer an unseren Server, der sie beim Anbieter abfragt.	Only the number is sent to our server, which asks the provider.	Seul le numéro est envoyé à notre serveur, qui interroge le fournisseur.	検索では番号だけが当サーバーに送られ、サーバーが提供元に問い合わせます。
+Bild auswählen, hierher ziehen oder einfügen (Strg+V)	Choose an image, drag it here or paste it (Ctrl+V)	Choisissez une image, glissez-la ici ou collez-la (Ctrl+V)	画像を選択、ドラッグ、または貼り付け（Ctrl+V）
+Bild wird gelesen …	Reading image …	Lecture de l’image …	画像を読み取り中…
+Buch	Book	Livre	書籍
+Code eintippen oder mit Handscanner lesen (Enter)	Type a code or use a handheld scanner (Enter)	Saisissez un code ou utilisez une douchette (Entrée)	コードを入力するかハンドスキャナーで読み取り（Enter）
+Das Nachschlagen hat nicht geklappt. Bitte später noch einmal versuchen.	The lookup failed. Please try again later.	La recherche a échoué. Réessayez plus tard.	検索できませんでした。後でもう一度お試しください。
+Der Leser konnte nicht geladen werden.	The reader could not be loaded.	Le lecteur n’a pas pu être chargé.	読み取り機能を読み込めませんでした。
+Die Kamera geht nur über eine verschlüsselte Verbindung (https).	The camera only works over an encrypted connection (https).	La caméra ne fonctionne qu’avec une connexion chiffrée (https).	カメラは暗号化接続（https）でのみ使えます。
+Die Kamera ließ sich nicht starten.	The camera could not be started.	La caméra n’a pas pu démarrer.	カメラを起動できませんでした。
+Die Kamera wird gerade von einem anderen Programm benutzt oder lässt sich nicht öffnen.	The camera is being used by another program or cannot be opened.	La caméra est utilisée par un autre programme ou ne peut pas être ouverte.	カメラは他のプログラムが使用中か、開けません。
+Die Kamera wurde getrennt.	The camera was disconnected.	La caméra a été déconnectée.	カメラの接続が切れました。
+Die Kamera wurde nicht erlaubt. Erlaube sie in den Einstellungen des Browsers (Schloss-Symbol in der Adresszeile) und starte erneut.	Camera access was not allowed. Allow it in the browser settings (lock icon in the address bar) and start again.	L’accès à la caméra a été refusé. Autorisez-le dans les réglages du navigateur (cadenas dans la barre d’adresse) puis relancez.	カメラが許可されていません。ブラウザーの設定（アドレスバーの鍵アイコン）で許可して、もう一度開始してください。
+Die Prüfziffer stimmt nicht – vermutlich falsch gelesen oder vertippt.	The check digit is wrong – probably misread or mistyped.	La clé de contrôle est fausse : sans doute mal lu ou mal saisi.	チェックディジットが一致しません。読み取りか入力の誤りと思われます。
+Die gewählte Kamera ist nicht mehr da. Bitte erneut starten.	The selected camera is gone. Please start again.	La caméra choisie n’est plus là. Relancez.	選択したカメラが見つかりません。もう一度開始してください。
+Dieser Browser kann nicht auf die Kamera zugreifen. Du kannst ein Bild auswählen oder den Code eintippen.	This browser cannot access the camera. You can choose an image or type the code.	Ce navigateur ne peut pas accéder à la caméra. Choisissez une image ou saisissez le code.	このブラウザーはカメラを使えません。画像を選ぶかコードを入力してください。
+Dieser Code enthält ein Geheimnis (z. B. für die Anmeldung in zwei Schritten). Gib ihn nicht weiter.	This code contains a secret (e.g. for two-step sign-in). Do not pass it on.	Ce code contient un secret (p. ex. pour la connexion en deux étapes). Ne le partagez pas.	このコードには秘密情報（2段階認証など）が含まれます。他人に渡さないでください。
+Eingetippt oder mit Handscanner gelesen	Typed or read with a handheld scanner	Saisi ou lu avec une douchette	入力またはハンドスキャナーで読み取り
+Eintrag ansehen	View record	Voir la notice	登録内容を見る
+Eiweiß	Protein	Protéines	たんぱく質
+Energie	Energy	Énergie	エネルギー
+Es wurde keine Kamera gefunden. Du kannst stattdessen ein Bild auswählen oder den Code eintippen.	No camera found. You can choose an image or type the code instead.	Aucune caméra trouvée. Choisissez une image ou saisissez le code.	カメラが見つかりません。画像を選ぶかコードを入力してください。
+Fett	Fat	Matières grasses	脂質
+Halte den Code ins Bild.	Hold the code into the picture.	Placez le code dans l’image.	コードを画面に映してください。
+Immer nachschlagen (merken)	Always look up (remember)	Toujours rechercher (mémoriser)	常に検索する（記憶）
+Kamera	Camera	Caméra	カメラ
+Kamera stoppen	Stop camera	Arrêter la caméra	カメラを停止
+Kamera wird gestartet …	Starting camera …	Démarrage de la caméra …	カメラを起動中…
+Kamerabild	Camera picture	Image de la caméra	カメラ映像
+Kann Spuren enthalten	May contain traces of	Peut contenir des traces de	微量に含む可能性
+Kein Code im Bild gefunden. Hilft oft: näher heran, gerade und gut beleuchtet fotografieren.	No code found in the image. It often helps to take it closer, straight and well lit.	Aucun code trouvé. Photographiez de plus près, bien droit et bien éclairé.	画像にコードがありません。近づけて、まっすぐ、明るい場所で撮影してください。
+Keine Allergene eingetragen – das heißt nicht, dass keine enthalten sind.	No allergens entered – that does not mean there are none.	Aucun allergène saisi : cela ne veut pas dire qu’il n’y en a pas.	アレルゲンの登録がありません。含まれていないという意味ではありません。
+Kohlenhydrate	Carbohydrates	Glucides	炭水化物
+Kontakt	Contact	Contact	連絡先
+Kopieren geht in diesem Browser nicht.	Copying does not work in this browser.	La copie ne fonctionne pas dans ce navigateur.	このブラウザーではコピーできません。
+Licht	Light	Lampe	ライト
+Link	Link	Lien	リンク
+Marke	Brand	Marque	ブランド
+Netzwerkname (SSID)	Network name (SSID)	Nom du réseau (SSID)	ネットワーク名（SSID）
+Nummer	Number	Numéro	番号
+Nutri-Score	Nutri-Score	Nutri-Score	Nutri-Score
+Nährwerte je 100 g	Nutrition per 100 g	Valeurs nutritionnelles pour 100 g	100gあたりの栄養成分
+Nährwerte je 100 ml	Nutrition per 100 ml	Valeurs nutritionnelles pour 100 ml	100mlあたりの栄養成分
+Organisation	Organisation	Organisation	組織
+Passwort anzeigen	Show password	Afficher le mot de passe	パスワードを表示
+Passwort kopieren	Copy password	Copier le mot de passe	パスワードをコピー
+Produkt	Product	Produit	商品
+QR, EAN, UPC, Code 128, Code 39, ITF, Data Matrix, Aztec und PDF417. Die Bilder bleiben in deinem Browser, nichts wird automatisch geöffnet.	QR, EAN, UPC, Code 128, Code 39, ITF, Data Matrix, Aztec and PDF417. Images stay in your browser; nothing is opened automatically.	QR, EAN, UPC, Code 128, Code 39, ITF, Data Matrix, Aztec et PDF417. Les images restent dans votre navigateur, rien ne s’ouvre tout seul.	QR、EAN、UPC、Code 128、Code 39、ITF、Data Matrix、Aztec、PDF417。画像はブラウザー内にとどまり、自動で開くことはありません。
+Quelle:	Source:	Source :	出典：
+Quelle: Deutsche Nationalbibliothek (Metadaten unter CC0).	Source: German National Library (metadata under CC0).	Source : Bibliothèque nationale allemande (métadonnées sous CC0).	出典：ドイツ国立図書館（メタデータはCC0）。
+Salz	Salt	Sel	食塩
+Telefon	Phone	Téléphone	電話
+Verlag	Publisher	Éditeur	出版社
+Verlauf führen (nur in diesem Browser, höchstens 30 Einträge)	Keep history (in this browser only, at most 30 entries)	Conserver l’historique (dans ce navigateur, 30 entrées au plus)	履歴を保存（このブラウザーのみ、最大30件）
+Verschlüsselung	Encryption	Chiffrement	暗号化
+Versteckt	Hidden	Masqué	非公開
+WLAN	Wi-Fi	Wi-Fi	Wi-Fi
+WLAN-Zugänge, Kontakte und Codes mit Geheimnissen werden nie gemerkt.	Wi-Fi access data, contacts and codes with secrets are never stored.	Les accès Wi-Fi, contacts et codes secrets ne sont jamais mémorisés.	Wi-Fi情報、連絡先、秘密を含むコードは保存しません。
+Wird nachgeschlagen …	Looking up …	Recherche …	検索中…
+Ziel:	Target:	Cible :	リンク先：
+Zu dieser Nummer ist nichts eingetragen.	Nothing is entered for this number.	Rien n’est enregistré pour ce numéro.	この番号の登録はありません。
+Zum Nachschlagen oder Eintragen:	To look up or add it:	Pour chercher ou l’ajouter :	検索または登録：
+Zum Nachschlagen:	To look it up:	Pour chercher :	検索：
+Zutaten	Ingredients	Ingrédients	原材料
+davon Zucker	of which sugars	dont sucres	うち糖類
+davon gesättigte Fettsäuren	of which saturates	dont acides gras saturés	うち飽和脂肪酸

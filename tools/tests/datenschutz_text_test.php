@@ -126,6 +126,12 @@ t(!preg_match('/darkroom|ghoststrip|ghost ?18|18\+-Galerie|ghost18profil|18\+-R�
 t(!preg_match('/darkroom|ghoststrip|ghost ?18/iu', (string)file_get_contents($root . '/assets/js/site-dict.js') . (string)preg_replace('~^//.*$~m', '', (string)file_get_contents($root . '/assets/i18n/site.tsv'))), 'keine Namen von 18+-Bereichen im öffentlichen Wörterbuch');
 t(!preg_match('/[A-Za-z0-9._%+-]+@(?!ghostnode\b)[A-Za-z0-9-]+\.[A-Za-z]{2,}/', $text), 'keine E-Mail-Adresse auf der Seite');
 
+// GhostLinks: Symbol der Ziel-Webseite und Artikel nachschlagen
+require_once $root . '/inc/modules/gl_favicon.php';
+require_once $root . '/inc/modules/gl_article.php';
+t(str_contains($html, 'oder von der Adresse, die sie dafür angibt') && str_contains($html, 'z. B. ein CDN'), 'GhostLinks: Symbol kann von einem anderen Anbieter kommen (CDN)');
+t(str_contains($html, 'höchstens ' . (GL_FAV_OK / 86400) . ' Tage, ein Fehlschlag ' . (GL_FAV_FAIL / 86400) . ' Tag') && GL_ART_FOUND === 30 * 86400 && GL_ART_MISSING === 86400 && isset(TASKS['glcache']), 'GhostLinks: Fristen wie im Code, Aufräum-Aufgabe vorhanden');
+
 set_setting('audit_keep_days', '365');
 rmrf($tmp);
 echo "\n$n Tests, $fails Fehler ($engine)\n";

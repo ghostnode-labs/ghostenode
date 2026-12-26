@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only
- * GhostLinks – Stapel (CSV → ZIP/Druckbogen), Scanner (BarcodeDetector), Verlauf und Vorlagen-Dateien. Nur im Browser. Eigene Umsetzung.
+ * GhostLinks – Stapel (CSV → ZIP/Druckbogen), Verlauf und Vorlagen-Dateien. Nur im Browser. Eigene Umsetzung.
  * Die reinen Funktionen (CSV, Vorlagen, Warnungen) laufen auch unter Node (Tests). */
 (function (g) {
     'use strict';
@@ -115,42 +115,6 @@
             state);
     }
 
-    function initScanner() {
-        const A = g.GLApp, box = document.getElementById('gl-scan'); if (!A || !box) return;
-        const { h } = A;
-        if (!('BarcodeDetector' in g)) { box.replaceChildren(h('p', { class: 'gl-note' }, 'Dein Browser kann QR-Codes nicht selbst lesen (BarcodeDetector fehlt, z. B. in Firefox, Safari und auf Linux). Nutze die Kamera-App deines Telefons – oder Chrome auf Android bzw. macOS.')); return; }
-        const det = new g.BarcodeDetector({ formats: ['qr_code'] });
-        const out = h('div', { class: 'gl-result', 'aria-live': 'polite' });
-        const video = h('video', { playsinline: true, muted: true, hidden: true });
-        let stream = null, run = 0;
-        function show(text) {
-            const info = inspect(text);
-            out.replaceChildren(h('h3', {}, 'Inhalt'), h('pre', {}, text), ...info.warn.map(w => h('p', { class: 'gl-warn' }, w)),
-                h('button', { type: 'button', class: 'btn btn-sm', onclick: () => navigator.clipboard && navigator.clipboard.writeText(text) }, 'Kopieren'),
-                info.url ? h('a', { class: 'btn btn-sm', href: info.url, rel: 'noreferrer noopener', target: '_blank' }, 'Im neuen Tab öffnen') : null);
-        }
-        function stop() { run++; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.hidden = true; }
-        async function camera() {
-            stop();
-            try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); }
-            catch (e) { out.replaceChildren(h('p', { class: 'gl-warn' }, 'Die Kamera ist nicht verfügbar oder wurde nicht erlaubt.')); return; }
-            const my = ++run; video.srcObject = stream; video.hidden = false; await video.play();
-            while (my === run && video.isConnected) {
-                try { const r = await det.detect(video); if (r.length) { show(r[0].rawValue); stop(); break; } } catch (e) { /* nächstes Bild */ }
-                await new Promise(res => setTimeout(res, 300));
-            }
-        }
-        box.replaceChildren(
-            h('div', { class: 'gl-row' }, h('button', { type: 'button', class: 'btn btn-gold', onclick: camera }, 'Kamera starten'), h('button', { type: 'button', class: 'btn', onclick: stop }, 'Stoppen')),
-            video,
-            A.field('Oder ein Bild auswählen', h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', onchange: async e => {
-                try { const c = await A.userImage(e.target.files[0]); const r = await det.detect(c); if (r.length) show(r[0].rawValue); else out.replaceChildren(h('p', { class: 'gl-warn' }, 'Kein QR-Code gefunden.')); }
-                catch (x) { out.replaceChildren(h('p', { class: 'gl-warn' }, x.message)); }
-            } })),
-            h('p', { class: 'gl-note' }, 'Nichts wird automatisch geöffnet und nichts hochgeladen.'), out);
-        addEventListener('pagehide', stop);
-    }
-
     g.GLTools = { parseRows, parseTemplates, inspect, remember, MAX_ROWS };
-    if (typeof document !== 'undefined' && g.GLApp) { initBatch(); initScanner(); renderHistory(); }
+    if (typeof document !== 'undefined' && g.GLApp) { initBatch(); renderHistory(); }
 })(typeof window !== 'undefined' ? window : globalThis);
