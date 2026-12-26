@@ -20,15 +20,16 @@ function admin_gwf_post(string $act, array $in, ?array $me = null): string {
     $me = $me ?? current_user();
     try {
         $do = (string)($in['do'] ?? ''); $id = (int)($in['id'] ?? 0);
+        $stand = is_string($in['stand'] ?? null) ? $in['stand'] : '';   // fehlt sie, wird nichts entschieden
         if (str_starts_with($do, 'er_')) { require_once __DIR__ . '/../modules/encreport.php'; return er_team_decide($me, $id, substr($do, 3), (string)($in['note'] ?? '')); }
         if ($do === 'block') return gwf_reporter_block($me, $id);
         if ($do === 'unblock') return gwf_reporter_unblock($me, (string)($in['key'] ?? ''));
         if ($do === 'unlock') return gwf_share_unlock($me, $id);
         if ($do === 'seal') return gwf_seal_now($me, $id);
-        if ($do === 'destroy') return gwf_destroy_now($me, $id, (string)($in['confirm'] ?? ''));
+        if ($do === 'destroy') return gwf_destroy_now($me, $id, (string)($in['confirm'] ?? ''), $stand);
         if ($do === 'confirm') return gwf_confirm($me, $id);
         if ($do === 'authority' || $do === 'authority_off') return gwf_authority($me, $id, $do === 'authority', (string)($in['case'] ?? ''));
-        return gwf_decide($me, $id, $do, (int)($in['seen'] ?? 0));
+        return gwf_decide($me, $id, $do, (int)($in['seen'] ?? 0), $stand);
     } catch (GwfError $e) { throw new InvalidArgumentException($e->getMessage()); }
 }
 
@@ -49,9 +50,9 @@ function gwf_h_btn(string $do, int $id, string $label, string $cls = '', string 
 }
 
 /** sofort vernichten: das Wort muss eingetippt werden (der Server prüft es) */
-function gwf_h_destroy(int $id): string {
+function gwf_h_destroy(int $id, string $stand): string {
     return '<form method="POST" onsubmit="return confirm(\'' . e(GWF_DESTROY_TEXT) . '\')" style="display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%">' . csrf_field()
-        . '<input type="hidden" name="tab" value="meld18"><input type="hidden" name="action" value="gwf_mod"><input type="hidden" name="do" value="destroy"><input type="hidden" name="id" value="' . $id . '">'
+        . '<input type="hidden" name="tab" value="meld18"><input type="hidden" name="action" value="gwf_mod"><input type="hidden" name="do" value="destroy"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="stand" value="' . e($stand) . '">'
         . '<p class="small" style="flex-basis:100%;margin:0">' . e(GWF_DESTROY_TEXT) . ' Zum Bestätigen „' . e(GWF_DESTROY_CONFIRM) . '“ eintippen.</p>'
         . '<input type="text" name="confirm" required autocomplete="off" aria-label="Zum Bestätigen ' . e(GWF_DESTROY_CONFIRM) . ' eintippen" style="min-height:44px;flex:1;min-width:160px">'
         . '<button class="btn btn-sm btn-danger" style="min-height:44px">Original jetzt vernichten</button></form>';
@@ -174,10 +175,10 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
         $runs = $ev && (int)$ev['due'] && !(int)$ev['gone_at'] && !(int)$ev['authority_at'];
         if ($runs) $h .= '</ul><p class="small">„Dauerhaft ausblenden“ hält die Löschung nicht an: Das Original wird trotzdem am ' . $when((int)$ev['due']) . ' gelöscht.</p><ul>';
         $h .= '</ul><div class="tools" style="display:flex;flex-wrap:wrap;gap:8px">'
-            . (!$g['may_show'] ? '<p class="muted small">Ansehen und wieder zeigen kann das nur, wer Zugriff auf diese Quelle hat – ausblenden kannst du es.</p>' : gwf_h_btn('show', $g['id'], $p['exists'] ? 'Wieder zeigen' : 'Kein Verstoß', '', '', ['seen' => $g['last']])) . gwf_h_btn('hide', $g['id'], $runs ? 'Dauerhaft ausblenden (Löschung läuft weiter)' : 'Dauerhaft ausblenden', 'btn-gold', $runs ? 'Ausblenden hält die Löschung nicht an – das Original wird nach Ablauf der Frist trotzdem gelöscht. Weiter?' : '')
-            . ($g['author_uid'] > 0 ? gwf_h_btn('revoke', $g['id'], 'Freigabe entziehen', 'btn-danger', 'Freigabe dieser Quelle entziehen und Beitrag ausblenden?') : '')
-            . ($g['src'] === 'comm' && $p['exists'] && !$weg ? gwf_h_btn('delete', $g['id'], 'In der Community löschen', 'btn-danger', $g['minor'] || $minor ? 'Beitrag für alle löschen? Das Original bleibt aufbewahrt, der Fall bleibt offen.' : 'Beitrag endgültig löschen?') : '')
-            . ($g['src'] === 'comm' && ($ev || $minor) && !($ev && ((int)$ev['authority_at'] || (int)$ev['gone_at'])) && gwf_comm_suspect((int)$g['ref']) ? gwf_h_destroy($g['id']) : '')
+            . (!$g['may_show'] ? '<p class="muted small">Ansehen und wieder zeigen kann das nur, wer Zugriff auf diese Quelle hat – ausblenden kannst du es.</p>' : gwf_h_btn('show', $g['id'], $p['exists'] ? 'Wieder zeigen' : 'Kein Verstoß', '', '', ['seen' => $g['last'], 'stand' => $g['stand']])) . gwf_h_btn('hide', $g['id'], $runs ? 'Dauerhaft ausblenden (Löschung läuft weiter)' : 'Dauerhaft ausblenden', 'btn-gold', $runs ? 'Ausblenden hält die Löschung nicht an – das Original wird nach Ablauf der Frist trotzdem gelöscht. Weiter?' : '', ['stand' => $g['stand']])
+            . ($g['author_uid'] > 0 ? gwf_h_btn('revoke', $g['id'], 'Freigabe entziehen', 'btn-danger', 'Freigabe dieser Quelle entziehen und Beitrag ausblenden?', ['stand' => $g['stand']]) : '')
+            . ($g['src'] === 'comm' && $p['exists'] && !$weg ? gwf_h_btn('delete', $g['id'], 'In der Community löschen', 'btn-danger', $g['minor'] || $minor ? 'Beitrag für alle löschen? Das Original bleibt aufbewahrt, der Fall bleibt offen.' : 'Beitrag endgültig löschen?', ['stand' => $g['stand']]) : '')
+            . ($g['src'] === 'comm' && ($ev || $minor) && !($ev && ((int)$ev['authority_at'] || (int)$ev['gone_at'])) && gwf_comm_suspect((int)$g['ref']) ? gwf_h_destroy($g['id'], $g['stand']) : '')
             . ($g['src'] === 'social' && ($p['link'] ?? '') !== '' ? '<a class="btn btn-sm" style="min-height:44px" href="' . e($p['link']) . '" target="_blank" rel="noopener noreferrer">In GhostSocials ansehen ↗</a>' : '')
             . ($g['src'] === 'strip' && $drUrl !== '' && $p['user'] !== '' ? '<a class="btn btn-sm" style="min-height:44px" href="' . e($drUrl . rawurlencode($p['user'])) . '" target="_blank" rel="noopener noreferrer">In der GhostStrip-Verwaltung löschen ↗</a>' : '')
             . '</div></div>';
@@ -198,7 +199,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
     if ($d['pending']) $h .= '<div class="panel sz-s"><div class="panel-title"><span>// Ausstehend</span></div><p>' . gn_ui('warnung') . ' Freigabe in GhostSocials noch nicht angekommen: ' . (int)$d['pending'] . '. Sie wird nachgeholt.</p></div>';
     if ($d['hidden']) {
         $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Dauerhaft ausgeblendet</span></div>';
-        foreach ($d['hidden'] as $x) $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['resolved']) . ($x['result'] === 'entzogen' ? ' · Freigabe entzogen' : '') . ($x['own'] ? '' : gwf_h_btn('show', $x['id'], 'Wieder zeigen')) . '</div>';
+        foreach ($d['hidden'] as $x) $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['resolved']) . ($x['result'] === 'entzogen' ? ' · Freigabe entzogen' : '') . ($x['own'] ? '' : gwf_h_btn('show', $x['id'], 'Wieder zeigen', '', '', ['stand' => $x['stand']])) . '</div>';
         $h .= '</div>';
     }
     if ($d['blocked']) {

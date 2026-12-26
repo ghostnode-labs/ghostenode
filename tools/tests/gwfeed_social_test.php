@@ -562,7 +562,7 @@ t($there($L4, $l4m) && (string)nc_post_row((int)$L4)['author'] === '' && $dicht(
 t(throws(fn() => gwf_destroy_now($as($owner), $r5, ''), '/Prüfsumme/') && throws(fn() => admin_gwf_post('gwf_mod', ['do' => 'destroy', 'id' => $r5, 'confirm' => '1'], $as($owner)), '/Prüfsumme/') && is_file(nc_dir() . '/' . $l5m . '.bin'), 'Vernichten nur mit der ausdrücklichen Bestätigung (vom Server verlangt)');
 t(throws(fn() => gwf_destroy_now($as($A), $r5, GWF_DESTROY_CONFIRM)), '… nur die 18+-Moderation');
 $before = (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = '18+-Meldung: Original sofort vernichtet, Behörde nicht verständigt'")->fetchColumn();
-admin_gwf_post('gwf_mod', ['do' => 'destroy', 'id' => $r5, 'confirm' => GWF_DESTROY_CONFIRM], $as($owner));
+admin_gwf_post('gwf_mod', ['do' => 'destroy', 'id' => $r5, 'confirm' => GWF_DESTROY_CONFIRM, 'stand' => gwf_case_state('comm', $L5)], $as($owner));
 $ev = gwf_evidence_row('comm', $L5);
 t(!is_file(nc_dir() . '/' . $l5m . '.bin') && (string)nc_post_row((int)$L5)['text'] === '' && (int)$ev['gone_at'] > 0 && $ev['files'] !== '[]' && $open($L5) === 0
     && (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = '18+-Meldung: Original sofort vernichtet, Behörde nicht verständigt'")->fetchColumn() === $before + 1, '… weg bis auf die Prüfsumme, Meldung erledigt, protokolliert');
@@ -639,7 +639,7 @@ $out = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($mig
 t($out === '12' && (int)gwf_evidence_row('comm', $O1)['due'] === 0 && (int)gwf_evidence_row('comm', $O2)['due'] === 12345, 'Stand 11: unbestätigte Fristen auf 0, mit Behördenvermerk unverändert');
 // M1: „unverändert“ aus ungekürztem, unmaskiertem Text und Bild-Nummern
 $p = fn(string $check, array $ids, array $more = []) => $more + ['id' => '1001', 'sub' => (string)$B, 'at' => 1, 'user' => 'konto', 'name' => 'n', 'text' => mb_substr($check, 0, 1000), 'check' => $check,
-    'media' => array_map(fn($i) => ['path' => '/gn/m/' . $i . '/f/small/1700000000/7/' . str_repeat('A', 43)], $ids), 'video' => false];
+    'media' => array_map(fn($i) => ['path' => '/gn/m/' . $i . '/f/small/1700000000/7/' . str_repeat('A', 43)], $ids), 'video' => false, 'edited_at' => null];
 $fp = fn(array $x) => gwf_social_fp(gwf_peer_item($x, [(string)$B]));
 $long = str_repeat('a ', 700);
 t($fp($p($long, [1, 2])) !== '' && $fp($p($long, [1, 2])) === $fp(['media' => $p($long, [1, 2])['media']] + $p($long, [1, 2])), 'gleicher Stand, gleicher Wert');
@@ -689,6 +689,44 @@ $clean(); $db->exec('DELETE FROM gwf_released');
 [$O3] = $mk18('Testbeitrag LAUFEND'); gwf_report($as($A), 'comm', $O3, 'minor'); $conf('comm', $O3); $due = (int)gwf_evidence_row('comm', $O3)['due'];
 set_setting('gwf_schema', '11'); $out = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($mig));
 t($due > 0 && $out === '12' && (int)gwf_evidence_row('comm', $O3)['due'] === $due, 'Stand 11 → 12 hält keine bestätigte Frist an');
+$clean();
+
+// ---------- Bearbeitungszeit: Hin- und Zurücktauschen gilt nie als freigegeben ----------
+$old = $p('t', [1]); unset($old['edited_at']);
+t($fp($old) === '' && $fp($p('t', [1], ['edited_at' => 'gestern'])) === '', 'Feld fehlt oder ungültig: kein Vergleichswert');
+t($fp($p('t', [1])) !== '' && $fp($p('t', [1], ['edited_at' => 500])) !== '' && $fp($p('t', [1])) !== $fp($p('t', [1], ['edited_at' => 500])), 'nie bearbeitet ist gültig; dieselben Inhalte nach einer Bearbeitung sind ein anderer Stand');
+$back = array_map(fn($x) => $x['id'] === '1001' ? ['edited_at' => 1700000000] + $x : $x, $posts);   // getauscht und zurück: gleicher Inhalt, neue Zeit
+$rid = (int)$show(); gwf_fork_set(['posts' => $back]); gwf_decide($as($owner), $rid, 'show');
+t($val() === '' && $hides(), 'während der Prüfung getauscht und zurück: nicht freigegeben, eine neue Meldung blendet aus');
+$rid = (int)$show(); gwf_decide($as($owner), $rid, 'show'); gwf_fork_set(['posts' => $back]);
+t($val() !== '' && $hides(), 'nach der Freigabe getauscht und zurück: eine neue Meldung blendet aus');
+
+// ---------- Karte: Prüfsumme, „last“, Bearbeitung ----------
+$decide = fn(string $do, int $id, array $g) => admin_gwf_post('gwf_mod', ['do' => $do, 'id' => $id, 'seen' => $g['last'] ?? 0, 'stand' => $g['stand'] ?? ''], $as($owner));
+$card = function (string $ref) use ($as, $owner): array { foreach (gwf_mod_data($as($owner))['open'] as $g) if ($g['src'] === 'comm' && $g['ref'] === $ref) return $g; return []; };
+$stale = fn(callable $f) => throws($f, '/Seit dem Öffnen hat sich etwas geändert/');
+$open = fn(string $ref) => (int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE src = 'comm' AND ref = '$ref' AND status = 'open'")->fetchColumn();
+$clean(); [$O4] = $mk18('Testbeitrag ZWEI'); gwf_report($as($A), 'comm', $O4, 'other'); gwf_report($as($C), 'comm', $O4, 'minor');
+$g = $card($O4);
+t($g['last'] === (int)$db->query("SELECT MAX(id) FROM gwf_reports WHERE src = 'comm' AND ref = '$O4'")->fetchColumn(), '„Sonstiges“, danach „minderjährig“: angezeigt ist die höchste Meldungsnummer');
+$decide('show', $g['id'], $g);
+t($open($O4) === 0, '… und „Wieder zeigen“ geht nach dem Laden durch');
+$clean(); [$O5] = $mk18('Testbeitrag HOCH'); gwf_report($as($A), 'comm', $O5, 'other'); $g = $card($O5); gwf_report($as($A), 'comm', $O5, 'minor');
+t($card($O5)['last'] === $g['last'] && $stale(fn() => $decide('show', $g['id'], $g)) && $stale(fn() => $decide('hide', $g['id'], $g)) && $stale(fn() => $decide('revoke', $g['id'], $g)) && $stale(fn() => $decide('delete', $g['id'], $g)) && $open($O5) === 1,
+    'von derselben Person hochgestuft (keine neue Nummer): die alte Karte entscheidet nichts');
+t($stale(fn() => $decide('show', $g['id'], [])), 'ohne Prüfsumme wird nichts entschieden');
+admin_gwf_post('gwf_mod', ['do' => 'confirm', 'id' => $g['id']], $as($owner));
+t((int)gwf_evidence_row('comm', $O5)['due'] > 0, '„Verdacht bestätigen“ scheitert nicht an einer veralteten Karte');
+t($stale(fn() => admin_gwf_post('gwf_mod', ['do' => 'destroy', 'id' => $g['id'], 'confirm' => GWF_DESTROY_CONFIRM, 'stand' => $g['stand']], $as($owner))), '… vernichtet wird mit ihr aber nichts');
+$clean(); [$O6] = $mk18('Testbeitrag EDIT'); gwf_report($as($A), 'comm', $O6, 'other'); $g = $card($O6);
+t(!str_contains(admin_gwf_html($as($owner)), 'nach der Meldung bearbeitet'), 'unbearbeitet: kein Vermerk');
+$cdb->prepare('UPDATE comm_posts SET text = ?, edited = ? WHERE id = ?')->execute(['anders', time() + 5, (int)$O6]);
+t($stale(fn() => $decide('show', $g['id'], $g)) && $stale(fn() => $decide('hide', $g['id'], $g)) && $open($O6) === 1, 'ohne neue Meldung bearbeitet: die alte Karte entscheidet nichts');
+$h = admin_gwf_html($as($owner));
+t(str_contains($h, 'nach der Meldung bearbeitet') && str_contains($h, 'name="stand" value="' . $card($O6)['stand'] . '"'), 'Karte: Vermerk und neue Prüfsumme');
+$decide('hide', $g['id'], $card($O6));
+$x = current(array_filter(gwf_mod_data($as($owner))['hidden'], fn($x) => $x['src'] === 'comm' && $x['ref'] === $O6));
+t($stale(fn() => $decide('show', $x['id'], [])) && $decide('show', $x['id'], $x) !== '', '„Wieder zeigen“ bei dauerhaft Ausgeblendetem: ebenfalls nur mit Prüfsumme');
 $clean();
 
 // ---------- schwerer Grund bleibt, „weitere nicht gespeichert“ ----------

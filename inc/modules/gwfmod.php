@@ -1246,7 +1246,7 @@ function gwf_mod_post(string $src, string $ref, ?array $me = null): array {
             $author = (int)$st->fetchColumn(); $st->closeCursor();
             $o['link'] = gwf_social_url();
             if ($me && $author > 0 && $o['link'] !== '' && ($x = gwf_social_post((int)$me['id'], $author, $ref))) {
-                $o['text'] = $x['check'] ?? $x['text']; $o['user'] = $x['user']; $o['link'] .= '@' . $x['user'] . '/' . $x['id'];
+                $o['text'] = $x['check'] ?? $x['text']; $o['user'] = $x['user']; $o['edited'] = (int)($x['edited_at'] ?? 0); $o['link'] .= '@' . $x['user'] . '/' . $x['id'];
             }
         } elseif ($src === 'comm') {
             require_once __DIR__ . '/nexuscomm.php';
@@ -1284,6 +1284,25 @@ function gwf_report_row(int $id): ?array {
     return $r;
 }
 
+/** offene Meldungen als Text je Beitrag ["quelle:nummer" => Nummer, Grund, Zeit …] – Grundlage für gwf_case_state */
+function gwf_case_rows(?string $src = null, ?string $ref = null): array {
+    $st = site_db()->prepare("SELECT id, src, ref, reason, created FROM gwf_reports WHERE status = 'open'" . ($src !== null ? ' AND src = ? AND ref = ?' : '') . ' ORDER BY id');
+    $st->execute($src !== null ? [$src, $ref] : []);
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $k = $r['src'] . ':' . $r['ref']; $out[$k] = ($out[$k] ?? '') . $r['id'] . ':' . $r['reason'] . ':' . $r['created'] . ';'; }
+    return $out;
+}
+/** Prüfsumme dessen, worüber entschieden wird: offene Meldungen, bei der Community auch Text, Bilder und Bearbeitungszeit */
+function gwf_case_state(string $src, string $ref, ?string $rows = null): string {
+    $x = "$src:$ref|" . ($rows ?? (gwf_case_rows($src, $ref)["$src:$ref"] ?? ''));
+    if ($src === 'comm') { require_once __DIR__ . '/nexuscomm.php'; $x .= '|' . gwf_fingerprint('comm', $ref) . ':' . (int)(nc_post_row((int)$ref)['edited'] ?? 0); }
+    return hash('sha256', $x);
+}
+/** Entscheidung aus der Karte ($stand = mitgeschickte Prüfsumme, null = interner Aufruf ohne Karte): nur über das, was dort stand */
+function gwf_case_unchanged(string $src, string $ref, ?string $stand): void {
+    if ($stand !== null && !hash_equals(gwf_case_state($src, $ref), $stand)) throw new GwfError('Seit dem Öffnen hat sich etwas geändert – bitte erst ansehen.', 409);
+}
+
 /**
  * Daten der Karte → ['open' => je Beitrag eine Gruppe (dringende zuerst), 'hidden' => zuletzt dauerhaft ausgeblendete, 'blocked' => Meldesperren,
  * 'locked' => gesperrte Freigaben, 'other' => Zähler anderer Stellen]. Wer gemeldet hat, ist nicht enthalten (Meldesperren nur mit
@@ -1293,6 +1312,7 @@ function gwf_mod_data(?array $me): array {
     gwf_mod_need($me);
     gwf_deps(); gwf_schema();
     $db = site_db(); $groups = [];
+    $states = gwf_case_rows();   // vor Meldungen und Inhalten gelesen: ändert sich danach etwas, passt die Prüfsumme nicht mehr
     // Fälle, die die betrachtende Person selbst betreffen, gibt es für sie nicht (außer Besitzerin/RootAdmin)
     $mine = []; $own = function (string $src, string $ref) use ($me, &$mine): bool { return $mine["$src:$ref"] ??= gwf_mod_own($me, $src, $ref); };
     $self = roles_is_owner($me) ? [] : gwf_person_uids((int)$me['id']);
@@ -1300,7 +1320,7 @@ function gwf_mod_data(?array $me): array {
         $k = $r['src'] . ':' . $r['ref'];
         if ($own((string)$r['src'], (string)$r['ref'])) continue;
         $groups[$k] ??= ['evidence' => gwf_evidence_row((string)$r['src'], (string)$r['ref']), 'id' => (int)$r['id'], 'src' => (string)$r['src'], 'ref' => (string)$r['ref'], 'author_uid' => 0, 'created' => (int)$r['created'], 'last' => 0, 'urgent' => false, 'blocked' => false, 'own' => gwf_mod_own($me, (string)$r['src'], (string)$r['ref']), 'reports' => []];
-        $groups[$k]['last'] = (int)$r['id'];
+        $groups[$k]['last'] = max($groups[$k]['last'], (int)$r['id']);
         if ((int)$r['author_uid'] > 0) $groups[$k]['author_uid'] = (int)$r['author_uid'];
         if ((int)$r['by_blocked']) $groups[$k]['blocked'] = true;
         elseif (in_array($r['reason'], GWF_REPORT_INSTANT, true) || (int)$r['urgent']) $groups[$k]['urgent'] = true;
@@ -1314,9 +1334,11 @@ function gwf_mod_data(?array $me): array {
     unset($g);
     $rank = fn(array $g) => $g['overdue'] ? -1 : ($g['urgent'] ? 0 : ($g['blocked'] ? 1 : 2));
     usort($open, fn($a, $b) => ($rank($a) <=> $rank($b)) ?: ($a['id'] <=> $b['id']));
+    foreach ($open as &$g) $g['stand'] = gwf_case_state($g['src'], $g['ref'], $states[$g['src'] . ':' . $g['ref']] ?? '');
+    unset($g);
     foreach ($open as &$g) {   // „minderjährig“: Inhalt erst auf ausdrückliches Öffnen (gwf_mod_open)
         $g['minor'] = $g['evidence'] || ($g['blocked'] && $g['src'] !== 'box');
-        $g['post'] = $g['minor'] ? ['exists' => !(int)($g['evidence']['gone_at'] ?? 0), 'status' => '', 'text' => '', 'user' => '', 'media' => [], 'edited' => 0, 'link' => ''] : gwf_mod_post($g['src'], $g['ref'], $me);
+        $g['post'] = $g['minor'] ? ['exists' => !(int)($g['evidence']['gone_at'] ?? 0), 'status' => '', 'text' => '', 'user' => '', 'media' => [], 'edited' => $g['src'] === 'comm' ? gwf_comm_edited((int)$g['ref']) : 0, 'link' => ''] : gwf_mod_post($g['src'], $g['ref'], $me);
         $g['may_show'] = gwf_mod_may_show($me, $g['src']);
     }
     unset($g);
@@ -1328,7 +1350,7 @@ function gwf_mod_data(?array $me): array {
         $k = $r['src'] . ':' . $r['ref'];
         if (isset($seen[$k]) || isset($groups[$k]) || $own((string)$r['src'], (string)$r['ref'])) continue;
         $seen[$k] = true;
-        if (in_array($r['result'], ['ausgeblendet', 'entzogen'], true) && count($hidden) < 20) $hidden[] = ['id' => (int)$r['id'], 'src' => (string)$r['src'], 'ref' => (string)$r['ref'], 'resolved' => (int)$r['resolved'], 'result' => (string)$r['result'], 'own' => !gwf_mod_may_show($me, (string)$r['src'])];
+        if (in_array($r['result'], ['ausgeblendet', 'entzogen'], true) && count($hidden) < 20) $hidden[] = ['id' => (int)$r['id'], 'src' => (string)$r['src'], 'ref' => (string)$r['ref'], 'resolved' => (int)$r['resolved'], 'result' => (string)$r['result'], 'stand' => gwf_case_state((string)$r['src'], (string)$r['ref'], $states[$k] ?? ''), 'own' => !gwf_mod_may_show($me, (string)$r['src'])];
     }
     $blocked = [];
     foreach ($db->query('SELECT user_id, at FROM gwf_report_block ORDER BY at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC) as $r) if (!in_array((int)$r['user_id'], $self, true)) $blocked[] = ['key' => gwf_block_key((int)$r['user_id']), 'at' => (int)$r['at']];
@@ -1338,6 +1360,8 @@ function gwf_mod_data(?array $me): array {
     $pending = count(array_filter($db->query("SELECT src, ref FROM gwf_jobs WHERE act = 'release'")->fetchAll(PDO::FETCH_ASSOC), fn($j) => !$own((string)$j['src'], (string)$j['ref'])));
     return ['pending' => $pending, 'open' => $open, 'hidden' => $hidden, 'blocked' => $blocked, 'locked' => $locked, 'authority' => $authority, 'other' => gwf_other_urgent($me)];
 }
+/** Zeit der letzten Bearbeitung eines Community-Beitrags (ohne Inhalt) */
+function gwf_comm_edited(int $id): int { require_once __DIR__ . '/nexuscomm.php'; return (int)(nc_post_row($id)['edited'] ?? 0); }
 /** undurchsichtiger Schlüssel einer Meldesperre – die Konto-Nummer steht nie im HTML */
 function gwf_block_key(int $uid): string { return substr(hash_hmac('sha256', 'gwf-block|' . $uid, crypto_key('csrf')), 0, 32); }
 
@@ -1374,8 +1398,9 @@ function gwf_delete_source(array $me, int $postId): void {
  * 'revoke' Freigabe entziehen (und ausblenden) · 'delete' an der Quelle löschen (nur Community). Bei schon dauerhaft Ausgeblendetem geht nur 'show'.
  * Eigene Beiträge und eigene Meldungen entscheidet jemand anderes (außer Besitzerin/RootAdmin). $seen = Nummer der letzten angezeigten Meldung:
  * kam seitdem eine neue dazu, wird nicht ungesehen „wieder gezeigt“.
+ * $stand = Prüfsumme der Karte (gwf_case_state).
  */
-function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): string {
+function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0, ?string $stand = null): string {
     gwf_mod_need($me);
     if (!isset(GWF_DECISIONS[$do])) throw new GwfError('Unbekannte Aktion.', 400);
     $r = gwf_report_row($reportId);
@@ -1390,6 +1415,7 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
         $new = (int)$st->fetchColumn(); $st->closeCursor();
         if ($new) throw new GwfError('Zu diesem Beitrag kam gerade eine neue Meldung – bitte erst ansehen und dann entscheiden.', 409);
     }
+    gwf_case_unchanged($src, $ref, $stand);
     if ($do === 'delete' && $src !== 'comm') throw new GwfError('Diese Quelle wird in ihrer eigenen Verwaltung gelöscht.', 400);
     $ev = gwf_evidence_row($src, $ref);
     if ($ev && (int)$ev['authority_at'] && in_array($do, ['show', 'delete'], true)) throw new GwfError('Behörde verständigt: zuerst die Löschung wieder freigeben.', 409);
@@ -1458,7 +1484,7 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
  * Zurückgehaltenes bzw. noch sichtbares Community-Original bei Verdacht „minderjährig“ sofort vernichten, obwohl die Behörde noch nicht verständigt
  * ist – nur mit der ausdrücklichen Rückfrage (GWF_DESTROY_CONFIRM, vom Server verlangt). Es bleibt nur die Prüfsumme.
  */
-function gwf_destroy_now(?array $me, int $reportId, string $confirm): string {
+function gwf_destroy_now(?array $me, int $reportId, string $confirm, ?string $stand = null): string {
     gwf_mod_need($me);
     $r = gwf_report_row($reportId);
     if ($r && gwf_mod_own($me, (string)$r['src'], (string)$r['ref'])) { gwf_log('eigener Fall verweigert', $reportId, $me); $r = null; }
@@ -1468,6 +1494,7 @@ function gwf_destroy_now(?array $me, int $reportId, string $confirm): string {
     if ($ev && (int)$ev['authority_at']) throw new GwfError('Behörde verständigt: zuerst die Löschung wieder freigeben.', 409);
     if (!gwf_comm_suspect($id, $ev)) throw new GwfError('Hier gibt es nichts zu vernichten.', 409);
     if ($confirm !== GWF_DESTROY_CONFIRM) throw new GwfError(GWF_DESTROY_TEXT . ' Bitte die Rückfrage bestätigen.', 400);
+    gwf_case_unchanged('comm', (string)$id, $stand);
     $author = gwf_comm_author_uid($id);
     gwf_hide('comm', (string)$id, 'mod', $author, (int)$me['id']);
     if (!$ev) gwf_minor_register('comm', (string)$id, $author);   // Prüfsumme festhalten, solange es die Dateien noch gibt

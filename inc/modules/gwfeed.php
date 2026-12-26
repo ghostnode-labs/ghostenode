@@ -524,21 +524,23 @@ function gwf_peer_item($x, array $subs): ?array {
             'w' => max(0, min(20000, (int)($m['w'] ?? 0))), 'h' => max(0, min(20000, (int)($m['h'] ?? 0)))];
     }
     $whole = count((array)($x['media'] ?? [])) === count($media);   // ein verworfenes Bild = Stand nicht vollständig bekannt
-    return ['whole' => $whole, 'id' => $id, 'sub' => $sub, 'at' => $at, 'user' => $user, 'name' => is_string($x['name'] ?? null) ? mb_substr(mb_scrub($x['name']), 0, 100) : '',
+    // Zeit der letzten Bearbeitung (null = nie); fehlt das Feld (älterer Stand dort), bleibt der Stand unbestimmbar (gwf_social_fp)
+    $edited = array_key_exists('edited_at', $x) && ($x['edited_at'] === null || (is_int($x['edited_at']) && $x['edited_at'] >= 0)) ? ['edited_at' => $x['edited_at']] : [];
+    return $edited + ['whole' => $whole, 'id' => $id, 'sub' => $sub, 'at' => $at, 'user' => $user, 'name' => is_string($x['name'] ?? null) ? mb_substr(mb_scrub($x['name']), 0, 100) : '',
         'text' => mb_substr(mb_scrub($text), 0, 1001), 'check' => mb_scrub($check),
         'media' => $media, 'video' => ($x['video'] ?? false) === true];
 }
 
 /**
- * Stand eines Beitrags aus GhostSocials: ungekürzter, unmaskierter Text ('check') und die Nummern der Bilder (stehen im signierten Pfad,
- * GWF_SOCIAL_PATH_RE). '' = nicht vollständig bestimmbar (fehlende Angaben, Video, verworfenes Bild) – zählt als „geändert“.
+ * Stand eines Beitrags aus GhostSocials: ungekürzter, unmaskierter Text ('check'), die Nummern der Bilder (stehen im signierten Pfad,
+ * GWF_SOCIAL_PATH_RE) und die Zeit der letzten Bearbeitung ('edited_at' – so gilt auch Hin- und Zurücktauschen als geändert). '' = nicht vollständig bestimmbar (fehlende Angaben, Video, verworfenes Bild) – zählt als „geändert“.
  */
 function gwf_social_fp(?array $x): string {
-    if (!$x || !is_string($x['check'] ?? null) || !is_array($x['media'] ?? null) || !empty($x['video']) || ($x['whole'] ?? false) !== true) return '';
+    if (!$x || !is_string($x['check'] ?? null) || !is_array($x['media'] ?? null) || !empty($x['video']) || ($x['whole'] ?? false) !== true || !array_key_exists('edited_at', $x)) return '';
     if (count($x['media']) >= 4) return '';   // gemeldet werden höchstens vier, erlaubt sind mehr: weitere Bilder blieben unbemerkt
     $ids = [];
     foreach ($x['media'] as $m) { if (!preg_match('~^/gn/m/([0-9]{1,20})/~', (string)($m['path'] ?? ''), $n)) return ''; $ids[] = $n[1]; }
-    return $x['check'] === '' && !$ids ? '' : hash('sha256', $x['check'] . "\0" . implode(',', $ids));
+    return $x['check'] === '' && !$ids ? '' : hash('sha256', $x['check'] . "\0" . implode(',', $ids) . "\0" . (int)$x['edited_at']);
 }
 /** genau EIN Beitrag $ref des Kontos $authorUid, so wie $viewerUid ihn dort sehen darf – null = nicht (mehr) da bzw. nicht abrufbar */
 function gwf_social_post(int $viewerUid, int $authorUid, string $ref): ?array {

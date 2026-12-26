@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Test-Attrappe (nur Tests): GhostSocials auf dem signierten Weg „peer.list“ (Vertrag wie Fork app/lib/ghostnode/peer_list.rb).
- * Stand in der Datei GN_TEST_FORK: {"mode":"ok|down|old|forged","linked":true,"posts":[{id,sub,at,user,name,text,media:[…],video?,check?}]}
+ * Stand in der Datei GN_TEST_FORK: {"mode":"ok|down|old|forged","linked":true,"posts":[{id,sub,at,user,name,text,media:[…],video?,check?,edited_at?}]}
  * Aufrufe werden in GN_TEST_FORK.log mitgeschrieben (je Zeile der Anfragekörper).
  */
 if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'cli-server') { http_response_code(404); exit; }
@@ -41,7 +41,7 @@ function gwf_fork_transport(string $url, string $body, array $headers): array {
             $rows = array_values(array_filter($st['posts'], fn($p) => in_array($p['sub'], $q['subs'], true) && ($q['before'] === '' || (int)$p['id'] < (int)$q['before'])));
             usort($rows, fn($a, $b) => (int)$b['id'] <=> (int)$a['id']);
             // wie der Fork: „check“ = alles, was der Beitrag sagt, in voller Länge (Test kann es überschreiben, null = fehlt)
-            $page = array_map(fn($p) => $p + ['check' => implode("\n", array_filter(array_merge([$p['text'] ?? ''], array_column($p['media'] ?? [], 'alt'))))], array_slice($rows, 0, $q['limit']));
+            $page = array_map(fn($p) => $p + ['edited_at' => null, 'check' => implode("\n", array_filter(array_merge([$p['text'] ?? ''], array_column($p['media'] ?? [], 'alt'))))], array_slice($rows, 0, $q['limit']));
             $data = ['ok' => true, 'linked' => true, 'items' => $page, 'more' => count($rows) > $q['limit'], 'last' => $page ? (string)end($page)['id'] : ''];
         }
     }
