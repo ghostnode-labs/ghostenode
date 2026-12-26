@@ -44,11 +44,12 @@ ask() {   # ask VAR "Frage" [Vorgabe] [geheim]
 }
 save_kv() {   # save_kv DATEI VAR... – Format VAR='wert', lesbar für bash und systemd (EnvironmentFile)
     local f=$1 v val; shift
-    : > "$f.tmp"; chmod 600 "$f.tmp"
+    # jeder Schreibfehler (z. B. volle Platte) bricht ab, die alte Datei bleibt – auch wenn der Aufrufer Fehler abfängt (dann wirkt set -e hier nicht)
+    { : > "$f.tmp" && chmod 600 "$f.tmp"; } || { rm -f "$f.tmp"; die "$f nicht gespeichert (Schreibfehler, Platte voll?) – die alte Datei bleibt."; return 1; }
     for v in "$@"; do
         val=${!v:-}
         case "$val" in *"'"*|*$'\n'*) die "Wert für $v darf kein ' und keinen Zeilenumbruch enthalten." ;; esac
-        printf "%s='%s'\n" "$v" "$val" >> "$f.tmp"
+        printf "%s='%s'\n" "$v" "$val" >> "$f.tmp" || { rm -f "$f.tmp"; die "$f nicht gespeichert (Schreibfehler, Platte voll?) – die alte Datei bleibt."; return 1; }
     done
     mv "$f.tmp" "$f"
 }

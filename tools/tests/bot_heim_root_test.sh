@@ -150,5 +150,12 @@ elif command -v runuser >/dev/null 2>&1 && id nobody >/dev/null 2>&1; then
     t "$(yes_if grep -q 'Unbekannte Option' "$T/real")" "andere Argumente weiter abgelehnt"
 fi
 
+# ---- save_kv: Schreibfehler (Dateigröße 0 wie bei voller Platte) lässt die alte Datei stehen, auch wenn der Aufrufer Fehler abfängt
+printf "ALT='1'\n" > "$T/kv"; KVA=neu; : > "$OUT"
+( trap '' XFSZ; ulimit -f 0; save_kv "$T/kv" KVA ) 2>/dev/null || true
+t "$(yes_if test "$(cat "$T/kv")" = "ALT='1'")" "save_kv: Schreibfehler → alte Datei unverändert"
+t "$(yes_if test ! -e "$T/kv.tmp")" "save_kv: Schreibfehler → keine Zwischendatei"
+save_kv "$T/kv" KVA; t "$(yes_if test "$(cat "$T/kv")" = "KVA='neu'")" "save_kv: ohne Fehler neu geschrieben"
+
 echo "bot_heim_root_test: $PASS bestanden, $FAILN fehlgeschlagen"
 [ "$FAILN" = 0 ]
