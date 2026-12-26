@@ -66,7 +66,7 @@ function gwf_schema(): void {
     static $done = false;
     if ($done) return;
     $db = site_db();
-    if (setting('gwf_schema', '0') !== '11' || !in_array('gwf_jobs', db_tables($db), true)) {
+    if (setting('gwf_schema', '0') !== '12' || !in_array('gwf_jobs', db_tables($db), true)) {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share (user_id INTEGER NOT NULL, src TEXT NOT NULL, uname TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, src))");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, src TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_hidden (src TEXT NOT NULL, ref TEXT NOT NULL, reason TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, reason))");
@@ -95,8 +95,12 @@ function gwf_schema(): void {
         // Stand 10: von der Zentrale freigegebener Stand eines Beitrags (nur Prüfsumme von Text und Bildliste)
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_released (src TEXT NOT NULL, ref TEXT NOT NULL, fp TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref))");
         // Stand 11: Fristen aus früheren Ständen ohne Bestätigung anhalten (ohne Behördenvermerk bzw. dessen Freigabe) – nichts läuft von selbst
-        $db->exec("UPDATE gwf_evidence SET due = 0 WHERE due > 0 AND gone_at = 0 AND authority_at = 0 AND released_at = 0 AND src IN ('comm', 'social', 'strip')");
-        set_setting('gwf_schema', '11');
+        $had = (int)setting('gwf_schema', '0');
+        if ($had > 0 && $had < 11) $db->exec("UPDATE gwf_evidence SET due = 0 WHERE due > 0 AND gone_at = 0 AND authority_at = 0 AND released_at = 0 AND src IN ('comm', 'social', 'strip')");
+        // Stand 12: GhostSocials – Vergleichswert bei der letzten Meldung (viewer, until_at bleiben ungenutzt)
+        foreach (['base' => "TEXT NOT NULL DEFAULT ''", 'viewer' => 'INTEGER NOT NULL DEFAULT 0', 'until_at' => 'INTEGER NOT NULL DEFAULT 0'] as $c => $def)
+            if (!in_array($c, db_columns($db, 'gwf_released'), true)) $db->exec("ALTER TABLE gwf_released ADD COLUMN $c $def");
+        set_setting('gwf_schema', '12');
     }
     $done = true;
 }
@@ -520,20 +524,23 @@ function gwf_peer_item($x, array $subs): ?array {
             'w' => max(0, min(20000, (int)($m['w'] ?? 0))), 'h' => max(0, min(20000, (int)($m['h'] ?? 0)))];
     }
     $whole = count((array)($x['media'] ?? [])) === count($media);   // ein verworfenes Bild = Stand nicht vollständig bekannt
-    return ['whole' => $whole, 'id' => $id, 'sub' => $sub, 'at' => $at, 'user' => $user, 'name' => is_string($x['name'] ?? null) ? mb_substr(mb_scrub($x['name']), 0, 100) : '',
+    // Zeit der letzten Bearbeitung (null = nie); fehlt das Feld (älterer Stand dort), bleibt der Stand unbestimmbar (gwf_social_fp)
+    $edited = array_key_exists('edited_at', $x) && ($x['edited_at'] === null || (is_int($x['edited_at']) && $x['edited_at'] >= 0)) ? ['edited_at' => $x['edited_at']] : [];
+    return $edited + ['whole' => $whole, 'id' => $id, 'sub' => $sub, 'at' => $at, 'user' => $user, 'name' => is_string($x['name'] ?? null) ? mb_substr(mb_scrub($x['name']), 0, 100) : '',
         'text' => mb_substr(mb_scrub($text), 0, 1001), 'check' => mb_scrub($check),
         'media' => $media, 'video' => ($x['video'] ?? false) === true];
 }
 
 /**
- * Stand eines Beitrags aus GhostSocials: ungekürzter, unmaskierter Text ('check') und die Nummern der Bilder (stehen im signierten Pfad,
- * GWF_SOCIAL_PATH_RE). '' = nicht vollständig bestimmbar (fehlende Angaben, Video, verworfenes Bild) – zählt als „geändert“.
+ * Stand eines Beitrags aus GhostSocials: ungekürzter, unmaskierter Text ('check'), die Nummern der Bilder (stehen im signierten Pfad,
+ * GWF_SOCIAL_PATH_RE) und die Zeit der letzten Bearbeitung ('edited_at' – so gilt auch Hin- und Zurücktauschen als geändert). '' = nicht vollständig bestimmbar (fehlende Angaben, Video, verworfenes Bild) – zählt als „geändert“.
  */
 function gwf_social_fp(?array $x): string {
-    if (!$x || !is_string($x['check'] ?? null) || !is_array($x['media'] ?? null) || !empty($x['video']) || ($x['whole'] ?? false) !== true) return '';
+    if (!$x || !is_string($x['check'] ?? null) || !is_array($x['media'] ?? null) || !empty($x['video']) || ($x['whole'] ?? false) !== true || !array_key_exists('edited_at', $x)) return '';
+    if (count($x['media']) >= 4) return '';   // gemeldet werden höchstens vier, erlaubt sind mehr: weitere Bilder blieben unbemerkt
     $ids = [];
     foreach ($x['media'] as $m) { if (!preg_match('~^/gn/m/([0-9]{1,20})/~', (string)($m['path'] ?? ''), $n)) return ''; $ids[] = $n[1]; }
-    return $x['check'] === '' && !$ids ? '' : hash('sha256', $x['check'] . "\0" . implode(',', $ids));
+    return $x['check'] === '' && !$ids ? '' : hash('sha256', $x['check'] . "\0" . implode(',', $ids) . "\0" . (int)$x['edited_at']);
 }
 /** genau EIN Beitrag $ref des Kontos $authorUid, so wie $viewerUid ihn dort sehen darf – null = nicht (mehr) da bzw. nicht abrufbar */
 function gwf_social_post(int $viewerUid, int $authorUid, string $ref): ?array {
@@ -779,6 +786,7 @@ function gwf_cleanup(?int $now = null): int {
     $db = site_db();
     $st = $db->prepare("DELETE FROM gwf_reports WHERE status <> 'open' AND resolved > 0 AND resolved < ?"); $st->execute([$cut]);
     $n = $st->rowCount();
+    $st = $db->prepare('DELETE FROM gwf_released WHERE at < ?'); $st->execute([$cut]); $n += $st->rowCount();
     foreach ($db->query('SELECT user_id FROM gwf_strike GROUP BY user_id HAVING COUNT(*) < ' . GWF_STRIKES)->fetchAll(PDO::FETCH_COLUMN) as $x) {   // ohne Sperre: nach einem Jahr verjährt
         $del = $db->prepare('DELETE FROM gwf_strike WHERE user_id = ? AND at < ?'); $del->execute([(int)$x, $cut]);
         $n += $del->rowCount();
