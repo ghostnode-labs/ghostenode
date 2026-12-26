@@ -223,6 +223,7 @@ t(idc_is_owner($uO) && !idc_is_owner($uO + ['preview' => ['role' => 'Admin']]) &
 [$c] = idc_image_response(null, $r1['rid'], str_repeat('a', 32));
 t($c === 403, 'ohne Anmeldung (Bot/CLI) → 403');
 t($events('Ausweis-Prüfung: Zugriff abgelehnt') - $ref >= 5, 'abgelehnte Zugriffe protokolliert (Ereignis-Log, 18+-markiert)');
+if (time() % 60 > 45) sleep(61 - time() % 60);   // die Bremse zählt je Kalenderminute – die 40 Versuche dürfen nicht über den Wechsel laufen
 $ref = $events('Ausweis-Prüfung: Zugriff abgelehnt');
 for ($i = 0; $i < 40; $i++) { try { idc_view_token($uA2, $r1['rid']); } catch (IdcError $e) { /* erwartet */ } }
 t($events('Ausweis-Prüfung: Zugriff abgelehnt') - $ref <= 20, 'Bremse: abgelehnte Zugriffe fluten das Protokoll nicht (höchstens 20/Min. je Konto)');
