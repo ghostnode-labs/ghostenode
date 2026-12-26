@@ -140,7 +140,7 @@ function botapi_service(string $a, array $in, int $now): array {
             require_once __DIR__ . '/calendar.php';
             $from = new DateTimeImmutable('@' . $now);
             $items = array_values(array_filter(cal_items($from, $from->modify('+90 days'), false, ['events', 'countdowns']), fn($x) => $x['end']->getTimestamp() >= $now && empty($x['private'])));
-            return ['items' => array_slice(array_map(fn($x) => ['title' => (string)$x['title'], 'start' => $x['start']->getTimestamp(), 'all_day' => !empty($x['all_day']), 'location' => (string)($x['location'] ?? '')], $items), 0, max(1, min(10, (int)($in['count'] ?? 5))))];
+            return ['items' => array_slice(array_map(fn($x) => ['title' => (string)$x['title'], 'start' => $x['start']->getTimestamp(), 'all_day' => !empty($x['all_day']), 'location' => (string)($x['location'] ?? ''), 'cancelled' => !empty($x['cancelled'])], $items), 0, max(1, min(10, (int)($in['count'] ?? 5))))];
         case 'svc_online':   // freigegebene VRChat-Freunde (VRC Nexus → Konto & Status → Discord „/online“)
             $nx = json_decode(setting('discord_nexus', ''), true);
             if (!$nx || empty($nx['uid'])) return ['notice' => 'VRC Nexus ist mit dem Bot nicht verbunden (Webseite: VRC Nexus → Konto & Status → Discord „/online“).'];

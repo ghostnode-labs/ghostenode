@@ -71,6 +71,9 @@ t($call('nsfw_check')[0] !== 200, 'nsfw_check braucht ein verknüpftes Konto');
 [$c, $r] = $call('svc_online'); t($c === 200 && str_contains((string)($r['notice'] ?? ''), 'nicht verbunden'), 'svc_online: Hinweis statt Fehler, wenn VRC Nexus nicht verbunden ist');
 [$c, $r] = $call('svc_countdowns'); t($c === 200 && is_array($r['items']), 'svc_countdowns');
 [$c, $r] = $call('svc_calendar', ['count' => 3]); t($c === 200 && is_array($r['items']) && count($r['items']) <= 3, 'svc_calendar: nur öffentliche, begrenzt');
+foreach ([['T-abgesagt', 0, 1], ['T-geplant', 0, 0], ['T-privat', 1, 0]] as [$ti, $pr, $ab]) cal_db()->prepare('INSERT INTO events (title, start_at, end_at, private, cancelled) VALUES (?, ?, ?, ?, ?)')->execute([$ti, date('Y-m-d H:i', time() + 3600), date('Y-m-d H:i', time() + 7200), $pr, $ab]);
+$ev = array_column($call('svc_calendar', ['count' => 10])[1]['items'], 'cancelled', 'title');
+t(($ev['T-abgesagt'] ?? null) === true && ($ev['T-geplant'] ?? null) === false && !isset($ev['T-privat']), 'svc_calendar: abgesagte Termine sind gekennzeichnet, private fehlen');
 t($call('img_random', ['provider' => 'gibtsnicht'])[0] === 400, 'img_random: unbekannte Quelle → 400');
 t($call('img_random', ['provider' => 'rule34', 'rating' => 'safe'])[0] === 400, 'img_random: Quelle ohne jugendfreie Bilder → 400');
 // Not-Aus
