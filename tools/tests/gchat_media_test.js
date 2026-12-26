@@ -1046,6 +1046,14 @@ const quotes = async make => {
     assert.ok(!(await all(d.a)).includes('GEHEIM'), 'ein später eintreffendes Zitat bleibt leer');
 };
 t('Löschen leert die Zitate der Nachricht im Verlauf, auch beim Empfänger', () => quotes((box, uid) => F.client(box, uid)));
+t('Zitat einer Nachricht, deren Löschung vor ihr ankam: bleibt leer', async () => {
+    const d = await outage((box, uid) => F.client(box, uid), 'GEHEIM');
+    d.box.fail = null;
+    await d.a.chat.remove(B, d.m.id); await d.neu.sync();
+    await d.a.chat.send(B, { text: 'später', reply: { id: d.m.id, text: 'GEHEIM', me: true } }); await d.neu.sync();
+    assert.deepStrictEqual(await d.neu.texts(A), ['später']);
+    assert.ok(!JSON.stringify(await d.neu.store.history(A)).includes('GEHEIM'));
+});
 t('Senden: ein Gerät in der Wartezeit wird gleich vorgemerkt, ohne sein Paket neu abzufragen', async () => {
     const d = await outage((box, uid) => F.client(box, uid), 'eins');
     d.later(61000); await d.a.sync();   // Nachliefern scheitert → Wartezeit läuft
