@@ -171,6 +171,28 @@ function withExif(jpeg) {
             await openConv(p, B);
         });
 
+        await t('Schild: ein Klick geht nicht verloren, auch wenn das Symbol zwischen Drücken und Loslassen ersetzt wird', async () => {
+            const shield = p.locator('.gc-conv-head [aria-label^="Sicherheitsnummer"]');
+            await shield.waitFor();
+            const z = await shield.boundingBox();
+            await p.mouse.move(z.x + z.width / 2, z.y + z.height / 2);
+            await p.mouse.down();
+            await shield.evaluate(b => { const c = b.firstElementChild; b.replaceChild(c.cloneNode(true), c); });
+            await p.mouse.up();
+            await dialog(p).waitFor({ timeout: 30000 });
+            await p.keyboard.press('Escape');
+            assert.strictEqual(await shield.evaluate(b => getComputedStyle(b.firstElementChild).pointerEvents), 'none');
+        });
+
+        await t('Neue Nachricht: unveränderte Nachrichten bleiben dasselbe Element, der Fokus bleibt', async () => {
+            const first = p.locator('.gc-msg').first();
+            await first.evaluate(n => { n.__same = 1; n.querySelector('button, a') ? n.querySelector('button, a').focus() : n.focus(); window.__focus = document.activeElement; });
+            await bob.chat.send(A, { text: 'noch eine für den Fokus' });
+            await p.locator('.gc-msg .gc-text', { hasText: 'noch eine für den Fokus' }).waitFor({ timeout: 30000 });
+            assert.strictEqual(await first.evaluate(n => n.__same), 1);
+            assert.ok(await p.evaluate(() => document.activeElement === window.__focus && window.__focus.isConnected), 'Fokus weg');
+        });
+
         await t('Tippen: Anzeige beim Empfänger und beim Sender abschaltbar', async () => {
             await p.locator('.gc-composer textarea').fill('ich tippe');
             await until(async () => { await bob.sync(); const x = bob.typed.slice(-1)[0]; return !!x && x[0] === A && x[1] === true; });

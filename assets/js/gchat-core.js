@@ -172,7 +172,7 @@
                 if (!rec) return;
                 const gone = await t.dropSessions();
                 // was nicht mehr hinausging, soll im Verlauf nicht wie gesendet aussehen
-                for (const x of gone.outbox.concat((await t.list('redo')).map(y => y.value))) await markUnsent(t, x);
+                for (const x of gone.outbox.concat((await t.list('redo')).map(y => y.value).filter(y => !y.late))) await markUnsent(t, x);   // „late“: angekommen ist sie schon
                 for (const x of await t.hellos()) t.del('hello', peerKey(x.person, x.device));
                 for (const id of gone.peers) t.del('hello', id);
                 for (const x of await t.list('redo')) t.del('redo', x.id);
@@ -371,6 +371,9 @@
                     if (await seal(t, r, x, payload, bundles.get(peerKey(x.person, x.device)), false, again) && x.person === who) sent.push(x.device);
                 }
                 if (!sent.length) return true;
+                // wessen Paket gerade nicht zu holen war (auch ein eigenes Gerät), der bekommt es später: je Gerät vorgemerkt
+                if (!['hello', 'read'].includes(payload.t)) for (const x of targets) if (errors.has(x.person) && need2.has(peerKey(x.person, x.device)))
+                    t.put('redo', now() + '-late' + rid(), { to: x.person, device: x.device, payload, late: true });
                 if (local) await local(t);
                 return false;
             });
@@ -545,10 +548,50 @@
                 return true;
             });
         }
+        /**
+         * Einem einzelnen Gerät nachliefern, das beim Senden nicht erreichbar war (höchstens 30 Tage). Die Rechte werden neu geprüft: nur
+         * solange das Gerät bestätigt und noch angemeldet ist und die Person nicht blockiert. Vorübergehendes: kurze, wachsende Pause;
+         * unbrauchbares Paket oder Paketgrenze: ab 10 Minuten
+         */
+        async function deliverLate(item) {
+            const x = item.value, key = 'redo|' + item.id;
+            if (x.next > now() && x.next <= now() + 6 * 3600000) return;
+            const done = () => store.tx(async t => { t.del('redo', item.id); });
+            const later = (first, max) => store.tx(async t => {
+                if (!(await t.has('redo', item.id))) return;
+                const wait = x.wait ? Math.min(max, Math.max(first, x.wait * 2)) : first;
+                t.put('redo', item.id, Object.assign({}, x, { next: now() + wait, wait }));
+            });
+            if (now() - parseInt(item.id, 10) > 30 * DAY_MS) { await done(); return; }
+            try {
+                if (x.to !== me && ((await call('blocks', {})).items || []).some(b => low(b.uid) === x.to)) { await done(); return; }
+                const seen = await look([x.to]), d = seen[x.to].ok.find(y => y.device === x.device);
+                if (!d) {
+                    const p = T.pinOf(await store.get('pin', x.to), x.device);
+                    if (p && p.st === 'new') await later(5000, 60000); else await done();   // abgelehnt oder entfernt: verwerfen
+                    return;
+                }
+                const target = Object.assign({ person: x.to }, d), bundles = await bundlesFor(seen, [target], false);
+                let sealed = false;
+                await store.tx(async t => {
+                    if (!(await t.has('redo', item.id))) return;
+                    sealed = await seal(t, await t.get('dev', 'self'), target, x.payload, bundles.get(peerKey(x.to, x.device)), false);
+                    if (sealed) t.del('redo', item.id);
+                });
+                if (!sealed) await later(10 * 60000, 6 * 3600000);
+            } catch (e) {
+                if (HALT.includes(e.code) || STORE_ERR.includes(e.code) || e.code === 'locked' || e.status === 401 || e.status === 403) throw e;
+                if (e.limit === 'bundles') await later(10 * 60000, 6 * 3600000);
+                else if (e.status === 400) await done();
+                else await later(5000, 60000);
+            }
+            tried.delete(key);
+        }
         /** neu zu Verschlüsselndes (nach „rueckgespult“, Meldungen über entfernte Geräte) */
         async function redo() {
             let n = 0;
             for (const item of await store.list('redo')) {
+                if (item.value.late) { await deliverLate(item); continue; }
                 if (n >= STEP * 4) break;
                 if (!due('redo|' + item.id)) continue;
                 n++;
@@ -923,8 +966,9 @@
             try { return await send(to, Object.assign({}, extra, { [kind]: data })); }
             catch (e) {
                 // steht die Nachricht noch nicht im Verlauf, wird sie auch nie hinausgehen: Chiffretext nicht liegen lassen
-                const stored = (await store.history(to).catch(() => [])).some(m => m[kind] && m[kind].b === id);
-                if (!stored) await dropBlob(id);
+                // lässt sich der Verlauf gerade nicht lesen (z. B. gesperrt), bleibt der Anhang: vielleicht geht die Nachricht noch hinaus
+                const history = await store.history(to).catch(() => null);
+                if (history && !history.some(m => m[kind] && m[kind].b === id)) await dropBlob(id);
                 throw e;
             }
         }

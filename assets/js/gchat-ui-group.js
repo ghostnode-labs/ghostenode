@@ -28,6 +28,7 @@
                 case 'kicked': return T('Du wurdest aus der Gruppe entfernt.');
                 case 'wait': return T('Nachrichten von {name} warten noch auf einen Schlüssel oder deine Entscheidung ({n}).', { name: by, n: m.n || 1 });
                 case 'unknown': return T('Nachrichten aus einer unbekannten Gruppe warten ({n}). Sie erscheinen nach der nächsten Änderung oder dem Koppeln mit der App.', { n: m.n || 1 });
+                case 'own': return T('Dein Gerät {geraet} bekommt gerade keine Nachrichten dieser Gruppe.', { geraet: String(m.device || '').slice(0, 4) + ' ' + String(m.device || '').slice(4, 8) });
                 case 'lost': return T('Nachrichten von {name} ließen sich nicht lesen ({n}).', { name: by, n: m.n || 1 });
                 default: return T('Hinweis');
             }

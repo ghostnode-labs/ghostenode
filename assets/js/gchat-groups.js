@@ -27,7 +27,7 @@
     const PEND_MAX = 300, PEND_SENDER = 60, PEND_MS = 7 * 86400000, KEYS_MAX = 100, KEYS_SENDER = 8, BATCH = 50, BATCH_BYTES = 800000, NAME_MAX = 40, BODY_MAX = 30000;
     // Abstände je GERÄT. Lang (verdoppelt sich, gemerkt) nur, wenn sein Schlüssel-Paket nachweislich unbrauchbar ist oder die Paketgrenze
     // erreicht wurde. Vorübergehendes (keine Antwort, 5xx, 408, 429, Abfragefehler): nur eine kurze Pause im Arbeitsspeicher
-    const BAD_MS = 10 * 60000, BAD_MAX_MS = 6 * 3600000, SOON_MS = 5000, SOON_MAX_MS = 60000;
+    const BAD_MS = 10 * 60000, BAD_MAX_MS = 6 * 3600000, SOON_MS = 5000, SOON_MAX_MS = 60000, OWN_HINT_MS = 6 * 3600000;
     const SKEW_MS = 5 * 60000, NOTE_MS = 30 * 86400000, NOTE_RETRY_MS = 3000, NOTE_RETRY_MAX = 3600000, SWEEP_MS = 3600000, TOMB_MAX = 100;
     const GID = /^[0-9a-f]{16}$/, SID = GID, GCONV = /^g:[0-9a-f]{16}$/;
     // Kennungen genau so, wie der Server sie annimmt (NW_UID bzw. GhostID „gn_“): eine andere ließe jede Anfrage mit ihr scheitern
@@ -335,6 +335,12 @@
                 if (people.some(p => p !== me) && !items.some(x => x.to !== me)) throw failed || fail('unreachable');
                 await queue(t, gid, items, full);
                 if (local) await local(t, missed);
+                // eines meiner anderen Geräte bekommt nichts: einmal je Gerät und 6 Stunden sagen
+                for (const x of targets) if (x.person === me && !s.devices.includes(keyOf(x))) {
+                    const slot = Math.floor(now() / OWN_HINT_MS);
+                    const id = 'gown:' + x.device + ':' + slot;
+                    if (!((await t.get('lines', conv)) || []).some(l => l.id === id)) await env.line(t, conv, { id, kind: 'grp', act: 'own', from: '', who: [], device: x.device, text: '', at: now() });
+                }
             });
             return { missed };
         }
