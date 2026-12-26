@@ -98,6 +98,7 @@ $fields = function (array $v, string $p) use ($h, $adult): string {
         <?php echo preg_replace('#^<div class="gl-f">.*?</div>#s', '', $fields($old, 'n-')); ?>
         <button type="submit" class="btn btn-gold">Kurzlink anlegen</button>
         <p class="gl-note">Adresse: <span data-no-i18n><?php echo $h(gl_short_url('kürzel')); ?></span></p>
+        <p class="gl-note">Du bist für deine Links verantwortlich. Für den Inhalt der verlinkten Seiten haftet deren Betreiber, nicht GhostNode. Rechtswidrige Ziele sperren wir.</p>
     </form>
     <?php else: ?>
     <div class="gl-card sz-m"><h2>Neue Kurzlinks</h2><p>Deinem Konto fehlt das Recht „GhostLinks“. Frag das Team, wenn du es brauchst.</p></div>
