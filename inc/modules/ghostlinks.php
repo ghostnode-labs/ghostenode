@@ -7,7 +7,7 @@
  *    ghostlinks.manage (Moderation in der Zentrale, nur mit 2FA-Anmeldung).
  *  - Kurz-Domain (z. B. gnlabs.de): richtet „ghostnode links einrichten“ ein (Modul 81-links.sh); PHP kennt sie aus GN_LINKS_HOST.
  *    Ohne Kurz-Domain laufen die Links unter <Webseite>/l/<kürzel>.
- *  - Ziele werden nur geprüft, NIE abgerufen (kein SSRF). Statistik: nur Zähler je Tag und Geräteart – keine IP, kein Cookie,
+ *  - Ziele werden nur geprüft, NIE abgerufen (kein SSRF); vom Host kommt nur das Symbol (inc/modules/gl_favicon.php). Statistik: nur Zähler je Tag und Geräteart – keine IP, kein Cookie,
  *    keine Browser-Kennung, kein Referrer. 18+-Ziele: nur neutrale Seite, weiter erst nach dem Tor auf der Hauptdomain.
  */
 require_once __DIR__ . '/../core/site.php';
@@ -20,7 +20,7 @@ const GL_RAND_LEN = 7;
 const GL_HOLD_DAYS = 90;
 const GL_MAX_URL = 2000;
 const GL_MAX_MARKS = 20;
-const GL_DEFAULTS = ['ghostlinks_day' => '30', 'ghostlinks_max' => '500', 'ghostlinks_new' => '1', 'ghostlinks_newdays' => '14', 'ghostlinks_blocklist' => ''];
+const GL_DEFAULTS = ['ghostlinks_day' => '30', 'ghostlinks_max' => '500', 'ghostlinks_new' => '1', 'ghostlinks_newdays' => '14', 'ghostlinks_blocklist' => '', 'ghostlinks_favicon' => '1'];
 /** nie als eigenes Kürzel (auch in Verwechslungs-Schreibweise, gl_skeleton) */
 const GL_RESERVED = ['admin', 'administrator', 'api', 'www', 'mail', 'login', 'logout', 'anmelden', 'register', 'konto', 'passwort', 'password', 'support', 'security',
     'sicherheit', 'help', 'hilfe', 'status', 'impressum', 'datenschutz', 'privacy', 'melden', 'report', 'abuse', 'ghost', 'ghostnode', 'ghostlinks', 'ghostid', 'gnlabs',
@@ -484,6 +484,7 @@ function gl_mod(array $me, string $what, string $ref, string $reason = ''): stri
 function gl_settings_save(array $me, array $in): string {
     gl_need_manage($me);
     set_setting('ghostlinks_new', empty($in['new']) ? '0' : '1');
+    set_setting('ghostlinks_favicon', empty($in['favicon']) ? '0' : '1');
     set_setting('ghostlinks_newdays', (string)max(1, min(365, (int)($in['newdays'] ?? 14))));
     set_setting('ghostlinks_day', (string)max(1, min(10000, (int)($in['day'] ?? 30))));
     set_setting('ghostlinks_max', (string)max(1, min(100000, (int)($in['max'] ?? 500))));

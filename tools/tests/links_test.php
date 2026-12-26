@@ -197,6 +197,14 @@ t($get('/mein-link_1', $short)[0] === 302, 'altes Konto: direkt');
 $db->exec("UPDATE users SET created_at = '" . date('Y-m-d H:i:s') . "' WHERE id = " . $anna);
 $db->exec("UPDATE gl_links SET approved = 1 WHERE code = 'mein-link_1'");
 
+// Symbol der Ziel-Webseite: eigene Adresse, zählt nicht als Aufruf, Ziel wird dabei nicht verraten
+$hits = (int)$one("SELECT hits FROM gl_links WHERE code = 'mein-link_1'");
+foreach (['/mein-link_1?icon=1' => $short, '/l.php?c=mein-link_1&icon=1' => [], '/gibtsnicht?icon=1' => $short] as $pth => $o) {
+    [$c, $h, $b] = $get($pth, $o);
+    t($c === 200 && $h['content-type'] === 'image/svg+xml' && $h['x-content-type-options'] === 'nosniff' && str_contains($h['content-security-policy'], 'sandbox') && !isset($h['location']) && !isset($h['set-cookie']) && !str_contains($b, 'example.org'), 'Symbol-Adresse: ' . $pth);
+}
+t((int)$one("SELECT hits FROM gl_links WHERE code = 'mein-link_1'") === $hits, 'Symbol-Abruf zählt nicht');
+
 // Passwort + Bremse
 gl_create($U($owner), ['target' => 'https://example.org/pw-ziel', 'code' => 'geschuetzt', 'password' => 'sesam-oeffne']);
 t(!str_contains((string)gl_find('geschuetzt')['pass_hash'], 'sesam'), 'Passwort nur gehasht');

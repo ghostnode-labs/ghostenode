@@ -19,3 +19,4 @@ p a:not(.btn) { display: inline-block; min-height: 28px; margin-left: 10px; }
 :focus-visible { outline: 2px solid #f3c262; outline-offset: 2px; }
 footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; padding: 16px; font-size: .875rem; }
 footer a { min-height: 28px; display: inline-flex; align-items: center; }
+.fav { vertical-align: middle; width: 32px; height: 32px; object-fit: contain; margin-right: 8px; }

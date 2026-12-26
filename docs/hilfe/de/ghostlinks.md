@@ -40,6 +40,10 @@ Unter **Mehr Optionen** stellst du ein:
 
 Auch ein **Passwort** kannst du dort setzen. Gelöschte Kürzel bleiben 90 Tage gesperrt.
 
+## Symbol der Webseite
+
+Unter **Meine Links** und auf der **Vorschau** steht neben dem Link das Symbol der Ziel-Webseite (Favicon). Unser Server holt es kurz nach dem Anlegen oder innerhalb weniger Minuten von der Startadresse der Webseite; den Link selbst ruft er nicht auf, und dein Browser fragt die fremde Seite nicht. Bei Links mit Passwort, mit begrenzten Aufrufen und bei noch nicht freigegebenen Zielen neuer Konten steht stattdessen ein neutrales Zeichen.
+
 ## Klicks zählen
 
 Unter jedem Link siehst du, wie oft er aufgerufen wurde. Dazu gibt es die Aufrufe der letzten 30 Tage, getrennt nach Desktop, Handy und Bot.

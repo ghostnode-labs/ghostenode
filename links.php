@@ -23,11 +23,12 @@ $h = fn($v) => e((string)$v);
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     guard_post();   // angemeldet + gleiche Herkunft + CSRF-Token
+    require_once __DIR__ . '/inc/modules/gl_favicon.php';
     $act = (string)($_POST['action'] ?? ''); $id = (int)($_POST['id'] ?? 0);
     try {
         $msg = match ($act) {
-            'create' => 'Kurzlink angelegt: ' . gl_short_url(gl_create($me, $_POST)['code']),
-            'update' => (function () use ($me, $id) { gl_update($me, $id, $_POST); return 'Gespeichert.'; })(),
+            'create' => (function () use ($me) { $c = gl_create($me, $_POST)['code']; gl_fav_later($c); return 'Kurzlink angelegt: ' . gl_short_url($c); })(),
+            'update' => (function () use ($me, $id) { gl_update($me, $id, $_POST); gl_fav_later(gl_own($me, $id)['code']); return 'Gespeichert.'; })(),
             'toggle' => gl_toggle($me, $id) ? 'Link eingeschaltet.' : 'Link ausgeschaltet.',
             'delete' => 'Link ' . gl_delete($me, $id) . ' gelöscht. Das Kürzel bleibt ' . GL_HOLD_DAYS . ' Tage gesperrt.',
             default => throw new GlError('Unbekannte Aktion.'),
@@ -43,6 +44,7 @@ if ($me) unset($_SESSION['gl_flash'], $_SESSION['gl_old']);
 $links = $me ? gl_list((int)$me['id']) : [];
 $stats = $links ? gl_stats(array_column($links, 'id')) : [];
 $adult = gl_adult_ok($me);
+$favOn = setting('ghostlinks_favicon', GL_DEFAULTS['ghostlinks_favicon']) === '1';
 $tab = $may || $links ? 'links' : 'qr';
 
 // Kamera nur hier (Scanner); sonst wie überall gesperrt. Apache: server/module/04-web.sh und lnk_apache_migrate (81-links.sh)
@@ -116,7 +118,7 @@ $fields = function (array $v, string $p) use ($h, $adult): string {
         <ul class="gl-links">
         <?php foreach ($links as $r): $url = gl_short_url($r['code']); $state = gl_state($r + ['u_active' => 1]); $s = $stats[(int)$r['id']]; $hide = gl_hidden($r, $adult); ?>
             <li class="<?php echo $state !== '' ? 'off' : ''; ?>">
-                <p class="gl-url"><a href="<?php echo $h($url); ?>+" data-no-i18n rel="noopener"><?php echo $h(preg_replace('#^https://#', '', $url)); ?></a>
+                <p class="gl-url"><?php if ($favOn): ?><img class="gl-fav" src="l.php?c=<?php echo $h(rawurlencode($r['code'])); ?>&amp;icon=1" alt="" width="20" height="20" loading="lazy"> <?php endif; ?><a href="<?php echo $h($url); ?>+" data-no-i18n rel="noopener"><?php echo $h(preg_replace('#^https://#', '', $url)); ?></a>
                     <?php if ((int)$r['blocked']): ?><span class="gl-tag warn">gesperrt</span><?php elseif (!(int)$r['active']): ?><span class="gl-tag">aus</span><?php elseif ($state === 'gone'): ?><span class="gl-tag">abgelaufen</span><?php endif; ?>
                     <?php if ((int)$r['adult'] && $adult): ?><span class="gl-tag">18+</span><?php endif; ?>
                     <?php if ($r['pass_hash'] !== ''): ?><span class="gl-tag">Passwort</span><?php endif; ?></p>

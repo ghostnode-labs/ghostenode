@@ -52,6 +52,8 @@ $view = $short ? (string)($_SERVER['GN_LINKS_VIEW'] ?? '') : (isset($_GET['melde
 $code = $short ? (string)($_SERVER['GN_LINKS_CODE'] ?? '') : ($q('w') !== '' ? $q('w') : $q('c'));
 $preview = $short ? (string)($_SERVER['GN_LINKS_PLUS'] ?? '') === '+' : $q('p') === '1';
 $code = strtolower($code);
+// Symbol der Ziel-Webseite (nur aus dem Zwischenspeicher, zählt nicht als Aufruf)
+if ($code !== '' && $q('icon') === '1') { require_once __DIR__ . '/inc/modules/gl_favicon.php'; gl_fav_send($code); }
 $gate = !$short && $q('w') !== '';
 // Formular „Melden“: „no-referrer“ ließe den Browser „Origin: null“ senden – die Herkunftsprüfung unten braucht die echte Adresse (nur an uns selbst)
 if ($view === 'melden') header('Referrer-Policy: same-origin');
@@ -134,6 +136,8 @@ if ($preview || ($isNew && !($locked && $limited))) {
     $direct = $locked || $limited || $isNew;
     if ($direct && !$head && !gl_count($r, $kind, $mark)) $none('gone');
     $weiter = '<a class="btn" rel="noreferrer noopener" href="' . $h($direct ? $r['target'] : $path) . '">Zum Ziel</a>';
+    require_once __DIR__ . '/inc/modules/gl_favicon.php';
+    if (gl_fav_target($r)) $weiter = '<img class="fav" src="' . $h($short ? '/' . $code . '?icon=1' : $self . '?c=' . rawurlencode($code) . '&icon=1') . '" alt="" width="32" height="32"> ' . $weiter;
     $page(200, 'Vorschau', '<h1>Wohin führt dieser Link?</h1><p class="url">' . $h($r['target']) . '</p>'
         . ($isNew ? '<p>Dieser Link ist neu und zeigt deshalb zuerst sein Ziel. Öffne ihn nur, wenn du ihn erwartet hast.</p>' : '')
         . '<p>' . $weiter . ' <a href="' . $h($melden) . '">Link melden</a></p>');
