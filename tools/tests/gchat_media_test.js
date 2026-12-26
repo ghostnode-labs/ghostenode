@@ -956,6 +956,67 @@ for (const [label, undo] of [['abgelehnt', async (a, dev) => a.chat.decide(B, de
         assert.strictEqual((await a.store.list('redo')).length, 0);
     });
 }
+// ---------------------------------------------------------------- Vorgemerktes: nur die Nummer, Inhalt beim Nachliefern aus dem Verlauf
+const stored = async a => JSON.stringify((await a.store.list('redo')).map(x => x.value));
+/** A schreibt B, während das Paket des neuen Geräts nicht zu holen ist → { m, neu = neues Gerät, alt = bekanntes } */
+async function outage(make, text) {
+    let ahead = 0;
+    const box = F.mailbox(), a = await F.client(box, A, { now: () => Date.now() + ahead }), b = await F.client(box, B);
+    await a.chat.send(B, { text: 'hallo' }); await b.sync(); await b.chat.send(A, { text: 'zurück' }); await a.sync();
+    const neu = await make(box, B), dev = await neu.id();
+    const fail = () => { box.fail = (u, x, d) => (u === A && x === 'bundles' && d.uid === B ? down() : null); };
+    fail();
+    const m = await a.chat.send(B, { text });
+    const heal = async () => { box.fail = null; for (let i = 0; i < 4; i++) { ahead += 61000; await a.sync(); await b.sync(); await neu.sync(); } };
+    return { box, a, b, neu, dev, m, heal, later: ms => { ahead += ms; } };
+}
+const changedLate = async make => {
+    for (const during of [true, false]) {
+        const when = during ? 'während des Ausfalls' : 'nach dem Ausfall';
+        const d = await outage(make, 'GEHEIM');
+        assert.ok(!(await stored(d.a)).includes('GEHEIM'), 'vorgemerkt ist nur die Nummer');
+        await d.a.chat.react(B, d.m.id, '👍');
+        if (!during) d.box.fail = null;
+        await d.a.chat.remove(B, d.m.id);
+        assert.ok(!(await d.a.store.list('redo')).some(x => x.value.kind !== 'del'), when + ': mit dem Löschen sind die Einträge dazu weg');
+        await d.heal();
+        assert.deepStrictEqual(await d.neu.texts(A), [], when + ': gelöscht');
+        assert.ok(!(await d.b.texts(A)).includes('GEHEIM'), when);
+        assert.strictEqual((await d.a.store.list('redo')).length, 0, when);
+        const e = await outage(make, 'GEHEIM');
+        if (!during) e.box.fail = null;
+        await e.a.chat.edit(B, e.m.id, 'KORRIGIERT');
+        assert.ok(!(await stored(e.a)).includes('GEHEIM'), when);
+        await e.heal();
+        assert.deepStrictEqual(await e.neu.texts(A), ['KORRIGIERT'], when + ': bearbeitet');
+        assert.strictEqual((await e.a.store.list('redo')).length, 0, when);
+    }
+};
+t('Nachliefern (Browser): nach Löschen oder Bearbeiten geht nie der alte Inhalt hinaus', () => changedLate((box, uid) => F.client(box, uid)));
+t('Nachliefern: ein älterer Eintrag mit Inhalt verliert ihn und folgt dem Verlauf', async () => {
+    const d = await outage((box, uid) => F.client(box, uid), 'neu aus dem Verlauf');
+    const [x] = await d.a.store.list('redo');
+    await d.a.store.tx(async tx => { tx.put('redo', x.id, { to: B, device: d.dev, late: true, payload: { t: 'msg', id: d.m.id, at: d.m.at, conv: B, text: 'ALTER INHALT' } }); });
+    await d.a.sync();   // die Abfrage scheitert noch: der Inhalt ist trotzdem schon weg
+    assert.ok(!(await stored(d.a)).includes('ALTER INHALT'));
+    await d.heal();
+    assert.deepStrictEqual(await d.neu.texts(A), ['neu aus dem Verlauf']);
+});
+t('Nachliefern: je Abruf eine Blockierliste und eine Paket-Abfrage je Gerät, höchstens 20 Einträge', async () => {
+    const d = await outage((box, uid) => F.client(box, uid), 'm0');
+    for (let i = 1; i < 45; i++) await d.a.chat.send(B, { text: 'm' + i });
+    const count = async name => { const n = d.box.calls.length; d.later(61000); await d.a.sync(); return d.box.calls.slice(n).filter(q => q.uid === A && q.a === name).length; };
+    for (let i = 0; i < 3; i++) { const n = d.box.calls.length; d.later(61000); await d.a.sync(); const q = d.box.calls.slice(n).filter(c => c.uid === A); for (const name of ['blocks', 'bundles', 'devices']) assert.ok(q.filter(c => c.a === name).length <= 1, name + ' ' + q.map(c => c.a)); }
+    assert.strictEqual((await d.a.store.list('redo')).length, 45);
+    d.box.fail = null;
+    d.later(6 * 3600000);
+    assert.strictEqual(await count('blocks'), 1);
+    assert.strictEqual((await d.a.store.list('redo')).length, 25, '20 je Abruf');
+    await d.heal();
+    assert.strictEqual((await d.a.store.list('redo')).length, 0);
+    assert.deepStrictEqual(await d.neu.texts(A), Array.from({ length: 45 }, (_, i) => 'm' + i), 'in der Reihenfolge');
+});
+
 t('Gruppe: fehlt einem eigenen anderen Gerät der Schlüssel, steht einmal ein Hinweis in der Gruppe', async () => {
     const { box, a, conv } = await trio(), a2 = await F.client(box, A), dev = await a2.id();
     await a.chat.ownDevices(); await a.chat.decide(A, dev, true);
@@ -998,6 +1059,7 @@ if (APP) {
         await a.sync();
         return { box, a, x };
     };
+    t('Nachliefern (App-Gerät als Empfänger): nach Löschen oder Bearbeiten geht nie der alte Inhalt hinaus', () => changedLate(async (box, uid) => appClient(box, uid)));
     t('App: eine alte zurückgehaltene Verwaltung des Browsers – der neue Stand holt Entfernte nicht zurück', async () => {
         const { box, a, x } = await both(), c = await F.client(box, C);
         const g = await a.chat.groups.create('G', [B, C]);
