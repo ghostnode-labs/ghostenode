@@ -52,7 +52,7 @@ $api = function (string $method, string $url, array $headers, ?string $body) use
     if ($path === 'add/mailbox') { $u = $in['local_part'] . '@' . $in['domain']; if (isset($mc['aliases'][$u])) return $no('is_alias'); if (isset($mc['boxes'][$u])) return $no('object_exists'); $mc['boxes'][$u] = ['username' => $u, 'name' => $in['name'], 'active' => (int)$in['active'], 'authsource' => 'mailcow']; return $ok(); }
     if ($path === 'edit/mailbox') { foreach ($in['items'] as $u) foreach ($in['attr'] as $k => $v) $mc['boxes'][$u][$k] = $v; return $ok(); }
     if ($path === 'edit/rename-mbox') { $o = $in['attr']['old_local_part'] . '@' . $in['attr']['domain']; $w = $in['attr']['new_local_part'] . '@' . $in['attr']['domain'];
-        if (!empty($mc['klemmt']) || isset($mc['aliases'][$w]) || isset($mc['boxes'][$w]) || !isset($mc['boxes'][$o])) return $no('mailbox_invalid');
+        if (!empty($mc['klemmt']) || (int)($mc['boxes'][$o]['active'] ?? 0) === 0 || isset($mc['aliases'][$w]) || isset($mc['boxes'][$w]) || !isset($mc['boxes'][$o])) return $no('mailbox_invalid');
         $mc['boxes'][$w] = ['username' => $w] + $mc['boxes'][$o]; unset($mc['boxes'][$o]);
         foreach ($mc['aliases'] as $a => $r) if ($r['goto'] === $o) $mc['aliases'][$a]['goto'] = $w;
         $mc['aliases'][$o] = ['id' => $mc['id']++, 'address' => $o, 'goto' => $w, 'active' => 1, 'sogo_visible' => 1, 'sender_allowed' => 0, 'private_comment' => "Mailbox was renamed from $o to $w"];
@@ -201,6 +201,33 @@ $ren($P5, 'jule', 'juna'); $mc['klemmt'] = true; $sync();
 t($ziel('jule@zweit.example') === 'jule@example.org' && isset($mc['boxes']['jule@example.org']), 'Umbenennung hängt: die eigene Post kommt weiter an');
 $mc['klemmt'] = false; $sync();
 t(($mc['boxes']['juna@example.org']['inhalt'] ?? '') === 'Post von Jule' && $ziel('jule@zweit.example') === 'juna@example.org' && $ziel('juna@zweit.example') === 'juna@example.org', 'nachgeholt');
+// Neuer Name ohne eigene Adresse: Postfach behält seinen Namen und bleibt bei der Person
+$P7 = auth_create('jorg', $PW, $rWeb, 'Jorg'); $sync(); $mc['boxes']['jorg@example.org']['inhalt'] = 'Post von Jorg';
+$ren($P7, 'jorg', 'jürg'); $sync(); $u7 = 'u' . $P7 . '@post.example.org';
+t(mcow_box($P7)['address'] === 'jorg@example.org' && !isset($mc['boxes'][$u7]) && $ziel($u7) === 'jorg@example.org' && (int)$mc['aliases'][$u7]['sender_allowed'] === 1 && mcow_login_for($u7) === 'jorg@example.org',
+    'Name mit Umlaut: Postfach bleibt, angezeigte Adresse empfängt und sendet');
+$now += 91 * 86400; $sync(); $P8 = auth_create('jorg', $PW, $rWeb, 'Anderer Jorg'); $sync(); $sync();
+t(mcow_box($P7)['address'] === 'jorg@example.org' && (mcow_box($P8)['address'] ?? '') !== 'jorg@example.org' && ($mc['boxes']['jorg@example.org']['inhalt'] ?? '') === 'Post von Jorg', 'neues Konto mit dem alten Namen bekommt das Postfach nie');
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$P7]); $sync();
+t((int)$mc['boxes']['jorg@example.org']['active'] === 0, 'Sperre schaltet genau dieses Postfach aus');
+$db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$P7]); $ren($P7, 'jürg', 'joerg'); $sync(); $sync();
+t(($mc['boxes']['joerg@example.org']['inhalt'] ?? '') === 'Post von Jorg' && (int)$mc['boxes']['joerg@example.org']['active'] === 1 && ($mc['boxes']['jorg@example.org']['inhalt'] ?? '') === ''
+    && $ziel('jorg@example.org') !== 'joerg@example.org', 'später wieder mit Adresse (und gerade entsperrt): Postfach wandert mit, der alte Name gehört der neuen Person');
+$sync(); t($ziel('jorg@example.org') === 'Postfach' && (mcow_box($P8)['address'] ?? '') === 'jorg@example.org', 'neues Konto hat danach sein eigenes');
+// Umbenenn-Weiterleitung von früher, Frist längst vorbei
+$P9 = auth_create('dora', $PW, $rWeb, 'Dora'); $sync();
+$mc['aliases']['doro@example.org'] = ['id' => $mc['id']++, 'address' => 'doro@example.org', 'goto' => 'dora@example.org', 'active' => 1, 'private_comment' => 'Mailbox was renamed from doro@example.org to dora@example.org'];
+$mc['aliases']['dodo@example.org'] = ['id' => $mc['id']++, 'address' => 'dodo@example.org', 'goto' => 'dora@example.org', 'active' => 1, 'private_comment' => 'von Hand'];
+$sync(); t($ziel('doro@example.org') === 'aus' && $ziel('dodo@example.org') === 'dora@example.org', 'abgelaufene Umbenenn-Weiterleitung aus, von Hand Angelegtes bleibt');
+$PA = auth_create('doro', $PW, $rWeb, 'Doro'); $sync(); t($ziel('doro@example.org') === 'Postfach' && mcow_box($PA)['address'] === 'doro@example.org', 'der Name ist wieder frei');
+// Von Hand angelegtes Postfach auf der Hauptdomain
+$mc['boxes']['paul@example.org'] = ['username' => 'paul@example.org', 'name' => 'Hand', 'active' => 1, 'inhalt' => 'fremd'];
+$PB = auth_create('paul', $PW, $rWeb, 'Paul'); $r = $sync();
+t(!$r['ok'] && str_contains(implode(' ', $r['errors']), 'paul@example.org') && !mcow_box($PB) && $mc['boxes']['paul@example.org']['name'] === 'Hand', 'von Hand angelegtes Postfach: gemeldet, nie übernommen');
+unset($mc['boxes']['paul@example.org']);
+// Eigenes Postfach angelegt, aber vor dem Festhalten abgebrochen: gehört trotzdem uns
+$mc['boxes']['paul@example.org'] = ['username' => 'paul@example.org', 'name' => 'Paul', 'active' => 1]; set_setting('mailcow_anlage', json_encode(['paul@example.org' => $PB])); $r = $sync();
+t($r['ok'] && mcow_box($PB)['address'] === 'paul@example.org', 'abgebrochenes Anlegen wird nachgeholt ' . implode(';', $r['errors']));
 $db->prepare('INSERT INTO mailcow_zweit (address, user_id, senden, updated) VALUES (?, ?, 0, ?)')->execute(['weg@zweit.example', 987654, $now]); $sync();
 t((int)$one('SELECT COUNT(*) FROM mailcow_zweit WHERE user_id = 987654') === 0, 'Zeilen gelöschter Konten verschwinden');
 $P6 = auth_create('klara', $PW, $rWeb, 'Klara'); $sync(); ns_konto_sperren($P6);
