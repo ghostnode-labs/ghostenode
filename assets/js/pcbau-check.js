@@ -297,9 +297,19 @@
         return { nicht, unbekannt };
     }
 
+    /** Was der Vorschlag als zeitgemäß ansieht (Stand der Daten: Oktober 2026) – Prozessor, Mainboard und Grafikkarte sollen nicht aus alten Beständen kommen */
+    const AKTUELL = { jahr: 2026, spanne: 4, sockel: ['AM5', 'LGA 1851', 'LGA 1700'], gpu: /^(GeForce RTX|Radeon RX|Arc B)/ };
+    const alter = t => t.y >= 2000 && t.y <= AKTUELL.jahr ? AKTUELL.jahr - t.y : 20;
+    const zeitgemaess = (kat, t) => !['cpu', 'mb', 'gpu'].includes(kat) || (alter(t) <= AKTUELL.spanne && (kat !== 'cpu' || AKTUELL.sockel.includes(t.s)) && (kat !== 'gpu' || AKTUELL.gpu.test(t.cs || '')));
+    /** Ohne diese Teile läuft kein PC: hat die Marke nichts Passendes, kommt das Teil von einem anderen Hersteller */
+    const PFLICHT = ['cpu', 'mb', 'gpu', 'ram', 'ssd', 'case', 'cooler', 'psu'];
+
     /** Kleiner ist besser – nur für „Setup der Marke vorschlagen“ */
     function vorliebe(kat, t, s) {
         switch (kat) {
+            case 'cpu': return (AKTUELL.sockel.includes(t.s) ? 0 : 5000) + Math.abs((t.co || 0) - 8) * 50 + alter(t) * 100 + Math.abs((t.tdp || 0) - 105) / 10;
+            case 'mb': return (t.ff === 'ATX' ? 0 : 500) + alter(t) * 100 + (/^AMD B|^Intel B/.test(t.cs || '') ? 0 : 50) + (t.wl ? 0 : 20) + (t.sl === 4 ? 0 : 30);
+            case 'gpu': return (AKTUELL.gpu.test(t.cs || '') ? 0 : 5000) + alter(t) * 100 + Math.abs((t.gb || 0) - 16) * 10 + Math.abs((t.tdp || 0) - 250) / 10;
             case 'ram': return (t.q === 2 ? 0 : 1000) + Math.abs((t.gb || 0) - 32) * 10 + Math.abs((t.sp || 0) - (t.rt === 'DDR4' ? 3600 : 6000)) / 1000 + (t.so === 1 ? 5000 : 0);
             case 'ssd': return (/PCIe/.test(t['if'] || '') ? 0 : 5000) + Math.abs((t.gb || 0) - 2000);
             case 'psu': { const ziel = watt(s).empfohlen; return !t.w ? 1e6 : t.w >= ziel ? t.w - ziel : 1e5 + ziel - t.w; }
@@ -313,13 +323,15 @@
 
     const VORSCHLAG = ['cpu', 'mb', 'gpu', 'ram', 'ssd', 'case', 'cooler', 'fan', 'psu', 'monitor', 'keyboard', 'mouse', 'headset'];
 
-    /** Freie Plätze mit Teilen der Marke füllen – nur, was nach den bekannten Werten passt. daten = { kat: [Teile] } */
+    /**
+     * Freie Plätze mit Teilen der Marke füllen – nur, was nach den bekannten Werten passt. daten = { kat: [Teile] }
+     * Pflichtteile ohne passendes Marken-Teil kommen von anderen Herstellern (fremd: true).
+     */
     function vorschlag(s, marke, daten) {
         let jetzt = Object.assign({}, s);
         const neu = [], ohne = [];
-        for (const kat of VORSCHLAG) {
-            if (MEHRFACH.includes(kat) ? liste(jetzt[kat]).length : jetzt[kat]) continue;
-            const l = liste(daten[kat]).filter(t => t.h === marke)
+        const suche = (kat, erlaubt) => {
+            const l = liste(daten[kat]).filter(t => erlaubt(t) && zeitgemaess(kat, t))
                 .map(t => [vorliebe(kat, t, jetzt), t])
                 .sort((a, b) => a[0] - b[0] || (b[1].y || 0) - (a[1].y || 0) || String(a[1].n).localeCompare(String(b[1].n)));
             let best = null;
@@ -329,9 +341,15 @@
                 if (!best || u.unbekannt < best.u) best = { t, u: u.unbekannt };
                 if (best.u === 0) break;
             }
+            return best;
+        };
+        for (const kat of VORSCHLAG) {
+            if (MEHRFACH.includes(kat) ? liste(jetzt[kat]).length : jetzt[kat]) continue;
+            let best = suche(kat, t => t.h === marke), fremd = false;
+            if (!best && PFLICHT.includes(kat)) { best = suche(kat, t => t.h !== marke); fremd = !!best; }
             if (!best) { ohne.push(kat); continue; }
             jetzt = mit(jetzt, kat, best.t);
-            neu.push({ kat, t: best.t });
+            neu.push({ kat, t: best.t, fremd });
         }
         return { neu, ohne };
     }

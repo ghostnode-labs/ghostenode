@@ -314,7 +314,8 @@
             const v = C.vorschlag(aufloesen(setup), marke, daten);
             for (const { kat: k, t } of v.neu) if (setup.teile.length < conf.max) setup.teile.push({ k, q: 1, p: null, i: t.i });
             geaendert();
-            melde(v.neu.length + ' Plätze mit ' + marke + ' gefüllt.' + (v.ohne.length ? ' Nichts Passendes für: ' + v.ohne.map(k => KATS[k].name).join(', ') + '.' : ''));
+            const fremd = v.neu.filter(x => x.fremd).map(x => KATS[x.kat].name);
+            melde((v.neu.length - fremd.length) + ' Plätze mit ' + marke + ' gefüllt.' + (fremd.length ? ' Von anderen Herstellern ergänzt: ' + fremd.join(', ') + '.' : '') + (v.ohne.length ? ' Nichts Passendes für: ' + v.ohne.map(k => KATS[k].name).join(', ') + '.' : ''));
         }).finally(() => { knopfV.disabled = false; });
     }
 

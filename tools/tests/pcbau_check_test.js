@@ -155,6 +155,17 @@ t(v.neu.every(x => x.t.h === 'Corsair') && ['ram', 'case', 'cooler', 'psu'].ever
 setup('AM5 + Corsair-Vorschlag', voll);
 t(!v.neu.some(x => ['cpu', 'mb', 'gpu'].includes(x.kat)), 'Vorschlag ersetzt nichts Gewähltes');
 
+// Ohne Vorauswahl: ein ganzes, zeitgemäßes Setup – fehlende Pflichtteile von anderen Herstellern
+for (const marke of ['Corsair', 'ASUS', 'be quiet!', 'AMD', 'Intel']) {
+    const tl = Date.now(), leer = C.vorschlag({}, marke, daten), ganz = {};
+    leer.neu.forEach(x => { ganz[x.kat] = C.MEHRFACH.includes(x.kat) ? R(x.t) : x.t; });
+    console.log(`     Leeres Setup, ${marke}: ` + leer.neu.map(x => x.t.n + (x.fremd ? ' (fremd)' : '')).join(' | ') + ` (${Date.now() - tl} ms)`);
+    t(['cpu', 'mb', 'gpu', 'ram', 'ssd', 'case', 'cooler', 'psu'].every(k => ganz[k]), marke + ': alle Pflichtteile da');
+    t(['cpu', 'mb', 'gpu'].every(k => ganz[k] && ganz[k].y >= 2022), marke + ': Prozessor, Mainboard und Grafikkarte sind zeitgemäß');
+    t(leer.neu.every(x => x.fremd === (x.t.h !== marke)), marke + ': fremde Teile sind gekennzeichnet');
+    t(!C.pruefe(ganz).checks.some(c => c.stufe === 'nicht'), marke + ': nichts passt nicht');
+}
+
 // ---------- Geschwindigkeit: „nur Passendes“ über die größten Listen ----------
 const t1 = Date.now();
 lade('ram').forEach(x => C.urteil(am5, 'ram', x));
