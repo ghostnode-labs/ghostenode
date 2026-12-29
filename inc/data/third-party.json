@@ -289,6 +289,19 @@
  },
  {
   "kind": "programm",
+  "name": "Bluesky PDS 0.4.7001",
+  "version": "0.4.7001",
+  "where": "server/module/90-sky.sh, Block „gn-sky“ (offizielles Container-Abbild, fest auf Version und Digest, geladen auf den Server, nicht mitgeliefert, unverändert)",
+  "source_url": "https://github.com/bluesky-social/pds",
+  "licence": "MIT",
+  "licence_note": "MIT oder Apache-2.0 (wahlweise; wir nutzen MIT) – mit AGPL-3.0 vereinbar",
+  "copyright": "Bluesky PBC und Mitwirkende",
+  "note": "eigener Bluesky-Server GhostSky: nur 127.0.0.1, nginx sky.<domain>",
+  "date": "2026-12-29",
+  "adult": false
+ },
+ {
+  "kind": "programm",
   "name": "Forgejo 15.0.14 LTS",
   "version": "15.0.14",
   "where": "server/module/82-code.sh, Block „gn-code“ (offizielle Binärdatei, Prüfsumme und Signatur geprüft, nur aufgerufen, nicht mitgeliefert, unverändert)",

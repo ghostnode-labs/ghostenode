@@ -78,7 +78,7 @@ Besitzerin, 2026-12-18 (#86): „nur Dienste, keine Server-Sachen“ – Dienste
 | `ghostnode update server` | **nur Systempakete**: `apt update` + `apt upgrade` (unbeaufsichtigt, vorhandene Konfigurationen bleiben), Hinweis, wenn `/var/run/reboot-required` einen Neustart verlangt – keine Dienste, kein Git |
 
 **Dienste:** `webseite`, `bot`, `lavalink` (Musik; gehört zu `bot` – beide rufen dasselbe auf), `nexus-live`, `hyperate`, `mumble`, `pma`, `mastodon`, `pixelfed`, `darkroom`, `matrix`, `nextcloud`, `cryptpad`, `mailcow`, `pelican`, `wings`, `nitter`, `socialapi`, `mcp`, `instagram`, `fdroid`, `sylvan`, `dns`, `zweitdomain`, `webmail`, `postfach`, `freigabe`, `upload`, `videocheck`, `gamehub`, `push`, `code`, `translate`, `tts`.
-Groß/Klein ist egal, Ghost-Namen gehen auch: GhostSocials = `mastodon`, GhostPictures = `pixelfed`, GhostStrip = `darkroom`, GhostChat = `matrix`, GhostCloud = `nextcloud`, GhostPad = `cryptpad`, GhostMail = `mailcow`, GhostServers = `pelican`, GhostVoice = `mumble`, GhostX = `nitter`, GhostBot = `bot`, GhostDrop = `upload`, GhostGames = `gamehub`, GhostPush = `push`, GhostCode = `code`, GhostTranslate = `translate`, GhostTTS = `tts`; dazu kurze Namen (`social`, `chat`, `cloud`, `docs`, `mail`, `panel`, `voice`, `live`, `hr` …). Tab-Vervollständigung kennt alle. Ein unbekannter Name bricht mit der Liste ab; ein **nicht eingerichteter** (oder abgeschalteter) Dienst gibt nur einen Hinweis aus und tut nichts (Rückgabe 0).
+Groß/Klein ist egal, Ghost-Namen gehen auch: GhostSocials = `mastodon`, GhostPictures = `pixelfed`, GhostStrip = `darkroom`, GhostChat = `matrix`, GhostCloud = `nextcloud`, GhostPad = `cryptpad`, GhostMail = `mailcow`, GhostServers = `pelican`, GhostVoice = `mumble`, GhostX = `nitter`, GhostBot = `bot`, GhostSky = `sky`, GhostDrop = `upload`, GhostGames = `gamehub`, GhostPush = `push`, GhostCode = `code`, GhostTranslate = `translate`, GhostTTS = `tts`; dazu kurze Namen (`social`, `chat`, `cloud`, `docs`, `mail`, `panel`, `voice`, `live`, `hr` …). Tab-Vervollständigung kennt alle. Ein unbekannter Name bricht mit der Liste ab; ein **nicht eingerichteter** (oder abgeschalteter) Dienst gibt nur einen Hinweis aus und tut nichts (Rückgabe 0).
 
 **Grenzen:** Bei `update dienste` und `update <dienst>` überspringt das Script jeden `apt-get update/upgrade/autoremove` (mit Hinweis); `apt-get install` läuft nur für Pakete, die noch **fehlen** (ein Dienst braucht sie), nie für bereits installierte. Der Installer selbst (dieses Script mit den festen Versionen) wird auch bei einem einzelnen Dienst aktuell gehalten, sonst gäbe es alte Versionsstände. Nur das nackte `ghostnode update` ändert bei `pixelfed`, `matrix` und `darkroom` wie bisher nur Einstellungen und Dienste (Pflege); `update <dienst>` und `update dienste` wechseln auch dort den Stand. Auf einem reinen Wings-Knoten gelten `update`, `update wings`, `update dienste` und `update server`. Sicherheit: die Namen sind eine feste Erlaubt-Liste (keine freie Eingabe, nie an eine Shell).
 
@@ -572,6 +572,64 @@ ghostnode push remove [--ja]    # Dienst, nginx, Zertifikat, Zugang, Daten und G
 - **Dateien:** `/etc/ghostnode/ntfy.env` (0640 `root:ghostnode`: Verwaltungs- und Sende-Token), `/etc/gn-ntfy/server.yml`, `/var/lib/ghostnode-ntfy/` (Benutzer, Nachrichten 12 h). Backup: Benutzer-Datenbank und `server.yml`, keine Nachrichten. Wiederherstellen: `ghostnode push install`; Geräte dann neu hinzufügen – oder vorher `push-benutzer.db` aus dem Backup nach `/var/lib/ghostnode-ntfy/user.db` legen (Besitzer `gn-ntfy`, 0600), danach `ghostnode push update`.
 - **iPhone:** die ntfy-App bräuchte den Dienst ntfy.sh (Apple) – nicht eingerichtet.
 
+
+## GhostSky (🌤 `ghostnode sky`, eigener Bluesky-Server)
+
+Offizieller Bluesky-Server ([PDS](https://github.com/bluesky-social/pds), AT-Protokoll) als Container mit fest eingetragener Version **und** sha256-Digest, nur auf `127.0.0.1:18180`, davor nginx `sky.<domain>`. Kein Caddy, kein Watchtower, kein Docker-Socket. Kontonamen sind `NAME.sky.<domain>`. Nichts wird von selbst installiert; `ghostnode update` pflegt nur eine vorhandene Installation.
+
+**Vorher:** A-Einträge (ggf. AAAA) für `sky.<domain>` **und** `*.sky.<domain>`. Ein Wildcard-Zertifikat ist nicht nötig: je Kontoname holt `konto anlegen` ein eigenes (Grenze von Let's Encrypt: derzeit 50 neue Zertifikate je Domain und Woche).
+
+```bash
+ghostnode sky install                      # Docker, Abbild, Schlüssel, nginx, Zertifikat
+ghostnode sky konto anlegen ghostnode --reserviert   # Projekt-Konto ghostnode.sky.<domain>
+ghostnode sky konto anlegen NAME [--email-stdin]     # Passwort erscheint genau einmal im Terminal
+ghostnode sky konto liste
+ghostnode sky konto passwort|abmelden|sperren|entsperren|loeschen NAME
+ghostnode sky status | check               # check prüft auch die Sperren von außen
+ghostnode sky aus | an                     # aus = nur noch 503, Daten bleiben
+ghostnode sky update                       # feste Version; Versionswechsel: erst Sicherung, bei Fehler zurück
+ghostnode sky remove [--ja]                # Dienst und nginx weg; Daten, Schlüssel, Kontenliste bleiben
+ghostnode sky remove --daten-loeschen      # zusätzlich alles endgültig löschen (zweite Bestätigung)
+```
+
+- **Konten nur per Konsole.** Von außen antwortet nginx auf Kontoanlage, Einladungen, Verwaltung (`com.atproto.admin.*`) und Namenswechsel mit 403, auch über die Anmeldeseite; Einladungspflicht ist zusätzlich an. Folge: Nutzende können ihren Handle nicht selbst ändern (auch nicht auf eine eigene Domain). Diese Sperre gilt **nur auf unserem Server** – wer die Schlüssel einer Kennung hat, kann den Handle im Namensverzeichnis trotzdem ändern.
+- **Reservierte Namen** (`ghostnode`, `team`, `support`, `official` …) nur mit `--reserviert`. Namen, die auch der PDS sperrt, werden unter einem Übergangsnamen angelegt und dann über die Verwaltung gesetzt. Gelöschte Namen werden nie neu vergeben.
+- **Relay und AppView:** Voreinstellung `https://bsky.network` und `https://api.bsky.app`; ändern mit `ghostnode sky update --relay=URL[,URL]|aus --appview=URL --appview-did=DID`. Namensverzeichnis: `plc.directory`.
+- **Mail** (Passwort vergessen, Bestätigung) über die SMTP-Angaben der Einrichtung; ein Mailserver auf `localhost` ist aus dem Container nicht erreichbar. Ohne Mail läuft der Dienst trotzdem.
+- **Dateien:** `/etc/ghostnode/sky.env` (0600 root: Sitzungsschlüssel/JWT, Verwaltungs-Passwort, **PLC-Rotationsschlüssel**), `sky.konten` (Kontenliste), `sky.public` (nur Adressen, für die Webseite), `/var/lib/ghostnode-sky/` (Datenbanken, Blobs, je Konto ein Signierschlüssel), `/opt/ghostnode/sky/docker-compose.yml`.
+- **PLC-Rotationsschlüssel – am wichtigsten:** Mit ihm ändert der Server die Kennungen (DIDs) der hier angelegten Konten. Geht er verloren, lassen sich diese Konten nie mehr umziehen oder ändern; wer ihn kennt, kann sie übernehmen. Er wird nie neu erzeugt, solange Daten da sind. Zusätzlich zum Server-Backup an einem sicheren zweiten Ort aufbewahren.
+
+**Backup:** `ghostnode backup` legt `sky-daten.tar` (Datenbanken über die SQLite-Backup-Schnittstelle, Blobs, Kontoschlüssel), `sky.env` und `sky.konten` ins Archiv.
+
+**Vor dem ersten Konto:** prüfen, dass das Server-Backup **verschlüsselt** ist (age-Empfänger eingetragen, `ghostnode backup` und `ghostnode backup pruefen`), denn es enthält den PLC-Rotationsschlüssel und die Kontoschlüssel.
+
+**Wiederherstellen** (DNS zeigt hierher). Nie über vorhandene Daten entpacken – alte Datenbank-Nebendateien (`-wal`) würden sich mit dem Backup mischen. Immer: Dienst aus, alten Ordner zur Seite, in einen leeren Ordner entpacken, Rechte, Start, prüfen, erst viel später löschen.
+
+```bash
+ghostnode sky aus                                        # nur falls installiert
+mv /var/lib/ghostnode-sky /var/lib/ghostnode-sky-alt     # nur falls vorhanden – nicht löschen
+mv /var/lib/ghostnode-sky-vorher /var/lib/ghostnode-sky-vorher-alt   # nur falls ein Versionswechsel offen war
+install -m 0600 sky.env    /etc/ghostnode/sky.env        # aus dem Archiv
+install -m 0600 sky.konten /etc/ghostnode/sky.konten
+install -d -m 0700 /var/lib/ghostnode-sky                # leer
+tar -xf sky-daten.tar -C /var/lib/ghostnode-sky
+ghostnode sky install                                    # war er schon installiert: „ghostnode sky an“ (setzt auch die Dateirechte)
+ghostnode sky check && ghostnode sky konto liste         # anmelden und Beiträge ansehen; erst danach …-alt löschen
+```
+
+Nach einer Wiederherstellung aus älterem Stand kann das Relay neue Beiträge übergehen (Folgenummer zu klein) – Vorgehen im PDS-README, „Fixing a Relay desync“.
+
+**Versionswechsel und Rückfall.** Vor einem neuen Abbild stellt das Script nginx auf 503 und sichert Datenbanken und Kontoschlüssel nach `/var/lib/ghostnode-sky-vorher`; geöffnet wird erst, wenn die neue Version läuft. Startet sie nicht, wird die Sicherung in einen neuen Ordner entpackt, geprüft und per Umbenennen eingesetzt, und die Version wird beim nächsten Update übersprungen (neuer Versuch: `ghostnode sky update --erneut`). Blieb ein Wechsel offen (Abbruch, gescheiterter Rückweg), bleibt nginx auf 503, Konto-Befehle werden abgelehnt und der nächste `ghostnode sky update` spielt zuerst zurück – gelingt das nicht, wird nichts gestartet, überschrieben oder gelöscht.
+
+Der ersetzte Stand bleibt als `/var/lib/ghostnode-sky-defekt-<Zeit>` liegen. **Diese Ordner enthalten Kontodaten** (E-Mail-Adressen, Passwort-Prüfsummen, Schlüssel, Beiträge): nach der Prüfung von Hand löschen; `ghostnode sky status` erinnert daran.
+
+**Konto übernommen:**
+
+```bash
+ghostnode sky konto abmelden NAME --email=ADRESSE   # sperren, alles abmelden (App-Passwörter, Apps, Token), neues Passwort, E-Mail, entsperren
+```
+
+`konto passwort` und `konto entsperren` melden ebenfalls alles ab (überspringen mit `--nur-passwort` bzw. `--ohne-abmelden`; bei einer Übernahme reicht `entsperren` nicht – `abmelden --email=` nehmen). Beim Abmelden steht der Dienst kurz und der Sitzungsschlüssel (`PDS_JWT_SECRET`) wird erneuert, damit auch Zugangs-Token sofort ungültig sind: **alle** Konten müssen sich neu anmelden. Verwaltungs-Passwort und PLC-Schlüssel bleiben unverändert. Scheitert ein Schritt, bleibt das Konto gesperrt. An andere Dienste ausgestellte Tokens laufen spätestens nach 1 Stunde ab. Danach Handle, Profil, Beiträge und den Eintrag im Namensverzeichnis (`https://plc.directory/<DID>/log`) ansehen.
 
 ## GhostCode (🗃️ `ghostnode code`, eigener Git-Dienst)
 
@@ -2456,7 +2514,7 @@ ghostnode search remove
 
 ## Versionen aktualisieren (🔄)
 
-Mastodon, Mailcow, Pelican (Panel + Wings), Composer, phpMyAdmin, Roundcube, rclone, ntfy (GhostPush), Forgejo (GhostCode, nur die LTS-Linie 15.0.x) und Owncast (GhostLive) sind im Script **fest eingetragen** (Version + Prüfdaten). Neue Versionen gibt es ohne Handarbeit im Script:
+Mastodon, Mailcow, Pelican (Panel + Wings), Composer, phpMyAdmin, Roundcube, rclone, ntfy (GhostPush), Bluesky-PDS (GhostSky; Abbild mit Digest), Forgejo (GhostCode, nur die LTS-Linie 15.0.x) und Owncast (GhostLive) sind im Script **fest eingetragen** (Version + Prüfdaten). Neue Versionen gibt es ohne Handarbeit im Script:
 
 ```bash
 ghostnode versionen                    # installiert · festgelegt · neueste stabile Version · Sicherheitshinweis je Werkzeug

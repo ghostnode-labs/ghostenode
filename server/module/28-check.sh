@@ -202,6 +202,7 @@ check_all() {
     want web && lnk_check   # 🔗 GhostLinks (Block „gn-links“) – nur wenn eingerichtet
     want web && gch_check   # 💬 Browser-Chat (Block „gn-gchat“) – nur wenn eingerichtet
     declare -F push_check >/dev/null && push_check   # 🔔 GhostPush (Block „gn-push“) – nur wenn eingerichtet
+    declare -F sky_check >/dev/null && sky_check   # 🌤 GhostSky (Block „gn-sky“) – nur wenn eingerichtet
     declare -F search_check >/dev/null && search_check   # 🔍 GhostSearch (Block „gn-search“) – nur wenn eingerichtet
     declare -F ghc_check >/dev/null && ghc_check   # 🗃️ GhostCode (Block „gn-code“) – nur wenn eingerichtet
     declare -F glive_check >/dev/null && glive_check   # 🔴 GhostLive (Block „gn-ghostlive“) – nur wenn eingerichtet

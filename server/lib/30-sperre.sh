@@ -38,6 +38,7 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
         translate) case "$sub:${ARGS[1]:-}" in :*|status:*|check:*|test:*|logs:*|sprachen:|sprachen:liste) return 0 ;; esac; return 1 ;;   # 🌍 GhostTranslate: Zustand/Selbsttest/Liste nur lesen
         tts) case "$sub:${ARGS[1]:-}" in :*|status:*|check:*|test:*|logs:*|stimmen:|stimmen:liste) return 0 ;; esac; return 1 ;;   # 🔊 GhostTTS: Zustand/Selbsttest/Liste nur lesen
         push) case "$sub" in ''|status|check|test) return 0 ;; esac; return 1 ;;   # 🔔 GhostPush: Zustand/Selbsttest nur lesen, Testmeldung
+        sky) case "$sub:${ARGS[1]:-}" in :*|status:*|check:*|konto:|konto:liste|konto:list) return 0 ;; esac; return 1 ;;   # 🌤 GhostSky: Zustand/Selbsttest/Kontenliste nur lesen
         gamehub|spiele) case "$sub" in ''|status|import|news) return 0 ;; esac; return 1 ;;   # 🎮 Game Hub: Zustand lesen; Import/News ändern nur die Daten der Webseite (eigene Sperre im PHP-Skript, laufen Minuten) – nie die globale halten
         movie|film) case "$sub" in ''|status|test|pruefen|prüfen) return 0 ;; esac; return 1 ;;   # 🎬 GhostMovie: Zustand/Schlüsselprüfung nur lesen
         waechter|watchdog) case "$sub" in ''|status|pruefen|prüfen|run|hilfe|help|liste|list) return 0 ;; esac; return 1 ;;

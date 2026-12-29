@@ -134,6 +134,11 @@ function st_public_services(): array {
         require_once APP_ROOT . '/inc/modules/ghostpush.php';
         if ($gp = gpush_conf()) $out['push'] = ['🔔', 'GhostPush', 'http', $gp['PUSH_URL'] . '/v1/health', '2xx'];
     }
+    // GhostSky (Block gn-sky): nur wenn eingerichtet; /xrpc/_health antwortet ohne Anmeldung
+    if (is_file(APP_ROOT . '/inc/modules/ghostsky.php')) {
+        require_once APP_ROOT . '/inc/modules/ghostsky.php';
+        if ($sky = gsky_conf()) $out['sky'] = ['🌤', 'GhostSky', 'http', $sky['SKY_URL'] . '/xrpc/_health', '2xx'];
+    }
     // 🔗 GhostLinks (Block gn-links): Startseite der Kurz-Domain
     $gl = strtolower((string)($_SERVER['GN_LINKS_HOST'] ?? getenv('GN_LINKS_HOST')));
     if (preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $gl)) $out['ghostlinks'] = ['🔗', 'GhostLinks', 'http', 'https://' . $gl . '/', '2xx'];
