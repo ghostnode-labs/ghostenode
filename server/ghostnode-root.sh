@@ -331,6 +331,9 @@ ${b}Einstellungen${z}
                                             mit App-Passwörtern aus dem Postfach der Webseite, nie mit dem Webseiten-Passwort
        webmail [status|an|aus|update]       🌐 Webmailer Roundcube unter https://mail.<domain>/ – Anmeldung über „Mit GhostID anmelden“
   mailcow [status|install|update|sync|import|umschalten|zurueck|logs|remove]
+  mailcow domain [list|add DOMAIN|seite DOMAIN an|aus|status]
+                    seite = ✉️ Startseite https://DOMAIN/ für eine zweite Mail-Domain: „Anmelden“ (Webmail) und „Postfach anlegen“ (auf der
+                    Hauptseite mit GhostID); eigenes Zertifikat, sonst 404; MX/SPF/DKIM und Mailcow bleiben unberührt
                     ✉️ Mailcow statt eigenem Mail-Stack, in Stufen: install = läuft parallel (nur 127.0.0.1), sync = Postfächer aus den
                     Webseiten-Konten, import = alte Mails übernehmen, umschalten = Mailcow bekommt 25/465/587/993/995/4190 (braucht ein
                     frisches „ghostnode backup“), zurueck = alter Stack wieder aktiv. Nie wird etwas gelöscht. RAM ≥ 6 GB.
@@ -471,6 +474,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo tts search check bann konto-dienste bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box video-dl admindl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
+    elif [ "$prev" = mailcow ] && [ "${COMP_WORDS[2]:-}" = domain ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "list add seite" -- "$cur"))
+    elif [ "$prev" = mailcow ] && [ "${COMP_WORDS[2]:-}" = domain ] && [ "${COMP_WORDS[3]:-}" = seite ] && [ "$COMP_CWORD" -eq 5 ]; then
+        COMPREPLY=($(compgen -W "an aus status" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = dns ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -942,6 +949,7 @@ gn_modul_ok 85-search.sh && . "$GN_MOD_DIR/85-search.sh"   # gn-search (🔍 Gho
 gn_modul_ok 86-video-dl.sh && . "$GN_MOD_DIR/86-video-dl.sh"   # gn-videodl (⬇ Video-Downloader in GhostMedia: Timer, yt-dlp)
 gn_modul_ok 87-admindl.sh && . "$GN_MOD_DIR/87-admindl.sh"   # gn-admindl (⬇ geschützte Downloads aus dem privaten Werkzeug-Repo)
 gn_modul_ok 87-tts.sh && . "$GN_MOD_DIR/87-tts.sh"   # gn-tts (🔊 GhostTTS: piper-tts nur 127.0.0.1, für den Vorlese-Übersetzer des Bots)
+gn_modul_ok 89-mailseite.sh && . "$GN_MOD_DIR/89-mailseite.sh"   # gn-mailseite (✉️ Startseite einer zweiten Mail-Domain: ghostnode mailcow domain seite)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -984,6 +992,7 @@ case "$CMD" in
         want tls  && setup_tls
         want web && [ "$RUN_MODE" = systemd ] && { gch_auto || true; }   # 💬 Browser-Chat (dm.<domain>): nur, wenn der DNS passt; sonst ein Hinweis – bricht nie ab
         want web && [ "$RUN_MODE" = systemd ] && { lnk_auto || true; }   # 🔗 GhostLinks: nur wenn eingerichtet
+        want web && [ "$RUN_MODE" = systemd ] && { ms_auto || true; }   # ✉️ Mail-Startseiten nachziehen (nur eingeschaltete)
         want fw   && setup_firewall
         weblog_rotation || true   # nginx-Protokolle mit IP-Adressen: 14 Tage (Block „gn-weblogs“)
         { want web && want postfach; } && { setup_postbox || warn "Postfach nicht eingerichtet – erneut: $0 postfach an"; }   # 9.6: internes Postfach (Postfix, nur lokal)
@@ -1048,6 +1057,7 @@ case "$CMD" in
         want voice && vw_installed && { vw_update || warn "Sprachraum im Browser: nicht aktualisiert – Details: $0 voice web status"; }   # 🎙 nur wenn eingerichtet (ghostnode voice web install)
         want web && [ "$RUN_MODE" = systemd ] && { gch_auto || true; }   # 💬 Browser-Chat: nginx-Block und Dateiliste nachziehen (ohne DNS nur ein Hinweis) – bricht nie ab
         want web && [ "$RUN_MODE" = systemd ] && { lnk_auto || true; }   # 🔗 GhostLinks: Kurz-Domain nachziehen (nur wenn eingerichtet) – bricht nie ab
+        want web && [ "$RUN_MODE" = systemd ] && { ms_auto || true; }   # ✉️ Mail-Startseiten nachziehen (nur eingeschaltete)
         want cron && setup_cron   # Wächter/Backup/Auto-Update mit dem neuesten Stand
         [ -f "$SP_CONF" ] && { ( sp_refresh ) || warn "Zusatzspeicher: Dienst-Dateien nicht aktualisiert – Details: $0 speicher status"; }   # 🗄 nur wenn eingerichtet
         want fw   && setup_firewall   # nur hinzufügen, nie zurücksetzen; fail2ban mit passender Protokollquelle

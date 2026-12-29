@@ -1034,7 +1034,8 @@ mcow_domain_dns() {   # mcow_domain_dns DOMAIN SELEKTOR DKIM-TXT → Einträge f
     echo "  Langer DKIM-Wert: lehnt das Panel ihn ab, in Stücke von höchstens 255 Zeichen teilen (\"…\" \"…\")."
     mcow_live || echo "  Hinweis: Mailcow läuft noch parallel – Mails für $d kommen erst nach „ghostnode mailcow umschalten“ an (Port 25)."
 }
-mcow_domain_cmd() {   # ghostnode mailcow domain [list|add DOMAIN]
+mcow_domain_cmd() {   # ghostnode mailcow domain [list|add DOMAIN|seite DOMAIN an|aus|status]
+    if [ "${1:-}" = seite ]; then mseite_cmd "${2:-}" "${3:-}"; return; fi   # Block „gn-mailseite“ („aus“ geht auch ohne Mailcow)
     mcow_installed || die "Mailcow ist nicht eingerichtet – zuerst: ghostnode mailcow install"
     mcow_load
     mcow_site_ok || die "Braucht die Webseite auf diesem Server (tools/mailcow.php)."
@@ -1053,7 +1054,7 @@ mcow_domain_cmd() {   # ghostnode mailcow domain [list|add DOMAIN]
             [ "$dk" = 1 ] && ok "DKIM-Schlüssel erzeugt (Selektor „$sel“, 2048 Bit)"
             mcow_domain_dns "$d" "$sel" "$txt"
             echo "  Postfächer/Aliasse für $d: https://${MCOW_HOST:-$(pf_mcow_host)}/admin → E-Mail → Konfiguration (alte Mails: dort „Sync-Jobs“ vom alten Anbieter)." ;;
-        *) die "Aufruf: ghostnode mailcow domain [list|add DOMAIN]" ;;
+        *) die "Aufruf: ghostnode mailcow domain [list|add DOMAIN|seite DOMAIN an|aus|status]" ;;
     esac
 }
 
@@ -1070,7 +1071,7 @@ cmd_mailcow() {
         sync|abgleich) mcow_installed || die "Nicht eingerichtet."; mcow_load; mcow_sync || exit 1 ;;
         import|uebernehmen|übernehmen) mcow_installed || die "Nicht eingerichtet."; mcow_load; step "Alte Mails nach Mailcow übernehmen"; ( mcow_sync ) || true; ( mcow_dkim_import ) || true; mcow_import || exit 1 ;;
         umschalten|switch) mcow_switch ;;
-        domain|domains|domaene|domäne) mcow_domain_cmd "${pos[1]:-list}" "${pos[2]:-}" ;;   # Zusatzdomains (z. B. alte Projekt-Domain)
+        domain|domains|domaene|domäne) mcow_domain_cmd "${pos[1]:-list}" "${pos[2]:-}" "${pos[3]:-}" ;;   # Zusatzdomains (z. B. alte Projekt-Domain)
         zurueck|zurück|rollback) mcow_back ;;
         remove|entfernen) mcow_remove ;;
         theme|look) mcow_theme_cmd "${pos[1]:-status}" ;;

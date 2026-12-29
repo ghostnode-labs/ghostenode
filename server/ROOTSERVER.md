@@ -1304,6 +1304,22 @@ Datenbank/Protokoll). Entscheiden: Besitzerin oder Recht `mail.admin` (Vorgabe-M
 Zentrale unter „Einstellungen → Domains“ eintragen – erst dann ist sie im Antragsformular wählbar; ohne Domain in Mailcow schlägt das Anlegen sauber
 fehl (Zustand „Fehler“, wiederholbar). Konto gesperrt/gebannt/abgelehnt/gelöscht → Postfach ruhend (in Mailcow aus, nie gelöscht), kommt von selbst zurück.
 
+**Startseite mit Anmeldung für die zweite Domain (`ghostnode mailcow domain seite <domain> an|aus|status`, `mailstart.php`):** `https://<domain>/`
+zeigt den Domainnamen, „Anmelden“ (Webmail `https://mail.<Hauptdomain>/SOGo/`), „Postfach anlegen“ (Hauptseite → Mein Bereich → GhostMail, Login mit
+GhostID, Domain vorausgewählt), „Mail-Programm einrichten“, Impressum und Datenschutz. „Postfach anlegen“ erscheint nur, wenn die Antrags-Funktion an
+und die Domain dort eingetragen ist. Keine Eingaben, keine Cookies, kein JavaScript, kein Zugriffsprotokoll.
+
+1. Voraussetzung: Die Domain ist in Mailcow (`ghostnode mailcow domain add <domain>`), Webseite aktuell (`ghostnode update`).
+2. DNS beim Anbieter: `@ A <IP dieses Servers>`, wahlweise `www A <IP dieses Servers>` (`www` leitet dann auf die Domain um). Ein `AAAA`-Eintrag darf
+   nur auf diesen Server zeigen oder muss weg. MX, SPF, DKIM, DMARC, `autoconfig`, `autodiscover` bleiben unverändert.
+3. `ghostnode mailcow domain seite <domain> an` – eigenes Let's-Encrypt-Zertifikat (`gn-mailseite-<domain>`), eigener nginx-Block
+   `ghostnode-mailseite-<domain>.conf` (nur `/`, `/start.css`, `/bild.svg`, `/robots.txt`, ACME; sonst 404). Ohne DNS nur 503 und ein Hinweis.
+4. `ghostnode mailcow domain seite <domain> status` prüft; `ghostnode update` zieht den Block nach; `… aus` entfernt nur Block, eigenes Zertifikat
+   und den Eintrag in `/etc/ghostnode/mailseite.domains`.
+
+Gibt es für die Domain schon einen nginx-Block, der nicht von diesem Befehl stammt (z. B. Zweit-Domain der Webseite), bleibt er unverändert und der
+Befehl meldet die Datei.
+
 **Admin-Postfach:** geteiltes Postfach `contact@<domain>` (ohne eigene Anmeldung) mit den Aliassen `admin@`, `mail@`, `postmaster@`,
 `abuse@`, `hostmaster@`, `webmaster@`, `root@`, `security@`, `dmarc@`. Zugriff für alle mit dem Recht `mail.admin` über die
 Mailcow-Postfach-Gruppe „GhostNode Admin-Postfach“ (IMAP-Freigabe unter „Shared“, Senden als diese Adressen) – der Abgleich setzt und
