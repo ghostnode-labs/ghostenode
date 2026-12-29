@@ -36,3 +36,10 @@ GhostChat: Machtstufe 50 für Name/Thema/Bild/Emotes, über der Person für Roll
 - Lokal rot, auf main genauso: Root-Tests sylvan, updfreigabe, loginip, pixelfed, darkroom (sylvan und loginip mit main verglichen). Maßgeblich ist der CI-Lauf.
 - TMPDIR kurz halten (/tmp/gnt), sonst schlägt video_dl_test fehl.
 - Helfer-Grenze bis März 2027: 2 Opus, 3 Sonnet, 4 Haiku; sparsam.
+
+## Neu (29.12., nach dem Speichern): Seite loona.php
+Auftrag: https://ghostnode-labs.dev/loona.php im GhostNode-Stil. Untertitel wörtlich: „Wichtige Infos über mich, meine Interessen und Projekte sowie Regeln und Hinweise für den Umgang mit mir in VRChat und im echten Leben. 🐾✨“
+- Öffentliche Seite, Anzeigename nur „Loona“; nie voller Name, private Mail-Adresse, Wohnort. Nichts 18+ und kein Hinweis darauf.
+- Texte im Browser bearbeitbar, NUR von der Besitzerin (feste Bereiche: Kurz über mich, Interessen, Projekte, VRChat-Regeln, Echtes Leben, Kontakt); leere Bereiche für andere unsichtbar. Ausgaben maskiert, CSRF, viewonly-Liste ergänzen.
+- Keine persönlichen Angaben erfinden: ohne ihre Angaben Entwurf nur für sie sichtbar, erst nach ihrem OK öffentlich. Projekte aus öffentlich Bekanntem (GhostNode, VRC Nexus, GhostBot, D2 Nexus).
+- 4er-Raster, eigenes Seitenbild, Navigation, Übersetzung, Emojis nur im Inhalt. Nach bot-raeume/2.26.0, vor spukpost einschieben (klein).
