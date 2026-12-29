@@ -47,6 +47,7 @@ $api = function (string $method, string $url, array $headers, ?string $body) use
         if ($path === 'get/alias/all') return [200, $mc['aliases'] ? json_encode(array_values($mc['aliases'])) : '{}'];
         return [200, '{}'];
     }
+    if ($path === 'add/mailbox-group' || $path === 'edit/mailbox-group') { $mc['gruppen'][] = $in; return $ok(); }
     if ($path === 'add/domain') { $mc['domains'][$in['domain']] = $in['aliases']; return $ok(); }
     if ($path === 'edit/domain') { $mc['edits'][] = $in; $mc['domains'][$in['items'][0]] = $in['attr']['aliases']; return $ok(); }
     if ($path === 'add/mailbox') { $u = $in['local_part'] . '@' . $in['domain']; if (isset($mc['aliases'][$u])) return $no('is_alias'); if (isset($mc['boxes'][$u])) return $no('object_exists'); $mc['boxes'][$u] = ['username' => $u, 'name' => $in['name'], 'active' => (int)$in['active'], 'authsource' => 'mailcow']; return $ok(); }
@@ -224,7 +225,21 @@ $PA = auth_create('doro', $PW, $rWeb, 'Doro'); $sync(); t($ziel('doro@example.or
 $mc['boxes']['paul@example.org'] = ['username' => 'paul@example.org', 'name' => 'Hand', 'active' => 1, 'inhalt' => 'fremd'];
 $PB = auth_create('paul', $PW, $rWeb, 'Paul'); $r = $sync();
 t(!$r['ok'] && str_contains(implode(' ', $r['errors']), 'paul@example.org') && !mcow_box($PB) && $mc['boxes']['paul@example.org']['name'] === 'Hand', 'von Hand angelegtes Postfach: gemeldet, nie übernommen');
-unset($mc['boxes']['paul@example.org']);
+t(!array_filter($mc['aliases'], fn($x) => $x['goto'] === 'paul@example.org' && (int)$x['active'] === 1), 'keine Weiterleitung auf das fremde Postfach');
+// … auch nicht für ein Konto, das schon ein Postfach hat und sich so umbenennt
+$PC = auth_create('rolf', $PW, $rWeb, 'Rolf'); $sync(); $mc['boxes']['rolf@example.org']['inhalt'] = 'Post von Rolf';
+$mc['boxes']['ralf@example.org'] = ['username' => 'ralf@example.org', 'name' => 'Hand', 'active' => 1, 'inhalt' => 'fremd']; $ren($PC, 'rolf', 'ralf'); $sync(); $sync();
+t(mcow_box($PC)['address'] === 'rolf@example.org' && ($mc['boxes']['rolf@example.org']['inhalt'] ?? '') === 'Post von Rolf' && !array_filter($mc['aliases'], fn($x) => $x['goto'] === 'ralf@example.org' && (int)$x['active'] === 1), 'Umbenennung auf ein fremdes Postfach: eigenes bleibt, fremdes nie übernommen');
+unset($mc['boxes']['ralf@example.org']); $sync();
+t(mcow_box($PC)['address'] === 'ralf@example.org' && ($mc['boxes']['ralf@example.org']['inhalt'] ?? '') === 'Post von Rolf' && setting('mailcow_anlage', '') === '', 'Name frei: Umbenennung wird nachgeholt, kein Merker bleibt');
+// Recht mail.admin: das fremde Postfach kommt nie in die Gruppe des Admin-Postfachs
+$mc['boxes']['uwe@example.org'] = ['username' => 'uwe@example.org', 'name' => 'Hand', 'active' => 1]; auth_create('uwe', $PW, $rAdm, 'Uwe'); $mc['gruppen'] = []; $sync();
+t($mc['gruppen'] !== [] && !str_contains(json_encode($mc['gruppen']), 'uwe@example.org'), 'fremdes Postfach nie in der Gruppe „Admin-Postfach“');
+unset($mc['boxes']['uwe@example.org'], $mc['boxes']['paul@example.org']);
+// Umbenennung gelang, wurde aber nicht mehr festgehalten
+$PD = auth_create('sven', $PW, $rWeb, 'Sven'); $sync(); $ren($PD, 'sven', 'svenja'); $mc['boxes']['svenja@example.org'] = ['username' => 'svenja@example.org'] + $mc['boxes']['sven@example.org']; unset($mc['boxes']['sven@example.org']);
+set_setting('mailcow_anlage', json_encode(['svenja@example.org' => $PD])); $sync();
+t(mcow_box($PD)['address'] === 'svenja@example.org' && setting('mailcow_anlage', '') === '', 'abgebrochenes Umbenennen wird erkannt');
 // Eigenes Postfach angelegt, aber vor dem Festhalten abgebrochen: gehört trotzdem uns
 $mc['boxes']['paul@example.org'] = ['username' => 'paul@example.org', 'name' => 'Paul', 'active' => 1]; set_setting('mailcow_anlage', json_encode(['paul@example.org' => $PB])); $r = $sync();
 t($r['ok'] && mcow_box($PB)['address'] === 'paul@example.org', 'abgebrochenes Anlegen wird nachgeholt ' . implode(';', $r['errors']));

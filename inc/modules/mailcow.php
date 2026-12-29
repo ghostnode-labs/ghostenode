@@ -367,8 +367,9 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
     $d = mcow_desired($now);
     if (!$d['domains']) { $rep['skipped'] = 'Der Mailserver hat noch keine Domain (ghostnode mailcow install).'; return $rep; }
     $api = fn(string $m, string $p, ?array $b = null) => mcow_api($m, $p, $b, $transport);
-    $try = function (callable $f) use (&$rep): bool {
-        try { $f(); return true; } catch (McowError $e) { if (count($rep['errors']) < 20) $rep['errors'][] = $e->getMessage(); $rep['ok'] = false; return false; }
+    $letzter = '';   // Meldung des letzten Fehlers (die Liste im Bericht ist begrenzt)
+    $try = function (callable $f) use (&$rep, &$letzter): bool {
+        try { $f(); return true; } catch (McowError $e) { $letzter = $e->getMessage(); if (count($rep['errors']) < 20) $rep['errors'][] = $e->getMessage(); $rep['ok'] = false; return false; }
     };
     $quota = mcow_quota_mb();
     $oidc = setting('mailcow_oidc_client', '') !== '' && setting('mailcow_oidc_on', '0') === '1';
@@ -416,6 +417,12 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
     };
     $bekannt = mcow_boxes();
     $anlage = json_decode(setting('mailcow_anlage', ''), true); if (!is_array($anlage)) $anlage = [];
+    // Vor dem Anlegen/Umbenennen merken, wem die Adresse gehört: bricht es danach ab, ist das Postfach trotzdem als unseres erkennbar
+    $merk = function (string $addr, int $uid) use (&$anlage): void {
+        if (($anlage[$addr] ?? 0) === $uid) return;
+        if ($uid > 0) $anlage[$addr] = $uid; else unset($anlage[$addr]);
+        set_setting('mailcow_anlage', $anlage ? json_encode($anlage) : '');
+    };
     $alt = [];
     $altOk = $try(function () use (&$alt, $liesAliasse) { $alt = $liesAliasse(); });
     // Adresse wird (wieder) ein Postfach: Mailcow lehnt das ab, solange es dafür eine Weiterleitung gibt, auch eine abgeschaltete. Nur eigene
@@ -437,9 +444,10 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
                 if ($b['state'] <= 0 || !$try(fn() => $api('POST', 'edit/mailbox', ['items' => [$b['prev']], 'attr' => ['active' => $b['state']]]))) continue;
                 $cur[$b['prev']]['active'] = $b['state'];
             }
+            $merk($addr, $b['uid']);
             if ($try(fn() => $api('POST', 'edit/rename-mbox', ['items' => [$b['prev']], 'attr' => ['domain' => $dom, 'old_local_part' => $old, 'new_local_part' => $local, 'create_alias' => 1]]))) {
                 $is = $cur[$b['prev']]; $is['username'] = $addr; $cur[$addr] = $is; unset($cur[$b['prev']]); $rep['renamed']++;
-            } else continue;
+            } else { if (str_contains($letzter, 'lehnt ab')) $merk($addr, 0); continue; }
         }
         if (!$is) {
             if ($b['state'] === 0) continue;   // gesperrte Konten bekommen kein neues Postfach
@@ -447,14 +455,14 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
             $pw = mcow_random_pw();            // kennt niemand – Anmeldung nur über GhostID (OIDC) bzw. App-Passwörter aus Mailcow
             $new = ['local_part' => $local, 'domain' => $dom, 'name' => $b['name'] !== '' ? $b['name'] : $local, 'quota' => $quota, 'password' => $pw, 'password2' => $pw,
                 'active' => $b['state'], 'force_pw_update' => 0, 'tls_enforce_in' => 0, 'tls_enforce_out' => 0, 'authsource' => $oidc ? 'generic-oidc' : 'mailcow'];
-            $anlage[$addr] = $b['uid']; set_setting('mailcow_anlage', json_encode($anlage));   // vor dem Anlegen merken: bricht es danach ab, gehört das Postfach trotzdem uns
-            if ($try(fn() => $api('POST', 'add/mailbox', $new))) { $rep['created']++; $confirm($b['uid'], $addr, $b['state']); $cur[$addr] = ['username' => $addr, 'active' => $b['state']]; unset($anlage[$addr]); }
-            elseif (str_contains((string)end($rep['errors']), 'lehnt ab')) unset($anlage[$addr]);
-            set_setting('mailcow_anlage', $anlage ? json_encode($anlage) : '');
+            $merk($addr, $b['uid']);
+            if ($try(fn() => $api('POST', 'add/mailbox', $new))) { $rep['created']++; $confirm($b['uid'], $addr, $b['state']); $merk($addr, 0); $cur[$addr] = ['username' => $addr, 'active' => $b['state']]; }
+            elseif (str_contains($letzter, 'lehnt ab')) $merk($addr, 0);
             continue;
         }
-        if (!isset($bekannt[$b['uid']]) && ($anlage[$addr] ?? 0) !== $b['uid']) {   // gibt es schon, aber nicht von uns: nie samt Mails übernehmen
-            $rep['ok'] = false; if (count($rep['errors']) < 20) $rep['errors'][] = 'Postfach ' . $addr . ' wurde von Hand in Mailcow angelegt – das Konto mit diesem Namen bekommt es nicht. Bitte dort umbenennen oder löschen.';
+        if (strtolower((string)($bekannt[$b['uid']]['address'] ?? '')) !== $addr && ($anlage[$addr] ?? 0) !== $b['uid']) {   // gibt es schon, aber nicht von uns: nie samt Mails übernehmen
+            unset($cur[$addr]);   // auch kein Ziel für Weiterleitungen und kein Mitglied der Gruppe „Admin-Postfach“
+            $rep['ok'] = false; if (count($rep['errors']) < 20) $rep['errors'][] = 'Postfach ' . $addr . ' gibt es in Mailcow schon, ohne dass es diesem Konto zugeordnet ist (von Hand angelegt?) – es wird nicht übernommen. Bitte Zuordnung prüfen oder das Postfach umbenennen.';
             continue;
         }
         $attr = [];
@@ -466,6 +474,7 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
             if (($attr['active'] ?? 1) === 0) $rep['locked']++; else $rep['updated']++;
         }
         $confirm($b['uid'], $addr, $b['state']);
+        if (isset($anlage[$addr])) $merk($addr, 0);
     }
 
     // 3. Admin-Postfach (geteilt, ohne eigene Anmeldung) + no-reply (Anmeldung nur für den Versand der System-Mails)
