@@ -78,6 +78,12 @@ if ($quelle !== '') {
     t($rc === 0 && !$diff, 'reproduzierbar: neuer Lauf ergibt dieselben Dateien ' . implode(' ', $diff));
 } else echo "--   Reproduzierbarkeit übersprungen (PCTEILE_QUELLE nicht gesetzt)\n";
 
+// ---------- Prüflogik (dieselbe Datei wie im Browser) ----------
+$rc = sh(['node', $root . '/tools/tests/pcbau_check_test.js'], $o);
+if (preg_match_all('/^FAIL .*$/m', $o, $m)) echo implode("\n", $m[0]) . "\n";
+preg_match('/(\d+) Prüfungen, (\d+) fehlgeschlagen/', $o, $m);
+t($rc === 0 && ($m[2] ?? '') === '0', 'Prüfregeln (Node): ' . ($m[0] ?? trim(substr($o, -300))));
+
 // ---------- Aufräumen ----------
 $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
 foreach ($it as $f) $f->isDir() && !$f->isLink() ? @rmdir($f->getPathname()) : @unlink($f->getPathname());

@@ -121,7 +121,7 @@ function pct_map(string $cat, array $j): ?array {
             $x += ['s' => pct_str($j['socket'] ?? null, 30), 'ff' => pct_str($j['form_factor'] ?? null, 20), 'cs' => pct_str($j['chipset'] ?? null, 30),
                 'rt' => preg_match('/^DDR\d$/', (string)pct_get($j, 'memory.ram_type')) ? pct_get($j, 'memory.ram_type') : null,
                 'sl' => pct_num(pct_get($j, 'memory.slots'), 1, 32), 'rm' => pct_num(pct_get($j, 'memory.max'), 1, 8192),
-                'm2' => $m2, 'sa' => $s6 === null && $s3 === null ? null : (int)$s6 + (int)$s3, 'cp' => $pwr,
+                'm2' => $m2, 'sa' => (int)$s6 + (int)$s3 ?: null,   // 0 steht in der Quelle auch für „nicht erfasst“ 'cp' => $pwr,
                 'wl' => $w === null ? null : (strcasecmp($w, 'none') === 0 ? '' : $w)];
             break;
         case 'ram':
@@ -157,6 +157,8 @@ function pct_map(string $cat, array $j): ?array {
             $x += ['w' => pct_num($j['wattage'] ?? null, 50, 3000), 'ff' => $ff === 'ATX/EPS' ? 'ATX' : $ff, 'len' => pct_num($j['length'] ?? null, 50, 300),
                 'ef' => pct_str($j['efficiency_rating'] ?? null, 20), 'md' => pct_str($j['modular'] ?? null, 16),
                 'eps' => $pc('eps_8_pin'), 'p8' => $pc('pcie_6_plus_2_pin'), 'hp' => $pc('pcie_12vhpwr'), 'sa' => $pc('sata')];
+            // Ein Netzteil ohne CPU-Stecker gibt es praktisch nicht: dann sind die Stecker in der Quelle nicht erfasst → unbekannt
+            if (!$x['eps']) { $x['eps'] = null; if (!$x['p8'] && !$x['hp']) { $x['p8'] = null; $x['hp'] = null; $x['sa'] = $x['sa'] ?: null; } }
             break;
         case 'case':
             $mbs = [];
