@@ -452,5 +452,15 @@ else
     echo "übersprungen: Teil N (kein nginx installiert)"
 fi
 
+# ---- Startschutz nach einem Neustart des Servers: die Prüfungen der Unit wirklich ausführen
+( SKY_VORHER=$T/pre/vorher; SKY_KONTEN=$T/pre/konten; SKY_DATA=$T/pre/daten; mkdir -p "$SKY_VORHER" "$SKY_DATA"; sky_unit_text > "$T/pre/unit"; sky_compose_text > "$T/pre/compose" )
+pre() { local z; while IFS= read -r z; do sh -c "${z#ExecStartPre=}" 2>/dev/null || return 1; done < <(grep '^ExecStartPre=' "$T/pre/unit"); }
+[ "$(grep -c '^ExecStartPre=' "$T/pre/unit")" = 2 ] && pre; t $(( $? == 0 )) "Unit: startet ohne Konten und ohne offenen Wechsel"
+echo x > "$T/pre/vorher/daten.tar"; ! pre; t $(( $? == 0 )) "Unit: offener Versionswechsel → kein Start"
+: > "$T/pre/vorher/gelungen"; pre; t $(( $? == 0 )) "Unit: abgeschlossener Wechsel → Start"
+echo "alice did:plc:abc ok" > "$T/pre/konten"; ! pre; t $(( $? == 0 )) "Unit: Konten ohne Datenbank → kein Start"
+: > "$T/pre/daten/account.sqlite"; pre; t $(( $? == 0 )) "Unit: Konten mit Datenbank → Start"
+grep -q '^    restart: on-failure' "$T/pre/compose" && ! grep -q 'restart: always\|unless-stopped' "$T/pre/compose"; t $(( $? == 0 )) "Docker startet den Dienst nach einem Neustart nicht an der Unit vorbei"
+
 echo "sky_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

@@ -145,7 +145,7 @@ sky_compose_text() {
 services:
   pds:
     image: $(sky_image)
-    restart: always
+    restart: on-failure   # nach einem Neustart des Servers startet nur $SKY_UNIT.service (mit Prüfung), nie Docker von selbst
     user: '$SKY_UID:$SKY_GID'
     env_file:
       - '$SKY_ENV'
@@ -177,6 +177,9 @@ Wants=network-online.target
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=$SKY_DIR
+# Nie starten, solange ein Versionswechsel offen ist oder die Datenbank zu vorhandenen Konten fehlt (sonst entstünde eine leere): ghostnode sky update
+ExecStartPre=/bin/sh -c 'if [ -f $SKY_VORHER/daten.tar ] && [ ! -f $SKY_VORHER/gelungen ]; then echo "Versionswechsel offen: ghostnode sky update" >&2; exit 1; fi'
+ExecStartPre=/bin/sh -c 'if [ -s $SKY_KONTEN ] && [ ! -f $SKY_DATA/account.sqlite ]; then echo "Datenbank fehlt: siehe ROOTSERVER.md" >&2; exit 1; fi'
 ExecStart=/usr/bin/docker compose -p $SKY_PROJECT -f $SKY_DIR/docker-compose.yml up -d --remove-orphans
 ExecStop=/usr/bin/docker compose -p $SKY_PROJECT -f $SKY_DIR/docker-compose.yml down
 TimeoutStartSec=600
