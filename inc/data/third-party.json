@@ -94,6 +94,19 @@
  },
  {
   "kind": "daten",
+  "name": "PC-Teile-Daten des GhostBuild (BuildCores OpenDB)",
+  "version": "ef7e601b",
+  "where": "assets/data/pcteile/ (erzeugt von tools/build-pcteile.php, ausgeliefert über pcbau.php; Lizenztext daneben in LICENSE.txt); Angabe auf pcbau.php",
+  "source_url": "https://github.com/buildcores/buildcores-open-db",
+  "licence": "ODC-By-1.0",
+  "licence_note": "Enthält Daten aus BuildCores OpenDB, verfügbar unter der Open Data Commons Attribution License (ODC-By) v1.0 (https://opendatacommons.org/licenses/by/1-0/)",
+  "copyright": "BuildCores",
+  "note": "Fest auf Commit ef7e601b78875a931a4ad9fa1ccce7000f3e5ecf, dem letzten Stand unter ODC-By 1.0; neuere Stände (CC BY-NC-SA) werden nicht übernommen. Nur Sachangaben, keine Händler-Kennungen, Bilder oder Logos; keine Live-Abfragen.",
+  "date": "2026-10-05",
+  "adult": false
+ },
+ {
+  "kind": "daten",
   "name": "Gratis-Spiele des 🎮 GhostGames",
   "version": "",
   "where": "inc/modules/gamehub_data.php (Zwischenspeicher data/cache/gamehub_giveaways.json); Angabe „Daten: GamerPower“ mit Link auf der Seite (ihre Bedingungen verlangen die Nennung); Schalter in der Zentrale",
