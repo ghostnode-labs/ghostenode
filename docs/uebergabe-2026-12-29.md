@@ -43,3 +43,11 @@ Auftrag: https://ghostnode-labs.dev/loona.php im GhostNode-Stil. Untertitel wör
 - Texte im Browser bearbeitbar, NUR von der Besitzerin (feste Bereiche: Kurz über mich, Interessen, Projekte, VRChat-Regeln, Echtes Leben, Kontakt); leere Bereiche für andere unsichtbar. Ausgaben maskiert, CSRF, viewonly-Liste ergänzen.
 - Keine persönlichen Angaben erfinden: ohne ihre Angaben Entwurf nur für sie sichtbar, erst nach ihrem OK öffentlich. Projekte aus öffentlich Bekanntem (GhostNode, VRC Nexus, GhostBot, D2 Nexus).
 - 4er-Raster, eigenes Seitenbild, Navigation, Übersetzung, Emojis nur im Inhalt. Nach bot-raeume/2.26.0, vor spukpost einschieben (klein).
+
+## Neu: Browser-Erweiterung für assets.php (Besitzerin 29.12.)
+Wunsch: Chrome-Erweiterung, mit der sie auf Jinxxy/Gumroad einen Artikel mit einem Klick an https://ghostnode-labs.dev/assets.php schickt. Reihenfolge: nach loona.php und Spukpost.
+- Manifest V3, Chrome/Edge/Brave, wenn möglich auch Firefox. Nur minimale Rechte: activeTab + scripting, Host-Rechte höchstens für ghostnode-labs.dev; nichts im Hintergrund, kein Mitlesen anderer Seiten, keine Cookies/Zugangsdaten der Shops.
+- Nur auf Klick: Titel, Link, Ersteller, Preis, Vorschaubild, Kategorie/Tags lesen; Fenster mit Vorschau zum Ändern, dann Senden. Dublette melden. Keine gekauften Dateien laden oder übertragen.
+- Anmeldung: eigener Schlüssel nur für „Eintrag anlegen“, in Mein Bereich erzeugt/widerrufbar, als Prüfsumme gespeichert, Bremse, Audit. Nie Passwort oder Sitzung. Server prüft Rechte, Felder und Adressen neu (SSRF beim Bild). 18+-Artikel nur als solche markiert hinter dem Tor, nie öffentlich.
+- Vorhandenen Jinxxy-/Gumroad-Import der Webseite wiederverwenden. Auslieferung als ZIP (Entwicklermodus) im Marktplatz; Chrome Web Store nur optional (US, Google-Konto).
+- Sonnet baut, Opus prüft (Schlüssel, Schreibzugriff).
