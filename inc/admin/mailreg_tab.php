@@ -55,10 +55,20 @@ function admin_mrg_view(?callable $domainStatus = null, ?int $adoptId = null, ?c
         . ($x['mailcow'] ? ($x['active'] ? '<span class="mrg-chip sv-ok">in Mailcow</span>' : '<span class="mrg-chip sv-warn">in Mailcow, aus</span>') : '<span class="mrg-chip sv-warn">noch nicht in Mailcow</span>')
         . ($x['dkim'] === true ? ' <span class="mrg-chip">DKIM da</span>' : ($x['dkim'] === false ? ' <span class="mrg-chip sv-warn">DKIM fehlt</span>' : '')) . '</div>';
     echo '<p class="muted small">Neue Domain auf dem Server einrichten: <code>ghostnode mailcow domain add &lt;domain&gt;</code> (zeigt den DKIM-Eintrag), DNS (MX, SPF, DKIM, DMARC) trägst du selbst ein. Erst danach genehmigen – ohne Domain in Mailcow schlägt das Anlegen fehl (Fehler, wiederholbar).</p></div>';
+    $kf = mcow_zweit_konflikte(); $ls = mcow_last_sync(); $msgs = (array)($ls['msgs'] ?? []);
+    if (mcow_all_domains() || $kf) {
+        echo '<div class="panel sz-xl"><div class="panel-title"><span>// Zweite Adresse für alle (' . $h(implode(', ', mcow_all_domains()) ?: 'aus') . ') – ' . count($kf) . ' Konflikt(e)</span></div>';
+        foreach ($msgs as $m) echo '<p class="sv-warn" data-no-i18n>' . $h($m) . '</p>';
+        if (!$kf) echo '<p class="muted">Keine belegten Adressen.</p>';
+        foreach ($kf as $k) echo '<div class="mrg-row"><b data-no-i18n>' . $h($k['a'] ?? '') . '</b> · ' . $who(['username' => (string)(user_load((int)($k['uid'] ?? 0))['username'] ?? ''), 'user_id' => (int)($k['uid'] ?? 0)]) . ' · ' . $h($k['g'] ?? '') . '</div>';
+        echo '<p class="muted small">Belegte Adressen werden übersprungen – nichts wird umgebogen. Wer sie bekommen soll, klärst du von Hand in Mailcow.</p></div>';
+    }
     if ($cfg) {
         echo '<div class="panel sz-l mrg-set"><div class="panel-title"><span>// Einstellungen</span></div>' . $f('mrg_settings')
             . '<label for="mrgMode">Modus</label><select id="mrgMode" name="mode"><option value="approval"' . (mrg_mode() === 'approval' ? ' selected' : '') . '>Verwaltung prüft (Vorgabe)</option><option value="auto"' . (mrg_mode() === 'auto' ? ' selected' : '') . '>Automatisch anlegen</option></select>'
             . '<label for="mrgDom">Domains (kommagetrennt; leer = Hauptdomain)</label><input type="text" id="mrgDom" name="domains" maxlength="400" value="' . $h(setting('mailreg_domains', '')) . '" data-no-i18n placeholder="ghostnode-labs.dev, spukpost.de">'
+            . '<label for="mrgAll">Zusätzliche Domains für alle Konten (kommagetrennt; leer = aus)</label><input type="text" id="mrgAll" name="all_domains" maxlength="400" value="' . $h(setting('mailcow_all_domains', '')) . '" data-no-i18n>'
+            . '<p class="muted small">Jedes Konto bekommt dort zusätzlich seinen Namen als zweite Adresse desselben Postfachs (spätestens nach dem nächsten Abgleich, alle 5 Minuten). Nur Domains, die es in Mailcow gibt. Leeren schaltet diese Adressen ab, gelöscht wird nichts.</p>'
             . '<label for="mrgPer">Postfächer je Konto</label><input type="number" id="mrgPer" name="per_account" min="1" max="5" value="' . mrg_per_account() . '">'
             . '<label for="mrgQ">Speicher je Postfach (MB)</label><input type="number" id="mrgQ" name="quota_mb" min="100" max="10240" value="' . mrg_quota_mb() . '">'
             . '<label for="mrgRl">Sende-Grenze (Mails je Stunde, 1 bis 1000)</label><input type="number" id="mrgRl" name="rl_per_hour" min="1" max="1000" value="' . mrg_rl_per_hour() . '">'
@@ -133,6 +143,16 @@ function mrg_me_html(array $u, ?string $msg = null, string $wunschDomain = ''): 
     $o .= '<div class="me-card"><h3>' . gn_img('ghostmail', 22) . ' GhostMail – eigene Adresse</h3><p class="muted">Zusätzlich zu deiner automatischen Adresse kannst du ein Postfach mit selbst gewähltem Namen beantragen'
         . ($p['mode'] === 'auto' ? ' – es wird sofort angelegt.' : ' – die Verwaltung prüft den Antrag und du bekommst die Entscheidung als Nachricht in dein Postfach.')
         . ' Speicher ' . (int)$p['quota_mb'] . ' MB' . ($p['rl'] > 0 ? ', höchstens ' . (int)$p['rl'] . ' gesendete Mails pro Stunde' : '') . '.</p></div>';
+    // Beide Adressen des automatischen Postfachs (Zusatz-Domains für alle)
+    if ($zw = mcow_zweit_for($u)) {
+        $o .= '<div class="me-card"><h3>' . gn_img('postfach', 22) . ' Deine Adressen – ein Postfach, ' . (count($zw) + 1) . ' Adressen</h3><ul><li>' . $code(inbox_user_address($u)) . '</li>';
+        foreach ($zw as $a => $bereit) $o .= '<li>' . $code($a) . ($bereit ? '' : ' <span class="muted">– wird in wenigen Minuten eingerichtet</span>') . '</li>';
+        $o .= '</ul><p class="muted">' . (mcow_box_state(user_load((int)$u['id'])) === 1
+            ? 'Anmeldung im Webmail mit „Mit GhostID anmelden“; beide Adressen sind dort als Absender wählbar.'
+            : 'Empfangen geht schon. Fürs Anmelden im Webmail und zum Senden schaltet dich die Verwaltung frei.') . '</p>';
+        if ($p['host'] !== '') $o .= '<p class="muted">Mail-Programm: Benutzername ' . $code(inbox_user_address($u)) . ' mit einem App-Passwort aus den <a href="' . $e($p['urls']['ui']) . '" rel="noreferrer">Postfach-Einstellungen</a> · IMAP ' . $code($p['host']) . ' Port ' . $code('993') . ' (SSL/TLS) · SMTP Port ' . $code('587') . ' (STARTTLS) oder ' . $code('465') . '.</p>';
+        $o .= '</div>';
+    }
     foreach ($p['rows'] as $r) {
         $st = (string)$r['status'];
         $o .= '<div class="me-card"><h3>' . $code((string)$r['address']) . ' <span class="mrg-chip">' . $e(['offen' => 'wird geprüft', 'aktiv' => 'aktiv', 'fehler' => 'wird eingerichtet', 'ruhend' => 'ruhend', 'gesperrt' => 'gesperrt', 'abgelehnt' => 'abgelehnt', 'storniert' => 'zurückgezogen'][$st] ?? $st) . '</span></h3>';

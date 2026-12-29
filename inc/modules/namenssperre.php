@@ -54,7 +54,14 @@ function ns_konto_sperren(int $uid): void {
     if ($u && $frei((string)$u['username'])) ns_sperren('name', (string)$u['username']);
     $adr = kdl_postfaecher($uid);
     if ($main !== '') foreach (inbox_aliases($uid) as $a) $adr[] = $a['local'] . '@' . $main;
+    // zweite Adressen (Zusatz-Domains): bestätigte plus die, die es nach der Einstellung geben müsste – genauso lange gesperrt wie auf der Hauptdomain
+    $zusatz = mcow_all_domains();
+    $st = site_db()->prepare('SELECT address FROM mailcow_zweit WHERE user_id = ?'); $st->execute([$uid]);
+    $zw = $st->fetchAll(PDO::FETCH_COLUMN);
+    $namen = array_merge($u ? [inbox_username_local((string)$u['username'])] : [], array_column(inbox_aliases($uid), 'local'));
+    foreach ($zusatz as $d) foreach (array_filter($namen) as $l) $zw[] = $l . '@' . $d;
     foreach (array_unique($adr) as $a) if (!str_ends_with($a, '@' . $main) || $frei(explode('@', $a, 2)[0])) ns_sperren('mail', $a);
+    foreach (array_unique($zw) as $a) if ($frei(explode('@', (string)$a, 2)[0])) ns_sperren('mail', (string)$a);
 }
 function ns_zahl(): int { $st = site_db()->prepare('SELECT COUNT(*) FROM namens_sperre WHERE bis > ?'); $st->execute([ns_now()]); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n; }
 function ns_aufraeumen(): int { $st = site_db()->prepare('DELETE FROM namens_sperre WHERE bis <= ?'); $st->execute([ns_now()]); return $st->rowCount(); }

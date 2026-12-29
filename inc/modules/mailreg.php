@@ -265,9 +265,12 @@ function mrg_address_taken(string $addr): bool {
         $a = $st->fetchColumn() !== false; $st->closeCursor();
         if ($a) return true;
     } catch (PDOException $e) { /* Tabelle fehlt noch */ }
+    $st = site_db()->prepare('SELECT 1 FROM mailcow_zweit WHERE address = ?'); $st->execute([$addr]);   // zweite Adresse eines Kontos
+    $a = $st->fetchColumn() !== false; $st->closeCursor();
+    if ($a) return true;
     [$l, $d] = explode('@', $addr, 2);
-    if (mail_domain() !== '' && $d === mail_domain()) {   // Hauptdomain: Benutzernamen/Aliasse/Team-Postfächer löst inbox_resolve auf
-        if (inbox_resolve($addr) !== []) return true;
+    if (mail_domain() !== '' && ($d === mail_domain() || in_array($d, mcow_all_domains(), true))) {   // Haupt- und Zusatz-Domains: Benutzernamen/Aliasse/Team-Adressen
+        if (inbox_resolve($l . '@' . mail_domain()) !== []) return true;
     }
     return false;
 }
@@ -288,7 +291,10 @@ function mrg_username_held(string $username): bool {
     $l = strtolower(trim($username));
     if ($l === '' || preg_match('/[^\x21-\x7e]/', $l)) return false;   // so ein Name bekommt ohnehin keine <name>@-Adresse
     $main = mail_domain();
-    return $main !== '' && isset(mrg_held_addresses()[$l . '@' . $main]);
+    if ($main === '') return false;
+    $held = mrg_held_addresses();
+    foreach (array_merge([$main], mcow_all_domains()) as $d) if (isset($held[$l . '@' . $d])) return true;   // Zusatz-Domains: jedes Konto bekommt <name>@ auch dort
+    return false;
 }
 function mrg_insert(int $uid, string $l, string $dom, int $quota, int $now): int {
     $addr = $l . '@' . $dom;
@@ -320,7 +326,7 @@ function mrg_request(array $u, array $in, ?int $now = null, ?callable $transport
     if (!in_array($dom, mrg_domains(), true)) throw new MrgError('Diese Domain steht nicht zur Auswahl.');
     $l = mrg_check_local((string)($in['name'] ?? ''), $uid, $dom);
     $ownLocal = inbox_username_local((string)($u['username'] ?? ''));
-    if ($dom === mail_domain() && $ownLocal !== '' && $l === $ownLocal) throw new MrgError('Das ist schon deine automatische Adresse – bitte einen anderen Namen wählen.');
+    if (($dom === mail_domain() || in_array($dom, mcow_all_domains(), true)) && $ownLocal !== '' && $l === $ownLocal) throw new MrgError('Das ist schon deine automatische Adresse – bitte einen anderen Namen wählen.');
     if (mrg_address_taken($l . '@' . $dom)) throw new MrgError('Diese Adresse ist schon vergeben.');
     $id = mrg_insert($uid, $l, $dom, mrg_quota_mb(), $now);
     if ($id === 0) throw new MrgError('Diese Adresse ist schon vergeben oder beantragt.');
@@ -552,7 +558,7 @@ function mrg_lock(array $actor, int $id, bool $lock, string $note = '', ?int $no
 }
 
 // ------------------------------------------------------------------ Einstellungen (Besitzerin / system.manage)
-function mrg_settings_save(array $actor, array $in): string {
+function mrg_settings_save(array $actor, array $in, ?callable $transport = null): string {
     mrg_need(mrg_can_configure($actor), $actor, 'Einstellungen');
     $mode = (string)($in['mode'] ?? 'approval');
     if (!in_array($mode, ['approval', 'auto'], true)) throw new MrgError('Unbekannter Modus.');
@@ -571,6 +577,17 @@ function mrg_settings_save(array $actor, array $in): string {
     };
     $per = $num('per_account', 1, 5, 'Postfächer je Konto'); $quota = $num('quota_mb', 100, 10240, 'Speicher (MB)');
     $rl = $num('rl_per_hour', 1, 1000, 'Sende-Grenze je Stunde'); $age = $num('min_age_days', 0, 3650, 'Mindestalter (Tage)');
+    if (array_key_exists('all_domains', $in)) {   // „Zusätzliche Domains für alle Konten“: nur, was es in Mailcow gibt
+        $alle = array_values(array_unique(array_filter(preg_split('/[\s,;]+/', strtolower((string)$in['all_domains'])) ?: [])));
+        if (count($alle) > MCOW_ZUSATZ_MAX) throw new MrgError('Höchstens ' . MCOW_ZUSATZ_MAX . ' zusätzliche Domains.');
+        foreach ($alle as $d) if (!mrg_domain_ok($d) || $d === inbox_domain() || $d === mail_domain()) throw new MrgError('Als zusätzliche Domain nicht möglich: ' . mb_substr($d, 0, 60));
+        if ($neu = array_diff($alle, mcow_all_domains())) {
+            try { $mc = mcow_domains($transport); } catch (McowError $e) { throw new MrgError('Mailcow ist nicht erreichbar – zusätzliche Domains nicht geändert.'); }
+            foreach ($neu as $d) if (!isset($mc[$d])) throw new MrgError($d . ' gibt es nicht in Mailcow (ghostnode mailcow domain add ' . $d . ').');
+        }
+        if (implode(',', $alle) !== setting('mailcow_all_domains', '')) audit('GhostMail: zusätzliche Domains für alle', $alle ? implode(',', $alle) : 'aus', 'security', $actor);
+        set_setting('mailcow_all_domains', implode(',', $alle));
+    }
     set_setting('mailreg_mode', $mode); set_setting('mailreg_domains', implode(',', $doms)); set_setting('mailreg_per_account', (string)$per);
     set_setting('mailreg_quota_mb', (string)$quota); set_setting('mailreg_rl_per_hour', (string)$rl); set_setting('mailreg_min_age_days', (string)$age);
     set_setting('mailreg_require_2fa', !empty($in['require_2fa']) ? '1' : '0'); set_setting('mailreg_enabled', !empty($in['enabled']) ? '1' : '0');
@@ -698,7 +715,7 @@ function mrg_profile(array $u, ?int $now = null): array {
 /** Sichtbar im Menü „Mein Bereich“? (Funktion an oder schon eine Zeile) */
 function mrg_tab_visible(?array $u): bool {
     if (!$u || empty($u['id'])) return false;
-    try { return mrg_enabled() || mrg_user_rows((int)$u['id']) !== []; } catch (Throwable $e) { return false; }
+    try { return mrg_enabled() || mcow_zweit_for($u) !== [] || mrg_user_rows((int)$u['id']) !== []; } catch (Throwable $e) { return false; }
 }
 function mrg_export(int $uid): array {
     $out = [];

@@ -114,15 +114,75 @@ function mcow_pull_box(int $uid): ?array {
     return ['user_id' => $uid, 'address' => MCOW_ADMIN_BOX . '@' . $main, 'state' => 1];
 }
 function mcow_addr_ok(string $a): bool { return (bool)preg_match('/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?@(?=.{4,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $a); }
+// ------------------------------------------------------------------ Zweite Adresse je Konto (zusätzliche Domains für alle)
+const MCOW_ZUSATZ_MAX = 5;
+/** Domains, auf denen jedes Konto zusätzlich <name>@… bekommt (Einstellung mailcow_all_domains; leer = aus) – nie Haupt- oder interne Domain */
+function mcow_all_domains(): array {
+    $out = [];
+    foreach (explode(',', strtolower(setting('mailcow_all_domains', ''))) as $d) {
+        $d = trim($d);
+        if (preg_match('/^(?=.{4,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $d) && $d !== mail_domain() && $d !== inbox_domain() && !in_array($d, $out, true)) $out[] = $d;
+    }
+    return array_slice($out, 0, MCOW_ZUSATZ_MAX);
+}
+/** Zusatz-Domain für alle ein-/ausschalten (nur Domains, die es in Mailcow gibt) – Rechte prüft der Aufrufer. → neue Liste */
+function mcow_all_domain_set(string $dom, bool $an, ?callable $transport = null): array {
+    $dom = strtolower(trim($dom));
+    $list = mcow_all_domains();
+    if ($an) {
+        if (in_array($dom, array_filter([mail_domain(), inbox_domain()]), true)) throw new McowError('Das ist schon eine Domain von GhostNode.');
+        if (!isset(mcow_domains($transport)[$dom])) throw new McowError('Die Domain gibt es nicht in Mailcow (ghostnode mailcow domain add ' . preg_replace('/[^a-z0-9.-]/', '', $dom) . ').');
+        if (!in_array($dom, $list, true)) $list[] = $dom;
+        if (count($list) > MCOW_ZUSATZ_MAX) throw new McowError('Höchstens ' . MCOW_ZUSATZ_MAX . ' zusätzliche Domains.');
+    } else $list = array_values(array_diff($list, [$dom]));
+    set_setting('mailcow_all_domains', implode(',', $list));
+    return $list;
+}
+/** Konflikte des letzten Abgleichs: [['a' => Adresse, 'uid' => Konto, 'g' => Grund]] */
+function mcow_zweit_konflikte(): array { $j = json_decode(setting('mailcow_zweit_konflikte', ''), true); return is_array($j) ? $j : []; }
+/**
+ * Zusätzliche Adressen dieses Kontos → [adresse => bereit (vom Abgleich angelegt, als Absender nutzbar)]. Leer, solange die Einstellung aus ist,
+ * das Konto kein Postfach bekommt oder sein Name keine <name>@-Adresse ergibt. Belegte Adressen (Konflikt) fehlen.
+ */
+function mcow_zweit_for(?array $u, ?int $now = null): array {
+    if (!$u || empty($u['id']) || !mcow_installed() || !($doms = mcow_all_domains())) return [];
+    $full = user_load((int)$u['id']);
+    if (mcow_box_state($full) <= 0) return [];
+    $main = mail_domain(); $addr = inbox_user_address($full, $now);
+    if ($main === '' || !str_ends_with($addr, '@' . $main)) return [];
+    $local = substr($addr, 0, -strlen($main) - 1);
+    $belegt = array_column(mcow_zweit_konflikte(), 'uid', 'a');
+    $st = site_db()->prepare('SELECT user_id, senden FROM mailcow_zweit WHERE address = ?');
+    $out = [];
+    foreach ($doms as $d) {
+        $a = $local . '@' . $d;
+        if (isset($belegt[$a])) continue;
+        $st->execute([$a]); $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+        $out[$a] = $r && (int)$r['user_id'] === (int)$u['id'] && (int)$r['senden'] === 1;
+    }
+    return $out;
+}
+/** Anmeldung für den Versand als $from: eine zweite Adresse gehört zum Postfach des Kontos (Anmeldung dort), sonst $from selbst */
+function mcow_login_for(string $from): string {
+    $st = site_db()->prepare('SELECT user_id FROM mailcow_zweit WHERE address = ? AND senden = 1'); $st->execute([strtolower($from)]);
+    $uid = (int)$st->fetchColumn(); $st->closeCursor();
+    return $uid > 0 && ($b = mcow_box($uid)) ? (string)$b['address'] : $from;
+}
+/** Ziel direkt nach der Registrierung: mit zweiter Adresse die Seite, die beide nennt */
+function mcow_welcome_url(?array $u, string $default): string { return mcow_zweit_for($u) !== [] ? 'me.php?tab=ghostmail&neu=1' : $default; }
+
 /**
  * Soll-Stand → ['domains' => […], 'boxes' => [adresse => [uid, state, name, prev]], 'aliases' => [alias => ziel], 'shared' => adresse,
- * 'shared_aliases' => […], 'members' => […], 'noreply' => adresse]. Leer (domains = []), solange der Mailserver keine Domain hat.
+ * 'shared_aliases' => […], 'members' => […], 'noreply' => adresse,
+ * 'zweit' => [alias => [uid, goto, send]], 'konflikte' => [[a, uid, g]]]. Leer (domains = []), solange der Mailserver keine Domain hat.
  */
 function mcow_desired(?int $now = null): array {
     $now = $now ?? time();
     $main = mail_domain(); $post = inbox_domain();
-    $d = ['domains' => [], 'boxes' => [], 'aliases' => [], 'shared' => '', 'shared_aliases' => [], 'members' => [], 'noreply' => ''];
+    $d = ['domains' => [], 'boxes' => [], 'aliases' => [], 'shared' => '', 'shared_aliases' => [], 'members' => [], 'noreply' => '', 'zweit' => [], 'konflikte' => []];
     if ($main === '') return $d;
+    $extra = mcow_all_domains();
+    if ($extra) require_once __DIR__ . '/namenssperre.php';
     $d['domains'] = [$main, $post];
     $known = mcow_boxes();
     $db = site_db();
@@ -153,14 +213,31 @@ function mcow_desired(?int $now = null): array {
             $al = (string)$a['local'] . '@' . $main;
             if (inbox_local_ok((string)$a['local']) && !in_array($a['local'], MAIL_RESERVED, true) && $al !== $addr) $d['aliases'][$al] = $addr;
         }
+        // Zusatz-Domains: derselbe Name (auch alte Namen) als Alias auf DIESES Postfach; als Absender nur der aktuelle Name
+        if (!$extra || !str_ends_with($addr, '@' . $main)) continue;
+        $locals = [substr($addr, 0, -strlen($main) - 1) => true];
+        foreach (inbox_aliases($id, $now) as $a) {
+            $l = (string)$a['local'];
+            if (inbox_local_ok($l) && !in_array($l, MAIL_RESERVED, true) && !isset($locals[$l])) $locals[$l] = false;
+        }
+        foreach ($extra as $ex) foreach ($locals as $l => $send) {
+            $al = $l . '@' . $ex;
+            if (isset($held[$al])) $d['konflikte'][] = ['a' => $al, 'uid' => $id, 'g' => 'GhostMail-Antrag bzw. eigenes Postfach'];
+            elseif (ns_adresse_gesperrt($al)) $d['konflikte'][] = ['a' => $al, 'uid' => $id, 'g' => 'Adresse eines gelöschten Kontos (Sperrfrist)'];
+            elseif (!isset($d['zweit'][$al])) $d['zweit'][$al] = ['uid' => $id, 'goto' => $addr, 'send' => $send];
+        }
     }
     foreach ($known as $id => $box) {   // Konto gelöscht → Postfach bleibt, gesperrt
         if (!isset($seen[$id]) && mcow_addr_ok((string)$box['address']) && !isset($d['boxes'][(string)$box['address']])) $d['boxes'][(string)$box['address']] = ['uid' => $id, 'state' => 0, 'name' => '', 'prev' => ''];
     }
+    foreach ($d['zweit'] as $al => $z) $d['aliases'][$al] = $z['goto'];
     foreach (array_keys($d['aliases']) as $al) if (isset($d['boxes'][$al])) unset($d['aliases'][$al]);   // eine Adresse ist nie Postfach UND Alias
     $d['shared'] = MCOW_ADMIN_BOX . '@' . $main;
     foreach (MCOW_ADMIN_ALIASES as $l) { $d['shared_aliases'][] = $l . '@' . $main; $d['aliases'][$l . '@' . $main] = $d['shared']; }
-    foreach (['postmaster', 'abuse'] as $l) $d['aliases'][$l . '@' . $post] = $d['shared'];
+    foreach (['postmaster', 'abuse'] as $l) {
+        $d['aliases'][$l . '@' . $post] = $d['shared'];
+        foreach ($extra as $ex) if (!isset($held[$l . '@' . $ex])) $d['aliases'][$l . '@' . $ex] = $d['shared'];   // „sofern frei“: fremde Einträge bleiben (Abgleich)
+    }
     $d['noreply'] = MCOW_NOREPLY . '@' . $main;
     foreach (MCOW_NOREPLY_ALIASES as $l) $d['aliases'][$l . '@' . $main] = $d['noreply'];
     sort($d['members']);
@@ -287,8 +364,16 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
     $main = $d['domains'][0];
 
     // 1. Domains
-    try { $have = array_map(fn($x) => strtolower((string)($x['domain_name'] ?? '')), mcow_list('get/domain/all', $transport)); }
+    try { $rows = []; foreach (mcow_list('get/domain/all', $transport) as $x) $rows[strtolower((string)($x['domain_name'] ?? ''))] = $x; }
     catch (McowError $e) { $rep['ok'] = false; $rep['errors'][] = $e->getMessage(); return $rep; }
+    $have = array_keys($rows);
+    $konflikte = $d['konflikte'];
+    $extra = mcow_all_domains();
+    foreach ($extra as $ex) {
+        if (in_array($ex, $have, true)) continue;
+        $rep['ok'] = false; $rep['errors'][] = 'Zusatzdomain ' . $ex . ' gibt es nicht in Mailcow (ghostnode mailcow domain add ' . $ex . ').';
+        foreach (array_keys($d['aliases']) as $al) if (str_ends_with($al, '@' . $ex)) unset($d['aliases'][$al], $d['zweit'][$al]);
+    }
     foreach ($d['domains'] as $dom) {
         if (in_array($dom, $have, true)) continue;
         $try(fn() => $api('POST', 'add/domain', ['domain' => $dom, 'description' => 'GhostNode', 'aliases' => 20000, 'mailboxes' => 20000, 'defquota' => $quota,
@@ -361,25 +446,63 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
 
     // 4. Aliasse: fehlende anlegen; eigene (Kennzeichen) nachführen bzw. abschalten – fremde bleiben, wie sie sind
     $al = [];
-    $try(function () use (&$al, $transport) { foreach (mcow_list('get/alias/all', $transport) as $a) if (isset($a['address'])) $al[strtolower((string)$a['address'])] = $a; });
+    $alOk = $try(function () use (&$al, $transport) { foreach (mcow_list('get/alias/all', $transport) as $a) if (isset($a['address'])) $al[strtolower((string)$a['address'])] = $a; });
+    // Alias-Grenze der Zusatz-Domains (Mailcow-Vorgabe 400) rechtzeitig anheben – sonst scheiterte das Anlegen ab da
+    foreach ($extra as $ex) {
+        $x = $rows[$ex] ?? null;
+        if (!$alOk || !isset($x['max_num_aliases_for_domain'])) continue;
+        $neu = 0;
+        foreach ($d['aliases'] as $a => $g) if (str_ends_with($a, '@' . $ex) && !isset($al[$a]) && !isset($cur[$a])) $neu++;
+        $need = (int)($x['aliases_in_domain'] ?? 0) + $neu;
+        if ((int)$x['max_num_aliases_for_domain'] < $need + 20)
+            $try(fn() => $api('POST', 'edit/domain', ['items' => [$ex], 'attr' => ['aliases' => max(20000, $need + 1000)]]));
+    }
     if ($rep['ok'] || $al) {
         foreach ($d['aliases'] as $addr => $goto) {
-            if (isset($cur[$addr]) || !isset($cur[$goto])) continue;   // Adresse ist (noch) ein Postfach bzw. das Ziel fehlt
+            $z = $d['zweit'][$addr] ?? null;
+            if (isset($cur[$addr])) { if ($z) $konflikte[] = ['a' => $addr, 'uid' => $z['uid'], 'g' => 'in Mailcow gibt es dafür ein eigenes Postfach']; continue; }   // Adresse ist (noch) ein Postfach
+            if (!isset($cur[$goto])) continue;   // das Ziel fehlt
+            $soll = ['goto' => $goto, 'active' => 1];
+            if ($z) $soll += ['sender_allowed' => $z['send'] ? 1 : 0, 'sogo_visible' => $z['send'] ? 1 : 0];   // Mailcow: ohne beides weder Senden noch Absender-Auswahl in SOGo
             $is = $al[$addr] ?? null;
             if (!$is) {
-                if ($try(fn() => $api('POST', 'add/alias', ['address' => $addr, 'goto' => $goto, 'active' => 1, 'private_comment' => MCOW_MARK]))) { $rep['aliases']++; $al[$addr] = ['id' => 0, 'address' => $addr, 'goto' => $goto, 'active' => 1, 'private_comment' => MCOW_MARK]; }
+                $neu = ['address' => $addr] + $soll + ['private_comment' => MCOW_MARK];
+                if ($try(fn() => $api('POST', 'add/alias', $neu))) { $rep['aliases']++; $al[$addr] = ['id' => 0] + $neu; }
                 continue;
             }
-            if ((string)($is['private_comment'] ?? '') !== MCOW_MARK) continue;
-            if (strtolower((string)($is['goto'] ?? '')) !== $goto || (int)($is['active'] ?? 1) !== 1) {
-                if ($try(fn() => $api('POST', 'edit/alias', ['items' => [(int)$is['id']], 'attr' => ['goto' => $goto, 'active' => 1]]))) $rep['aliases']++;
+            if ((string)($is['private_comment'] ?? '') !== MCOW_MARK) {   // von Hand angelegt: bleibt, wie er ist
+                if ($z && strtolower((string)($is['goto'] ?? '')) !== $goto) $konflikte[] = ['a' => $addr, 'uid' => $z['uid'], 'g' => 'in Mailcow von Hand als Alias vergeben'];
+                continue;
             }
+            $anders = false;
+            foreach ($soll as $k => $v) if ($k === 'goto' ? strtolower((string)($is['goto'] ?? '')) !== $v : (int)($is[$k] ?? ($k === 'active' ? 1 : 0)) !== $v) $anders = true;
+            if ($anders && $try(fn() => $api('POST', 'edit/alias', ['items' => [(int)$is['id']], 'attr' => $soll]))) { $rep['aliases']++; $al[$addr] = $soll + $is; }
         }
         foreach ($al as $addr => $is) {   // nicht mehr gewollte eigene Aliasse (z. B. abgelaufene alte Namen): abschalten, nie löschen
             if ((string)($is['private_comment'] ?? '') === MCOW_MARK && !isset($d['aliases'][$addr]) && (int)($is['active'] ?? 0) === 1 && (int)($is['id'] ?? 0) > 0) {
                 if ($try(fn() => $api('POST', 'edit/alias', ['items' => [(int)$is['id']], 'attr' => ['active' => 0]]))) $rep['aliases']++;
             }
         }
+    }
+    // Bestätigte zweite Adressen festhalten (Absender, Anzeige, Sperrfrist beim Löschen) – nur mit gelesener Alias-Liste
+    if ($alOk) {
+        $db->beginTransaction();   // nie ein Zwischenstand „niemand darf senden“
+        $db->exec('UPDATE mailcow_zweit SET senden = 0');
+        $up = $db->prepare('UPDATE mailcow_zweit SET user_id = ?, senden = ?, updated = ? WHERE address = ?');
+        $ins = $db->prepare('INSERT OR IGNORE INTO mailcow_zweit (address, user_id, senden, updated) VALUES (?, ?, ?, ?)');
+        foreach ($d['zweit'] as $a => $z) {
+            $is = $al[$a] ?? null;
+            if (!$is || isset($cur[$a]) || strtolower((string)($is['goto'] ?? '')) !== $z['goto'] || (int)($is['active'] ?? 0) !== 1) continue;
+            $send = $z['send'] && (int)($is['sender_allowed'] ?? 0) === 1 ? 1 : 0;
+            $ins->execute([$a, $z['uid'], $send, $now]);
+            $up->execute([$z['uid'], $send, $now, $a]);
+        }
+        $db->commit();
+    }
+    $kj = $konflikte ? json_encode(array_slice($konflikte, 0, 200)) : '';
+    if (setting('mailcow_zweit_konflikte', '') !== $kj) {
+        set_setting('mailcow_zweit_konflikte', $kj);
+        if ($konflikte) audit('Mailcow: zweite Adresse belegt', count($konflikte) . ' Konflikt(e) – Zentrale → GhostMail-Anträge', 'warn', ['id' => null, 'username' => 'Aufgabenplaner']);
     }
 
     // 5. Gruppe „Admin-Postfach“: Mitglieder = alle mit Recht mail.admin; IMAP-Freigabe + Senden als contact@/admin@/…
@@ -401,7 +524,7 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
         }
     }
     $sum = $rep['created'] + $rep['updated'] + $rep['locked'] + $rep['renamed'] + $rep['aliases'];
-    set_setting('mailcow_last_sync', json_encode(['t' => $now, 'ok' => $rep['ok'], 'boxes' => count($d['boxes']), 'changes' => $sum, 'errors' => count($rep['errors'])]));
+    set_setting('mailcow_last_sync', json_encode(['t' => $now, 'ok' => $rep['ok'], 'boxes' => count($d['boxes']), 'changes' => $sum, 'errors' => count($rep['errors']), 'msgs' => array_slice($rep['errors'], 0, 5)]));
     if ($sum > 0 || !$rep['ok']) audit('Mailcow-Abgleich', $rep['created'] . ' angelegt, ' . $rep['updated'] . ' geändert, ' . $rep['locked'] . ' gesperrt, ' . $rep['renamed'] . ' umbenannt, ' . $rep['aliases'] . ' Aliasse'
         . ($rep['errors'] ? ' · Fehler: ' . implode('; ', array_slice($rep['errors'], 0, 3)) : ''), $rep['ok'] ? 'info' : 'warn', ['id' => null, 'username' => 'Aufgabenplaner']);
     return $rep;
@@ -659,9 +782,10 @@ function mcow_smtp_send(string $login, string $pass, string $from, array $rcpts,
 function mail_transport_mailcow(string $from, array $rcpts, string $raw): array {
     $e = mcow_env();
     if (!mcow_active()) return [false, 'Mailcow ist nicht aktiv'];
-    $r = mcow_smtp_send($from . '*' . $e['MCOW_MASTER_USER'] . '@mailcow.local', $e['MCOW_MASTER_PASS'], $from, $rcpts, $raw);
+    $box = mcow_login_for($from);   // zweite Adresse: Anmeldung und „Gesendet“ im Postfach des Kontos, Absender bleibt $from
+    $r = mcow_smtp_send($box . '*' . $e['MCOW_MASTER_USER'] . '@mailcow.local', $e['MCOW_MASTER_PASS'], $from, $rcpts, $raw);
     if ($r[0]) {
-        try { $imap = mcow_imap_open($from); try { $imap->append('Sent', $raw); } finally { $imap->logout(); } }
+        try { $imap = mcow_imap_open($box); try { $imap->append('Sent', $raw); } finally { $imap->logout(); } }
         catch (Throwable $x) { error_log('mailcow: Kopie nach „Sent“ fehlgeschlagen'); }
     }
     return $r;
