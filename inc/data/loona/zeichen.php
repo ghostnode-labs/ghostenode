@@ -39,7 +39,7 @@ function loona_welle(int $balken = 48): string {
 /** Emoji als Teil ihres Textes (kein Bedien-Zeichen) */
 function loona_emoji(string $z): string { return '<span class="user-content" aria-hidden="true">' . $z . '</span>'; }
 
-/** Bilder der Seite (assets/img/loona/<name>.webp): Breite, Höhe, Beschreibung. Rechte: LIZENZ.txt im selben Ordner */
+/** Bilder der Seite (inc/data/loona/dateien/<name>.webp): Breite, Höhe, Beschreibung. Rechte: LIZENZ.txt im selben Ordner */
 const LOONA_BILDER = [
     'hii'         => [713, 720, 'Sticker: Loona winkt, in der Sprechblase steht „Hii“ mit einem Herz.'],
     'schlaf'      => [560, 551, 'Sticker: Loona schläft tief und fest, eingekuschelt in Kissen und Decke.'],
@@ -53,7 +53,7 @@ const LOONA_BILDER = [
 
 function loona_bild(string $name, string $klasse = 'lo-sticker', bool $sofort = false): string {
     [$b, $h, $alt] = LOONA_BILDER[$name];
-    $v = (int)(@filemtime(APP_ROOT . "/assets/img/loona/$name.webp") ?: 1);
-    $pfad = loona_dm() !== '' ? "/a/b-$name.webp" : "assets/img/loona/$name.webp";
-    return '<img class="' . $klasse . '" src="' . $pfad . '?v=' . $v . '" width="' . $b . '" height="' . $h . '" alt="' . e($alt) . '" decoding="async"' . ($sofort ? ' fetchpriority="high"' : ' loading="lazy"') . '>';
+    $v = (int)(@filemtime(__DIR__ . "/dateien/$name.webp") ?: 1);
+    $pfad = loona_dm() !== '' ? "/a/b-$name.webp?v=$v" : "loona.php?datei=b-$name&amp;v=$v";
+    return '<img class="' . $klasse . '" src="' . $pfad . '" width="' . $b . '" height="' . $h . '" alt="' . e($alt) . '" decoding="async"' . ($sofort ? ' fetchpriority="high"' : ' loading="lazy"') . '>';
 }

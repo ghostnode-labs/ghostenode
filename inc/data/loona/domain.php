@@ -14,8 +14,8 @@ const LOONA_LEER = '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><
 /** Kurzname unter /a/ => [Datei, Inhaltstyp] */
 const LOONA_DATEIEN = [
     'grund'  => ['assets/css/hig.css', 'text/css; charset=utf-8'],
-    'stil'   => ['assets/css/loona.css', 'text/css; charset=utf-8'],
-    'skript' => ['assets/js/loona.js', 'text/javascript; charset=utf-8'],
+    'stil'   => ['inc/data/loona/dateien/loona.css', 'text/css; charset=utf-8'],
+    'skript' => ['inc/data/loona/dateien/loona.js', 'text/javascript; charset=utf-8'],
     'bild'   => ['assets/img/pages/loona.svg', 'image/svg+xml'],
 ];
 
@@ -79,7 +79,7 @@ function loona_domain_datei(string $name): void {
 function loona_domain_bild(string $name): void {
     header('Content-Type: image/webp');
     header('Cache-Control: public, max-age=86400');
-    readfile(APP_ROOT . '/assets/img/loona/' . $name . '.webp');
+    readfile(__DIR__ . '/dateien/' . $name . '.webp');
     $GLOBALS['__loona_fertig'] = true;
 }
 
