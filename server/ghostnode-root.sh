@@ -710,7 +710,7 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status aus" -- "$cur"))
     elif [ "$prev" = bot ] && [ "${COMP_WORDS[2]:-}" = heimserver ] && [[ "${COMP_WORDS[3]:-}" =~ ^[0-9]+$ ]] && [ "$COMP_CWORD" -eq 4 ]; then
         COMPREPLY=($(compgen -W "--besitzerin=" -- "$cur"))
-    elif [ "$prev" = raeume ] && [ "${COMP_WORDS[1]:-}" = bot ] && [ "$COMP_CWORD" -eq 3 ]; then
+    elif [ "$prev" = bot ] && [ "${COMP_WORDS[2]:-}" = raeume ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus wiederherstellen aktivieren" -- "$cur"))
