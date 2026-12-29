@@ -158,7 +158,8 @@ function mcow_zweit_for(?array $u, ?int $now = null): array {
         $a = $local . '@' . $d;
         if (isset($belegt[$a])) continue;
         $st->execute([$a]); $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
-        $out[$a] = $r && (int)$r['user_id'] === (int)$u['id'] && (int)$r['senden'] === 1;
+        if ($r && (int)$r['user_id'] !== (int)$u['id']) continue;   // gehört noch jemand anderem (früherer Name): nicht als eigene Adresse nennen
+        $out[$a] = $r && (int)$r['senden'] === 1;
     }
     return $out;
 }
@@ -190,8 +191,8 @@ function mcow_desired(?int $now = null): array {
     // ✉️ Adressen der GhostMail-Anträge (inc/modules/mailreg.php) gehören einem anderen Konto – nie als automatisches Postfach übernehmen
     // (sonst bekäme ein später registriertes Konto mit diesem Namen das fremde Postfach samt GhostID-Anmeldung)
     try { require_once __DIR__ . '/mailreg.php'; $held = mrg_held_addresses(); } catch (Throwable $e) { $held = []; }
-    $ids = array_map('intval', $db->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)); $gone = [];
-    foreach (array_diff_key($known, array_flip($ids)) as $b) $gone[strtolower((string)$b['address'])] = true;
+    $ids = array_map('intval', $db->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)); $inhaber = [];
+    foreach ($known as $kid => $b) $inhaber[strtolower((string)$b['address'])][(int)$kid] = true;   // Adresse => Konten, die dieses Postfach haben
     foreach ($ids as $id) {
         $seen[$id] = true;
         $u = user_load($id);
@@ -203,7 +204,9 @@ function mcow_desired(?int $now = null): array {
         }
         $addr = inbox_user_address($u, $now);
         if (!mcow_addr_ok($addr) || isset($d['boxes'][$addr]) || isset($held[$addr])) continue;
-        if (isset($gone[$addr])) continue;   // Postfach eines gelöschten Kontos, das noch gelöscht wird: nie samt alter Mails an ein neues Konto mit demselben Namen geben
+        // Postfach eines ANDEREN Kontos (gelöscht und noch nicht entfernt, oder umbenannt und das Postfach heißt noch wie früher): nie samt alter
+        // Mails an ein neues Konto mit demselben Namen geben. Das neue Konto wartet, bis das alte Postfach einen anderen Namen hat oder weg ist.
+        if (array_diff_key($inhaber[$addr] ?? [], [$id => true])) continue;
         $prev = $box && (string)$box['address'] !== $addr && mcow_addr_ok((string)$box['address']) ? (string)$box['address'] : '';
         $d['boxes'][$addr] = ['uid' => $id, 'state' => $state, 'name' => mb_substr(trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1f\x7f<>]+/u', ' ', user_label($u)))), 0, 80), 'prev' => $prev];
         if (in_array('mail.admin', (array)$u['permissions'], true) && $state === 1) $d['members'][] = $addr;
@@ -270,10 +273,11 @@ function mcow_http(string $method, string $url, array $headers, ?string $body): 
  * bereinigter Meldung (die Antwort von Mailcow enthält bei Schreibaufrufen die gesendeten Daten – sie wird nie protokolliert).
  * $transport(method, url, headers, body) → [Status, Text] (Tests: Attrappe).
  */
+const MCOW_ALIAS_WEG = 'delete/alias';   // einziger erlaubter Lösch-Pfad: eigene Weiterleitung (mcow_sync), nie Postfach oder Domain
 function mcow_api(string $method, string $path, ?array $body = null, ?callable $transport = null): array {
     $e = mcow_env();
     if (!mcow_installed()) throw new McowError('Mailcow ist nicht eingerichtet.');
-    if (!preg_match('#^(get|add|edit)/[A-Za-z0-9_./@,+-]{1,300}$#', $path) || strpos($path, '..') !== false) throw new McowError('Ungültiger API-Pfad.');
+    if ((!preg_match('#^(get|add|edit)/[A-Za-z0-9_./@,+-]{1,300}$#', $path) && $path !== MCOW_ALIAS_WEG) || strpos($path, '..') !== false) throw new McowError('Ungültiger API-Pfad.');
     $json = $body === null ? null : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     $headers = ['Host: ' . $e['MCOW_HOST'], 'X-API-Key: ' . $e['MCOW_API_KEY'], 'Accept: application/json'];
     if ($json !== null) $headers[] = 'Content-Type: application/json';
@@ -391,17 +395,42 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
         $n = (int)$ex->fetchColumn(); $ex->closeCursor();
         if ($n === 0) $db->prepare('INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $addr, $state, $now, $now]);
     };
+    // Weiterleitungen: eigene (Kennzeichen) und die, die Mailcow beim Umbenennen selbst anlegt (Kommentar nennt beide Adressen, je nach Sprache
+    // des Servers anders formuliert). Letztere übernehmen wir, sonst liefen sie nie ab und der alte Name ginge für immer an die frühere Person.
+    $liesAliasse = function () use ($transport): array {
+        $al = []; foreach (mcow_list('get/alias/all', $transport) as $a) if (isset($a['address'])) $al[strtolower((string)$a['address'])] = $a;
+        return $al;
+    };
+    $eigen = function (array $a, string $ziel): bool {
+        $k = (string)($a['private_comment'] ?? '');
+        if ($k === MCOW_MARK) return true;
+        if (strtolower((string)($a['goto'] ?? '')) !== $ziel || !preg_match_all('/[a-z0-9._-]+@[a-z0-9.-]+[a-z0-9]/i', $k, $m)) return false;
+        return count($m[0]) === 2 && strtolower($m[0][0]) === strtolower((string)$a['address']);
+    };
+    $alt = [];
+    $altOk = $try(function () use (&$alt, $liesAliasse) { $alt = $liesAliasse(); });
+    // Adresse wird (wieder) ein Postfach: Mailcow lehnt das ab, solange es dafür eine Weiterleitung gibt, auch eine abgeschaltete. Nur eigene
+    // werden entfernt; von Hand angelegte bleiben, der Abgleich meldet sie dann als Fehler.
+    $platz = function (string $addr, string $ziel) use (&$alt, $eigen, $try, $api, &$rep): bool {
+        $a = $alt[$addr] ?? null;
+        if (!$a || (int)($a['id'] ?? 0) <= 0 || !$eigen($a, $ziel)) return true;
+        if (!$try(fn() => $api('POST', MCOW_ALIAS_WEG, [(int)$a['id']]))) return false;
+        unset($alt[$addr]); $rep['aliases']++;
+        return true;
+    };
     foreach ($d['boxes'] as $addr => $b) {
         [$local, $dom] = explode('@', $addr, 2);
         $is = $cur[$addr] ?? null;
         if (!$is && $b['prev'] !== '' && isset($cur[$b['prev']]) && substr(strrchr($b['prev'], '@'), 1) === $dom) {   // umbenannt: Postfach mitnehmen, alte Adresse bleibt Alias
             $old = explode('@', $b['prev'], 2)[0];
+            if (!$altOk || !$platz($addr, $b['prev'])) continue;
             if ($try(fn() => $api('POST', 'edit/rename-mbox', ['items' => [$b['prev']], 'attr' => ['domain' => $dom, 'old_local_part' => $old, 'new_local_part' => $local, 'create_alias' => 1]]))) {
                 $is = $cur[$b['prev']]; $is['username'] = $addr; $cur[$addr] = $is; unset($cur[$b['prev']]); $rep['renamed']++;
             } else continue;
         }
         if (!$is) {
             if ($b['state'] === 0) continue;   // gesperrte Konten bekommen kein neues Postfach
+            if (!$altOk || !$platz($addr, $b['prev'])) continue;
             $pw = mcow_random_pw();            // kennt niemand – Anmeldung nur über GhostID (OIDC) bzw. App-Passwörter aus Mailcow
             $new = ['local_part' => $local, 'domain' => $dom, 'name' => $b['name'] !== '' ? $b['name'] : $local, 'quota' => $quota, 'password' => $pw, 'password2' => $pw,
                 'active' => $b['state'], 'force_pw_update' => 0, 'tls_enforce_in' => 0, 'tls_enforce_out' => 0, 'authsource' => $oidc ? 'generic-oidc' : 'mailcow'];
@@ -446,7 +475,7 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
 
     // 4. Aliasse: fehlende anlegen; eigene (Kennzeichen) nachführen bzw. abschalten – fremde bleiben, wie sie sind
     $al = [];
-    $alOk = $try(function () use (&$al, $transport) { foreach (mcow_list('get/alias/all', $transport) as $a) if (isset($a['address'])) $al[strtolower((string)$a['address'])] = $a; });
+    $alOk = $try(function () use (&$al, $liesAliasse) { $al = $liesAliasse(); });
     // Alias-Grenze der Zusatz-Domains (Mailcow-Vorgabe 400) rechtzeitig anheben – sonst scheiterte das Anlegen ab da
     foreach ($extra as $ex) {
         $x = $rows[$ex] ?? null;
@@ -461,7 +490,12 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
         foreach ($d['aliases'] as $addr => $goto) {
             $z = $d['zweit'][$addr] ?? null;
             if (isset($cur[$addr])) { if ($z) $konflikte[] = ['a' => $addr, 'uid' => $z['uid'], 'g' => 'in Mailcow gibt es dafür ein eigenes Postfach']; continue; }   // Adresse ist (noch) ein Postfach
-            if (!isset($cur[$goto])) continue;   // das Ziel fehlt
+            if (!isset($cur[$goto])) {   // das Ziel fehlt (noch): zeigt unsere Weiterleitung auf ein anderes Postfach, liefe die Post solange zur falschen Person
+                $is = $al[$addr] ?? null; $vor = (string)($d['boxes'][$goto]['prev'] ?? ''); $ziel = strtolower((string)($is['goto'] ?? ''));
+                if ($is && (string)($is['private_comment'] ?? '') === MCOW_MARK && (int)($is['active'] ?? 1) === 1 && $ziel !== $goto && ($vor === '' || $ziel !== $vor)   // Umbenennung hängt: dieselbe Person
+                    && $try(fn() => $api('POST', 'edit/alias', ['items' => [(int)$is['id']], 'attr' => ['active' => 0]]))) { $rep['aliases']++; $al[$addr]['active'] = 0; }
+                continue;
+            }
             $soll = ['goto' => $goto, 'active' => 1];
             if ($z) $soll += ['sender_allowed' => $z['send'] ? 1 : 0, 'sogo_visible' => $z['send'] ? 1 : 0];   // Mailcow: ohne beides weder Senden noch Absender-Auswahl in SOGo
             $is = $al[$addr] ?? null;
@@ -470,12 +504,13 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
                 if ($try(fn() => $api('POST', 'add/alias', $neu))) { $rep['aliases']++; $al[$addr] = ['id' => 0] + $neu; }
                 continue;
             }
-            if ((string)($is['private_comment'] ?? '') !== MCOW_MARK) {   // von Hand angelegt: bleibt, wie er ist
+            if ((string)($is['private_comment'] ?? '') !== MCOW_MARK && $eigen($is, $goto)) $soll['private_comment'] = MCOW_MARK;   // von Mailcow beim Umbenennen angelegt
+            elseif ((string)($is['private_comment'] ?? '') !== MCOW_MARK) {   // von Hand angelegt: bleibt, wie er ist
                 if ($z && strtolower((string)($is['goto'] ?? '')) !== $goto) $konflikte[] = ['a' => $addr, 'uid' => $z['uid'], 'g' => 'in Mailcow von Hand als Alias vergeben'];
                 continue;
             }
             $anders = false;
-            foreach ($soll as $k => $v) if ($k === 'goto' ? strtolower((string)($is['goto'] ?? '')) !== $v : (int)($is[$k] ?? ($k === 'active' ? 1 : 0)) !== $v) $anders = true;
+            foreach ($soll as $k => $v) if ($k === 'private_comment') $anders = true; elseif ($k === 'goto' ? strtolower((string)($is['goto'] ?? '')) !== $v : (int)($is[$k] ?? ($k === 'active' ? 1 : 0)) !== $v) $anders = true;
             if ($anders && $try(fn() => $api('POST', 'edit/alias', ['items' => [(int)$is['id']], 'attr' => $soll]))) { $rep['aliases']++; $al[$addr] = $soll + $is; }
         }
         foreach ($al as $addr => $is) {   // nicht mehr gewollte eigene Aliasse (z. B. abgelaufene alte Namen): abschalten, nie löschen
@@ -497,6 +532,7 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
             $ins->execute([$a, $z['uid'], $send, $now]);
             $up->execute([$z['uid'], $send, $now, $a]);
         }
+        $db->exec('DELETE FROM mailcow_zweit WHERE user_id NOT IN (SELECT id FROM users)');   // Konto wurde während des Abgleichs gelöscht
         $db->commit();
     }
     $kj = $konflikte ? json_encode(array_slice($konflikte, 0, 200)) : '';

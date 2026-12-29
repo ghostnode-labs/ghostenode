@@ -15,6 +15,9 @@ Täglich
   bot               nur den Discord-Bot aktualisieren (Git oder neueste Release-ZIP), neu starten, prüfen
   bot heimserver <Server-ID> [--besitzerin=<Discord-ID>] | status | aus
                     Telegram-/GhostChat-Verwaltung im Bot: nur in diesem Discord-Server und nur für die Besitzerin
+  bot raeume an|aus|status
+                    GhostBot darf im eigenen GhostChat private Räume und Spaces anlegen und dorthin einladen (Tickets, Vorlagen);
+                    nur per Einladung – nie öffentlich, kein Alias, kein Raumverzeichnis. aus: nur das Recht weg, die Räume bleiben
   check             alles prüfen (Dienste, Seiten, PHP-Erweiterungen, Zertifikate)
   bericht           Zustand zum Weitergeben (Versionen, Dienste, letzte Fehler) – ohne Passwörter
   crons             geplante Aufgaben mit letztem Ergebnis

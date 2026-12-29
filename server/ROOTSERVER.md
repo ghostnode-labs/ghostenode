@@ -2061,6 +2061,29 @@ ghostnode matrix erweiterungen ghostextensions|scalar|aus|status [--ja]   # Inte
   lässt er sich nicht ausblenden, ohne 1:1-Anrufe (`UIFeature.voip`) oder Widgets abzuschalten; Synapse lehnt das Jitsi-Widget mit einem
   deutschen Hinweis ab, es wird nie ein fremder Dienst benutzt. Umschalten startet Synapse neu, wenn sich die Regel ändert.
 
+### GhostChat: GhostBot darf Räume anlegen (`ghostnode bot raeume`)
+
+```
+ghostnode bot raeume an|aus|status
+```
+
+- **an** (GhostChat läuft, Bot eingerichtet): Die Kennung des Bot-Kontos kommt aus `whoami` mit dem Token des Bots (`GN_BOT_MATRIX_TOKEN` in
+  `ghostnode secrets`, `GN_BOT_MATRIX_HS` = `https://matrix.<domain>`; das Token steht nie in argv, Ausgabe oder Protokoll). Nur ein eigenes,
+  lokales, aktives Konto **ohne** Server-Admin – nicht `gnsystem`, kein Brücken-Konto (für Admins prüft Synapse das Anlegen nicht).
+- Das Konto bekommt im Modul `gn_raumrechte` die Gruppe `bots` (nicht „immer“): private, nicht föderierte Räume und Spaces mit
+  `join_rules: invite` anlegen und dorthin einladen. `preset: public_chat` nur mit `visibility: private` und `join_rules: invite` in
+  `initial_state` (sonst verschlüsselt der Server den Raum); Synapse erzeugt dann die öffentliche Vorgabe gar nicht erst. Jede andere Form wird
+  abgelehnt. Kein Alias durch den Bot, kein Raumverzeichnis, keine Widgets, keine `additional_creators` (Menschen können einen
+  Alias auf die Raum-ID legen – beitreten geht trotzdem nur mit Einladung); der Bot ändert nirgends `join_rules`, Verlauf oder
+  Gastzugang in Richtung offen. Bot-Räume bleiben auch für Menschen geschlossen (ausgenommen `gnsystem`/Brücken/Server-Admins).
+- **aus**: nur das Recht geht (anlegen; einladen wieder höchstens bis 2 Personen). Die Räume bleiben, Menschen mit Machtstufe nutzen sie weiter,
+  sie bleiben geschlossen (`bots_frueher`).
+- Gespeichert in `matrix.conf` (`MX_BOTR`, `MX_BOTR_ALT`); `ghostnode update` pflegt es und nimmt das Recht zurück, wenn das Token zu einem
+  anderen Konto gehört, das Konto Admin ist oder der Bot keinen Zugang mehr hinterlegt hat (nie automatisch auf ein neues Konto). Lässt sich das Token nicht
+  prüfen (z. B. abgelaufen oder Konto deaktiviert – dann kann es ohnehin nichts mehr), bleibt das Recht mit Warnung stehen. Synapse wird nur bei
+  Änderung neu gestartet, beim Entziehen immer; kommt es nicht hoch, gilt wieder der alte Stand.
+- Nicht zusammen mit `--verschluesselung=alle` (GhostBot verlässt verschlüsselte Räume) oder `MATRIX_ALLOWED_ROOMS` beim Bot (dann legt er nichts an).
+
 ### GhostChat: Standard-Space für alle Konten
 
 ```

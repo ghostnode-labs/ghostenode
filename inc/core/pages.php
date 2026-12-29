@@ -125,6 +125,8 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'event.php', 'nexusclubs.php', '
     'l.php',
     // Startseite einer zweiten Mail-Domain (nur über deren nginx-Block)
     'mailstart.php',
+    // Persönliche Seite der Besitzerin: nie im Register, Menü oder in der Suche (auch wenn öffentlich geschaltet)
+    'loona.php',
     // Schnittstellen ohne eigene Seite (Besitzerin 2026-12-07: „einsortieren“): Admin-App, Profilbilder, Mail-Anmeldung/-Einrichtung
     'adminapi.php', 'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php', 'matrixwk.php', 'ghostext.php',
     // 🛠 GhostChat-Admin: Einlass zu Synapse Admin auf chat.<domain> (nur RootAdmins, inc/modules/chatadmin.php)

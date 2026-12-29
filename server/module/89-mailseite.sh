@@ -37,7 +37,7 @@ ms_collision() {   # ms_collision DOMAIN → 0 = ein Block, der nicht von uns st
     for f in "$MS_NGINX_DIR"/sites-enabled/* "$MS_NGINX_DIR"/conf.d/*.conf; do
         [ -f "$f" ] && [ "${f##*/}" != "$own" ] || continue
         if awk -v h="$1" '{ sub(/#.*/, ""); gsub(/[;{}]/, " ; "); c = split($0, w, /[ \t]+/); for (i = 1; i <= c; i++) { if (w[i] == "server_name") on = 1; else if (w[i] == ";") on = 0;
-                else if (on) { n = tolower(w[i]); if (n == h || n == "www." h || n == "." h || n == "*." h) found = 1 } } } END { exit !found }' "$f"; then printf '%s' "$f"; return 0; fi
+                else if (on) { n = tolower(w[i]); gsub(/["\047]/, "", n); if (n == h || n == "www." h || n == "." h || n == "*." h) found = 1 } } } END { exit !found }' "$f"; then printf '%s' "$f"; return 0; fi
     done
     return 1
 }
@@ -187,7 +187,8 @@ ms_off() {
     step "✉️ Mail-Startseite aus – $host"
     if ms_ours "$f"; then
         rm -f "$l" "$f"
-        nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
+        if nginx -t >/dev/null 2>&1; then svc reload nginx 2>/dev/null || true
+        else warn "nginx meldet einen Fehler in einer anderen Einstellung – nicht neu geladen, die Startseite läuft bis dahin weiter. Prüfen: nginx -t"; fi
     elif [ -e "$f" ]; then warn "$f stammt nicht von dieser Funktion – bleibt."; fi
     pem="$MS_LE_LIVE/$(ms_cert_name "$host")/fullchain.pem"
     if [ -e "$pem" ]; then

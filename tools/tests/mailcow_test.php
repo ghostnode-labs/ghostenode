@@ -119,6 +119,7 @@ $api = function (string $method, string $url, array $headers, ?string $body) use
     if ($path === 'add/mailbox') {
         $u = $in['local_part'] . '@' . $in['domain'];
         if (isset($mc['boxes'][$u])) return $no('object_exists');
+        if (isset($mc['aliases'][$u])) return $no('is_alias');
         if (empty($in['shared']) && (($in['password'] ?? '') === '' || $in['password'] !== ($in['password2'] ?? null))) return $no('password_mismatch');
         $mc['boxes'][$u] = ['username' => $u, 'name' => $in['name'], 'active' => (int)$in['active'], 'authsource' => $in['authsource'] ?? 'mailcow', 'shared' => (int)($in['shared'] ?? 0), 'pw' => $in['password'] ?? ''];
         return $ok();
@@ -126,12 +127,15 @@ $api = function (string $method, string $url, array $headers, ?string $body) use
     if ($path === 'edit/mailbox') { foreach ($in['items'] as $u) { if (!isset($mc['boxes'][$u])) return $no('access_denied'); foreach ($in['attr'] as $k => $v) $mc['boxes'][$u][$k === 'password' ? 'pw' : $k] = $v; } return $ok(); }
     if ($path === 'edit/rename-mbox') {
         $o = $in['attr']['old_local_part'] . '@' . $in['attr']['domain']; $nw = $in['attr']['new_local_part'] . '@' . $in['attr']['domain'];
-        if (!isset($mc['boxes'][$o]) || isset($mc['boxes'][$nw])) return $no('mailbox_invalid');
+        if (!isset($mc['boxes'][$o]) || isset($mc['boxes'][$nw]) || isset($mc['aliases'][$nw])) return $no('mailbox_invalid');
         $mc['boxes'][$nw] = ['username' => $nw] + $mc['boxes'][$o]; unset($mc['boxes'][$o]);
+        foreach ($mc['aliases'] as $a => $r) if ($r['goto'] === $o) $mc['aliases'][$a]['goto'] = $nw;   // wie Mailcow: Ziele wandern mit, alter Name wird Alias mit eigenem Kommentar
+        $mc['aliases'][$o] = ['id' => $mc['nextId']++, 'address' => $o, 'goto' => $nw, 'active' => 1, 'private_comment' => "Mailbox wurde von $o in $nw umbenannt"];
         return $ok();
     }
     if ($path === 'add/alias') { $id = $mc['nextId']++; $mc['aliases'][$in['address']] = ['id' => $id, 'address' => $in['address'], 'goto' => $in['goto'], 'active' => (int)$in['active'], 'private_comment' => $in['private_comment'] ?? '']; return $ok(); }
     if ($path === 'edit/alias') { foreach ($mc['aliases'] as $a => $r) if (in_array($r['id'], $in['items'], true)) foreach ($in['attr'] as $k => $v) $mc['aliases'][$a][$k] = $v; return $ok(); }
+    if ($path === 'delete/alias') { foreach ($mc['aliases'] as $a => $r) if (in_array($r['id'], $in, true)) unset($mc['aliases'][$a]); return $ok(); }
     if ($path === 'add/filter') { $mc['filters'][] = $in; return $ok(); }
     if ($path === 'add/mailbox-group' || $path === 'edit/mailbox-group') {
         $a = $path === 'add/mailbox-group' ? $in : $in['attr'];
@@ -210,6 +214,28 @@ $dr = mcow_desired($now + 240);
 $r5 = mcow_sync($api, $now + 240); $w5 = $writes();
 t(($dr['boxes'][$ln]['prev'] ?? '') === $lc && $r5['renamed'] === 1 && isset($mc['boxes'][$ln]) && !isset($mc['boxes'][$lc]) && (string)$one('SELECT address FROM mailcow_box WHERE user_id = ?', [$UC]) === $ln
     && count(array_filter($w5, fn($c) => $c[1] === 'edit/rename-mbox')) === 1 && !array_filter($w5, fn($c) => $c[1] === 'add/mailbox'), 'Umbenennung: rename-mbox statt neuem Postfach (Mails bleiben)');
+// Umbenennen, das bei Mailcow noch nicht durch ist: Das Postfach heißt noch wie früher. Ein neues Konto mit dem alten Namen bekommt es nie (auch nicht nach Ablauf der 90 Tage)
+$UI = auth_create('ines' . $sfx, $PW, $rWeb, 'Ines'); $li = 'ines' . $sfx . '@example.org';
+mcow_sync($api, $now + 250); $writes();
+$db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute(['inesneu' . $sfx, $UI]);
+$UJ = auth_create('ines' . $sfx, $PW, $rWeb, 'Andere Person');
+$mc['fail'] = '"' . $li . '"';   // rename-mbox schlägt fehl
+$dj = mcow_desired($now + 260);
+mcow_sync($api, $now + 260); $wj = $writes();
+t(($dj['boxes']['inesneu' . $sfx . '@example.org']['prev'] ?? '') === $li && !isset($dj['boxes'][$li]) && !in_array($li, $dj['aliases'], true)
+    && (string)$one('SELECT address FROM mailcow_box WHERE user_id = ?', [$UI]) === $li && (int)$one('SELECT COUNT(*) FROM mailcow_box WHERE user_id = ?', [$UJ]) === 0
+    && ($mc['boxes'][$li]['name'] ?? '') === 'Ines' && !array_filter($wj, fn($c) => $c[1] === 'edit/mailbox' && strpos((string)$c[2], $li) !== false),
+    'Umbenennung hängt: fremdes Postfach geht nicht an ein neues Konto mit dem alten Namen');
+$mc['fail'] = '';
+mcow_sync($api, $now + 270); $writes();
+t(isset($mc['boxes']['inesneu' . $sfx . '@example.org']) && (string)$one('SELECT address FROM mailcow_box WHERE user_id = ?', [$UI]) === 'inesneu' . $sfx . '@example.org'
+    && (string)($one('SELECT address FROM mailcow_box WHERE user_id = ?', [$UJ]) ?: '') !== 'inesneu' . $sfx . '@example.org', 'nächster Lauf holt die Umbenennung nach, Postfach bleibt bei der ursprünglichen Person');
+$db->prepare('INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (?, ?, 1, ?, ?)')->execute([999999, 'hanna' . $sfx . '@example.org', $now, $now]);
+$UK = auth_create('hanna' . $sfx, $PW, $rWeb, 'Hanna');
+t(!isset(array_filter(mcow_desired($now + 280)['boxes'], fn($b) => $b['uid'] === $UK)['hanna' . $sfx . '@example.org']), 'Postfach eines gelöschten Kontos bleibt gesperrt und geht nicht an ein gleichnamiges neues');
+$db->prepare('DELETE FROM mailcow_box WHERE user_id = 999999')->execute();
+foreach ([$UI, $UJ, $UK] as $x) { $db->prepare('DELETE FROM mailcow_box WHERE user_id = ?')->execute([$x]); $db->prepare('DELETE FROM users WHERE id = ?')->execute([$x]); }
+foreach (['ines', 'inesneu', 'hanna'] as $x) unset($mc['boxes'][$x . $sfx . '@example.org']);
 // Fehler bei einem Postfach hält die anderen nicht auf; Meldung ohne Inhalt der Antwort
 $UG = auth_create('gabi' . $sfx, $PW, $rWeb, 'Gabi'); $UH = auth_create('hugo' . $sfx, $PW, $rWeb, 'Hugo');
 $mc['fail'] = '"gabi' . $sfx . '"';
@@ -403,7 +429,7 @@ t(isset(TASKS['mailcow']) && TASKS['mailcow'][3] === 5, 'Aufgabe „Mailcow-Abgl
 unlink(MCOW_ENV_FILE); mcow_env(true);
 t(task_run('mailcow') !== '' && !mcow_active() && mail_default_transport() === 'mail_transport_sendmail' && mcow_pull_maybe($UA) === 0, 'mailcow.env entfernt (ghostnode mailcow zurueck/remove): alles wieder beim alten Stack, Aufgabe tut nichts');
 $src = (string)file_get_contents($root . '/inc/modules/mailcow.php') . (string)file_get_contents($root . '/tools/mailcow.php') . (string)file_get_contents($root . '/inc/admin/mailcow_card.php');
-t(!preg_match('#(delete|del)/(mailbox|alias|domain)#', $src) && strpos($src, 'password_hash FROM users') === false && !preg_match('/verify_peer\W+=>\s*false/', $src), 'Quelltext: kein Lösch-Aufruf, kein Webseiten-Passwort, TLS-Prüfung nie abgeschaltet');
+t(!preg_match('#(delete|del)/(?!alias\b)[a-z]#', $src) && substr_count($src, 'delete/') === 1 && strpos($src, 'password_hash FROM users') === false && !preg_match('/verify_peer\W+=>\s*false/', $src), 'Quelltext: gelöscht werden nur Weiterleitungen (eine Stelle), nie Postfächer oder Domains, kein Webseiten-Passwort, TLS-Prüfung nie abgeschaltet');
 $pf = (string)file_get_contents($root . '/postfach.php');
 t(strpos($pf, 'mcow_pull_maybe($owner)') !== false && substr_count($pf, 'mcow_mirror_mail(') >= 4, 'postfach.php: holt beim Öffnen und spiegelt gelesen/ungelesen/Papierkorb');
 

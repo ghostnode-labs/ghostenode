@@ -71,7 +71,7 @@ MX_BOT=gnsystem
 MX_MOD_DIR=${MX_MOD_DIR:-$MX_DATA/synapse/gnmod}       # 💬 Synapse-Modul gn_raumrechte (root, nur lesbar) – im Container /data/gnmod
 MX_RAUM_LISTE=${MX_RAUM_LISTE:-$MX_MOD_DIR/raum-erlaubt.json}   # Erlaubt-Liste „Räume erstellen“ (chat.create), schreibt der Abgleich alle 5 min
 MX_SYNC_MAX=${MX_SYNC_MAX:-25}                        # mehr Sperren ohne Recht auf einmal → nichts tun (Schutz bei falscher Antwort der Webseite)
-MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS MX_E2E MX_INTEG MX_EXT MX_DIR MX_STD_ID MX_STD_AUTO MX_IPS_DAYS MX_RET_REMOTE_DAYS MX_RET_MEDIA_DAYS MX_RET_MSG_DAYS)
+MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS MX_E2E MX_INTEG MX_EXT MX_DIR MX_STD_ID MX_STD_AUTO MX_BOTR MX_BOTR_ALT MX_IPS_DAYS MX_RET_REMOTE_DAYS MX_RET_MEDIA_DAYS MX_RET_MSG_DAYS)
 MX_ENV_VARS=(MX_DB_PASS MX_MACAROON MX_FORM MX_OIDC_CLIENT_ID MX_OIDC_SECRET MX_ADMIN_TOKEN)
 
 mx_installed() { [ -f "$MX_CONF" ]; }
@@ -271,8 +271,17 @@ mx_load() {
     mx_img_ok "${MX_IMAGE_RUN:-}" || MX_IMAGE_RUN=""
     [[ "${MX_ELEMENT_RUN:-}" =~ ^v[0-9]{1,2}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || MX_ELEMENT_RUN=""
     [[ "${MX_BOT_ID:-}" =~ ^@[a-z0-9._=-]{1,64}:[a-z0-9.-]{1,200}$ ]] || MX_BOT_ID=""
+    [[ "${MX_BOTR:-}" =~ ^@[a-z0-9._=/+-]{1,255}:[a-z0-9.-]{1,200}$ ]] || MX_BOTR=""           # 🤖 Bot-Räume („ghostnode bot raeume“)
+    MX_BOTR_ALT=$(mx_botr_ids "${MX_BOTR_ALT:-}")
     mx_log_init
     return 0
+}
+mx_botr_ids() {   # mx_botr_ids "ID …" → nur gültige Matrix-IDs, ohne Doppelte, mit Leerzeichen getrennt
+    local x out=" "
+    local -a a=()
+    read -r -a a <<<"$1"
+    for x in "${a[@]}"; do [[ "$x" =~ ^@[a-z0-9._=/+-]{1,255}:[a-z0-9.-]{1,200}$ ]] && [[ "$out" != *" $x "* ]] && out+="$x "; done
+    out=${out# }; printf '%s' "${out% }"
 }
 mx_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$MX_CONF" "${MX_CONF_VARS[@]}"; chmod 640 "$MX_CONF"; }
 mx_log() { ( umask 077; "$@" >>"$MX_LOG" 2>&1 ); }   # Ausgaben nur ins Protokoll (0600)
@@ -481,6 +490,16 @@ modules:
       max_alter: 3600
 EOF
     mx_raum_widgets
+    mx_raum_bots
+}
+mx_raum_bots() {   # 🤖 Gruppe „bots“ des Moduls – Zeilen nur, wenn je eingeschaltet (IDs sind durch mx_load geprüft)
+    local x liste=""
+    if [ -n "${MX_BOTR:-}" ]; then echo "      bots: [\"$MX_BOTR\"]"; fi
+    if [ -n "${MX_BOTR_ALT:-}" ]; then
+        for x in $MX_BOTR_ALT; do liste+="${liste:+, }\"$x\""; done
+        echo "      bots_frueher: [$liste]"
+    fi
+    return 0
 }
 mx_raum_widgets() {   # 🧩 Widget-Regel des Moduls: GhostExtensions → nur eigene Widget-Seite; aus → keine; scalar → keine Prüfung (Zeile fehlt)
     case "${MX_EXT:-ghostextensions}" in
@@ -675,7 +694,14 @@ def users(base, tok):
         if not j.get("next_token"): return out
         frm = int(j["next_token"])
 cmd = sys.argv[1]; inp = json.load(sys.stdin); base = inp["base"]
-if cmd == "register":
+if cmd == "botkonto":   # Kennung zum Bot-Token (whoami) + Kontoart (Admin-Schnittstelle, nur eigene Konten)
+    st, j = http(base, "GET", "/_matrix/client/v3/account/whoami", inp["bot"])
+    uid = j.get("user_id")
+    if st != 200 or not isinstance(uid, str) or j.get("is_guest"): print(json.dumps({"ok": False, "why": "token"})); sys.exit(0)
+    st, d = http(base, "GET", "/_synapse/admin/v2/users/" + q(uid), inp["token"])
+    if st != 200: print(json.dumps({"ok": False, "why": "konto" if st in (400, 404) else "abfrage"})); sys.exit(0)
+    print(json.dumps({"ok": True, "user_id": uid, "admin": d.get("admin") is not False, "aktiv": d.get("deactivated") is False}))
+elif cmd == "register":
     st, j = http(base, "GET", "/_synapse/admin/v1/register")
     if st != 200: print(json.dumps({"ok": False, "status": st})); sys.exit(1)
     nonce, user, pw = j["nonce"], inp["user"], secrets.token_hex(32)
@@ -2099,6 +2125,7 @@ mx_install() {   # mx_install [neu|update|pflege] – „pflege“ (aus „ghost
     else warn "Synapse antwortet (noch) nicht – ghostnode matrix logs"; fi
     MX_INSTALLED=$(mx_run_version); mx_save
     mx_bot || true
+    mx_botr_pflege || true   # 🤖 Recht „Räume anlegen“ des Bot-Kontos nachprüfen
     mx_sync || true
     if declare -F mxb_nach_start >/dev/null; then mxb_nach_start || true; fi   # 🔗 Brücken: Datenbanken, Timer, Backup-Hook
     mx_state || true
@@ -2255,6 +2282,132 @@ mx_raum_cmd() {
     mx_installed || die "GhostChat ist nicht eingerichtet – zuerst: ghostnode matrix install"
     mx_load
     mx_tok_json | mx_py raum "${ARGS[1]}" "${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}" "$MX_EXCLUDE" "$MX_STRIP" "$MX_DIR" "${ARGS[@]:2}"
+}
+# ---- 🤖 Bot-Räume („ghostnode bot raeume an|aus|status“): das Matrix-Konto von GhostBot bekommt im Synapse-Modul die Gruppe „bots“
+#   (server/libexec/gn_raumrechte.py: nur Räume/Spaces per Einladung). Gespeichert in $MX_CONF: MX_BOTR (Konto mit Recht), MX_BOTR_ALT
+#   (Konten, denen es genommen wurde – ihre Räume bleiben nutzbar und zu). Die Kennung kommt nur aus whoami mit dem Token des Bots.
+mx_botr_pruefen() {   # → 0 + BOTR_ID; sonst BOTR_WHY und BOTR_STATE: „nein“ (eindeutig) oder „unklar“ (nicht prüfbar)
+    local tok=${GN_BOT_MATRIX_TOKEN:-} hs=${GN_BOT_MATRIX_HS:-} atok out r n
+    BOTR_ID=""; BOTR_WHY=""; BOTR_STATE=nein
+    [ -n "$tok" ] && [ -n "$hs" ] || { BOTR_WHY="Beim Bot sind GhostChat-Server und Zugangs-Token nicht hinterlegt (ghostnode secrets: GN_BOT_MATRIX_HS, GN_BOT_MATRIX_TOKEN)."; return 1; }
+    hs=$(printf '%s' "${hs%/}" | tr 'A-Z' 'a-z')
+    [ "$hs" = "https://$MX_HOST" ] || { BOTR_WHY="Der Bot ist nicht mit dem eigenen GhostChat verbunden (GN_BOT_MATRIX_HS muss https://$MX_HOST sein)."; return 1; }
+    [[ "$tok" =~ ^[A-Za-z0-9_.~+/=-]{10,512}$ ]] || { BOTR_WHY="Das Zugangs-Token des Bots hat ein ungültiges Format."; return 1; }
+    atok=$(mx_env_get MX_ADMIN_TOKEN)
+    [ -n "$atok" ] || { BOTR_STATE=unklar; BOTR_WHY="Der System-Zugang von GhostChat fehlt (ghostnode matrix install)."; return 1; }
+    # beide Token nur über Umgebung → stdin, nie in argv/Protokoll
+    out=$(MX_J_B=$(mx_base) MX_J_T=$atok MX_J_BT=$tok python3 -I -c 'import json,os; print(json.dumps({"base": os.environ["MX_J_B"], "token": os.environ["MX_J_T"], "bot": os.environ["MX_J_BT"]}))' | mx_py botkonto 2>/dev/null) || out=""
+    r=$(printf '%s' "$out" | python3 -I -c 'import json,sys
+d = json.load(sys.stdin)
+if not d.get("ok"): print("-", d.get("why", ""))
+else: print(d["user_id"], "admin" if d["admin"] else "ok" if d["aktiv"] else "inaktiv")' 2>/dev/null) || r=""
+    case "$r" in
+        '') BOTR_STATE=unklar; BOTR_WHY="GhostChat antwortet nicht auf die Kontoabfrage."; return 1 ;;
+        '- token') BOTR_STATE=unklar; BOTR_WHY="GhostChat nimmt das Zugangs-Token des Bots nicht an (abgelaufen, gesperrt oder von einem anderen Server?)."; return 1 ;;
+        '- konto') BOTR_WHY="Das Konto zum Token ist kein Konto dieses GhostChat-Servers."; return 1 ;;
+        -*) BOTR_STATE=unklar; BOTR_WHY="Die Kontoabfrage von GhostChat ist fehlgeschlagen."; return 1 ;;
+    esac
+    BOTR_ID=${r%% *}; r=${r##* }
+    [[ "$BOTR_ID" =~ ^@[a-z0-9._=/+-]{1,255}:[a-z0-9.-]{1,200}$ ]] && [ "${BOTR_ID#*:}" = "$MX_SERVER_NAME" ] || { BOTR_WHY="Das Konto zum Token ist kein Konto dieses GhostChat-Servers."; return 1; }
+    [ "$BOTR_ID" != "@$MX_BOT:$MX_SERVER_NAME" ] && [ "$BOTR_ID" != "${MX_BOT_ID:-}" ] || { BOTR_WHY="Das Token gehört dem System-Konto – der Bot braucht ein eigenes Konto."; return 1; }
+    if declare -F mxb_bot_id mxb_ns_re >/dev/null; then
+        declare -F mxb_load_quiet >/dev/null && mxb_load_quiet
+        for n in "${MXB_NAMES[@]}"; do
+            [ "$BOTR_ID" != "$(mxb_bot_id "$n")" ] && [[ ! "$BOTR_ID" =~ $(mxb_ns_re "$n") ]] || { BOTR_WHY="Das Token gehört einem Brücken-Konto."; return 1; }
+        done
+    fi
+    [ "$r" != admin ] || { BOTR_WHY="$BOTR_ID ist Server-Admin in GhostChat – bei Admins prüft Synapse das Anlegen nicht. Der Bot braucht ein normales Konto."; return 1; }
+    [ "$r" = ok ] || { BOTR_WHY="$BOTR_ID ist deaktiviert."; return 1; }
+    return 0
+}
+mx_botr_anwenden() {   # mx_botr_anwenden ALT_ID ALT_LISTE (unter $MX_LOCK; MX_BOTR/MX_BOTR_ALT sind schon neu) – Rücknahme, wenn Synapse nicht hochkommt
+    local hs=$MX_DATA/synapse/homeserver.yaml mod=$MX_MOD_DIR/gn_raumrechte.py bak rc=0 entzug=0
+    install -d -m 0700 "$MX_HOME"
+    rm -rf "${MX_HOME:?}"/.raeume.??????   # Reste eines harten Abbruchs (Kopie von homeserver.yaml)
+    [ -z "$1" ] || [ "$1" = "$MX_BOTR" ] || entzug=1   # Konto verliert das Recht: ein laufendes Synapse immer neu starten – auch wenn die Datei schon stimmt
+    bak=$(mktemp -d "$MX_HOME/.raeume.XXXXXX") || return 1
+    if [ -f "$hs" ]; then cp -p "$hs" "$bak/hs" || { rm -rf "${bak:?}"; return 1; }; fi
+    if [ -f "$mod" ]; then cp -p "$mod" "$bak/mod" || { rm -rf "${bak:?}"; return 1; }; fi
+    mx_files
+    if [ -f "$MX_COMPOSE_DIR/docker-compose.yml" ]; then
+        if { [ "${MX_HS_CHANGED:-0}" = 1 ] || [ "$entzug" = 1 ]; } && is_active "$MX_UNIT" || { [ "$entzug" = 1 ] && MX_WAIT=1 mx_healthy; }; then
+            { mx_log mx_dc restart synapse && mx_healthy; } || rc=1
+        fi
+    fi
+    if [ "$rc" = 0 ]; then mx_save; else
+        warn "Synapse kommt mit der neuen Einstellung nicht hoch – wird zurückgenommen."
+        [ ! -f "$bak/hs" ] || cp -p "$bak/hs" "$hs"
+        [ ! -f "$bak/mod" ] || cp -p "$bak/mod" "$mod"
+        MX_BOTR=$1; MX_BOTR_ALT=$2; mx_save
+        { mx_log mx_dc restart synapse && mx_healthy; } || warn "Synapse antwortet auch mit dem alten Stand nicht – ghostnode matrix logs"
+    fi
+    rm -rf "${bak:?}"
+    return "$rc"
+}
+mx_botr_setzen() {   # mx_botr_setzen NEUE_ID|"" – speichern + anwenden; 1 = zurückgenommen (dann gilt wieder der alte Stand)
+    local alt_id=${MX_BOTR:-} alt_liste=${MX_BOTR_ALT:-} x neu=""
+    for x in $alt_liste $alt_id; do [ "$x" = "$1" ] || neu+="$x "; done
+    MX_BOTR=$1; MX_BOTR_ALT=$(mx_botr_ids "$neu")
+    if ! mx_mit_sperre mx_botr_anwenden "$alt_id" "$alt_liste"; then MX_BOTR=$alt_id; MX_BOTR_ALT=$alt_liste; return 1; fi
+}
+mx_botr_hinweise() {
+    [ "${MX_E2E:-privat}" != alle ] || warn "GhostChat verschlüsselt jeden neuen Raum (--verschluesselung=alle) – GhostBot kann solche Räume nicht bedienen und verlässt sie wieder."
+    [ -z "${GN_BOT_MATRIX_ROOMS:-}" ] || warn "Beim Bot ist eine Raumliste gesetzt (MATRIX_ALLOWED_ROOMS) – damit legt er selbst keine Räume an."
+}
+mx_botr_pflege() {   # aus mx_install („ghostnode update“): Recht behalten, solange Konto und Token passen
+    [ -n "${MX_BOTR:-}" ] || return 0
+    local alt=$MX_BOTR
+    if mx_botr_pruefen; then
+        [ "$BOTR_ID" != "$alt" ] || { ok "🤖 Bot-Räume: $alt darf Räume und Spaces anlegen"; return 0; }
+        BOTR_WHY="Das Token des Bots gehört jetzt zu $BOTR_ID statt $alt."
+    elif [ "$BOTR_STATE" = unklar ]; then warn "🤖 Bot-Räume: Konto nicht prüfbar ($BOTR_WHY) – Recht von $alt bleibt. Aus: ghostnode bot raeume aus"; return 0
+    fi
+    warn "🤖 Bot-Räume: $BOTR_WHY Das Recht von $alt wird zurückgenommen (neu: ghostnode bot raeume an)."
+    mx_botr_setzen "" || warn "🤖 Bot-Räume: nicht zurückgenommen – ghostnode bot raeume aus"
+}
+mx_botr_status() {
+    step "GhostBot: Räume und Spaces in GhostChat"
+    if ! mx_installed; then ok "GhostChat ist nicht eingerichtet – der Bot legt dort keine Räume an."; return 0; fi
+    mx_load
+    local hs=$MX_DATA/synapse/homeserver.yaml
+    if [ -z "$MX_BOTR" ]; then
+        ok "Aus: GhostBot darf keine Räume oder Spaces anlegen. Einschalten: ghostnode bot raeume an"
+    else
+        ok "An: $MX_BOTR darf private Räume und Spaces anlegen und dorthin einladen."
+        echo "  Nur per Einladung; kein Alias, kein Raumverzeichnis, keine Widgets, keine Gäste, kein öffentlicher Verlauf. Zurück: ghostnode bot raeume aus"
+        grep -qF "bots: [\"$MX_BOTR\"]" "$hs" 2>/dev/null || warn "Noch nicht in homeserver.yaml übernommen – erneut: ghostnode bot raeume an"
+        if ! mx_botr_pruefen; then warn "Konto-Prüfung: $BOTR_WHY"
+        elif [ "$BOTR_ID" != "$MX_BOTR" ]; then warn "Das Token des Bots gehört jetzt zu $BOTR_ID – erneut: ghostnode bot raeume an"; fi
+        mx_botr_hinweise
+    fi
+    [ -z "$MX_BOTR_ALT" ] || echo "  Früher berechtigt (deren Räume bleiben, nutzbar und geschlossen): $MX_BOTR_ALT"
+    is_active "$MX_UNIT" || warn "GhostChat läuft gerade nicht."
+    return 0
+}
+cmd_bot_raeume() {   # ghostnode bot raeume an|aus|status
+    local use="Aufruf: ghostnode bot raeume an|aus|status"
+    local a
+    for a in "${ARGS[@]:2}"; do case "$a" in --yes|-y) ;; *) die "$use"; return 1 ;; esac; done
+    case "${ARGS[1]:-status}" in
+        status) mx_botr_status ;;
+        an|ein)
+            mx_installed || { die "GhostChat ist nicht eingerichtet (ghostnode matrix install). Nichts geändert."; return 1; }
+            mx_load
+            { is_active "$MX_UNIT" && MX_WAIT=3 mx_healthy; } || { die "GhostChat läuft nicht (ghostnode matrix status). Nichts geändert."; return 1; }
+            [ "$RUN_MODE" = egg ] || [ -f "$CONF_DIR/bot.env" ] || { die "Der Bot ist noch nicht eingerichtet (ghostnode bot). Nichts geändert."; return 1; }
+            mx_botr_pruefen || { die "$BOTR_WHY Nichts geändert."; return 1; }
+            mx_botr_setzen "$BOTR_ID" || { die "Nicht eingeschaltet – der alte Stand gilt wieder (ghostnode matrix logs)."; return 1; }
+            ok "$BOTR_ID darf jetzt private Räume und Spaces anlegen und dorthin einladen (nur per Einladung)."
+            mx_botr_hinweise ;;
+        aus)
+            mx_installed || { die "GhostChat ist nicht eingerichtet. Nichts geändert."; return 1; }
+            mx_load
+            local alt=$MX_BOTR
+            [ -n "$alt" ] || { ok "Ist schon aus: GhostBot darf keine Räume anlegen."; return 0; }
+            mx_botr_setzen "" || { die "Nicht ausgeschaltet – Synapse kam nicht hoch, $alt darf weiterhin Räume anlegen (ghostnode matrix logs)."; return 1; }
+            ok "$alt darf keine Räume mehr anlegen und dorthin nicht mehr einladen. Vorhandene Räume bleiben." ;;
+        *) die "$use"; return 1 ;;
+    esac
 }
 cmd_matrix() {
     local sub=${ARGS[0]:-status}

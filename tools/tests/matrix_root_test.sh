@@ -641,10 +641,149 @@ for c in ({"liste": L, "widgets": "http://gn.example/x"}, {"liste": L, "widgets"
     try: g.GnRaumrechte.parse_config(c)
     except ConfigError: bad += 1
 out.append(bad == 4)                                                                                 # 24 Widget-Konfiguration geprüft
+# 🤖 Gruppe „bots“ („ghostnode bot raeume“) – die /createRoom-Körper genau so, wie GhostBot sie sendet (node_discord struktur.js makeRoom)
+T_ = "@ghostbot:gn.example"
+def zustand(typ, content): return {"type": typ, "state_key": "", "content": content}
+def bot_req(name, space=False, topic="", history="shared", levels=None):
+    b = {"preset": "public_chat", "visibility": "private", "name": name,
+         "initial_state": [zustand("m.room.join_rules", {"join_rule": "invite"}), zustand("m.room.guest_access", {"guest_access": "forbidden"}), zustand("m.room.history_visibility", {"history_visibility": history})],
+         "creation_content": dict({"m.federate": False}, **({"type": "m.space"} if space else {})),
+         "power_level_content_override": dict({"invite": 50}, **(levels or {}))}
+    if topic: b["topic"] = topic
+    return b
+with open(L, "w") as f: f.write("{kaputt")   # das Bot-Recht hängt nicht an der Erlaubt-Liste
+bcfg = {"liste": L, "immer": ["@gnsystem:gn.example"], "widgets": W, "bots": [T_]}
+g.GnRaumrechte(g.GnRaumrechte.parse_config(bcfg), api)
+def bdarf(c, u=T_):
+    try: return asyncio.run(api.kw["user_may_create_room"](u, c)) == "NOT_SPAM"
+    except SynapseError as e:
+        assert e.code == 403 and e.errcode == "M_FORBIDDEN"; return False
+echt = [bot_req("Ticket #1", history="invited"), bot_req("Vorlage", space=True), bot_req("allgemein", topic="Thema"), bot_req("news", levels={"events_default": 50}), bot_req("Frei")]
+out.append(all(bdarf(x) for x in echt) and not any(bdarf(x, B) for x in echt))                        # 25 echte Anfragen des Bots; andere Konten ohne Recht nie
+def anders(**kw): return dict(bot_req("x"), **kw)
+def mit(*st): return anders(initial_state=bot_req("x")["initial_state"][1:] + list(st))
+jr = zustand("m.room.join_rules", {"join_rule": "invite"})
+schlecht = [{}, None, anders(preset="private_chat"), anders(preset="trusted_private_chat"), anders(visibility="public"), anders(room_alias_name="x"), anders(invite=[A]), anders(invite_3pid=[{}]),
+    anders(is_direct=True), anders(room_version="11"), anders(initial_state=[]), mit(), mit(zustand("m.room.join_rules", {"join_rule": "public"})), mit(jr, zustand("m.room.join_rules", {"join_rule": "public"})),
+    mit(zustand("m.room.join_rules", {"join_rule": "knock"})), mit(dict(jr, state_key="x")), mit(jr, zustand("m.room.power_levels", {})), mit(jr, zustand("m.room.canonical_alias", {"alias": "#x:gn.example"})),
+    mit(jr, zustand("im.vector.modular.widgets", {"url": W})), anders(initial_state=[jr, zustand("m.room.history_visibility", {"history_visibility": "world_readable"})]),
+    anders(initial_state=[jr, zustand("m.room.guest_access", {"guest_access": "can_join"})]), anders(creation_content={}), anders(creation_content={"m.federate": True}),
+    anders(creation_content={"m.federate": False, "additional_creators": [A]}), anders(creation_content={"m.federate": False, "type": "x"}), anders(power_level_content_override={"invite": 0}),
+    anders(power_level_content_override={"invite": 50, "users": {A: 100}}), {"is_direct": True, "invite": [A], "preset": "trusted_private_chat"},
+    {"creation_content": {"m.federate": False}, "initial_state": bot_req("x")["initial_state"]}]                # zuletzt: Raum-Upgrade (ohne preset)
+out.append([i for i, x in enumerate(schlecht) if bdarf(x)] == [])                                      # 26 alles andere abgelehnt
+def bok(name, *a):
+    try: return asyncio.run(api.kw[name](*a)) == "NOT_SPAM"
+    except SynapseError as e:
+        assert e.code == 403 and e.errcode == "M_FORBIDDEN"; return False
+def bev(typ, sender, content, rid, sk=""):
+    return asyncio.run(api.kw["check_event_for_spam"](Ev(typ, sender, content, rid, sk))) == "NOT_SPAM"
+schreib([A])
+raum("!bot:gn.example", T_, {T_: "join", A: "join", B: "join"}, {"m.federate": False})
+raum("!fremd:gn.example", A, {A: "join", T_: "join"})                                                  # Raum einer berechtigten Person, Bot als Mitglied
+raum("!bdm:gn.example", B, {B: "join", T_: "join"})                                                    # DM mit dem Bot
+out.append(bok("user_may_invite", T_, C, "!bot:gn.example") and bev("m.space.child", T_, {"via": ["gn.example"]}, "!bot:gn.example", "!y:gn.example")
+           and bev("m.space.parent", T_, {"via": ["gn.example"], "canonical": True}, "!bot:gn.example", "!y:gn.example") and bev("m.room.create", T_, {"type": "m.space"}, "!neu:gn.example")
+           and all(bev(t, T_, c, "!bot:gn.example") for t, c in (("m.room.power_levels", {"users": {}}), ("m.room.name", {"name": "n"}), ("m.room.topic", {"topic": "t"}), ("m.room.join_rules", {"join_rule": "invite"}))))   # 27 der Bot-Raum ist kein kleiner Raum
+OEFFNEN = (("m.room.join_rules", {"join_rule": "public"}), ("m.room.join_rules", {"join_rule": "restricted", "allow": []}), ("m.room.join_rules", {}), ("m.room.history_visibility", {"history_visibility": "world_readable"}),
+           ("m.room.history_visibility", {}), ("m.room.guest_access", {"guest_access": "can_join"}), ("m.room.canonical_alias", {"alias": "#x:gn.example"}), ("m.room.aliases", {"aliases": ["#x:gn.example"]}))
+out.append(not any(bev(t, u, c, r) for t, c in OEFFNEN for u, r in ((T_, "!bot:gn.example"), (T_, "!fremd:gn.example"), (A, "!bot:gn.example"), (B, "!bot:gn.example"))))   # 28 nichts öffnen: Bot nirgends, Menschen nicht im Bot-Raum
+out.append(all(bev(t, A, c, "!fremd:gn.example") for t, c in OEFFNEN) and all(bev(t, u, c, "!bot:gn.example") for t, c in OEFFNEN for u in (G, R))
+           and bok("user_may_publish_room", A, "!fremd:gn.example") and bok("user_may_publish_room", R, "!bot:gn.example"))   # 29 andere Konten/Räume wie bisher, gnsystem/Admins unberührt
+out.append(not bev("im.vector.modular.widgets", T_, {"url": W}, "!bot:gn.example", "w") and bev("im.vector.modular.widgets", T_, {}, "!bot:gn.example", "w")
+           and bev("im.vector.modular.widgets", A, {"url": W}, "!bot:gn.example", "w") and not bok("user_may_publish_room", T_, "!bot:gn.example") and not bok("user_may_publish_room", A, "!bot:gn.example")
+           and not bok("user_may_create_room_alias", T_, "#x:gn.example") and bok("user_may_create_room_alias", A, "#x:gn.example") and not bok("user_may_send_3pid_invite", T_, "email", "c@x.example", "!bot:gn.example"))   # 30 Widgets/Verzeichnis/Alias/3pid
+out.append(not bok("user_may_invite", T_, C, "!bdm:gn.example") and bok("user_may_invite", T_, C, "!fremd:gn.example"))   # 31 fremde DM bleibt DM
+raum("!fed:gn.example", T_, {T_: "join", A: "join"}); raum("!mit:gn.example", T_, {T_: "join", A: "join"}, {"m.federate": False, "additional_creators": (B,)})
+out.append(not bok("user_may_invite", A, C, "!fed:gn.example") and not bok("user_may_invite", A, C, "!mit:gn.example"))   # 32 nur echte Bot-Räume (nicht föderiert, keine Mit-Ersteller)
+api.kaputt = True
+out.append(not bev("m.room.history_visibility", A, {"history_visibility": "world_readable"}, "!fremd:gn.example") and not bok("user_may_invite", T_, C, "!bot:gn.example")
+           and bev("m.room.message", T_, {}, "!bot:gn.example", None))                                  # 33 Raumzustand unlesbar → nein
+api.kaputt = False
+g.GnRaumrechte(g.GnRaumrechte.parse_config({"liste": L, "bots_frueher": [T_]}), api)
+out.append(not any(bdarf(x) for x in echt) and not bok("user_may_invite", T_, C, "!bot:gn.example") and bok("user_may_invite", A, C, "!bot:gn.example")
+           and not bev("m.room.join_rules", A, {"join_rule": "public"}, "!bot:gn.example") and not bev("m.room.join_rules", T_, {"join_rule": "public"}, "!bot:gn.example")
+           and bev("m.room.join_rules", T_, {"join_rule": "public"}, "!fremd:gn.example"))             # 34 nach „aus“: kein Anlegen/Einladen, alte Räume bleiben nutzbar und zu
+g.GnRaumrechte(g.GnRaumrechte.parse_config({"liste": L}), api)
+out.append(not any(bdarf(x) for x in echt) and bev("m.room.history_visibility", B, {"history_visibility": "world_readable"}, "!bdm:gn.example")
+           and not bok("user_may_invite", A, C, "!bot:gn.example"))                                     # 35 ohne Gruppe „bots“: Verhalten wie vorher
+bad = 0
+for c in ({"liste": L, "bots": "x"}, {"liste": L, "bots": ["kaputt"]}, {"liste": L, "bots_frueher": [5]}):
+    try: g.GnRaumrechte.parse_config(c)
+    except ConfigError: bad += 1
+out.append(bad == 3)                                                                                 # 36 Gruppe geprüft
 print(json.dumps(out))
 PY
-is "$(command python3 -I "$T/raumtest.py" "$T/pyfake" "$T/raum-test.json" 2>&1)" "[$(printf 'true, %.0s' {1..24})true]" "Synapse-Modul: Liste, immer/Brücken, Direktnachrichten, keine getarnten Räume, fail closed (alt/kaputt/fehlt), Konfiguration geprüft, DM bleibt DM (Einladung/Öffnen/Alias/Space/Verzeichnis), Berechtigte/gnsystem/Admins unberührt"
+is "$(command python3 -I "$T/raumtest.py" "$T/pyfake" "$T/raum-test.json" 2>&1)" "[$(printf 'true, %.0s' {1..36})true]" "Synapse-Modul: Gruppe bots (genau die Anfragen des Bots, nichts Offenes, Bot-Räume, nach „aus“), Liste, immer/Brücken, Direktnachrichten, keine getarnten Räume, fail closed (alt/kaputt/fehlt), Konfiguration geprüft, DM bleibt DM (Einladung/Öffnen/Alias/Space/Verzeichnis), Berechtigte/gnsystem/Admins unberührt"
 command python3 -I -m py_compile "$MX_RAUM_SRC" && rm -rf "$(dirname "$MX_RAUM_SRC")/__pycache__"; t $(( $? == 0 )) "gn_raumrechte.py kompiliert"
+
+# ---- 🤖 „ghostnode bot raeume an|aus|status“: Recht des Bot-Kontos im Synapse-Modul (Attrappe: whoami + Kontoabfrage)
+grep -q 'bot raeume an|aus|status' <<<"$HELP" && ! grep -qE 'sudo [^ ]* bot raeume' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt „bot raeume“ (ohne sudo)"
+grep -q 'compgen -W "heimserver raeume"' "$RSRC" && grep -q 'compgen -W "status an aus" -- "$cur"' "$RSRC" && grep -qE '"\$CMD" = bot \] && \[ "\$\{ARGS\[0\]:-\}" = raeume \] && continue' "$RSRC" \
+    && grep -q 'cmd_bot_raeume; \[ "${FAILS:-0}" -eq 0 \] || exit 1' "$RSRC" && grep -q 'heimserver:status|raeume:status) return 0' "$HERE/../../server/lib/30-sperre.sh"
+t $(( $? == 0 )) "Befehl eingebunden, Vervollständigung, Status ohne Sperre"
+cp "$T/syn.json" "$T/syn.vor-bot"; cp "$MX_CONF" "$T/conf.vor-bot"
+BTOK=syt_botGeheim_1234567890
+synset() { command python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); exec(sys.argv[2]); json.dump(d, open(p,"w"))' "$T/syn.json" "$1"; }
+synset "d['users']['@ghostbot:gn.example']={'sub':'','admin':False,'locked':False}; d['users']['@bot2:gn.example']={'sub':'','admin':False,'locked':False}; d['tokens']['$BTOK']='@ghostbot:gn.example'"
+GN_BOT_MATRIX_HS=https://matrix.gn.example; GN_BOT_MATRIX_TOKEN=$BTOK; GN_BOT_MATRIX_ROOMS=""; RUN_MODE=systemd; : > "$CONF_DIR/bot.env"
+HSY=$MX_DATA/synapse/homeserver.yaml
+( mx_load; mx_files ) >/dev/null 2>&1
+braum() { : > "$OUT"; : > "$LOG"; ( ARGS=(raeume "$@"); cmd_bot_raeume ) >> "$OUT" 2>&1; }
+neu() { grep -c 'restart synapse' "$LOG"; }
+cp "$HSY" "$T/hs.ohne"
+braum status; grep -q 'Aus: GhostBot darf keine Räume' "$OUT" && [ "$(neu)" = 0 ]; t $(( $? == 0 )) "Status vorher: aus, verständlich, nichts neu gestartet"
+nein() {   # nein GRUND-MUSTER TEXT – „an“ lehnt ab, homeserver.yaml bleibt, kein Neustart
+    braum an; local rc=$?; [ "$rc" != 0 ] && grep -q "$1" "$OUT" && cmp -s "$HSY" "$T/hs.ohne" && [ "$(neu)" = 0 ]; t $(( $? == 0 )) "$2 (rc $rc: $(head -c 200 "$OUT"))"; }
+ACTIVE=0; nein 'GhostChat läuft nicht' "an ohne laufendes GhostChat → nein"; ACTIVE=1
+GN_BOT_MATRIX_TOKEN=""; nein 'nicht hinterlegt' "an ohne Token des Bots → nein"
+GN_BOT_MATRIX_TOKEN=syt_falsch_1234567890; nein 'nimmt das Zugangs-Token' "an mit ungültigem Token → nein"; GN_BOT_MATRIX_TOKEN=$BTOK
+GN_BOT_MATRIX_HS=https://matrix.fremd.example; nein 'nicht mit dem eigenen GhostChat' "an mit fremdem Homeserver → nein"; GN_BOT_MATRIX_HS=https://matrix.gn.example
+rm "$CONF_DIR/bot.env"; nein 'noch nicht eingerichtet' "an ohne eingerichteten Bot → nein"; : > "$CONF_DIR/bot.env"
+synset "d['tokens']['$BTOK']='@ghostbot:fremd.example'; d['users']['@ghostbot:fremd.example']={'sub':'','admin':False,'locked':False}"; nein 'kein Konto dieses GhostChat' "an mit fremdem Konto → nein"
+synset "del d['users']['@ghostbot:fremd.example']; d['tokens']['$BTOK']='@frank:gn.example'"; nein 'Server-Admin' "an mit Server-Admin-Konto → nein (Synapse prüfte dann nichts)"
+synset "d['tokens']['$BTOK']='@gnsystem:gn.example'"; nein 'System-Konto' "an mit dem System-Konto → nein"
+synset "d['tokens']['$BTOK']='@ghostbot:gn.example'"
+: > "$ARGV"
+braum an --yes; RC=$?
+is "$RC" 0 "an ok ($(head -c 300 "$OUT"))"
+has "$HSY" '^      bots: \["@ghostbot:gn\.example"\]$' && ! has "$HSY" 'bots_frueher' && has "$HSY" '^      immer: \["@gnsystem:gn\.example"\]$' && [ "$(neu)" = 1 ]
+t $(( $? == 0 )) "an: Gruppe bots in homeserver.yaml (nicht in „immer“), Synapse einmal neu"
+grep -q "^MX_BOTR='@ghostbot:gn.example'$" "$MX_CONF"; t $(( $? == 0 )) "Einstellung gespeichert (matrix.conf)"
+! grep -qF "$BTOK" "$ARGV" "$OUT" "$LOG" "$MX_LOG" "$MX_CONF" "$HSY"; t $(( $? == 0 )) "Token des Bots nie in argv, Ausgabe, Protokoll oder Einstellung"
+braum an; [ "$(neu)" = 0 ]; t $(( $? == 0 )) "zweites „an“ → kein Neustart"
+braum status; grep -q 'An: @ghostbot:gn.example darf private Räume' "$OUT" && grep -q 'Nur per Einladung' "$OUT" && ! grep -q WARN "$OUT"; t $(( $? == 0 )) "Status: an, erklärt die Grenzen"
+( MX_E2E=alle; GN_BOT_MATRIX_ROOMS='!a:gn.example'; : > "$OUT"; mx_botr_hinweise ); [ "$(grep -c '^WARN' "$OUT")" = 2 ]; t $(( $? == 0 )) "Hinweise: alles verschlüsselt bzw. Raumliste des Bots"
+# ghostnode update pflegt
+: > "$OUT"; : > "$LOG"; ( mx_install pflege ) >/dev/null 2>&1
+has "$HSY" '^      bots: \["@ghostbot:gn\.example"\]$' && grep -q 'Bot-Räume: @ghostbot:gn.example darf' "$OUT"; t $(( $? == 0 )) "„ghostnode update“ pflegt das Recht"
+GN_BOT_MATRIX_TOKEN=syt_falsch_1234567890; : > "$OUT"; ( mx_load; mx_botr_pflege ) >/dev/null 2>&1
+has "$HSY" '^      bots: ' && grep -q 'nicht prüfbar' "$OUT"; t $(( $? == 0 )) "Pflege: Konto gerade nicht prüfbar → Recht bleibt, Warnung"
+GN_BOT_MATRIX_TOKEN=$BTOK; ATOK=$(mx_env_get MX_ADMIN_TOKEN); mx_env_set MX_ADMIN_TOKEN=syt_kaputt_1234567890; : > "$OUT"; ( mx_load; mx_botr_pflege ) >/dev/null 2>&1
+has "$HSY" '^      bots: ' && grep -q 'nicht prüfbar' "$OUT"; t $(( $? == 0 )) "Pflege: Kontoabfrage scheitert (System-Zugang) → Recht bleibt, Warnung"
+mx_env_set MX_ADMIN_TOKEN="$ATOK"; synset "d['tokens']['$BTOK']='@bot2:gn.example'"; : > "$OUT"; ( mx_load; mx_botr_pflege ) >/dev/null 2>&1
+! has "$HSY" '^      bots: ' && has "$HSY" '^      bots_frueher: \["@ghostbot:gn\.example"\]$' && grep -q 'zurückgenommen' "$OUT" && ! has "$HSY" 'bot2'
+t $(( $? == 0 )) "Pflege: Token gehört einem anderen Konto → Recht weg, nichts automatisch neu vergeben"
+synset "d['tokens']['$BTOK']='@ghostbot:gn.example'"
+braum an; has "$HSY" '^      bots: \["@ghostbot:gn\.example"\]$' && ! has "$HSY" 'bots_frueher'; t $(( $? == 0 )) "wieder an → nicht mehr unter „früher“"
+# aus: ein laufendes Synapse verliert das Recht immer sofort
+mkdir -p "$MX_HOME/.raeume.AbCdEf"
+( mx_load; MX_BOTR_ALT=$MX_BOTR; MX_BOTR=""; mx_files ) >/dev/null 2>&1   # früheres „aus“ mitten drin abgebrochen: Datei schon neu, Synapse noch alt
+braum aus; [ "$(neu)" = 1 ] && grep -q "^MX_BOTR=''$" "$MX_CONF" && [ ! -e "$MX_HOME/.raeume.AbCdEf" ]; t $(( $? == 0 )) "aus nach Abbruch: Synapse trotzdem neu gestartet, Reste weg"
+braum an; ACTIVE=0; braum aus; [ "$(neu)" = 1 ]; t $(( $? == 0 )) "aus bei inaktiver Unit, Synapse antwortet noch → neu gestartet"; ACTIVE=1
+braum an
+braum aus; RC=$?
+[ "$RC" = 0 ] && ! has "$HSY" '^      bots: ' && has "$HSY" '^      bots_frueher: \["@ghostbot:gn\.example"\]$' && [ "$(neu)" = 1 ] && grep -q 'Vorhandene Räume bleiben' "$OUT"
+t $(( $? == 0 )) "aus: nur das Recht weg (Räume bleiben Bot-Räume), Neustart"
+braum aus; [ "$(neu)" = 0 ] && grep -q 'Ist schon aus' "$OUT"; t $(( $? == 0 )) "zweites „aus“ → nichts zu tun"
+# Rücknahme, wenn Synapse nicht hochkommt
+cp "$HSY" "$T/hs.vorher"; : > "$T/kaputt"
+( docker() { echo "docker $*" >> "$LOG"; if [[ " $* " == *" restart synapse "* ]] && [ -f "$T/kaputt" ]; then rm "$T/kaputt"; return 1; fi; return 0; }; : > "$OUT"; : > "$LOG"; ARGS=(raeume an); cmd_bot_raeume ) >/dev/null 2>&1; RC=$?
+[ "$RC" != 0 ] && cmp -s "$HSY" "$T/hs.vorher" && [ "$(neu)" = 2 ] && grep -q 'zurückgenommen' "$OUT" && grep -q "^MX_BOTR=''$" "$MX_CONF" && [ -z "$(find "$MX_HOME" -name '.raeume.*')" ]
+t $(( $? == 0 )) "Synapse kommt nicht hoch → homeserver.yaml + Einstellung wie vorher, zweiter Neustart"
+for x in "status zuviel" "vielleicht"; do ( ARGS=(raeume $x); cmd_bot_raeume ) >/dev/null 2>&1; t $(( $? != 0 )) "Aufruf „$x“ → abgelehnt"; done
+( MX_CONF=$T/keine.conf; : > "$OUT"; ARGS=(raeume an); cmd_bot_raeume ) >/dev/null 2>&1; [ $? != 0 ] && grep -q 'nicht eingerichtet' "$OUT"; t $(( $? == 0 )) "ohne GhostChat → nein"
+cp "$T/conf.vor-bot" "$MX_CONF"; cp "$T/syn.vor-bot" "$T/syn.json"; unset GN_BOT_MATRIX_HS GN_BOT_MATRIX_TOKEN GN_BOT_MATRIX_ROOMS; rm -f "$CONF_DIR/bot.env"; ( mx_load; mx_files ) >/dev/null 2>&1; : > "$LOG"
 
 # ---- Not-Aus-Wache
 PANIK=true; : > "$OUT"; mx_wache auto

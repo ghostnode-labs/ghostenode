@@ -149,7 +149,7 @@ function mrg_me_html(array $u, ?string $msg = null, string $wunschDomain = ''): 
         foreach ($zw as $a => $bereit) $o .= '<li>' . $code($a) . ($bereit ? '' : ' <span class="muted">– als Absender noch nicht wählbar (neue Adressen sind nach wenigen Minuten aktiv)</span>') . '</li>';
         $o .= '</ul><p class="muted">' . (mcow_box_state(user_load((int)$u['id'])) === 1
             ? 'Anmeldung im Webmail mit „Mit GhostID anmelden“; beide Adressen sind dort als Absender wählbar.'
-            : 'Empfangen geht schon. Fürs Anmelden im Webmail und zum Senden schaltet dich die Verwaltung frei.') . '</p>';
+            : (in_array(true, $zw, true) || mcow_box((int)$u['id']) ? 'Empfangen geht schon.' : 'Dein Postfach wird gerade eingerichtet (wenige Minuten).') . ' Fürs Anmelden im Webmail und zum Senden schaltet dich die Verwaltung frei.') . '</p>';
         if ($p['host'] !== '') $o .= '<p class="muted">Mail-Programm: Benutzername ' . $code(inbox_user_address($u)) . ' mit einem App-Passwort aus den <a href="' . $e($p['urls']['ui']) . '" rel="noreferrer">Postfach-Einstellungen</a> · IMAP ' . $code($p['host']) . ' Port ' . $code('993') . ' (SSL/TLS) · SMTP Port ' . $code('587') . ' (STARTTLS) oder ' . $code('465') . '.</p>';
         $o .= '</div>';
     }

@@ -142,6 +142,9 @@ ${b}Täglich${z}
   bot               nur den Discord-Bot aktualisieren (Git oder neueste Release-ZIP), neu starten, prüfen
   bot heimserver <Server-ID> [--besitzerin=<Discord-ID>] | status | aus
                     Telegram-/GhostChat-Verwaltung im Bot: nur in diesem Discord-Server und nur für die Besitzerin
+  bot raeume an|aus|status
+                    GhostBot darf im eigenen GhostChat private Räume und Spaces anlegen und dorthin einladen (Tickets, Vorlagen);
+                    nur per Einladung – nie öffentlich, kein Alias, kein Raumverzeichnis. aus: nur das Recht weg, die Räume bleiben
   check             alles prüfen (Dienste, Seiten, PHP-Erweiterungen, Zertifikate)
   bericht           Zustand zum Weitergeben (Versionen, Dienste, letzte Fehler) – ohne Passwörter
   crons             geplante Aufgaben mit letztem Ergebnis
@@ -709,11 +712,13 @@ _ghostnode() {
     elif [ "$prev" = superadmin ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "list add -d" -- "$cur"))
     elif [ "$prev" = bot ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "heimserver" -- "$cur"))
+        COMPREPLY=($(compgen -W "heimserver raeume" -- "$cur"))
     elif [ "$prev" = bot ] && [ "${COMP_WORDS[2]:-}" = heimserver ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "status aus" -- "$cur"))
     elif [ "$prev" = bot ] && [ "${COMP_WORDS[2]:-}" = heimserver ] && [[ "${COMP_WORDS[3]:-}" =~ ^[0-9]+$ ]] && [ "$COMP_CWORD" -eq 4 ]; then
         COMPREPLY=($(compgen -W "--besitzerin=" -- "$cur"))
+    elif [ "$prev" = bot ] && [ "${COMP_WORDS[2]:-}" = raeume ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus wiederherstellen aktivieren" -- "$cur"))
     else
@@ -757,6 +762,7 @@ for a in "$@"; do
            case "$a" in --fqdn=*|--panel=*|--ports=*|--email=*|--datei=*) case "$CMD" in install|update) continue ;; esac ;; esac   # 🎮 Wings-Knoten (Block „gn-wings“, Werte liest wng_opts); sonst wie jede Option: Befehle mit eigener Liste unten (dns --datei=, nextcloud occ …)
            if [ "$CMD" = update ]; then case "$a" in -*) die "Unbekannte Option: $a (Hilfe: --help)" ;; *) continue ;; esac; fi   # update <dienst>|dienste|server (Block „gn-update“ prüft den Namen)
            [ "$CMD" = bot ] && [ "${ARGS[0]:-}" = heimserver ] && continue   # <Server-ID>|status|aus --besitzerin= (Block „gn-bot“)
+           [ "$CMD" = bot ] && [ "${ARGS[0]:-}" = raeume ] && continue      # an|aus|status (Block „gn-matrix“)
            [ "$CMD" = pelican ] && continue
            case "$CMD" in wings|wing|knoten) continue ;; esac   # 🎮 status|update|config|tls|firewall|backup|check|start|stop|restart|logs|remove (Block „gn-wings“)
            [ "$CMD" = sso ] && continue        # status|admin-sync
@@ -1102,6 +1108,10 @@ case "$CMD" in
         if [ "${ARGS[0]:-}" = heimserver ]; then   # nur Einstellung + Neustart, kein Selbst-Update/Code-Abruf
             want bot || die "Der Bot ist auf diesem Server abgeschaltet (--skip=bot / Rolle)."
             cmd_bot_heim; [ "${FAILS:-0}" -eq 0 ] || exit 1
+        elif [ "${ARGS[0]:-}" = raeume ]; then   # Recht des Bot-Kontos in GhostChat (Block „gn-matrix“)
+            want bot || die "Der Bot ist auf diesem Server abgeschaltet (--skip=bot / Rolle)."
+            declare -F cmd_bot_raeume >/dev/null || die "Modul 71-matrix.sh fehlt (ghostnode update)."
+            cmd_bot_raeume; [ "${FAILS:-0}" -eq 0 ] || exit 1
         else
             self_update bot
             want bot || die "Der Bot ist auf diesem Server abgeschaltet (--skip=bot / Rolle)."

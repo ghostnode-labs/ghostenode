@@ -40,6 +40,7 @@ $api = function (string $method, string $url, array $headers, ?string $body) use
     $path = (string)preg_replace('#^.*/api/v1/#', '', $url);
     $in = $body !== null ? json_decode($body, true) : null;
     $ok = fn() => [200, '[{"type":"success","msg":"ok"}]'];
+    $no = fn(string $m) => [200, json_encode([['type' => 'danger', 'msg' => [$m]]])];
     if ($method === 'GET') {
         if ($path === 'get/domain/all') { $o = []; foreach ($mc['domains'] as $d => $max) { $cnt = count(array_filter(array_keys($mc['aliases']), fn($a) => str_ends_with($a, '@' . $d))); $o[] = ['domain_name' => $d, 'max_num_aliases_for_domain' => $max, 'aliases_in_domain' => $cnt]; } return [200, json_encode($o)]; }
         if ($path === 'get/mailbox/all') return [200, $mc['boxes'] ? json_encode(array_values($mc['boxes'])) : '{}'];
@@ -48,9 +49,15 @@ $api = function (string $method, string $url, array $headers, ?string $body) use
     }
     if ($path === 'add/domain') { $mc['domains'][$in['domain']] = $in['aliases']; return $ok(); }
     if ($path === 'edit/domain') { $mc['edits'][] = $in; $mc['domains'][$in['items'][0]] = $in['attr']['aliases']; return $ok(); }
-    if ($path === 'add/mailbox') { $u = $in['local_part'] . '@' . $in['domain']; $mc['boxes'][$u] = ['username' => $u, 'name' => $in['name'], 'active' => (int)$in['active'], 'authsource' => 'mailcow']; return $ok(); }
+    if ($path === 'add/mailbox') { $u = $in['local_part'] . '@' . $in['domain']; if (isset($mc['aliases'][$u])) return $no('is_alias'); if (isset($mc['boxes'][$u])) return $no('object_exists'); $mc['boxes'][$u] = ['username' => $u, 'name' => $in['name'], 'active' => (int)$in['active'], 'authsource' => 'mailcow']; return $ok(); }
     if ($path === 'edit/mailbox') { foreach ($in['items'] as $u) foreach ($in['attr'] as $k => $v) $mc['boxes'][$u][$k] = $v; return $ok(); }
-    if ($path === 'edit/rename-mbox') { $o = $in['attr']['old_local_part'] . '@' . $in['attr']['domain']; $w = $in['attr']['new_local_part'] . '@' . $in['attr']['domain']; $mc['boxes'][$w] = ['username' => $w] + $mc['boxes'][$o]; unset($mc['boxes'][$o]); return $ok(); }
+    if ($path === 'edit/rename-mbox') { $o = $in['attr']['old_local_part'] . '@' . $in['attr']['domain']; $w = $in['attr']['new_local_part'] . '@' . $in['attr']['domain'];
+        if (!empty($mc['klemmt']) || isset($mc['aliases'][$w]) || isset($mc['boxes'][$w]) || !isset($mc['boxes'][$o])) return $no('mailbox_invalid');
+        $mc['boxes'][$w] = ['username' => $w] + $mc['boxes'][$o]; unset($mc['boxes'][$o]);
+        foreach ($mc['aliases'] as $a => $r) if ($r['goto'] === $o) $mc['aliases'][$a]['goto'] = $w;
+        $mc['aliases'][$o] = ['id' => $mc['id']++, 'address' => $o, 'goto' => $w, 'active' => 1, 'sogo_visible' => 1, 'sender_allowed' => 0, 'private_comment' => "Mailbox was renamed from $o to $w"];
+        return $ok(); }
+    if ($path === 'delete/alias') { foreach ($mc['aliases'] as $a => $r) if (in_array($r['id'], $in, true)) unset($mc['aliases'][$a]); return $ok(); }
     if ($path === 'add/alias') { $mc['aliases'][$in['address']] = $in + ['id' => $mc['id']++]; return $ok(); }
     if ($path === 'edit/alias') { foreach ($mc['aliases'] as $a => $r) if (in_array($r['id'], $in['items'], true)) foreach ($in['attr'] as $k => $v) $mc['aliases'][$a][$k] = $v; return $ok(); }
     return $ok();
@@ -165,6 +172,39 @@ $html = mst_html('zweit.example', 'https://example.org');
 t(str_contains($html, 'href="https://example.org/admin.php?signup=1">Konto erstellen</a>') && !str_contains($html, 'Postfach anlegen'), 'Startseite, Registrierung offen: „Konto erstellen“ statt „Postfach anlegen“');
 set_setting('mailcow_all_domains', 'zweit.example,weg.example'); $r = $sync();
 t(!$r['ok'] && str_contains(implode(' ', (array)(mcow_last_sync()['msgs'] ?? [])), 'weg.example') && !preg_grep('/@weg\.example$/', array_keys($mc['aliases'])), 'Domain fehlt in Mailcow: sichtbar gemeldet, sonst läuft es weiter');
+
+// ---------- Alter Name nach 90 Tagen bei einer anderen Person: Post geht nie an die frühere ----------
+set_setting('mailcow_all_domains', 'zweit.example');
+$ren = function (int $id, string $von, string $nach) use ($db, &$now) { $db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute([$nach, $id]); inbox_alias_on_rename($id, $von, $nach, $now); };
+$ziel = function (string $a) use (&$mc) { return isset($mc['boxes'][$a]) ? 'Postfach' : (isset($mc['aliases'][$a]) && (int)$mc['aliases'][$a]['active'] === 1 ? $mc['aliases'][$a]['goto'] : 'aus'); };
+$P1 = auth_create('greta', $PW, $rWeb, 'Greta'); $sync(); $mc['boxes']['greta@example.org']['inhalt'] = 'Post von Greta';
+$ren($P1, 'greta', 'gretel'); $sync();
+t($ziel('greta@example.org') === 'gretel@example.org' && $mc['aliases']['greta@example.org']['private_comment'] === MCOW_MARK, 'umbenannt: von Mailcow angelegte Weiterleitung wird übernommen');
+$P2 = auth_create('greta', $PW, $rWeb, 'Andere Greta'); $sync();
+t(mcow_zweit_for($L($P2), $now) === [] && $ziel('greta@zweit.example') === 'gretel@example.org', 'in der Frist: alte Adresse bleibt bei der früheren Person, die neue sieht sie nicht als eigene');
+$now += 91 * 86400; $mc['klemmt'] = false; $r = $sync();
+t($ziel('greta@example.org') === 'Postfach' && !isset($mc['boxes']['greta@example.org']['inhalt']) && $ziel('greta@zweit.example') === 'greta@example.org' && (string)$one('SELECT address FROM mailcow_box WHERE user_id = ?', [$P2]) === 'greta@example.org'
+    && ($mc['boxes']['gretel@example.org']['inhalt'] ?? '') === 'Post von Greta', 'nach der Frist: neues, leeres Postfach und beide Adressen für die neue Person ' . implode(';', $r['errors']));
+t(mcow_zweit_for($L($P2), $now) === ['greta@zweit.example' => true] && !str_contains(json_encode(mcow_zweit_for($L($P1), $now)), 'greta@'), 'Anzeige und Absender: nur noch die neue Person');
+// Ziel-Postfach lässt sich nicht anlegen (von Hand vergebene Weiterleitung): die zweite Adresse wird still, statt bei der früheren Person zu landen
+$P3 = auth_create('henri', $PW, $rWeb, 'Henri'); $sync(); $ren($P3, 'henri', 'henrik'); $sync();
+$mc['aliases']['henri@example.org']['private_comment'] = 'von Hand übernommen';
+$P4 = auth_create('henri', $PW, $rWeb, 'Anderer Henri'); $now += 91 * 86400; $r = $sync();
+t(!$r['ok'] && $ziel('henri@zweit.example') === 'aus' && isset($mc['aliases']['henri@example.org']) && (int)$mc['aliases']['henri@example.org']['active'] === 1, 'Postfach nicht anlegbar: zweite Adresse aus, von Hand Angelegtes bleibt und wird gemeldet');
+unset($mc['aliases']['henri@example.org']); $sync();
+t($ziel('henri@example.org') === 'Postfach' && $ziel('henri@zweit.example') === 'henri@example.org', 'danach von selbst nachgeholt');
+// hin und zurück umbenannt; Umbenennung hängt
+$P5 = auth_create('jule', $PW, $rWeb, 'Jule'); $sync(); $mc['boxes']['jule@example.org']['inhalt'] = 'Post von Jule';
+$ren($P5, 'jule', 'julia'); $sync(); $ren($P5, 'julia', 'jule'); $r = $sync();
+t($r['ok'] && ($mc['boxes']['jule@example.org']['inhalt'] ?? '') === 'Post von Jule' && !isset($mc['boxes']['julia@example.org']) && $ziel('julia@example.org') === 'jule@example.org', 'zurück zum alten Namen: Postfach wandert mit ' . implode(';', $r['errors']));
+$ren($P5, 'jule', 'juna'); $mc['klemmt'] = true; $sync();
+t($ziel('jule@zweit.example') === 'jule@example.org' && isset($mc['boxes']['jule@example.org']), 'Umbenennung hängt: die eigene Post kommt weiter an');
+$mc['klemmt'] = false; $sync();
+t(($mc['boxes']['juna@example.org']['inhalt'] ?? '') === 'Post von Jule' && $ziel('jule@zweit.example') === 'juna@example.org' && $ziel('juna@zweit.example') === 'juna@example.org', 'nachgeholt');
+$db->prepare('INSERT INTO mailcow_zweit (address, user_id, senden, updated) VALUES (?, ?, 0, ?)')->execute(['weg@zweit.example', 987654, $now]); $sync();
+t((int)$one('SELECT COUNT(*) FROM mailcow_zweit WHERE user_id = 987654') === 0, 'Zeilen gelöschter Konten verschwinden');
+$P6 = auth_create('klara', $PW, $rWeb, 'Klara'); $sync(); ns_konto_sperren($P6);
+t(ns_adresse_gesperrt('klara@zweit.example') && ns_freigeben('klara') && !ns_adresse_gesperrt('klara@zweit.example') && !ns_name_gesperrt('klara'), 'Name freigeben gilt auch für die zweite Domain');
 
 echo "\n" . ($n - $fails) . "/$n bestanden (" . (db_is_mysql() ? 'MySQL' : 'SQLite') . ")\n";
 exit($fails ? 1 : 0);

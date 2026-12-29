@@ -67,9 +67,10 @@ function ns_zahl(): int { $st = site_db()->prepare('SELECT COUNT(*) FROM namens_
 function ns_aufraeumen(): int { $st = site_db()->prepare('DELETE FROM namens_sperre WHERE bis <= ?'); $st->execute([ns_now()]); return $st->rowCount(); }
 /** Einzeln freigeben: Name oder Adresse muss eingegeben werden (gespeichert ist nur die Prüfsumme). Rechte prüft kdl_admin(). → gab es eine Sperre? */
 function ns_freigeben(string $wert): bool {
+    require_once __DIR__ . '/mailcow.php';
     if (ns_norm($wert) === '') return false;
     $h = [ns_hash('name', $wert), ns_hash('mail', $wert)]; $main = mail_domain();
-    if (!str_contains($wert, '@')) { if ($main !== '') $h[] = ns_hash('mail', $wert . '@' . $main); }
+    if (!str_contains($wert, '@')) { foreach (array_filter(array_merge([$main], mcow_all_domains())) as $d) $h[] = ns_hash('mail', $wert . '@' . $d); }
     else $h[] = ns_hash('name', explode('@', $wert, 2)[0]);
     $st = site_db()->prepare('DELETE FROM namens_sperre WHERE h IN (' . implode(', ', array_fill(0, count($h), '?')) . ')'); $st->execute($h);
     return $st->rowCount() > 0;
