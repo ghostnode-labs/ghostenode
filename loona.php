@@ -12,4 +12,4 @@ require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/data/loona/seite.php';
 
 auth_require_setup();
-loona_run();
+loona_run(current_user());
