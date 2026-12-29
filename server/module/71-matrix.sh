@@ -699,7 +699,7 @@ if cmd == "botkonto":   # Kennung zum Bot-Token (whoami) + Kontoart (Admin-Schni
     uid = j.get("user_id")
     if st != 200 or not isinstance(uid, str) or j.get("is_guest"): print(json.dumps({"ok": False, "why": "token"})); sys.exit(0)
     st, d = http(base, "GET", "/_synapse/admin/v2/users/" + q(uid), inp["token"])
-    if st != 200: print(json.dumps({"ok": False, "why": "konto"})); sys.exit(0)
+    if st != 200: print(json.dumps({"ok": False, "why": "konto" if st in (400, 404) else "abfrage"})); sys.exit(0)
     print(json.dumps({"ok": True, "user_id": uid, "admin": d.get("admin") is not False, "aktiv": d.get("deactivated") is False}))
 elif cmd == "register":
     st, j = http(base, "GET", "/_synapse/admin/v1/register")
@@ -2304,7 +2304,8 @@ else: print(d["user_id"], "admin" if d["admin"] else "ok" if d["aktiv"] else "in
     case "$r" in
         '') BOTR_STATE=unklar; BOTR_WHY="GhostChat antwortet nicht auf die Kontoabfrage."; return 1 ;;
         '- token') BOTR_STATE=unklar; BOTR_WHY="GhostChat nimmt das Zugangs-Token des Bots nicht an (abgelaufen, gesperrt oder von einem anderen Server?)."; return 1 ;;
-        -*) BOTR_WHY="Das Konto zum Token ist kein Konto dieses GhostChat-Servers."; return 1 ;;
+        '- konto') BOTR_WHY="Das Konto zum Token ist kein Konto dieses GhostChat-Servers."; return 1 ;;
+        -*) BOTR_STATE=unklar; BOTR_WHY="Die Kontoabfrage von GhostChat ist fehlgeschlagen."; return 1 ;;
     esac
     BOTR_ID=${r%% *}; r=${r##* }
     [[ "$BOTR_ID" =~ ^@[a-z0-9._=/+-]{1,255}:[a-z0-9.-]{1,200}$ ]] && [ "${BOTR_ID#*:}" = "$MX_SERVER_NAME" ] || { BOTR_WHY="Das Konto zum Token ist kein Konto dieses GhostChat-Servers."; return 1; }
@@ -2381,7 +2382,8 @@ mx_botr_status() {
 }
 cmd_bot_raeume() {   # ghostnode bot raeume an|aus|status
     local use="Aufruf: ghostnode bot raeume an|aus|status"
-    [ "${#ARGS[@]}" -le 2 ] || { die "$use"; return 1; }
+    local a
+    for a in "${ARGS[@]:2}"; do case "$a" in --yes|-y) ;; *) die "$use"; return 1 ;; esac; done
     case "${ARGS[1]:-status}" in
         status) mx_botr_status ;;
         an|ein)

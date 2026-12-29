@@ -745,7 +745,7 @@ synset "del d['users']['@ghostbot:fremd.example']; d['tokens']['$BTOK']='@frank:
 synset "d['tokens']['$BTOK']='@gnsystem:gn.example'"; nein 'System-Konto' "an mit dem System-Konto → nein"
 synset "d['tokens']['$BTOK']='@ghostbot:gn.example'"
 : > "$ARGV"
-braum an; RC=$?
+braum an --yes; RC=$?
 is "$RC" 0 "an ok ($(head -c 300 "$OUT"))"
 has "$HSY" '^      bots: \["@ghostbot:gn\.example"\]$' && ! has "$HSY" 'bots_frueher' && has "$HSY" '^      immer: \["@gnsystem:gn\.example"\]$' && [ "$(neu)" = 1 ]
 t $(( $? == 0 )) "an: Gruppe bots in homeserver.yaml (nicht in „immer“), Synapse einmal neu"
@@ -759,7 +759,9 @@ braum status; grep -q 'An: @ghostbot:gn.example darf private Räume' "$OUT" && g
 has "$HSY" '^      bots: \["@ghostbot:gn\.example"\]$' && grep -q 'Bot-Räume: @ghostbot:gn.example darf' "$OUT"; t $(( $? == 0 )) "„ghostnode update“ pflegt das Recht"
 GN_BOT_MATRIX_TOKEN=syt_falsch_1234567890; : > "$OUT"; ( mx_load; mx_botr_pflege ) >/dev/null 2>&1
 has "$HSY" '^      bots: ' && grep -q 'nicht prüfbar' "$OUT"; t $(( $? == 0 )) "Pflege: Konto gerade nicht prüfbar → Recht bleibt, Warnung"
-GN_BOT_MATRIX_TOKEN=$BTOK; synset "d['tokens']['$BTOK']='@bot2:gn.example'"; : > "$OUT"; ( mx_load; mx_botr_pflege ) >/dev/null 2>&1
+GN_BOT_MATRIX_TOKEN=$BTOK; ATOK=$(mx_env_get MX_ADMIN_TOKEN); mx_env_set MX_ADMIN_TOKEN=syt_kaputt_1234567890; : > "$OUT"; ( mx_load; mx_botr_pflege ) >/dev/null 2>&1
+has "$HSY" '^      bots: ' && grep -q 'nicht prüfbar' "$OUT"; t $(( $? == 0 )) "Pflege: Kontoabfrage scheitert (System-Zugang) → Recht bleibt, Warnung"
+mx_env_set MX_ADMIN_TOKEN="$ATOK"; synset "d['tokens']['$BTOK']='@bot2:gn.example'"; : > "$OUT"; ( mx_load; mx_botr_pflege ) >/dev/null 2>&1
 ! has "$HSY" '^      bots: ' && has "$HSY" '^      bots_frueher: \["@ghostbot:gn\.example"\]$' && grep -q 'zurückgenommen' "$OUT" && ! has "$HSY" 'bot2'
 t $(( $? == 0 )) "Pflege: Token gehört einem anderen Konto → Recht weg, nichts automatisch neu vergeben"
 synset "d['tokens']['$BTOK']='@ghostbot:gn.example'"
