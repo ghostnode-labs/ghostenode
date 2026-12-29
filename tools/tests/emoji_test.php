@@ -67,7 +67,7 @@ $netz = $get('__netz', "$tmp/netz.jar")[1];
 t(str_starts_with($netz, '0 ') && str_contains($netz, '127.0.0.1'), 'Testserver ohne Netz (Abrufe scheitern am toten Proxy)');
 
 $pages = ['index.php', 'downloads.php', 'changelog.php', 'Roadmap.php', 'market.php', 'events.php', 'calendar.php', 'countdown.php', 'feed.php', 'hilfe.php', 'doku.php', 'status.php', 'regeln.php', 'search.php?q=a',
-    'furhub.php', 'gamehub.php', 'ghostmovie.php', 'medien.php', 'poster.php', 'tutorials.php', 'showcase.php', 'contests.php', 'collab.php', 'spaces.php', 'creator.php', 'creatorboard.php', 'assets.php', 'avatarbasen.php',
+    'furhub.php', 'gamehub.php', 'pcbau.php', 'ghostmovie.php', 'medien.php', 'poster.php', 'tutorials.php', 'showcase.php', 'contests.php', 'collab.php', 'spaces.php', 'creator.php', 'creatorboard.php', 'assets.php', 'avatarbasen.php',
     'wiki.php', 'api.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'transparenz.php', 'lizenzen.php', 'infrastruktur.php', 'datenschutz.php', 'impressum.php', 'design.php', 'ghostbot.php', 'fdroid.php',
     '1linkseite.php', '2VRchat.php', '3hueter-Zentrale.php', 'd2nexus.php', 'dashboard.php', 'dashboard.php?edit=1', 'me.php', 'me.php?tab=look', 'me.php?tab=age', 'me.php?tab=profile', 'me.php?tab=privacy', 'me.php?tab=notes',
     'postfach.php', 'antrag.php', 'feedback.php', 'moderation.php', 'community.php', 'nexus.php', 'budget.php', 'planer.php', 'upload.php', 'linkcheck.php', 'discord.php', 'socialbot.php', 'nsfw.php', 'g18.php',

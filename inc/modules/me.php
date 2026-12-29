@@ -554,6 +554,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/admindl.php'; if ($v = adl_export($uid)) $out['abgerufene_dateien'] = $v; } catch (Throwable $e) { error_log('me_export (abgerufene_dateien): ' . get_class($e)); }
     try { require_once __DIR__ . '/video_dl.php'; if ($v = vd_export($uid)) $out['video_downloads'] = $v; } catch (Throwable $e) { error_log('me_export (video_downloads): ' . get_class($e)); }
     try { require_once __DIR__ . '/conplan.php'; if ($pl = con_export_user($uid)) $out['ghostplaner'] = $pl; } catch (Throwable $e) { error_log('me_export (ghostplaner): ' . get_class($e)); }   // GhostPlaner: eigene Pläne, Vorlagen, Papierkorb, Kalender-Abo (ohne Prüfsumme)
+    try { require_once __DIR__ . '/pcbau.php'; if ($v = pb_export_user($uid)) $out['ghostbuild'] = $v; } catch (Throwable $e) { error_log('me_export (ghostbuild): ' . get_class($e)); }   // GhostBuild: gespeicherte PC-Setups (ohne Prüfsumme des Teilen-Links)
     try { require_once __DIR__ . '/kofirole.php'; $out['kofi'] = kr_export($uid); } catch (Throwable $e) { /* Ko-fi-Supporter */ }
     try { require_once __DIR__ . '/gsantrag.php'; $out['antraege'] = gsa_export($uid); } catch (Throwable $e) { /* Gameserver-/Speicher-Anträge */ }
     try { require_once __DIR__ . '/mailreg.php'; $out['ghostmail'] = mrg_export($uid); } catch (Throwable $e) { /* GhostMail-Postfächer (nie Passwörter) */ }

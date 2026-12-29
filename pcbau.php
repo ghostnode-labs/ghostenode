@@ -188,7 +188,7 @@ pb_kopf('GhostBuild', '<script src="' . $v('assets/js/pcbau-check.js') . '" defe
 <?= PB_QUELLE ?>
 <section class="pb-druckblatt" id="pb-druckblatt" aria-hidden="true"></section>
 <dialog class="pb-dialog" id="pb-dialog" aria-labelledby="pb-dialog-h">
-    <h2 id="pb-dialog-h"></h2>
+    <h2 id="pb-dialog-h">GhostBuild</h2>
     <div id="pb-dialog-inhalt"></div>
 </dialog>
 <script type="application/json" id="pb-conf"><?= json_encode($conf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>

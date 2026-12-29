@@ -2962,3 +2962,85 @@ Not-Aus: Bilder und Sprachnachrichten sind gerade gesperrt. Ist er vorbei, lade 
 Erneut prüfen	Check again	Vérifier de nouveau	もう一度確認
 Dieses Bild ist für den Browser zu groß – sieh es dir in der App an.	This image is too large for the browser – view it in the app.	Cette image est trop grande pour le navigateur – regarde-la dans l'application.	この画像はブラウザーには大きすぎます。アプリで表示してください。
 Nimm zuerst die Einladung an.	Accept the invitation first.	Accepte d'abord l'invitation.	先に招待を受け入れてください。
+PC-Setup zusammenstellen und prüfen	Build and check a PC setup	Composer et vérifier une configuration PC	PC構成の組み立てと確認
+PC und Arbeitsplatz zusammenstellen – mit Prüfung, ob alles zusammenpasst	Put together PC and desk – with a check that everything fits	Composer PC et poste de travail – avec vérification de compatibilité	PCとデスク周りを組み合わせ、互換性を確認
+PC und Arbeitsplatz zusammenstellen und prüfen, ob alles zusammenpasst. Fehlt eine Angabe, steht dort „unbekannt“ – dann bitte beim Hersteller nachsehen.	Put together your PC and desk and check that everything fits. Missing data shows as “unknown” – please check with the maker then.	Compose ton PC et ton poste de travail et vérifie que tout est compatible. Une donnée manquante s’affiche « inconnu » – vérifie alors chez le fabricant.	PCとデスク周りを組み合わせて互換性を確認します。情報がない項目は「不明」と表示されるので、メーカーで確認してください。
+Bauteile	Components	Composants	パーツ
+Bauteil	Component	Composant	パーツ
+Dazu	Extras	Suppléments	追加パーツ
+Arbeitsplatz	Desk setup	Poste de travail	デスク周り
+Prozessor	Processor	Processeur	CPU
+Mainboard	Motherboard	Carte mère	マザーボード
+Arbeitsspeicher	Memory	Mémoire vive	メモリ
+Grafikkarte	Graphics card	Carte graphique	グラフィックボード
+Netzteil	Power supply	Alimentation	電源
+Gehäuse	Case	Boîtier	ケース
+CPU-Kühler	CPU cooler	Refroidisseur CPU	CPUクーラー
+Gehäuselüfter	Case fans	Ventilateurs de boîtier	ケースファン
+Wärmeleitpaste	Thermal paste	Pâte thermique	グリス
+Soundkarte	Sound card	Carte son	サウンドカード
+Netzwerkkarte	Network card	Carte réseau	ネットワークカード
+Monitor	Monitor	Écran	モニター
+Tastatur	Keyboard	Clavier	キーボード
+Maus	Mouse	Souris	マウス
+Mauspad	Mouse pad	Tapis de souris	マウスパッド
+Mikrofon	Microphone	Microphone	マイク
+Lautsprecher	Speakers	Haut-parleurs	スピーカー
+Stuhl	Chair	Chaise	チェア
+Tisch	Desk	Bureau	デスク
+Beleuchtung	Lighting	Éclairage	照明
+Zubehör	Accessories	Accessoires	アクセサリー
+noch frei	still empty	encore libre	未選択
+Auswahl	Selection	Sélection	選択
+Eigenes Teil eintragen	Add your own part	Ajouter ta propre pièce	パーツを手入力
+Hersteller	Maker	Fabricant	メーカー
+Sockel	Socket	Socket	ソケット
+RAM-Typ	RAM type	Type de RAM	メモリ規格
+Grafikspeicher	Video memory	Mémoire vidéo	ビデオメモリ
+Bauform	Form factor	Format	フォームファクター
+Formfaktor	Form factor	Format	フォームファクター
+Gehäuseart	Case type	Type de boîtier	ケースの種類
+Bauart	Type	Type	方式
+Auflösung	Resolution	Résolution	解像度
+Meiste Kerne	Most cores	Plus de cœurs	コア数順
+Meiste GB	Most GB	Plus de Go	容量順
+Größte	Largest	Les plus grands	大きい順
+Höchste	Tallest	Les plus hauts	高さ順
+Meiste Leistung	Most power	Plus puissantes	出力順
+Platz für Grafikkarte	Room for graphics card	Place pour carte graphique	グラボの最大長順
+Nur mit RGB	Only with RGB	Uniquement avec RGB	RGB対応のみ
+Nur Passendes zeigen	Show compatible only	Afficher seulement le compatible	適合するものだけ表示
+Wählen	Choose	Choisir	選ぶ
+Gewählt	Chosen	Choisi	選択中
+Preis €	Price €	Prix €	価格 €
+Preise suchen:	Search prices:	Chercher les prix :	価格を検索:
+selbst eingetragen	added by you	ajouté par toi	手入力
+Zusammenfassung	Summary	Récapitulatif	まとめ
+Name des Setups	Setup name	Nom de la configuration	構成名
+Gesamtpreis:	Total price:	Prix total :	合計金額:
+Budget (€)	Budget (€)	Budget (€)	予算（€）
+Prüfungen	Checks	Vérifications	チェック
+Passt	Fits	Compatible	適合
+Passt nicht	Does not fit	Incompatible	不適合
+Teilweise unbekannt	Partly unknown	Partiellement inconnu	一部不明
+Verbrauch etwa	Power draw about	Consommation d’environ	消費電力の目安
+Marken-Setup	Brand setup	Configuration par marque	ブランドで揃える
+Bevorzugte Marke	Preferred brand	Marque préférée	優先ブランド
+Setup der Marke vorschlagen	Suggest a setup of this brand	Proposer une configuration de la marque	このブランドで構成を提案
+Mitnehmen	Take it with you	Emporter	持ち出し
+Als JSON	As JSON	En JSON	JSONで保存
+Alles leeren	Clear all	Tout vider	すべて消去
+Meine Setups	My setups	Mes configurations	保存した構成
+Im Konto speichern	Save to account	Enregistrer dans le compte	アカウントに保存
+Als neues Setup speichern	Save as new setup	Enregistrer comme nouvelle configuration	新しい構成として保存
+Zwei vergleichen	Compare two	Comparer deux	2つを比較
+Zum Vergleichen zwei Setups ankreuzen. Ein Teilen-Link zeigt das Setup samt deinen Preisen – ohne deinen Namen.	Tick two setups to compare. A share link shows the setup including your prices – without your name.	Coche deux configurations pour les comparer. Un lien de partage montre la configuration avec tes prix – sans ton nom.	比較するには2つの構成にチェックを入れます。共有リンクには価格も含まれますが、名前は表示されません。
+Teilen-Link (wird nur jetzt angezeigt)	Share link (shown only now)	Lien de partage (affiché seulement maintenant)	共有リンク（今だけ表示）
+Dein Setup wird nur in diesem Browser gespeichert. Mit einem Konto kannst du mehrere Setups speichern, vergleichen und teilen.	Your setup is stored in this browser only. With an account you can save, compare and share several setups.	Ta configuration n’est enregistrée que dans ce navigateur. Avec un compte, tu peux en enregistrer, comparer et partager plusieurs.	構成はこのブラウザにのみ保存されます。アカウントがあれば複数の構成を保存・比較・共有できます。
+Teilen	Share	Partager	共有
+Neuer Link	New link	Nouveau lien	新しいリンク
+Teilen beenden	Stop sharing	Arrêter le partage	共有を停止
+per Link geteilt	shared by link	partagé par lien	リンクで共有中
+Geteiltes Setup, nur zum Ansehen:	Shared setup, view only:	Configuration partagée, lecture seule :	共有された構成（閲覧のみ）:
+Eigenes Setup zusammenstellen	Build your own setup	Composer ta propre configuration	自分の構成を作る
+Teil	Part	Pièce	パーツ名
