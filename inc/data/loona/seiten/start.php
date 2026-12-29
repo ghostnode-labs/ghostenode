@@ -1,7 +1,7 @@
 <?php if (!defined('LOONA_URL')) { http_response_code(404); exit; } ?>
 <section class="lo-held">
     <div>
-        <h1>Hey, ich bin <span>Sylvie.</span> <?php echo loona_emoji('🐾'); ?></h1>
+        <h1>Hi, ich bin <span>Sylvie.</span> <?php echo loona_emoji('🐾'); ?></h1>
         <p class="lo-unter">Furry • VRChat • Gaming • Technik</p>
         <p>Online kennt man mich vor allem als Loona, manche auch als Sylvie. Ich hänge ziemlich viel in VRChat rum, bastle an Servern und gehe gern auf Treffen. Manches davon passiert zu Uhrzeiten, zu denen vernünftige Leute schlafen.</p>
         <p class="lo-leise"><?php echo e(LOONA_UNTERTITEL), ' ', loona_emoji('🐾✨'); ?></p>
