@@ -495,6 +495,8 @@ teil medien_ablage_root_test bash "$HERE/medien_ablage_root_test.sh"
 # ⬇ Video-Downloader (Block „gn-videodl“: Minuten-Timer als Webseiten-Benutzer, yt-dlp auch ohne Bot)
 teil video_dl_root_test bash "$HERE/video_dl_root_test.sh"
 teil medien_box_root_test bash "$HERE/medien_box_root_test.sh"
+echo; echo "--- GhostMedia: Telegram-Medien (eigener Lese-Dienst, Positivliste, Zugang nur beim Dienst-Benutzer)"
+teil tgmedien_root_test bash "$HERE/tgmedien_root_test.sh"
 # internes Postfach (Block „gn-postfach“: Postfix nur lokal, Port 25 nie öffentlich, SASL 0600)
 teil postfach_root_test bash "$HERE/postfach_root_test.sh"
 # 9.7: öffentlicher Mailserver (Block „gn-mail“: kein offenes Relay, postscreen, rspamd/DKIM 0600, Port 25 nur mit „mail an“)

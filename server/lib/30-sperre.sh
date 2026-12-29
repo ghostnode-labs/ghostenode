@@ -27,6 +27,7 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
         motd|anmeldebild) case "$sub" in ''|status|vorschau|preview|test) return 0 ;; esac; return 1 ;;   # 🪧 Anmeldebild: Zustand/Vorschau nur lesen
         videocheck|video-hilfe) case "$sub" in ''|status|test|pruefen|prüfen) return 0 ;; esac; return 1 ;;   # 🎥 Video-Hilfe: Zustand/Selbsttest nur lesen
         loginip|login-ip) case "$sub" in ''|status|test|pruefen|prüfen) return 0 ;; esac; return 1 ;;   # 🔐 Login-IP: Zustand/Selbsttest nur lesen
+        medien-telegram) case "$sub" in ''|status|login|kanaele) return 0 ;; esac; return 1 ;;   # Telegram-Medien: Zustand lesen; login/kanaele warten auf Eingaben und ändern nur eigene Dateien
         konto-dienste) return 0 ;;   # Kontolöschung in den Diensten: eigene Sperre ($KDL_LOCK) – eine lange Löschung hält nie Updates auf
         lockdown) return 0 ;;   # 🚨 Lockdown: eigene Sperre ($LD_LOCK) – im Notfall nie hinter einem laufenden Update warten
         vpn|ghostvpn) case "$sub:${ARGS[1]:-}" in :*|status:*|peer:list|peer:liste|sync:*|abgleich:*|wand:*|notfallcode:*|schutz:*|modus:*) return 0 ;; esac; return 1 ;;   # 🛡 GhostVPN: lesen; sync hat eine eigene Sperre (/run/ghostnode-vpn.lock); wand/notfallcode/schutz ändern nur die Webseite – der Notweg wartet nie auf ein Update

@@ -2420,6 +2420,48 @@ Der Timer `ghostnode-medien-box` liest alle 15 Minuten (oder nach „Jetzt neu e
 höchstens 10 Ebenen und 200 000 Dateien) und erzeugt Vorschauen. Was auf der Box gelöscht wurde, verschwindet beim nächsten vollständigen Einlesen. Zwischenspeicher: `data/medien-box/` (nicht öffentlich, nicht im Backup,
 Obergrenze in der Karte, Vorgabe 2 GB). Stand: `ghostnode medien-box status`. Das Passwort liegt verschlüsselt in der Datenbank (`data/keys/.medien_box_key_*.php`).
 
+## Medien: Telegram-Kanäle des eigenen Kontos (nur lesen, `ghostnode medien-telegram`)
+
+Optional. Zeigt in GhostMedia Bilder und Videos aus **ausgewählten** Kanälen und Gruppen eines eigenen Telegram-Benutzerkontos (kein Bot).
+Grauzone: das Werkzeug ist nur für die Besitzerin; andere brauchen das Einzelrecht „Telegram-Medien“, das nur sie vergibt (Zentrale →
+Benutzer → Einzelne Rechte, mit 2FA). Für alle anderen gibt es weder Menüpunkt noch Hinweis.
+
+**Vorher wissen**
+- Telegram kann Konten sperren oder einschränken, die über eigene Programme benutzt werden – besonders neue Konten, VoIP-Nummern und viele
+  Abrufe. Empfehlung: eine **zweite Nummer** mit eigenem Konto nur dafür, nicht das Hauptkonto.
+- Am Konto die **Zwei-Schritte-Bestätigung** (Telegram-Passwort) einschalten. Die gespeicherte Sitzung ist so viel wert wie ein angemeldetes
+  Gerät: wer den Server als root übernimmt, hat das Konto. Jederzeit beendbar: Telegram → Einstellungen → Geräte.
+- `api_id` und `api_hash` gibt es auf <https://my.telegram.org> → „API development tools“ (mit derselben Nummer anmelden). Die API-Bedingungen
+  von Telegram gelten.
+
+**Einrichten**
+```bash
+sudo ghostnode medien-telegram install    # Benutzer gn-tgmedien, eigenes venv, Telethon fest mit SHA-256, Unix-Socket
+sudo ghostnode medien-telegram login      # fragt api_id, api_hash, Nummer, Code und Telegram-Passwort verdeckt am Terminal ab
+sudo ghostnode medien-telegram kanaele    # Kanäle/Gruppen auflisten und je Eintrag aus | sfw | 18 wählen (neue sind immer aus)
+sudo ghostnode medien-telegram status     # an | aus | abmelden [--lokal] | remove
+```
+Danach erscheint die Quelle in **Medien**: „sfw“-Kanäle in der SFW- und der NSFW-Ansicht, „18“-Kanäle nur in der NSFW-Ansicht hinter dem
+vollen 18+-Tor. Der Minderjährigenschutz-Filter (Kanalname, Beschriftung, Hashtags, Dateiname) gilt immer, auch für die Besitzerin.
+Nach `kanaele` ist kein Neustart nötig.
+
+**Was der Dienst darf**
+- Nur lesen: feste Positivliste der Telegram-Aufrufe. Senden, Beitreten, Verlassen, Reagieren, „als gelesen markieren“ werden nie gesendet.
+- Einzel-Chats, geheime Chats und „Gespeicherte Nachrichten“ sind nicht wählbar. Geschützte Inhalte („Speichern verboten“), Einmal-Ansicht,
+  Bezahl-Inhalte und Sticker werden nicht angezeigt.
+- Höchstens eine Abfrage gleichzeitig, feste Obergrenzen je Minute, Wartezeiten von Telegram werden eingehalten; ohne Aufruf kein Abruf
+  (nach 5 Minuten Ruhe wird die Verbindung getrennt).
+- Keine Kopie auf der Platte (Vorschaubilder höchstens 10 Minuten im Arbeitsspeicher), Antworten `Cache-Control: private, no-store`.
+- Eigener Benutzer, `ProtectSystem=strict`, kein Zugriff auf Webseite, Einstellungen, Datenbank und Sicherungen. Die Webseite erreicht ihn
+  nur über `/run/ghostnode-tgmedien/api.sock` (Gruppe des Webseiten-Benutzers).
+
+**Zugang und Sicherung:** `api_hash` und Sitzung liegen nur unter `/var/lib/ghostnode-tgmedien` (0600, Benutzer `gn-tgmedien`), mit
+`systemd-creds` zusätzlich verschlüsselt. Sie sind **nicht im Backup** – nach einem Umzug oder einer Wiederherstellung neu anmelden
+(`install`, `login`, `kanaele`). Läuft die Sitzung ab, meldet die Galerie das nur den Berechtigten; dann `abmelden --lokal` und neu `login`.
+
+**Grenzen:** Sehr beliebte Dateien, die Telegram über sein CDN ausliefert, lassen sich nicht abspielen. Videos ohne Vorschaubild zeigen einen
+Platzhalter.
+
 ## GhostSearch – eigene Suche (🔎 optional, `ghostnode search`)
 
 SearXNG (fester Commit, `server/module/85-search.sh`) unter `search.<domain>`, nur 127.0.0.1:18190, kein Docker (venv mit festen Prüfsummen).
