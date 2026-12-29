@@ -379,7 +379,7 @@ journalctl() { echo "journalctl $*" >> "$LOG"; }; : > "$LOG"; ( ARGS=(logs --zei
 has "$RSRC" 'if ghc_installed; then \( ghc_install \) \|\| warn'; t $(( $? == 0 )) "ghostnode update nur, wenn eingerichtet, Fehler stoppt nichts"
 has "$RSRC" '^gn_modul_ok 82-code\.sh && \. "\$GN_MOD_DIR/82-code\.sh"' && has "$RSRC" '^    code\) .*cmd_code'; t $(( $? == 0 )) "Modul geladen, Befehl verdrahtet"
 has "$RSRC" 'ghc_check   # ' && has "$RSRC" '\[ "\$CMD" = code \] && continue'; t $(( $? == 0 )) "ghostnode check prüft mit, Optionen durchgereicht"
-has "$RSRC" 'matrix push code links tempo' && has "$RSRC" 'fdroid sylvan zugang install cli help admin-geraet'; t $(( $? == 0 )) "Tab-Vervollständigung"
+has "$RSRC" 'matrix push sky code links tempo' && has "$RSRC" 'fdroid sylvan zugang install cli help admin-geraet'; t $(( $? == 0 )) "Tab-Vervollständigung"
 has "$RSRC" 'mcp privat cloud git code vpn' && has "$RSRC" '"\$\{CODE_HOST:-\}"'; t $(( $? == 0 )) "DNS kennt code.<domain>"
 CMD=code; eval "$(root_func gn_lock_readonly)"
 ARGS=(status); gn_lock_readonly && ARGS=(check) && gn_lock_readonly && ARGS=(logs) && gn_lock_readonly && ARGS=(mirror status) && gn_lock_readonly; t $(( $? == 0 )) "status/check/logs/mirror status ohne globale Sperre"

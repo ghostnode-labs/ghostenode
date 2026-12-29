@@ -365,6 +365,10 @@ $(sa_sources_help)
   links [status|einrichten|update|entfernen]  🔗 GhostLinks: eigene Kurz-Domain (--domain=NAME) – nginx liefert dort nur die Kurzlinks
   gchat [status|einrichten|update|entfernen]  💬 Browser-Chat auf eigener Adresse (dm.<domain>, --host=NAME): nginx liefert dort nur die Chat-Dateien
                     (sonst 404, kein Zugriffsprotokoll); ohne DNS-Eintrag nur ein Hinweis; Schalter getrennt in der Zentrale (Server, Standard aus)
+  sky [status|install|update|check|an|aus|konto …|remove]  🌤 GhostSky: eigener Bluesky-Server (PDS, festes Abbild mit Digest) nur auf
+                    127.0.0.1:18180, nginx https://sky.<domain>; Konten nur hier: „sky konto anlegen|liste|passwort|sperren|entsperren|loeschen NAME“
+                    (NAME.sky.<domain>, DNS: sky und *.sky; eigene Projekt-Namen mit --reserviert); --relay=URL|aus, --appview=URL --appview-did=DID;
+                    „remove“ behält die Daten (außer --daten-loeschen)
   push [status|install|update [--neu]|check|test|remove [--ja]]  🔔 GhostPush: eigener Meldedienst (ntfy, fest geprüfte Version) nur auf 127.0.0.1:18140,
                     nginx https://push.<domain> (--host=NAME), Warnungen an die Besitzerin/RootAdmins aufs Handy; Geräte: Mein Bereich → GhostPush
   code [status|install|check|update|admin [neu]|logs|remove [--daten-loeschen]]  🗃️ GhostCode: eigener Git-Dienst (Forgejo 15 LTS,
@@ -474,7 +478,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo tts search check bann konto-dienste bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box video-dl admindl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push sky code links tempo tts search check bann konto-dienste bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box video-dl admindl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "${COMP_WORDS[2]:-}" = domain ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -572,6 +576,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status einrichten update entfernen" -- "$cur"))
     elif [ "$prev" = push ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update check test remove" -- "$cur"))
+    elif [ "$prev" = sky ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update check an aus konto remove" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = sky ] && [ "$prev" = konto ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "anlegen liste passwort sperren entsperren loeschen" -- "$cur"))
     elif [ "$prev" = search ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install check update logs remove" -- "$cur"))
     elif [ "$prev" = code ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -804,6 +812,7 @@ for a in "$@"; do
            [ "$CMD" = tts ] && continue        # 🔊 status|install|update|check|test|stimmen …|logs|remove --ja --dauerhaft (Block „gn-tts“)
            [ "$CMD" = translate ] && continue  # 🌍 status|install|update|check|test|sprachen …|deepl [entfernen]|logs|remove --ja --dauerhaft (Block „gn-translate“)
            [ "$CMD" = push ] && continue       # 🔔 status|install|update|check|test|remove --ja --host= (Block „gn-push“)
+           [ "$CMD" = sky ] && continue        # 🌤 status|install|update|check|an|aus|konto …|remove --ja --daten-loeschen --reserviert --email-stdin --relay= --appview= (Block „gn-sky“)
            case "$CMD" in medien-ablage|medien-box|video-dl) continue ;; esac   # 🖼 status (Blöcke „gn-medienablage“, „gn-medienbox“)
            [ "$CMD" = admindl ] && continue     # status|schluessel [--stdin|entfernen]|holen|check|remove (Block „gn-admindl“)
            case "$CMD" in motd|anmeldebild|zweitdomain|zweit-domain|altdomain|panel|social|mailbox|mailserver|fw|f-droid|insta|ssh|ssh-key|phpmyadmin|agent2fa) continue ;; esac   # Unterbefehle prüft der jeweilige Block
@@ -956,6 +965,7 @@ gn_modul_ok 86-video-dl.sh && . "$GN_MOD_DIR/86-video-dl.sh"   # gn-videodl (⬇
 gn_modul_ok 87-admindl.sh && . "$GN_MOD_DIR/87-admindl.sh"   # gn-admindl (⬇ geschützte Downloads aus dem privaten Werkzeug-Repo)
 gn_modul_ok 87-tts.sh && . "$GN_MOD_DIR/87-tts.sh"   # gn-tts (🔊 GhostTTS: piper-tts nur 127.0.0.1, für den Vorlese-Übersetzer des Bots)
 gn_modul_ok 89-mailseite.sh && . "$GN_MOD_DIR/89-mailseite.sh"   # gn-mailseite (✉️ Startseite einer zweiten Mail-Domain: ghostnode mailcow domain seite)
+gn_modul_ok 90-sky.sh && . "$GN_MOD_DIR/90-sky.sh"   # gn-sky (🌤 GhostSky: eigener Bluesky-Server unter sky.<domain>)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -1079,6 +1089,7 @@ case "$CMD" in
         if mx_installed; then ( mx_install "${UPD_STAND:-pflege}" ) || warn "GhostChat: Update/Pflege fehlgeschlagen – Details: $0 matrix status"; fi   # 💬 nur Einstellungen/Dienste – den Stand wechselt nur „ghostnode matrix update“
         if dr_installed; then dr_run pxf_install "${UPD_STAND:-pflege}" || warn "Darkroom: Update/Pflege fehlgeschlagen – Details: $0 darkroom status"; fi   # 🔞 nur Einstellungen/Dienste/Tor – Stand wechselt nur „ghostnode darkroom update“
         if push_installed; then ( push_install ) || warn "GhostPush: Update übersprungen/fehlgeschlagen – Details: $0 push status"; fi   # 🔔 nur wenn eingerichtet: feste, geprüfte Version
+        if sky_installed; then ( sky_install ) || warn "GhostSky: Update übersprungen/fehlgeschlagen – Details: $0 sky status"; fi   # 🌤 nur wenn eingerichtet: festes Abbild (Version + Digest), Sicherung vor dem Versionswechsel
         if ghc_installed; then ( ghc_install ) || warn "GhostCode: Update übersprungen/fehlgeschlagen – Details: $0 code status"; fi   # 🗃️ nur wenn eingerichtet: feste, geprüfte Version; ein Fehler stoppt das Gesamtupdate nie
         if glive_installed; then ( glive_install ) || warn "GhostLive: Update übersprungen/fehlgeschlagen – Details: $0 ghostlive status"; fi   # 🔴 nur wenn eingerichtet; Not-Stopp bleibt, ein Fehler stoppt das Gesamtupdate nie
         if search_installed; then ( search_install ) || warn "GhostSearch: Update übersprungen/fehlgeschlagen – Details: $0 search status"; fi   # 🔍 nur wenn eingerichtet: fester Commit, Rückweg auf die vorige Version
@@ -1233,6 +1244,7 @@ case "$CMD" in
     links|ghostlinks) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite ist auf diesem Server abgewählt (--skip=web / Rolle)."; cmd_links ;;   # 🔗 GhostLinks (Block „gn-links“)
     gchat) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite ist auf diesem Server abgewählt (--skip=web / Rolle)."; cmd_gchat ;;   # 💬 Browser-Chat (Block „gn-gchat“)
     push) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_push ;;   # 🔔 GhostPush (Block „gn-push“)
+    sky) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_sky ;;   # 🌤 GhostSky (Block „gn-sky“)
     search) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_search ;;   # 🔍 GhostSearch (Block „gn-search“)
     code) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_code ;;   # 🗃️ GhostCode (Block „gn-code“)
     ghostlive) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_ghostlive ;;   # 🔴 GhostLive (Block „gn-ghostlive“)

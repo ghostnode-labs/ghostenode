@@ -10,7 +10,7 @@
 #   ghostnode update server          NUR Systempakete (apt update + upgrade, unbeaufsichtigt, Hinweis auf Neustart) – keine Dienste, kein Git
 # Namen: feste Liste UPD_DIENSTE (Groß/Klein egal) + Aliase und Ghost-Namen in upd_kanon. Der Agent (Auftrag „update_dienst“) kennt dieselbe
 # Liste als Erlaubt-Liste (ghostnode-agent.py UPD_DIENSTE) – ein Test vergleicht beide.
-UPD_DIENSTE=(webseite bot lavalink nexus-live hyperate mumble pma mastodon pixelfed darkroom matrix nextcloud cryptpad mailcow pelican wings nitter socialapi mcp instagram fdroid sylvan dns zweitdomain webmail postfach freigabe upload videocheck gamehub push code ghostlive translate tts)
+UPD_DIENSTE=(webseite bot lavalink nexus-live hyperate mumble pma mastodon pixelfed darkroom matrix nextcloud cryptpad mailcow pelican wings nitter socialapi mcp instagram fdroid sylvan dns zweitdomain webmail postfach freigabe upload videocheck gamehub push sky code ghostlive translate tts)
 UPD_REBOOT_FILE=${UPD_REBOOT_FILE:-/var/run/reboot-required}
 
 # während „update dienst/dienste“ kein Systempaket anfassen: update/upgrade/autoremove … werden übersprungen (Hinweis), „install“ nur für noch
@@ -65,6 +65,7 @@ upd_kanon() {   # upd_kanon NAME → fester Name (leer = unbekannt); Groß/Klein
         videocheck|video-hilfe) echo videocheck ;;
         gamehub|ghostgames|spiele) echo gamehub ;;
         push|ghostpush|ntfy) echo push ;;
+        sky|ghostsky|pds|bluesky) echo sky ;;
         code|ghostcode|forgejo) echo code ;;
         ghostlive|owncast|stream) echo ghostlive ;;
         translate|ghosttranslate|libretranslate) echo translate ;;
@@ -72,7 +73,7 @@ upd_kanon() {   # upd_kanon NAME → fester Name (leer = unbekannt); Groß/Klein
     esac
 }
 upd_namen() {   # alle Namen für Hilfe + Tab-Vervollständigung (Leerzeichen getrennt): Formen, feste Namen, Ghost-Namen
-    echo "server dienste ${UPD_DIENSTE[*]} ghostbot ghostvoice ghostsocials ghostpictures ghoststrip ghostchat ghostcloud ghostpad ghostmail ghostservers ghostx ghostdrop ghostgames ghostpush ghostcode ghosttranslate ghosttts"
+    echo "server dienste ${UPD_DIENSTE[*]} ghostbot ghostvoice ghostsocials ghostpictures ghoststrip ghostchat ghostcloud ghostpad ghostmail ghostservers ghostx ghostdrop ghostgames ghostpush ghostsky ghostcode ghosttranslate ghosttts"
 }
 upd_ziel_lesen() {   # liest das Ziel aus ARGS → UPD_ZIEL: '' (alles) | server | dienste | fester Dienstname; Unbekanntes → Abbruch mit Liste
     local a n=0 first=''
@@ -119,6 +120,7 @@ upd_installiert() {   # upd_installiert DIENST → 0, wenn dieser Dienst auf die
         webmail) want web && want postfach && declare -F mp_update >/dev/null && upd_fn rcw_on ;;
         postfach) want web && want postfach ;;
         push) upd_fn push_installed ;;
+        sky) upd_fn sky_installed ;;
         code) upd_fn ghc_installed ;;
         ghostlive) upd_fn glive_installed ;;
         translate) want web && upd_fn gtr_installed ;;
@@ -172,6 +174,7 @@ upd_run() {   # upd_run DIENST → führt genau den Update-Teil des Moduls aus (
         videocheck) vchk_auto ;;
         gamehub) gh_auto ;;
         push) ( push_install ) ;;
+        sky) ( sky_install ) ;;
         code) ( ghc_install ) ;;
         ghostlive) ( glive_install ) ;;
         translate) ( gtr_install ) ;;

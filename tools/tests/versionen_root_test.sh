@@ -31,6 +31,7 @@ eval "$(grep -E '^GHC_(VERSION|SHA256_AMD64|SHA256_ARM64|GPG_FPR)=' "$RSRC" | se
 eval "$(grep -E '^GLIVE_(VERSION|SHA256_AMD64|SHA256_ARM64)=' "$RSRC" | sed 's/[[:space:]]*#.*$//')"; GLIVE_BASE_URL=https://github.com/owncast/owncast/releases/download
 glive_installed() { [ -f "$T/glive" ]; }; glive_current() { cat "$T/glive"; }
 GHC_KEY_URL=https://keys.invalid/a; GHC_KEY_URL2=https://keys.invalid/b; ghc_installed() { [ -f "$T/ghc" ]; }; ghc_current() { cat "$T/ghc"; }
+eval "$(grep -E '^SKY_VERSION=' "$RSRC")"; SKY_DIR=$T/sky; sky_installed() { [ -f "$T/sky-image" ]; }; sky_current_image() { cat "$T/sky-image"; }
 eval "$(grep -E '^GTR_VERSION=' "$RSRC")"; GTR_DIR=$T/gtr; gtr_installed() { [ -L "$GTR_DIR/venv" ]; }
 eval "$(grep -E '^GTTS_VERSION=' "$RSRC")"; GTTS_DIR=$T/gtts; gtts_installed() { [ -L "$GTTS_DIR/venv" ]; }
 eval "$(root_block versionen)"
@@ -323,6 +324,13 @@ is "$(ver_installed piper)" "" "Piper: ohne GhostTTS nicht eingerichtet"
 mkdir -p "$GTTS_DIR"; ln -sfn "venv-$GTTS_VERSION-0123abcd" "$GTTS_DIR/venv"; is "$(ver_installed piper)" "$GTTS_VERSION" "Piper: installierte Version"
 reset_run; run_upd piper 1 >/dev/null; [ ! -e "$VER_FILE" ] && has "$OUT" "neue Sperrliste" && ! grep -q "ver_sub" "$LOG"; t $(( $? == 0 )) "Piper: neue Version wird nur gemeldet, nichts geändert"
 rm -rf "$GTTS_DIR"
+# Bluesky-PDS (GhostSky): nur Anzeige (neues Abbild = neuer Digest)
+tags pds v0.4.600 v0.4.7001 v0.4.7002
+fx "https://api.github.com/repos/bluesky-social/pds/releases/tags/v0.4.7002" '{"body":"fixes"}'
+is "$(ver_installed ghostsky)" "" "PDS: ohne GhostSky nicht eingerichtet"
+echo "ghcr.io/bluesky-social/pds:$SKY_VERSION@sha256:$H64" > "$T/sky-image"; is "$(ver_installed ghostsky)" "$SKY_VERSION" "PDS: installierte Version aus der Compose-Zeile"
+reset_run; run_upd ghostsky 1 >/dev/null; [ ! -e "$VER_FILE" ] && has "$OUT" "neuen Abbild-Digest" && ! grep -q "ver_sub" "$LOG"; t $(( $? == 0 )) "PDS: neue Version wird nur gemeldet, nichts geändert"
+rm -f "${T:?}/sky-image"
 # Roundcube: Signatur mit festem Fingerabdruck
 tags roundcubemail 1.7.7 1.7.8 1.8-beta
 fx "https://api.github.com/repos/roundcube/roundcubemail/releases/tags/1.7.8" '{"body":"This is a security update"}'
