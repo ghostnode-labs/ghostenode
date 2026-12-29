@@ -766,7 +766,12 @@ mx_env_set MX_ADMIN_TOKEN="$ATOK"; synset "d['tokens']['$BTOK']='@bot2:gn.exampl
 t $(( $? == 0 )) "Pflege: Token gehört einem anderen Konto → Recht weg, nichts automatisch neu vergeben"
 synset "d['tokens']['$BTOK']='@ghostbot:gn.example'"
 braum an; has "$HSY" '^      bots: \["@ghostbot:gn\.example"\]$' && ! has "$HSY" 'bots_frueher'; t $(( $? == 0 )) "wieder an → nicht mehr unter „früher“"
-# aus
+# aus: ein laufendes Synapse verliert das Recht immer sofort
+mkdir -p "$MX_HOME/.raeume.AbCdEf"
+( mx_load; MX_BOTR_ALT=$MX_BOTR; MX_BOTR=""; mx_files ) >/dev/null 2>&1   # früheres „aus“ mitten drin abgebrochen: Datei schon neu, Synapse noch alt
+braum aus; [ "$(neu)" = 1 ] && grep -q "^MX_BOTR=''$" "$MX_CONF" && [ ! -e "$MX_HOME/.raeume.AbCdEf" ]; t $(( $? == 0 )) "aus nach Abbruch: Synapse trotzdem neu gestartet, Reste weg"
+braum an; ACTIVE=0; braum aus; [ "$(neu)" = 1 ]; t $(( $? == 0 )) "aus bei inaktiver Unit, Synapse antwortet noch → neu gestartet"; ACTIVE=1
+braum an
 braum aus; RC=$?
 [ "$RC" = 0 ] && ! has "$HSY" '^      bots: ' && has "$HSY" '^      bots_frueher: \["@ghostbot:gn\.example"\]$' && [ "$(neu)" = 1 ] && grep -q 'Vorhandene Räume bleiben' "$OUT"
 t $(( $? == 0 )) "aus: nur das Recht weg (Räume bleiben Bot-Räume), Neustart"

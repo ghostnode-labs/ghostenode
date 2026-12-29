@@ -2321,14 +2321,18 @@ else: print(d["user_id"], "admin" if d["admin"] else "ok" if d["aktiv"] else "in
     return 0
 }
 mx_botr_anwenden() {   # mx_botr_anwenden ALT_ID ALT_LISTE (unter $MX_LOCK; MX_BOTR/MX_BOTR_ALT sind schon neu) – Rücknahme, wenn Synapse nicht hochkommt
-    local hs=$MX_DATA/synapse/homeserver.yaml mod=$MX_MOD_DIR/gn_raumrechte.py bak rc=0
+    local hs=$MX_DATA/synapse/homeserver.yaml mod=$MX_MOD_DIR/gn_raumrechte.py bak rc=0 entzug=0
     install -d -m 0700 "$MX_HOME"
+    rm -rf "${MX_HOME:?}"/.raeume.??????   # Reste eines harten Abbruchs (Kopie von homeserver.yaml)
+    [ -z "$1" ] || [ "$1" = "$MX_BOTR" ] || entzug=1   # Konto verliert das Recht: ein laufendes Synapse immer neu starten – auch wenn die Datei schon stimmt
     bak=$(mktemp -d "$MX_HOME/.raeume.XXXXXX") || return 1
     if [ -f "$hs" ]; then cp -p "$hs" "$bak/hs" || { rm -rf "${bak:?}"; return 1; }; fi
     if [ -f "$mod" ]; then cp -p "$mod" "$bak/mod" || { rm -rf "${bak:?}"; return 1; }; fi
     mx_files
-    if [ "${MX_HS_CHANGED:-0}" = 1 ] && [ -f "$MX_COMPOSE_DIR/docker-compose.yml" ] && is_active "$MX_UNIT"; then
-        { mx_log mx_dc restart synapse && mx_healthy; } || rc=1
+    if [ -f "$MX_COMPOSE_DIR/docker-compose.yml" ]; then
+        if { [ "${MX_HS_CHANGED:-0}" = 1 ] || [ "$entzug" = 1 ]; } && is_active "$MX_UNIT" || { [ "$entzug" = 1 ] && MX_WAIT=1 mx_healthy; }; then
+            { mx_log mx_dc restart synapse && mx_healthy; } || rc=1
+        fi
     fi
     if [ "$rc" = 0 ]; then mx_save; else
         warn "Synapse kommt mit der neuen Einstellung nicht hoch – wird zurückgenommen."

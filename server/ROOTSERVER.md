@@ -2051,13 +2051,15 @@ ghostnode bot raeume an|aus|status
 - Das Konto bekommt im Modul `gn_raumrechte` die Gruppe `bots` (nicht „immer“): private, nicht föderierte Räume und Spaces mit
   `join_rules: invite` anlegen und dorthin einladen. `preset: public_chat` nur mit `visibility: private` und `join_rules: invite` in
   `initial_state` (sonst verschlüsselt der Server den Raum); Synapse erzeugt dann die öffentliche Vorgabe gar nicht erst. Jede andere Form wird
-  abgelehnt. Kein Alias, kein Raumverzeichnis, keine Widgets, keine `additional_creators`; der Bot ändert nirgends `join_rules`, Verlauf oder
+  abgelehnt. Kein Alias durch den Bot, kein Raumverzeichnis, keine Widgets, keine `additional_creators` (Menschen können einen
+  Alias auf die Raum-ID legen – beitreten geht trotzdem nur mit Einladung); der Bot ändert nirgends `join_rules`, Verlauf oder
   Gastzugang in Richtung offen. Bot-Räume bleiben auch für Menschen geschlossen (ausgenommen `gnsystem`/Brücken/Server-Admins).
 - **aus**: nur das Recht geht (anlegen; einladen wieder höchstens bis 2 Personen). Die Räume bleiben, Menschen mit Machtstufe nutzen sie weiter,
   sie bleiben geschlossen (`bots_frueher`).
 - Gespeichert in `matrix.conf` (`MX_BOTR`, `MX_BOTR_ALT`); `ghostnode update` pflegt es und nimmt das Recht zurück, wenn das Token zu einem
-  anderen Konto gehört, das Konto Admin/deaktiviert ist oder der Bot keinen Zugang mehr hat (nie automatisch auf ein neues Konto). Synapse wird
-  nur bei Änderung neu gestartet; kommt es nicht hoch, gilt wieder der alte Stand.
+  anderen Konto gehört, das Konto Admin ist oder der Bot keinen Zugang mehr hinterlegt hat (nie automatisch auf ein neues Konto). Lässt sich das Token nicht
+  prüfen (z. B. abgelaufen oder Konto deaktiviert – dann kann es ohnehin nichts mehr), bleibt das Recht mit Warnung stehen. Synapse wird nur bei
+  Änderung neu gestartet, beim Entziehen immer; kommt es nicht hoch, gilt wieder der alte Stand.
 - Nicht zusammen mit `--verschluesselung=alle` (GhostBot verlässt verschlüsselte Räume) oder `MATRIX_ALLOWED_ROOMS` beim Bot (dann legt er nichts an).
 
 ### GhostChat: Standard-Space für alle Konten
