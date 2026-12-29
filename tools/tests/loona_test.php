@@ -99,6 +99,7 @@ t(!$leck, 'nirgends ein Anzeigename der Konten ' . implode(' ', $leck));
 t(!$form, 'Aufbau, Meta, Felder, Links, keine fremden Teile ' . implode(', ', array_unique($form)));
 $g = $alle['grenzen'][1];
 t(str_contains($g, 'Bitte meine Nase in VRChat nicht boopen, drücken oder anderweitig berühren.') && str_contains($g, 'Niesen auslösen und im schlimmsten Fall Nasenbluten') && str_contains($g, 'Phantom Pain') && str_contains($g, 'klaustrophobisch'), 'Grenzen: Regeln mit ihren Begründungen');
+t(str_contains($alle['regeln'][1], '<strong>verboten</strong>') && !str_contains($alle['regeln'][1], 'grundsätzlich erlaubt') && str_contains($alle['regeln'][1], 'id="r-ki">KI-Inhalte'), 'Regeln: KI-Inhalte sind verboten');
 t(str_contains($alle['conventions'][1], '18. August 2027') && str_contains($alle['conventions'][1], 'Midnight at the Lab') && str_contains($alle['conventions'][1], 'CCH Hamburg') && str_contains($alle['conventions'][1], 'geplant'), 'Eurofurence 31 steht als geplant da');
 t(substr_count($alle['kontakt'][1], '>folgt</span>') === 5, 'Kontakt: ohne Links fünfmal „folgt“');
 

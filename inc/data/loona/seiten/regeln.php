@@ -14,15 +14,14 @@
     </nav>
     <section class="lo-zettel sz-xl" id="ki" aria-labelledby="r-ki">
         <h2 id="r-ki">KI-Inhalte</h2>
-        <p>KI-generierte Inhalte sind grundsätzlich erlaubt. <strong>Aber:</strong> KI-Bilder und andere KI-Inhalte müssen immer eindeutig als „KI-generiert“ gekennzeichnet werden, und in Discord gehören sie in einen Spoiler.</p>
-        <p>Nicht erlaubt ist:</p>
+        <p>KI-generierte Bilder, Musik und Videos sind <strong>verboten</strong>. Auch mit Kennzeichnung und auch im Spoiler.</p>
+        <p>Das heißt:</p>
         <ul class="lo-nein">
-            <li>fremde Kunst oder Charaktere unerlaubt für KI zu nutzen</li>
-            <li>verbotene bzw. gezielt nachgeahmte Styles zu imitieren, z. B. aus Anime, Cartoons oder TV-Serien</li>
-            <li>KI-Werke als eigene kreative Arbeit auszugeben</li>
-            <li>KI-Inhalte ohne Kennzeichnung und Spoiler zu posten</li>
+            <li>keine KI-Bilder, keine KI-Musik und keine KI-Videos posten oder teilen</li>
+            <li>fremde Kunst, Fursonas oder Charaktere nie in eine KI laden</li>
+            <li>KI-Werke nicht als eigene Arbeit ausgeben</li>
         </ul>
-        <p>Warum? Weil künstlerische Arbeit Respekt verdient. KI kann die Arbeit anderer Künstler ausnutzen, imitieren oder entwerten, besonders wenn deren Werke oder Charakterdesigns ohne Erlaubnis verwendet werden.</p>
+        <p>Warum? Ich finde KI-Kunst ehrlich gesagt eklig. Künstlerische Arbeit verdient Respekt, und KI nutzt die Werke anderer aus, oft ohne zu fragen. Teilt lieber echte Kunst und nennt dazu, wer sie gemacht hat.</p>
     </section>
     <section class="lo-zettel sz-m" id="nsfw" aria-labelledby="r-nsfw">
         <h2 id="r-nsfw">NSFW</h2>
