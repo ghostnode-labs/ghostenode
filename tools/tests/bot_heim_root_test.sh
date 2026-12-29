@@ -61,7 +61,8 @@ t "$(yes_if grep -q 'nichts freigeschaltet' "$OUT")" "Hinweis: ohne Besitzerin n
 # ---- Vervollständigung
 eval "$(sed -n '/^_ghostnode() {/,/^}/p' "$REPO/server/ghostnode-root.sh")"
 komp() { COMP_WORDS=(ghostnode "$@"); COMP_CWORD=$(($# )); COMPREPLY=(); _ghostnode 2>/dev/null; echo "${COMPREPLY[*]}"; }
-t "$(yes_if test "$(komp bot '')" = heimserver)" "Vervollständigung: bot"
+t "$(yes_if test "$(komp bot '')" = 'heimserver raeume')" "Vervollständigung: bot"
+t "$(yes_if test "$(komp bot raeume '')" = 'status an aus')" "Vervollständigung: raeume"
 t "$(yes_if test "$(komp bot heimserver '')" = 'status aus')" "Vervollständigung: heimserver"
 t "$(yes_if test "$(komp bot heimserver "$GUILD" --b)" = '--besitzerin=')" "Vervollständigung: --besitzerin="
 
