@@ -146,6 +146,9 @@ set_setting('mailcow_all_domains', 'zweit.example'); $sync();
 t((int)$mc['aliases']['annika@zweit.example']['active'] === 1, 'wieder an');
 
 // ---------- Kontolöschung ----------
+require_once __DIR__ . '/../../inc/modules/konto_dienste.php';
+$vor = array_column(kdl_vorschau($UE), 'adressen', 'name')['GhostMail'] ?? [];
+t(in_array('emil@example.org', $vor, true) && in_array('emil@zweit.example', $vor, true), 'Lösch-Seite nennt beide Adressen');
 ns_konto_sperren($UE);
 $db->prepare('DELETE FROM mailcow_zweit WHERE user_id = ?')->execute([$UE]); $db->prepare('DELETE FROM users WHERE id = ?')->execute([$UE]);
 t(ns_adresse_gesperrt('emil@zweit.example') && mrg_address_taken('emil@zweit.example') && auth_username_sperrfrist('emil'), 'gelöscht: Adresse und Name gesperrt');

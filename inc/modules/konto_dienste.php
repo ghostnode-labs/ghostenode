@@ -700,6 +700,10 @@ function kdl_vorschau(int $uid): array {
             if ($d === 'mailcow' && !$adr) continue;   // kein Postfach
             $genutzt = (bool)$adr;
             if ($app !== '') { $q->execute([$uid, setting($app, '')]); $genutzt = (int)$q->fetchColumn() > 0; $q->closeCursor(); }
+            if ($d === 'mailcow') {   // zweite Adressen desselben Postfachs nur nennen (gelöscht werden sie mit dem Postfach)
+                $z = site_db()->prepare('SELECT address FROM mailcow_zweit WHERE user_id = ? ORDER BY address'); $z->execute([$uid]);
+                $adr = array_values(array_unique(array_merge($adr, $z->fetchAll(PDO::FETCH_COLUMN))));
+            }
             $out[] = ['name' => $name, 'text' => $text, 'genutzt' => $genutzt, 'adressen' => $adr];
         } catch (Throwable $e) { error_log('kdl_vorschau ' . $d . ': ' . get_class($e)); $out[] = ['name' => $name, 'text' => $text, 'genutzt' => false, 'adressen' => []]; }
     }
