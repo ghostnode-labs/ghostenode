@@ -222,7 +222,7 @@ mkdb; : > "$BODIES"; : > "$SKY_TTY"; : > "$LOG"; run sky konto passwort alice; t
 PW2=$(sed -n 's/^  Passwort: //p' "$SKY_TTY"); [ -n "$PW2" ] && has "$BODIES" "updateAccountPassword \{\"did\":\"$DID1\",\"password\":\"$PW2\"\}" && ! grep -qF "$PW2" "$LOG" "$OUT" "$T/stdout"; t $(( $? == 0 )) "… neu, nur am Terminal"
 [ "$(zahl $DID1)" = 0000000 ] && [ "$(zahl $DID2)" = 1111111 ]; t $(( $? == 0 )) "passwort meldet alles ab, nur für dieses Konto"
 grep -qxF "alice $DID1 ok" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "… Konto wieder frei"
-has "$OUT" 'noch bis zu 2 Stunden'; t $(( $? == 0 )) "… ehrlich: laufende Zugänge bis 2 Stunden"
+has "$OUT" 'spätestens nach 1 Stunde' && ! has "$OUT" '2 Stunden' && has "$OUT" 'ALLE Konten müssen sich neu anmelden'; t $(( $? == 0 )) "… sagt, was passiert und was noch gilt"
 mkdb; : > "$LOG"; : > "$SKY_TTY"; run sky konto passwort alice --nur-passwort; t $(( $? == 0 )) "--nur-passwort"
 [ "$(zahl $DID1)" = 1111111 ] && ! has "$LOG" 'compose .* stop'; t $(( $? == 0 )) "… ohne Abmelden, Dienst läuft weiter"
 mkdb; : > "$BODIES"; : > "$SKY_TTY"; : > "$LOG"; : > "$OUT"; run sky konto abmelden alice --email=neu@example.net; t $(( $? == 0 )) "abmelden ($(tail -n 2 "$OUT" | tr '\n' ' '))"
@@ -233,6 +233,19 @@ ORDER=$(awk '/updateSubjectStatus/{printf "t "} /compose .* stop$/{printf "s "} 
 [ "$ORDER" = "t s d u p t " ]; t $(( $? == 0 )) "… Reihenfolge sperren, anhalten, löschen, starten, Passwort, entsperren ($ORDER)"
 has "$LOG" 'runuser gn-sky python3 '; t $(( $? == 0 )) "… Datenbank nur als Dienst-Benutzer"
 run sky konto abmelden alice '--email=x"y@example.net'; t $(( $? != 0 )) "Einschleusung über --email abgelehnt"
+mkdb; cp "$E" "$T/env.jwt"; J1=$(sky_env_val PDS_JWT_SECRET); : > "$LOG"; run sky konto abmelden alice; J2=$(sky_env_val PDS_JWT_SECRET)
+[[ "$J2" =~ ^[0-9a-f]{64}$ && "$J1" != "$J2" ]]; t $(( $? == 0 )) "abmelden erneuert den Sitzungsschlüssel"
+cmp -s <(grep -v '^PDS_JWT_SECRET=' "$E") <(grep -v '^PDS_JWT_SECRET=' "$T/env.jwt") && [ "$(stat -c %a "$E")" = 600 ]; t $(( $? == 0 )) "… sonst byte-gleich (Verwaltungs-Passwort, PLC-Schlüssel), 0600"
+! grep -qF -e "$J1" -e "$J2" "$LOG" "$OUT" "$T/stdout"; t $(( $? == 0 )) "… nie in Ausgabe oder Argumenten"
+has "$LOG" 'compose .* up -d --force-recreate'; t $(( $? == 0 )) "… Container neu erzeugt (liest den neuen Schlüssel)"
+JWT=$J2
+mkdb; : > "$BODIES"; : > "$SKY_TTY"; cp "$E" "$T/env.jwt"; ( openssl() { return 1; }; ARGS=(konto abmelden alice); cmd_sky ) > "$T/stdout" 2>&1; t $(( $? != 0 )) "Schlüssel nicht erzeugbar: Abbruch"
+cmp -s "$E" "$T/env.jwt" && grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten" && ! has "$BODIES" '"applied":false' && [ ! -s "$SKY_TTY" ] && [ "$(cat "$T/health")" = up ]; t $(( $? == 0 )) "… sky.env unverändert, Konto gesperrt, Dienst läuft"
+for sig in TERM INT HUP; do
+    mkdb; : > "$LOG"; : > "$BODIES"; echo up > "$T/health"
+    ( sky_revoke_db() { kill -$sig $BASHPID; command sleep 0.2; }; ARGS=(konto abmelden alice); cmd_sky ) > "$T/stdout" 2>&1; t $(( $? != 0 )) "Abbruch ($sig) beim Abmelden"
+    [ "$(cat "$T/health")" = up ] && grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten" && ! has "$BODIES" '"applied":false'; t $(( $? == 0 )) "… Dienst läuft wieder, Konto bleibt gesperrt ($sig)"
+done
 mkdb; sql 'drop table token' >/dev/null; : > "$BODIES"; : > "$SKY_TTY"; run sky konto abmelden alice; t $(( $? != 0 )) "Tabelle fehlt: Abbruch"
 grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten" && ! has "$BODIES" '"applied":false|updateAccountPassword' && [ ! -s "$SKY_TTY" ]; t $(( $? == 0 )) "… Konto bleibt gesperrt, kein Passwort"
 [ "$(sql "select count(*) from app_password where did='$DID1'")" = 1 ] && [ "$(cat "$T/health")" = up ]; t $(( $? == 0 )) "… nichts halb gelöscht, Dienst läuft wieder"
@@ -244,6 +257,7 @@ mkdb; : > "$BODIES"; : > "$SKY_TTY"; FAIL_NSID=updateAccountEmail run sky konto 
 grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten" && ! has "$BODIES" '"applied":false'; t $(( $? == 0 )) "… bleibt gesperrt"
 mkdb; : > "$BODIES"; : > "$SKY_TTY"; run sky konto passwort alice; grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten" && ! has "$BODIES" '"applied":false'; t $(( $? == 0 )) "passwort bei gesperrtem Konto: bleibt gesperrt"
 mkdb; : > "$BODIES"; run sky konto entsperren alice; t $(( $? == 0 )) "entsperren"
+has "$OUT" 'konto abmelden alice --email='; t $(( $? == 0 )) "… weist bei Übernahme auf abmelden hin"
 has "$BODIES" '"applied":false\}' && grep -qxF "alice $DID1 ok" "$CONF_DIR/sky.konten" && [ "$(zahl $DID1)" = 0000000 ]; t $(( $? == 0 )) "… meldet dabei alles ab"
 : > "$BODIES"; run sky konto sperren alice; t $(( $? == 0 )) "sperren"
 has "$BODIES" "\"did\":\"$DID1\"\},\"takedown\":\{\"applied\":true" && grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "… takedown gesetzt"
@@ -266,6 +280,7 @@ grep -q '^bob did.* geloescht$' "$CONF_DIR/sky.konten" && ! has "$N" 'bob.sky' &
 run sky konto anlegen bob; t $(( $? != 0 )) "gelöschter Name wird nicht neu vergeben"
 
 # ---- 9. Backup-Haken
+JWT=$(sky_env_val PDS_JWT_SECRET)   # die Abmeldungen oben haben ihn erneuert
 H=$CONF_DIR/backup.d/sky.sh
 bash -n "$H" && has "$H" 'SKY_BACKUP_FEHLER=1' && ! grep -qF -e "$APW" -e "$PLC" -e "$JWT" "$H"; t $(( $? == 0 )) "Haken: gültig, ohne Geheimnisse"
 mkdir -p "$SKY_DATA/actors/ab/$DID1" "$SKY_DATA/blocks/$DID1"
@@ -293,12 +308,19 @@ has "$OUT" 'zurück auf die vorige'; t $(( $? == 0 )) "… klar gemeldet"
 awk '/docker pull/{p=NR} /compose .* down/{if(!d)d=NR} /compose .* up /{if(!u)u=NR} END{exit !(p && p<d && d<u)}' "$LOG"; t $(( $? == 0 )) "Reihenfolge: laden, anhalten + sichern, starten"
 ls -d "$SKY_DATA"-defekt-* >/dev/null 2>&1 && [ "$(cat "$(ls -d "$SKY_DATA"-defekt-* | head -n 1)/account.sqlite")" = kaputt ] && has "$OUT" 'defekt-'; t $(( $? == 0 )) "… ersetzter Stand aufbewahrt und genannt"
 [ -f "$SKY_DATA-vorher/gelungen" ] && [ -s "$SKY_DATA-vorher/daten.tar" ]; t $(( $? == 0 )) "… Rückfall gelungen markiert"
+has "$N" 'proxy_pass'; t $(( $? == 0 )) "Rückfall gelungen: nginx wieder offen"
+! ls -d "$SKY_DATA"-neu-* >/dev/null 2>&1; t $(( $? == 0 )) "… kein -neu-Ordner übrig"
+grep -qF "$NEWD" "$SKY_DIR/fehlversion"; t $(( $? == 0 )) "gescheiterte Version gemerkt"
+: > "$LOG"; ( SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; : > "$OUT"; ARGS=(update); cmd_sky ) >/dev/null 2>&1; t $(( $? == 0 )) "nächtliches Update überspringt sie"
+grep -qxF "    image: $OLD" "$C" && ! has "$LOG" "$NEWD|compose .* down" && has "$OUT" 'übersprungen.*--erneut'; t $(( $? == 0 )) "… mit Hinweis, ohne Anhalten, altes Abbild"
+run sky status; has "$OUT" 'ersetzter Stand|Ersetzter Stand mit Kontodaten' && has "$OUT" 'übersprungen'; t $(( $? == 0 )) "status nennt -defekt-Ordner und übersprungene Version"
 
 # Rückweg scheitert (tar beim Zurückspielen): nichts löschen, nie weiterstarten
-upd() { ( SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; : > "$OUT"; ARGS=(update); cmd_sky ) >"$T/stdout" 2>&1; }
+upd() { ( SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; : > "$OUT"; ARGS=(update --erneut); cmd_sky ) >"$T/stdout" 2>&1; }   # wie von Hand
 mkdb wichtig
 ( runuser() { local u=$2; shift 3; [[ "$*" == "tar -C "*" -xf -" ]] && return 1; "$@"; }; BAD_IMAGE=$NEWD; upd ); t $(( $? != 0 )) "tar-Fehler beim Rückweg: Fehler"
 [ -s "$SKY_DATA-vorher/daten.tar" ] && [ ! -f "$SKY_DATA-vorher/gelungen" ] && [ -e "$SKY_DATA/account.sqlite" ] && [ -f "$SKY_DATA/blocks/$DID1/cid" ]; t $(( $? == 0 )) "… Sicherung offen, Daten nicht gelöscht"
+! ls -d "$SKY_DATA"-neu-* >/dev/null 2>&1; t $(( $? == 0 )) "… Fehler beim Entpacken: kein -neu-Ordner bleibt liegen"
 ( runuser() { local u=$2; shift 3; [[ "$*" == "tar -C "*" -xf -" ]] && return 1; "$@"; }; : > "$LOG"; upd ); t $(( $? != 0 )) "zweites Update bei offener Sicherung: erst zurückspielen, sonst Abbruch"
 ! has "$LOG" 'docker pull|compose .* up ' && [ -s "$SKY_DATA-vorher/daten.tar" ] && has "$OUT" 'NICHTS überschrieben'; t $(( $? == 0 )) "… nie weitergestartet, nichts überschrieben"
 : > "$LOG"; upd; t $(( $? != 0 )) "drittes Update spielt zurück und hört auf"
@@ -307,8 +329,14 @@ mkdb wichtig
 mkdb mitte
 ( BAD_IMAGE=$NEWD; sky_wait() { exit 130; }; upd ); t $(( $? != 0 )) "Abbruch mittendrin"
 grep -qF "$NEWD" "$C" && [ -s "$SKY_DATA-vorher/daten.tar" ]; t $(( $? == 0 )) "… neue Version halb eingetragen, Sicherung da"
+zu() { has "$N" 'return 503;' && ! has "$N" 'proxy_pass'; }
+zu; t $(( $? == 0 )) "… von außen 503: nichts Neues kann ankommen"
+run sky_nginx an; zu; t $(( $? == 0 )) "… auch ein anderer Aufruf öffnet nicht"
+: > "$BODIES"; run sky konto sperren alice; t $(( $? != 0 )) "Konto-Befehle bei offenem Wechsel abgelehnt"; [ ! -s "$BODIES" ] && has "$OUT" 'Versionswechsel ist offen'; t $(( $? == 0 )) "… ohne Anfrage, mit Hinweis"
+FAILS=0; run sky check; t $(( $? != 0 )) "check meldet den offenen Wechsel"; FAILS=0
 : > "$LOG"; upd; t $(( $? != 0 )) "zweites Update danach: zurückspielen"
 [ "$(sql "select v from merk")" = mitte ] && grep -qxF "    image: $OLD" "$C"; t $(( $? == 0 )) "… alter Stand, nichts verloren"
+has "$N" 'proxy_pass'; t $(( $? == 0 )) "… danach wieder offen"
 # unvollständige Sicherung (tar bricht beim Sichern ab): alte Version läuft weiter, Daten unberührt
 mkdb sicher
 ( tar() { [[ "$*" != *-cf* ]] && { command tar "$@"; return; }; return 1; }; upd ); t $(( $? != 0 )) "tar-Fehler beim Sichern: Abbruch"
@@ -317,8 +345,24 @@ mkdb sicher
 mv "$SKY_DATA/account.sqlite" "$T/db.weg"; : > "$LOG"; run sky update; t $(( $? != 0 )) "Datenbank fehlt trotz Konten: Abbruch"
 ! has "$LOG" 'compose .* up |docker pull' && [ ! -e "$SKY_DATA/account.sqlite" ]; t $(( $? == 0 )) "… nicht gestartet"
 mv "$T/db.weg" "$SKY_DATA/account.sqlite"; mkdb alt
-( SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; : > "$OUT"; ARGS=(update); cmd_sky ) >/dev/null 2>&1; t $(( $? == 0 )) "Versionswechsel gelingt"
-grep -qF "$NEWD" "$C" && [ ! -e "$SKY_DATA-vorher" ]; t $(( $? == 0 )) "… neues Abbild, Sicherung aufgeräumt"
+( SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; : > "$OUT"; ARGS=(update --erneut); cmd_sky ) >/dev/null 2>&1; t $(( $? == 0 )) "Versionswechsel gelingt (--erneut)"
+grep -qF "$NEWD" "$C" && [ ! -e "$SKY_DATA-vorher" ] && [ ! -e "$SKY_DIR/fehlversion" ] && has "$N" 'proxy_pass'; t $(( $? == 0 )) "… neues Abbild, Sicherung aufgeräumt, offen"
+# zurück auf den festen Stand für die folgenden Fälle
+sed -i "s#^    image: .*#    image: $OLD#" "$C"
+# nginx lässt sich nicht schließen: nichts anfassen
+mkdb zuerst; : > "$LOG"; NGINX_BAD=1 upd; t $(( $? != 0 )) "Wartungsseite nicht möglich: Abbruch"
+! has "$LOG" 'compose .* down|compose .* stop' && [ ! -e "$SKY_DATA-vorher/daten.tar" ] && grep -qxF "    image: $OLD" "$C"; t $(( $? == 0 )) "… nichts geändert"
+# Blobs vorher da, jetzt weg: nicht tauschen
+mkdb blob; ( sky_wait() { exit 130; }; upd ); mv "$SKY_DATA/blocks" "$T/blocks.weg"; : > "$LOG"; upd; t $(( $? != 0 )) "Blobs fehlen: Zurückspielen bricht ab"
+[ -s "$SKY_DATA-vorher/daten.tar" ] && [ ! -f "$SKY_DATA-vorher/gelungen" ] && has "$OUT" 'jetzt fehlen' && ! ls -d "$SKY_DATA"-neu-* >/dev/null 2>&1; t $(( $? == 0 )) "… nichts getauscht, Sicherung offen, kein -neu-Ordner"
+mv "$T/blocks.weg" "$SKY_DATA/blocks"; upd; [ "$(sql "select v from merk")" = blob ] && [ -f "$SKY_DATA-vorher/gelungen" ]; t $(( $? == 0 )) "… mit Blobs gelingt es"
+# „aus“ während eines offenen Wechsels, dann „an“: zurückspielen, an und offen
+mkdb spaeter; ( sky_wait() { exit 130; }; upd ); run sky aus; run sky an; [ ! -e "$SKY_DIR/aus" ] && has "$N" 'proxy_pass' && [ "$(sql "select v from merk")" = spaeter ]; t $(( $? == 0 )) "an nach offenem Wechsel: zurückgespielt, an und offen"
+rm -f "${SKY_DIR:?}/fehlversion"
+# alte Sicherung wird erst umbenannt, dann gelöscht
+mkdir -p "$SKY_DATA-vorher"; echo x > "$SKY_DATA-vorher/daten.tar"; : > "$SKY_DATA-vorher/gelungen"
+( rm() { [[ "$*" == *-vorher.alt* && -e "$SKY_DATA-vorher.alt" ]] && exit 9; command rm "$@"; }; sky_snapshot ) >/dev/null 2>&1; [ ! -e "$SKY_DATA-vorher" ] && [ -f "$SKY_DATA-vorher.alt/daten.tar" ]; t $(( $? == 0 )) "alte Sicherung erst umbenannt, dann gelöscht"
+command rm -rf "${SKY_DATA:?}-vorher.alt"
 [ "$(sky_env_val PDS_JWT_SECRET)" = "$JWT" ] && [ "$(sky_env_val PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX)" = "$PLC" ]; t $(( $? == 0 )) "Schlüssel bleiben beim Update"
 cp "$E" "$T/env.ok"; sed -i '/PDS_PLC_ROTATION/d' "$E"; run sky update; t $(( $? != 0 )) "Schlüssel fehlt bei vorhandenen Daten: Abbruch"
 ! has "$E" 'PDS_PLC_ROTATION'; t $(( $? == 0 )) "… nichts neu erzeugt"; cp "$T/env.ok" "$E"
@@ -383,7 +427,7 @@ if [ "$(command id -u)" = 0 ] && command -v runuser >/dev/null && command id nob
         sky_back "$SKY_VORHER/docker-compose.yml" || exit 3
         [ "$(sql 'select v from merk')" = echt ] && [ -f "$SKY_DATA/blocks/b" ] && [ "$(cat "${SKY_DEFEKT:-}/account.sqlite")" = kaputt ] || exit 4
         H=$R/hook.sh; SKY_ENV=$R/env; echo x > "$SKY_ENV"; SKY_KONTEN=$R/konten; sky_hook_text > "$H"
-        W=$R/bk; DW=$R/dw; mkdir -p "$W"; SKY_BACKUP_FEHLER=0; . "$H"; [ "$SKY_BACKUP_FEHLER" = 0 ] && tar -tf "$W/sky-daten.tar" | grep -qx account.sqlite || exit 5
+        W=$R/bk; DW=$R/dw; mkdir -p "$W"; SKY_BACKUP_FEHLER=0; . "$H"; [ "$SKY_BACKUP_FEHLER" = 0 ] && tar -tf "$W/sky-daten.tar" > "$R/liste" && grep -qx account.sqlite "$R/liste" || exit 5   # ohne Pipe: „grep -q“ bräche tar ab
     ) >"$T/r.log" 2>&1; rc=$?
     t $(( rc == 0 )) "Sichern, Rückweg und Backup aus 0700-Ordner (Schritt $rc: $(tail -n 3 "$T/r.log" | tr '\n' ' '))"
     rm -rf "${R:?}"

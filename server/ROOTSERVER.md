@@ -596,7 +596,7 @@ ghostnode sky remove --daten-loeschen      # zusätzlich alles endgültig lösch
 - **Reservierte Namen** (`ghostnode`, `team`, `support`, `official` …) nur mit `--reserviert`. Namen, die auch der PDS sperrt, werden unter einem Übergangsnamen angelegt und dann über die Verwaltung gesetzt. Gelöschte Namen werden nie neu vergeben.
 - **Relay und AppView:** Voreinstellung `https://bsky.network` und `https://api.bsky.app`; ändern mit `ghostnode sky update --relay=URL[,URL]|aus --appview=URL --appview-did=DID`. Namensverzeichnis: `plc.directory`.
 - **Mail** (Passwort vergessen, Bestätigung) über die SMTP-Angaben der Einrichtung; ein Mailserver auf `localhost` ist aus dem Container nicht erreichbar. Ohne Mail läuft der Dienst trotzdem.
-- **Dateien:** `/etc/ghostnode/sky.env` (0600 root: JWT-Geheimnis, Verwaltungs-Passwort, **PLC-Rotationsschlüssel**), `sky.konten` (Kontenliste), `sky.public` (nur Adressen, für die Webseite), `/var/lib/ghostnode-sky/` (Datenbanken, Blobs, je Konto ein Signierschlüssel), `/opt/ghostnode/sky/docker-compose.yml`.
+- **Dateien:** `/etc/ghostnode/sky.env` (0600 root: Sitzungsschlüssel/JWT, Verwaltungs-Passwort, **PLC-Rotationsschlüssel**), `sky.konten` (Kontenliste), `sky.public` (nur Adressen, für die Webseite), `/var/lib/ghostnode-sky/` (Datenbanken, Blobs, je Konto ein Signierschlüssel), `/opt/ghostnode/sky/docker-compose.yml`.
 - **PLC-Rotationsschlüssel – am wichtigsten:** Mit ihm ändert der Server die Kennungen (DIDs) der hier angelegten Konten. Geht er verloren, lassen sich diese Konten nie mehr umziehen oder ändern; wer ihn kennt, kann sie übernehmen. Er wird nie neu erzeugt, solange Daten da sind. Zusätzlich zum Server-Backup an einem sicheren zweiten Ort aufbewahren.
 
 **Backup:** `ghostnode backup` legt `sky-daten.tar` (Datenbanken über die SQLite-Backup-Schnittstelle, Blobs, Kontoschlüssel), `sky.env` und `sky.konten` ins Archiv.
@@ -619,7 +619,9 @@ ghostnode sky check && ghostnode sky konto liste         # anmelden und Beiträg
 
 Nach einer Wiederherstellung aus älterem Stand kann das Relay neue Beiträge übergehen (Folgenummer zu klein) – Vorgehen im PDS-README, „Fixing a Relay desync“.
 
-**Versionswechsel und Rückfall.** Vor einem neuen Abbild sichert das Script Datenbanken und Kontoschlüssel nach `/var/lib/ghostnode-sky-vorher`. Startet die neue Version nicht, wird die Sicherung in einen neuen Ordner entpackt, geprüft und per Umbenennen eingesetzt; der ersetzte Stand bleibt als `/var/lib/ghostnode-sky-defekt-<Zeit>` liegen (nach Prüfung von Hand löschen). Blieb ein Wechsel offen (Abbruch, gescheiterter Rückweg), spielt der nächste `ghostnode sky update` zuerst zurück und hört dann auf – gelingt das nicht, wird nichts gestartet, überschrieben oder gelöscht. Nennt `sky.konten` Konten, fehlt aber die Datenbank, startet das Script nichts.
+**Versionswechsel und Rückfall.** Vor einem neuen Abbild stellt das Script nginx auf 503 und sichert Datenbanken und Kontoschlüssel nach `/var/lib/ghostnode-sky-vorher`; geöffnet wird erst, wenn die neue Version läuft. Startet sie nicht, wird die Sicherung in einen neuen Ordner entpackt, geprüft und per Umbenennen eingesetzt, und die Version wird beim nächsten Update übersprungen (neuer Versuch: `ghostnode sky update --erneut`). Blieb ein Wechsel offen (Abbruch, gescheiterter Rückweg), bleibt nginx auf 503, Konto-Befehle werden abgelehnt und der nächste `ghostnode sky update` spielt zuerst zurück – gelingt das nicht, wird nichts gestartet, überschrieben oder gelöscht.
+
+Der ersetzte Stand bleibt als `/var/lib/ghostnode-sky-defekt-<Zeit>` liegen. **Diese Ordner enthalten Kontodaten** (E-Mail-Adressen, Passwort-Prüfsummen, Schlüssel, Beiträge): nach der Prüfung von Hand löschen; `ghostnode sky status` erinnert daran.
 
 **Konto übernommen:**
 
@@ -627,7 +629,7 @@ Nach einer Wiederherstellung aus älterem Stand kann das Relay neue Beiträge ü
 ghostnode sky konto abmelden NAME --email=ADRESSE   # sperren, alles abmelden (App-Passwörter, Apps, Token), neues Passwort, E-Mail, entsperren
 ```
 
-`konto passwort` und `konto entsperren` melden ebenfalls alles ab (überspringen mit `--nur-passwort` bzw. `--ohne-abmelden`); der Dienst steht dabei kurz. Scheitert ein Schritt, bleibt das Konto gesperrt. Schon ausgestellte Zugänge können noch bis zu 2 Stunden lesen. Danach Handle, Profil, Beiträge und den Eintrag im Namensverzeichnis (`https://plc.directory/<DID>/log`) ansehen.
+`konto passwort` und `konto entsperren` melden ebenfalls alles ab (überspringen mit `--nur-passwort` bzw. `--ohne-abmelden`; bei einer Übernahme reicht `entsperren` nicht – `abmelden --email=` nehmen). Beim Abmelden steht der Dienst kurz und der Sitzungsschlüssel (`PDS_JWT_SECRET`) wird erneuert, damit auch Zugangs-Token sofort ungültig sind: **alle** Konten müssen sich neu anmelden. Verwaltungs-Passwort und PLC-Schlüssel bleiben unverändert. Scheitert ein Schritt, bleibt das Konto gesperrt. An andere Dienste ausgestellte Tokens laufen spätestens nach 1 Stunde ab. Danach Handle, Profil, Beiträge und den Eintrag im Namensverzeichnis (`https://plc.directory/<DID>/log`) ansehen.
 
 ## GhostCode (🗃️ `ghostnode code`, eigener Git-Dienst)
 

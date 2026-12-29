@@ -368,7 +368,7 @@ $(sa_sources_help)
   sky [status|install|update|check|an|aus|konto …|remove]  🌤 GhostSky: eigener Bluesky-Server (PDS, festes Abbild mit Digest) nur auf
                     127.0.0.1:18180, nginx https://sky.<domain>; Konten nur hier: „sky konto anlegen|liste|passwort|abmelden|sperren|entsperren|loeschen NAME“
                     (NAME.sky.<domain>, DNS: sky und *.sky; eigene Projekt-Namen mit --reserviert); --relay=URL|aus, --appview=URL --appview-did=DID;
-                    „remove“ behält die Daten (außer --daten-loeschen)
+                    „remove“ behält die Daten (außer --daten-loeschen); nicht startende Version: „update --erneut“
   push [status|install|update [--neu]|check|test|remove [--ja]]  🔔 GhostPush: eigener Meldedienst (ntfy, fest geprüfte Version) nur auf 127.0.0.1:18140,
                     nginx https://push.<domain> (--host=NAME), Warnungen an die Besitzerin/RootAdmins aufs Handy; Geräte: Mein Bereich → GhostPush
   code [status|install|check|update|admin [neu]|logs|remove [--daten-loeschen]]  🗃️ GhostCode: eigener Git-Dienst (Forgejo 15 LTS,
@@ -812,7 +812,7 @@ for a in "$@"; do
            [ "$CMD" = tts ] && continue        # 🔊 status|install|update|check|test|stimmen …|logs|remove --ja --dauerhaft (Block „gn-tts“)
            [ "$CMD" = translate ] && continue  # 🌍 status|install|update|check|test|sprachen …|deepl [entfernen]|logs|remove --ja --dauerhaft (Block „gn-translate“)
            [ "$CMD" = push ] && continue       # 🔔 status|install|update|check|test|remove --ja --host= (Block „gn-push“)
-           [ "$CMD" = sky ] && continue        # 🌤 status|install|update|check|an|aus|konto …|remove --ja --daten-loeschen --reserviert --email-stdin --email= --nur-passwort --ohne-abmelden --relay= --appview= (Block „gn-sky“)
+           [ "$CMD" = sky ] && continue        # 🌤 status|install|update|check|an|aus|konto …|remove --ja --daten-loeschen --reserviert --erneut --email-stdin --email= --nur-passwort --ohne-abmelden --relay= --appview= (Block „gn-sky“)
            case "$CMD" in medien-ablage|medien-box|video-dl) continue ;; esac   # 🖼 status (Blöcke „gn-medienablage“, „gn-medienbox“)
            [ "$CMD" = admindl ] && continue     # status|schluessel [--stdin|entfernen]|holen|check|remove (Block „gn-admindl“)
            case "$CMD" in motd|anmeldebild|zweitdomain|zweit-domain|altdomain|panel|social|mailbox|mailserver|fw|f-droid|insta|ssh|ssh-key|phpmyadmin|agent2fa) continue ;; esac   # Unterbefehle prüft der jeweilige Block

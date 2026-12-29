@@ -30,7 +30,7 @@ Wenn beim Konto deine E-Mail-Adresse hinterlegt ist, wähle beim Anmelden **Pass
 
 ## Jemand anderes war in deinem Konto
 
-Sag dem Team sofort Bescheid. Es beendet alle Anmeldungen, App-Passwörter und verbundenen Apps, gibt dir ein neues Passwort und setzt deine E-Mail-Adresse neu. Schon ausgestellte Zugänge können noch bis zu 2 Stunden lesen.
+Sag dem Team sofort Bescheid. Es beendet alle Anmeldungen, App-Passwörter und verbundenen Apps, gibt dir ein neues Passwort und setzt deine E-Mail-Adresse neu. Dafür wird der Sitzungsschlüssel des Servers erneuert: alle müssen sich danach neu anmelden. An andere Dienste ausgestellte Tokens laufen spätestens nach 1 Stunde ab.
 
 ## Regeln
 

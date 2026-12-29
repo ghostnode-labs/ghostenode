@@ -19,6 +19,8 @@
 #   Befehl   ghostnode sky [status|install|update|check|an|aus|konto …|remove [--ja] [--daten-loeschen]]
 #            „konto abmelden NAME [--email=…]“ nach einer Übernahme; „passwort“ und „entsperren“ melden ebenfalls alles ab.
 #   Wechsel  Versionswechsel sichert nach $SKY_VORHER; ohne Marke „gelungen“ wird nie weitergestartet, sondern zurückgespielt.
+#            Während des Wechsels (und solange er offen ist) zeigt nginx nur 503 – nichts Neues kann ankommen und später verloren gehen.
+#            Eine Version, die nicht startet, wird gemerkt und übersprungen (von Hand: „ghostnode sky update --erneut“).
 #            install/update: [--relay=URL[,URL]|aus] [--appview=URL --appview-did=DID]
 # Neue Version: https://github.com/bluesky-social/pds lesen (Änderungen an pds.env/compose.yaml!), SKY_VERSION = Versions-Tag (0.4.x),
 # SKY_DIGEST = Digest des Multi-Arch-Index: Token von https://ghcr.io/token?scope=repository:bluesky-social/pds:pull, dann
@@ -123,7 +125,7 @@ sky_secrets() {   # vorhandene Schlüssel behalten; neu nur, solange noch keine 
 }
 sky_env_text() {   # sky_env_text HOST RELAY – Format VAR='wert' (Docker Compose liest einfache Anführungszeichen wörtlich)
     local v
-    echo "# erzeugt von ghostnode-root.sh – GhostSky. GEHEIM (0600 root). Die drei Schlüssel nie ändern oder löschen: ohne sie sind die Konten verloren."
+    echo "# erzeugt von ghostnode-root.sh – GhostSky. GEHEIM (0600 root). Nie von Hand ändern oder löschen: ohne PLC-Rotationsschlüssel sind die Konten verloren. Den Sitzungsschlüssel (JWT) erneuert nur das Script beim Abmelden."
     for v in "PDS_HOSTNAME=$1" "PDS_PORT=3000" "PDS_JWT_SECRET=$SKY_JWT" "PDS_ADMIN_PASSWORD=$SKY_ADMINPW" \
         "PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX=$SKY_PLCKEY" "PDS_DATA_DIRECTORY=/pds" "PDS_BLOBSTORE_DISK_LOCATION=/pds/blocks" \
         "PDS_BLOB_UPLOAD_LIMIT=$((SKY_UPLOAD_MB * 1048576))" "PDS_DID_PLC_URL=https://plc.directory" \
@@ -145,7 +147,7 @@ sky_compose_text() {
 services:
   pds:
     image: $(sky_image)
-    restart: on-failure   # nach einem Neustart des Servers startet nur $SKY_UNIT.service (mit Prüfung), nie Docker von selbst
+    restart: on-failure   # Docker kann nach Absturz/Stromausfall trotzdem selbst starten – Schutz ist die geschlossene nginx-Seite, die Prüfung in $SKY_UNIT.service kommt dazu
     user: '$SKY_UID:$SKY_GID'
     env_file:
       - '$SKY_ENV'
@@ -326,11 +328,12 @@ EOF
     done < <(sky_konto_names)
 }
 sky_nginx() {   # sky_nginx an|aus – vhost schreiben, prüfen, bei Fehler zurücknehmen
-    local f="${SKY_NGINX_DIR:?}/sites-available/${SKY_NAME:?}.conf" l="${SKY_NGINX_DIR:?}/sites-enabled/${SKY_NAME:?}.conf" bak='' why
+    local f="${SKY_NGINX_DIR:?}/sites-available/${SKY_NAME:?}.conf" l="${SKY_NGINX_DIR:?}/sites-enabled/${SKY_NAME:?}.conf" bak='' why art=$1 NGINX_RELOAD_OK=1
+    if [ "$art" = an ] && sky_offen; then warn "GhostSky: Versionswechsel offen – von außen bleibt 503."; art=aus; fi
     command -v nginx >/dev/null || { warn "GhostSky: nginx fehlt – zuerst: ghostnode install"; return 1; }
     install -d -m 0755 "$SKY_NGINX_DIR/sites-available" "$SKY_NGINX_DIR/sites-enabled" "$SKY_ACME" 2>/dev/null || true
     [ -f "$f" ] && { bak="$f.bak"; cp -p "$f" "$bak"; }
-    sky_nginx_conf "$1" > "$f"; ln -sf "$f" "$l"
+    sky_nginx_conf "$art" > "$f"; ln -sf "$f" "$l"
     if ! nginx -t >/dev/null 2>&1; then
         why=$(nginx -t 2>&1 | tail -2 || true)
         if [ -n "$bak" ]; then mv "$bak" "$f"; else rm -f "${l:?}" "${f:?}"; fi
@@ -338,6 +341,7 @@ sky_nginx() {   # sky_nginx an|aus – vhost schreiben, prüfen, bei Fehler zur�
     fi
     [ -z "$bak" ] || rm -f "${bak:?}"
     svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null || { warn "GhostSky: nginx ließ sich nicht neu laden."; return 1; }
+    [ "$NGINX_RELOAD_OK" != 0 ] || return 1
 }
 
 # ---- Backup
@@ -377,10 +381,15 @@ EOF
 
 # ---- Einrichten und Versionswechsel
 sky_offen() { [ -f "$SKY_VORHER/daten.tar" ] && [ ! -f "$SKY_VORHER/gelungen" ]; }   # Versionswechsel ohne „gelungen“ → Sicherung zählt
+sky_hat_blobs() { [ -n "$(find "$1/blocks" -type f -print -quit 2>/dev/null)" ]; }
 sky_snapshot() {   # Dienst steht: Datenbanken + Kontoschlüssel (ohne Blobs, die kommen nur dazu) nach $SKY_VORHER; „daten.tar“ gibt es nur vollständig
     if sky_offen; then return 1; fi   # nie eine offene Sicherung überschreiben
-    rm -rf "${SKY_VORHER:?}"
-    install -d -m 0700 "$SKY_VORHER" && cp "$(sky_compose)" "$SKY_VORHER/docker-compose.yml" \
+    if [ -e "$SKY_VORHER" ]; then   # erst umbenennen, dann löschen: nie eine halb gelöschte Sicherung am alten Platz
+        rm -rf "${SKY_VORHER:?}.alt"; mv -T "$SKY_VORHER" "$SKY_VORHER.alt" || return 1; rm -rf "${SKY_VORHER:?}.alt"
+    fi
+    install -d -m 0700 "$SKY_VORHER" && cp "$(sky_compose)" "$SKY_VORHER/docker-compose.yml" || return 1
+    if sky_hat_blobs "$SKY_DATA"; then : > "$SKY_VORHER/blobs" || return 1; fi
+    true \
         && tar -C "$SKY_DATA" --exclude=./blocks -cf "$SKY_VORHER/daten.tar.neu" . && chmod 600 "$SKY_VORHER/daten.tar.neu" \
         && mv "$SKY_VORHER/daten.tar.neu" "$SKY_VORHER/daten.tar"
 }
@@ -391,34 +400,44 @@ if not os.path.isfile(p) or os.path.islink(p) or os.path.getsize(p) == 0: sys.ex
 c = sqlite3.connect("file:" + p + "?mode=rw", uri=True)
 sys.exit(0 if c.execute("pragma integrity_check").fetchone()[0] == "ok" and c.execute("select count(*) from sqlite_master").fetchone()[0] > 0 else 1)' "$1/account.sqlite" >/dev/null 2>&1
 }
+sky_back_neu() {   # sky_back_neu ORDNER – Sicherung dorthin entpacken, prüfen, Blobs als feste Verweise dazu
+    local neu=$1 quelle
+    sky_as tar -C "$neu" -xf - < "$SKY_VORHER/daten.tar" || return 1
+    sky_db_ok "$neu" || return 1
+    # kein Platz doppelt, der alte Stand bleibt vollständig; nach einem Abbruch aus dem weggelegten Ordner
+    quelle=$SKY_DATA; [ -d "$quelle/blocks" ] || quelle=$(cat "$SKY_VORHER/tausch" 2>/dev/null || echo "$SKY_DATA")
+    if [ -d "$quelle/blocks" ]; then sky_as cp -al "$quelle/blocks" "$neu/blocks" || return 1; fi
+    [ ! -f "$SKY_VORHER/blobs" ] || sky_hat_blobs "$neu" || { warn "GhostSky: vor dem Wechsel gab es Bilder/Videos, jetzt fehlen sie – nicht getauscht."; return 1; }
+}
 sky_back() {   # Sicherung in einen NEUEN Ordner entpacken und prüfen, erst dann per Umbenennen tauschen; der ersetzte Stand bleibt. SKY_DEFEKT=…
-    local alt="$SKY_VORHER/docker-compose.yml" zeit neu quelle
+    local alt="$SKY_VORHER/docker-compose.yml" zeit neu
     SKY_DEFEKT=''
     [ -s "$SKY_VORHER/daten.tar" ] && [ -s "$alt" ] || return 1
     sky_dc down >/dev/null 2>&1 || return 1
     zeit=$(date +%Y%m%d-%H%M%S)-$$-$RANDOM
     neu=$SKY_DATA-neu-$zeit
     install -d -m 0700 "$neu" && chown "$SKY_USER:$SKY_USER" "$neu" 2>/dev/null || return 1
-    sky_as tar -C "$neu" -xf - < "$SKY_VORHER/daten.tar" || return 1
-    sky_db_ok "$neu" || return 1
-    # Blobs als feste Verweise übernehmen (kein Platz doppelt, der alte Stand bleibt vollständig); nach einem Abbruch aus dem weggelegten Ordner
-    quelle=$SKY_DATA; [ -d "$quelle/blocks" ] || quelle=$(cat "$SKY_VORHER/tausch" 2>/dev/null || echo "$SKY_DATA")
-    if [ -d "$quelle/blocks" ]; then sky_as cp -al "$quelle/blocks" "$neu/blocks" || return 1; fi
+    sky_back_neu "$neu" || { rm -rf "${neu:?}"; return 1; }
     if [ -e "$SKY_DATA" ]; then
         SKY_DEFEKT=$SKY_DATA-defekt-$zeit
-        printf '%s\n' "$SKY_DEFEKT" > "$SKY_VORHER/tausch" || return 1
-        mv -T "$SKY_DATA" "$SKY_DEFEKT" || return 1
+        printf '%s\n' "$SKY_DEFEKT" > "$SKY_VORHER/tausch" && mv -T "$SKY_DATA" "$SKY_DEFEKT" || { rm -rf "${neu:?}"; return 1; }
     fi
-    mv -T "$neu" "$SKY_DATA" || return 1
+    mv -T "$neu" "$SKY_DATA" || { rm -rf "${neu:?}"; return 1; }
     cp "$alt" "$(sky_compose)" || return 1
     sky_dc up -d --remove-orphans >/dev/null 2>&1 || true
     sky_wait || return 1
     : > "$SKY_VORHER/gelungen"
 }
+sky_reopen() {   # nach gelungenem Zurückspielen (Marke gesetzt): Dienst gilt wieder als an, nginx öffnen
+    rm -f "${SKY_DIR:?}/aus"
+    svc enable "$SKY_UNIT" || true
+    sky_nginx an || warn "GhostSky: nginx nicht geöffnet – ghostnode sky update"
+}
 sky_recover() {   # offener Versionswechsel (Abbruch oder gescheiterter Rückweg): zuerst zurückspielen, nie einfach weitermachen
     sky_offen || return 0
     warn "GhostSky: ein Versionswechsel wurde nicht abgeschlossen – die Sicherung unter $SKY_VORHER wird zurückgespielt."
     sky_back || die "GhostSky: Zurückspielen nicht möglich. NICHTS überschrieben oder gelöscht: Sicherung unter $SKY_VORHER, Daten unter $SKY_DATA${SKY_DEFEKT:+, ersetzter Stand unter $SKY_DEFEKT} – siehe ROOTSERVER.md."
+    sky_reopen
     die "GhostSky: Stand vor dem Versionswechsel zurückgespielt und läuft wieder${SKY_DEFEKT:+ (ersetzter Stand aufbewahrt: $SKY_DEFEKT)}. Für die neue Version erneut ausführen."
 }
 sky_preflight() {
@@ -432,7 +451,7 @@ sky_preflight() {
     [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -ge 5242880 ] || die "Zu wenig freier Platz für GhostSky (mindestens 5 GB)."
 }
 sky_install() {   # „install“ und „update“ (auch aus „ghostnode update“, nur wenn eingerichtet) – wiederholbar
-    local host relay old='' oldf='' first=1 n
+    local host relay old='' oldf='' first=1 n a erneut=0 rest
     sky_installed && first=0
     if sky_off && [ "${SKY_AN:-0}" != 1 ]; then warn "GhostSky ist abgeschaltet – nichts geändert. Einschalten (mit Update): ghostnode sky an"; return 0; fi
     step "🌤 GhostSky – $(sky_host)"
@@ -440,6 +459,13 @@ sky_install() {   # „install“ und „update“ (auch aus „ghostnode update
     if sky_offen; then sky_ids; sky_recover; fi
     if [ -n "$(sky_konto_alle)" ] && [ ! -f "$SKY_DATA/account.sqlite" ]; then
         die "GhostSky: die Kontenliste nennt Konten, aber $SKY_DATA/account.sqlite fehlt – NICHT gestartet (sonst entstünde eine leere Datenbank). Daten aus Sicherung bzw. Backup zurückholen (ROOTSERVER.md)."
+    fi
+    old=$(sky_current_image)
+    for a in "${ARGS[@]}"; do [ "$a" = --erneut ] && erneut=1; done
+    if [ "$erneut" = 0 ] && [ -n "$old" ] && [ "$old" != "$(sky_image)" ] && [ "$(cat "$SKY_DIR/fehlversion" 2>/dev/null)" = "$(sky_image)" ]; then
+        warn "GhostSky: Version $SKY_VERSION ist zuletzt nicht gestartet – übersprungen, die bisherige läuft weiter. Neuer Versuch: ghostnode sky update --erneut"
+        rest=${old%@*}
+        local SKY_DIGEST=${old##*@} SKY_VERSION=${rest##*:}   # alles Weitere mit dem bisherigen Abbild
     fi
     host=$(sky_host)
     relay=$(sky_relay) || return 1
@@ -451,13 +477,14 @@ sky_install() {   # „install“ und „update“ (auch aus „ghostnode update
     install -d -m 0750 "$SKY_DIR" "$CONF_DIR" "$CONF_DIR/backup.d"
     # -R: nach einer Wiederherstellung gehören die Dateien noch root (chown -R folgt Verknüpfungen nicht)
     install -d -m 0700 "$SKY_DATA"; chown -R "$SKY_USER:$SKY_USER" "$SKY_DATA" 2>/dev/null || true
-    old=$(sky_current_image)
     # neues Abbild zuerst holen: scheitert das, bleibt alles wie es ist
     docker pull -q "$(sky_image)" >/dev/null 2>&1 || die "PDS-Abbild $SKY_VERSION ließ sich nicht laden – nichts geändert."
     if [ -n "$old" ] && [ "$old" != "$(sky_image)" ] && [ -f "$SKY_DATA/account.sqlite" ]; then
         step "GhostSky: Versionswechsel – zuerst sichern"
-        sky_dc down >/dev/null 2>&1 || die "GhostSky ließ sich nicht anhalten – nichts geändert."
-        sky_snapshot || { sky_dc up -d >/dev/null 2>&1 || true; die "GhostSky: Sicherung vor dem Versionswechsel nicht möglich – alte Version läuft weiter."; }
+        # zuerst von außen zu: was die neue Version annimmt, ginge beim Zurückspielen verloren
+        sky_nginx aus || { sky_nginx an || true; die "GhostSky: nginx ließ sich nicht auf Wartung stellen – nichts geändert."; }
+        sky_dc down >/dev/null 2>&1 || { sky_nginx an || true; die "GhostSky ließ sich nicht anhalten – nichts geändert."; }
+        sky_snapshot || { sky_dc up -d >/dev/null 2>&1 || true; sky_nginx an || true; die "GhostSky: Sicherung vor dem Versionswechsel nicht möglich – alte Version läuft weiter."; }
         oldf=$SKY_VORHER/docker-compose.yml
     fi
     local envtext
@@ -472,7 +499,8 @@ sky_install() {   # „install“ und „update“ (auch aus „ghostnode update
     sky_dc up -d --remove-orphans >/dev/null 2>&1 || true   # übernimmt neue Einstellungen bzw. neues Abbild (sky_wait prüft)
     if ! sky_wait; then
         if [ -n "$oldf" ]; then
-            sky_back && die "GhostSky: Version $SKY_VERSION startet nicht – zurück auf die vorige samt Datenstand (ersetzter Stand aufbewahrt: ${SKY_DEFEKT:-–}; docker compose -p $SKY_PROJECT logs)."
+            printf '%s\n' "$(sky_image)" > "$SKY_DIR/fehlversion"
+            sky_back && { sky_reopen; die "GhostSky: Version $SKY_VERSION startet nicht – zurück auf die vorige samt Datenstand (ersetzter Stand aufbewahrt: ${SKY_DEFEKT:-–}; docker compose -p $SKY_PROJECT logs). Sie wird beim nächsten Update übersprungen (von Hand: ghostnode sky update --erneut)."; }
             die "GhostSky startet nicht, und der Rückweg ist gescheitert – nichts gelöscht: Sicherung unter $SKY_VORHER${SKY_DEFEKT:+, ersetzter Stand unter $SKY_DEFEKT} (ROOTSERVER.md)."
         fi
         die "GhostSky antwortet nicht auf 127.0.0.1:$SKY_PORT – docker compose -p $SKY_PROJECT -f $(sky_compose) logs"
@@ -480,6 +508,7 @@ sky_install() {   # „install“ und „update“ (auch aus „ghostnode update
     if [ -d "$SKY_VORHER" ]; then   # erst markieren, dann in einem Schritt wegräumen (ein Abbruch spielt nie den alten Stand über neue Daten)
         : > "$SKY_VORHER/gelungen"; rm -rf "${SKY_VORHER:?}.alt"; mv -T "$SKY_VORHER" "$SKY_VORHER.alt" && rm -rf "${SKY_VORHER:?}.alt"
     fi
+    [ "$(cat "$SKY_DIR/fehlversion" 2>/dev/null)" != "$(sky_image)" ] || rm -f "${SKY_DIR:?}/fehlversion"
     ok "läuft auf 127.0.0.1:$SKY_PORT (von außen nur über nginx)"
     sky_hook_text | sky_write "$SKY_HOOK" 0640 root:root
     rm -f "${SKY_DIR:?}/aus"
@@ -503,6 +532,7 @@ sky_install() {   # „install“ und „update“ (auch aus „ghostnode update
 sky_need_running() {
     sky_installed || die "GhostSky ist nicht eingerichtet – zuerst: ghostnode sky install"
     if sky_off; then die "GhostSky ist abgeschaltet – zuerst: ghostnode sky an"; fi
+    if sky_offen; then die "GhostSky: ein Versionswechsel ist offen – zuerst: ghostnode sky update"; fi
     sky_health || die "GhostSky antwortet nicht – ghostnode sky status"
 }
 sky_need_tty() {
@@ -624,13 +654,29 @@ for t in tables:
     c.execute("delete from " + t + " where did = ?", (did,))
 c.execute("commit")' "$SKY_DATA/account.sqlite" "$SKY_DID"
 }
-sky_revoke() {   # Dienst anhalten, abmelden, Dienst starten → 0 nur, wenn beides geklappt hat
-    local rc=0
+sky_rotate_jwt() {   # neuer Sitzungsschlüssel in sky.env; alle anderen Zeilen (Verwaltungs-Passwort, PLC-Schlüssel) bleiben byte-gleich
+    local alt neu pw plc inhalt
+    alt=$(sky_env_val PDS_JWT_SECRET); pw=$(sky_env_val PDS_ADMIN_PASSWORD); plc=$(sky_env_val PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX)
+    [ -n "$pw" ] && [ -n "$plc" ] && [ "$(grep -c '^PDS_JWT_SECRET=' "$SKY_ENV")" = 1 ] || return 1
+    neu=$(openssl rand -hex 32 2>/dev/null || true)
+    [[ "$neu" =~ ^[0-9a-f]{64}$ ]] && [ "$neu" != "$alt" ] || return 1
+    inhalt=$(GN_SKY_JWT=$neu awk 'index($0, "PDS_JWT_SECRET=") == 1 { printf "PDS_JWT_SECRET=\047%s\047\n", ENVIRON["GN_SKY_JWT"]; next } { print }' "$SKY_ENV") || return 1
+    [ "$(grep -v '^PDS_JWT_SECRET=' <<<"$inhalt")" = "$(grep -v '^PDS_JWT_SECRET=' "$SKY_ENV")" ] || return 1
+    printf '%s\n' "$inhalt" | sky_write "$SKY_ENV" 0600 root:root || return 1
+    [ "$(sky_env_val PDS_JWT_SECRET)" = "$neu" ] && [ "$(sky_env_val PDS_ADMIN_PASSWORD)" = "$pw" ] && [ "$(sky_env_val PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX)" = "$plc" ]
+}
+sky_weiter() { sky_dc up -d --force-recreate --remove-orphans >/dev/null 2>&1 || true; }   # neu erzeugen: nur so liest der Container den neuen Schlüssel
+sky_revoke() {   # Dienst anhalten, abmelden, Sitzungsschlüssel erneuern, Dienst starten → 0 nur, wenn alles geklappt hat
+    local rc=0 vorher
     [[ "$SKY_DID" =~ ^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$ ]] || return 1
-    sky_dc stop >/dev/null 2>&1 || return 1
-    sky_revoke_db || rc=1
-    sky_dc up -d --remove-orphans >/dev/null 2>&1 || true
-    sky_wait || { warn "GhostSky läuft nach dem Abmelden nicht wieder – ghostnode sky update"; rc=1; }
+    vorher=$(trap -p INT TERM HUP)
+    trap 'sky_weiter; warn "Abgebrochen – der Dienst läuft wieder, das Konto bleibt GESPERRT."; exit 130' INT TERM HUP   # nie mit angehaltenem Dienst enden
+    if sky_dc stop >/dev/null 2>&1; then
+        sky_revoke_db && sky_rotate_jwt || rc=1
+        sky_weiter
+        sky_wait || { warn "GhostSky läuft nach dem Abmelden nicht wieder – ghostnode sky update"; rc=1; }
+    else rc=1; sky_weiter; fi
+    trap - INT TERM HUP; eval "$vorher"
     return $rc
 }
 sky_new_password() {   # sky_new_password KENNUNG – neues Passwort, einmal ans Terminal
@@ -640,7 +686,8 @@ sky_new_password() {   # sky_new_password KENNUNG – neues Passwort, einmal ans
     [ "$SKY_CODE" = 200 ] || return 1
     sky_show_password "$(sky_handle "$1")" "$pw"
 }
-SKY_NACHLAUF="Bereits ausgestellte Zugänge können noch bis zu 2 Stunden lesen (und je nach Weg schreiben)."
+SKY_NACHLAUF="An andere Dienste ausgestellte Tokens laufen spätestens nach 1 Stunde ab."
+sky_hinweis_uebernahme() { warn "Falls das Konto übernommen war, reicht Entsperren nicht (Passwort und E-Mail sind unverändert): ghostnode sky konto abmelden $1 --email=ADRESSE"; }
 sky_konto_zugang() {   # sky_konto_zugang abmelden|passwort|entsperren KENNUNG
     local art=$1 name=$2 mail='' nur=0 ohne=0 a war=$SKY_STATUS bleibt
     for a in "${ARGS[@]}"; do
@@ -655,8 +702,9 @@ sky_konto_zugang() {   # sky_konto_zugang abmelden|passwort|entsperren KENNUNG
     fi
     if [ "$art" = entsperren ] && [ "$ohne" = 1 ]; then
         sky_takedown "$name" false || die "Nicht geändert ($(sky_fehler))."
-        ok "$(sky_handle "$name") entsperrt (ohne Abmelden)"; sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update"; return 0
+        ok "$(sky_handle "$name") entsperrt (ohne Abmelden)"; sky_hinweis_uebernahme "$name"; sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update"; return 0
     fi
+    warn "Der Sitzungsschlüssel des Servers wird erneuert, der Dienst startet kurz neu: ALLE Konten müssen sich neu anmelden."
     bleibt="$(sky_handle "$name") bleibt GESPERRT. Erneut: ghostnode sky konto $art $name"
     sky_takedown "$name" true || die "Sperren nicht möglich ($(sky_fehler)) – nichts geändert."
     sky_revoke || die "Abmelden nicht möglich – $bleibt"
@@ -674,6 +722,7 @@ sky_konto_zugang() {   # sky_konto_zugang abmelden|passwort|entsperren KENNUNG
         ok "$(sky_handle "$name"): alle Anmeldungen, App-Passwörter und verbundenen Apps beendet, Konto ist frei"
     fi
     warn "$SKY_NACHLAUF"
+    [ "$art" != entsperren ] || sky_hinweis_uebernahme "$name"
     [ "$art" != abmelden ] || echo "  Bitte prüfen: Handle, Profil und Beiträge; bei Verdacht auf einen Eingriff ins Namensverzeichnis: https://plc.directory/$SKY_DID/log"
     sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update"
 }
@@ -694,7 +743,7 @@ sky_konto() {   # ghostnode sky konto anlegen|liste|passwort|abmelden|sperren|en
         passwort|abmelden|entsperren) sky_konto_zugang "$sub" "$name" ;;
         sperren)
             sky_takedown "$name" true || die "Nicht geändert ($(sky_fehler))."
-            ok "$(sky_handle "$name") gesperrt (keine Anmeldung, Beiträge hier nicht mehr abrufbar)"; warn "$SKY_NACHLAUF"
+            ok "$(sky_handle "$name") gesperrt (keine Anmeldung, Beiträge hier nicht mehr abrufbar)"; warn "Sitzungen sofort beenden: ghostnode sky konto abmelden $name. $SKY_NACHLAUF"
             sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update" ;;
         loeschen|löschen)
             for a in "${ARGS[@]}"; do [ "$a" = --ja ] && ja=1; done
@@ -715,7 +764,7 @@ sky_konto() {   # ghostnode sky konto anlegen|liste|passwort|abmelden|sperren|en
 
 # ---- Zustand, Prüfung, an/aus, entfernen
 sky_status() {
-    local host r
+    local host r r2
     step "🌤 GhostSky"
     sky_installed || { warn "nicht eingerichtet – ghostnode sky install"; return 0; }
     host=$(sky_host); r=$(sky_env_val PDS_CRAWLERS)
@@ -725,6 +774,11 @@ sky_status() {
     sky_health && ok "antwortet auf 127.0.0.1:$SKY_PORT" || warn "antwortet nicht – docker compose -p $SKY_PROJECT -f $(sky_compose) logs"
     sky_has_cert "$host" && ok "Zertifikat vorhanden" || warn "kein Zertifikat für $host – ghostnode sky update"
     [ -f "$SKY_NGINX_DIR/sites-enabled/$SKY_NAME.conf" ] && ok "nginx-Block aktiv" || warn "nginx-Block fehlt – ghostnode sky update"
+    if sky_offen; then warn "Versionswechsel offen (von außen 503) – ghostnode sky update"; fi
+    [ ! -f "$SKY_DIR/fehlversion" ] || warn "Eine neue Version ist nicht gestartet und wird übersprungen – neuer Versuch: ghostnode sky update --erneut"
+    for r2 in "$SKY_DATA"-defekt-*; do
+        [ ! -d "$r2" ] || warn "Ersetzter Stand mit Kontodaten: $r2 – prüfen und dann löschen."
+    done
     echo "  Konten: $(sky_konto_alle | wc -l | tr -d ' ') · Relay: ${r:-keines} · AppView: $(sky_env_val PDS_BSKY_APP_VIEW_URL)"
     echo "  Mailversand: $([ -n "$(sky_env_val PDS_EMAIL_SMTP_URL)" ] && echo an || echo aus)"
 }
@@ -733,6 +787,7 @@ sky_check() {   # Sicherheits-Selbsttest (nur lesen; die Sperren antwortet nginx
     sky_installed || return 0
     sky_off && return 0
     local host; host=$(sky_host)
+    if sky_offen; then fail "GhostSky: Versionswechsel offen – ghostnode sky update"; return 0; fi
     sky_health && ok "GhostSky: antwortet" || { fail "GhostSky: antwortet nicht – ghostnode sky status"; return 0; }
     sky_has_cert "$host" || return 0
     local p offen=''
@@ -775,7 +830,7 @@ sky_remove() {   # Dienst, nginx weg; Daten + Schlüssel + Kontenliste (und dami
     step "🌤 GhostSky entfernen"
     systemctl disable --now "$SKY_UNIT" >/dev/null 2>&1 || true
     [ ! -f "$(sky_compose)" ] || sky_dc down --remove-orphans >/dev/null 2>&1 || warn "Container nicht sauber gestoppt – docker ps prüfen."
-    rm -f "${SKY_UNIT_DIR:?}/${SKY_UNIT:?}.service" "${SKY_DIR:?}/docker-compose.yml" "${SKY_DIR:?}/aus" "${SKY_PUBLIC:?}"
+    rm -f "${SKY_UNIT_DIR:?}/${SKY_UNIT:?}.service" "${SKY_DIR:?}/docker-compose.yml" "${SKY_DIR:?}/aus" "${SKY_DIR:?}/fehlversion" "${SKY_PUBLIC:?}"
     rmdir "$SKY_DIR" 2>/dev/null || true
     systemctl daemon-reload 2>/dev/null || true
     rm -f "${SKY_NGINX_DIR:?}/sites-enabled/${SKY_NAME:?}.conf" "${SKY_NGINX_DIR:?}/sites-available/${SKY_NAME:?}.conf"
@@ -794,7 +849,7 @@ cmd_sky() {   # ghostnode sky …
     local pos=() a use="Aufruf: ghostnode sky [status|install|update|check|an|aus|konto anlegen|liste|passwort|abmelden|sperren|entsperren|loeschen NAME|remove [--ja] [--daten-loeschen]]"
     for a in "${ARGS[@]}"; do
         case "$a" in
-            --relay=*|--appview=*|--appview-did=*|--ja|--daten-loeschen|--email-stdin|--reserviert|--email=*|--nur-passwort|--ohne-abmelden) ;;
+            --relay=*|--appview=*|--appview-did=*|--ja|--daten-loeschen|--email-stdin|--reserviert|--erneut|--email=*|--nur-passwort|--ohne-abmelden) ;;
             -*) die "Unbekannte Option: $a ($use)" ;;
             *) pos+=("$a") ;;
         esac
