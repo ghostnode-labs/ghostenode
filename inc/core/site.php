@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 44;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto, 43: Kontolöschung in den Diensten, Sperrfrist für Namen, 44: GhostMedia-Webhooks
+const SITE_SCHEMA_VERSION = 45;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto, 43: Kontolöschung in den Diensten, Sperrfrist für Namen, 44: GhostMedia-Webhooks, 45: GhostBuild-Setups
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -1611,6 +1611,25 @@ function site_migrate(PDO $db): void {
                 takte  TEXT NOT NULL,
                 sperre INTEGER NOT NULL DEFAULT 0,
                 at     INTEGER NOT NULL DEFAULT 0
+            );
+        ");
+    }
+    if ($version < 45) {   // GhostBuild (inc/modules/pcbau.php): Setups je Konto, Teilen-Adresse nur als Prüfsumme – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS pcbau_setups (
+                id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name    VARCHAR(100) NOT NULL DEFAULT '',
+                data    TEXT NOT NULL,
+                share   VARCHAR(64) UNIQUE,
+                created INTEGER NOT NULL DEFAULT 0,
+                updated INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_pcbau_setups_user ON pcbau_setups(user_id);
+            CREATE TABLE IF NOT EXISTS pcbau_bremse (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                minute  INTEGER NOT NULL DEFAULT 0,
+                hits    INTEGER NOT NULL DEFAULT 0
             );
         ");
     }

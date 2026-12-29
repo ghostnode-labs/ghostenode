@@ -14,7 +14,7 @@ const GN_PAGE_IMAGES = [
     'index.php' => 'startseite', '1linkseite.php' => 'linksammlung', '2VRchat.php' => 'vrhub', '3hueter-Zentrale.php' => 'hueter', 'community.php' => 'g-community', 'furry.php' => 'furry', 'furry.php#community' => 'furry',
     'furhub.php' => 'fuchs', 'furhub.php#community' => 'furry', 'calendar.php' => 'kalender', 'countdown.php' => 'countdown', 'feed.php' => 'feed', 'budget.php' => 'budget', 'planer.php' => 'conplan',
     'd2nexus.php' => 'd2nexus', 'd2nexus.php#tools' => 'hueter', 'nexus.php' => 'nexus', 'discord.php' => 'discord', 'botdash.php' => 'discord', 'poster.php' => 'poster', 'market.php' => 'marktplatz',
-    'assets.php' => 'assets', 'creator.php' => 'creator', 'creatorboard.php' => 'auftraege', 'contests.php' => 'wettbewerbe', 'showcase.php' => 'showcase', 'gamehub.php' => 'ghostgames',
+    'assets.php' => 'assets', 'creator.php' => 'creator', 'creatorboard.php' => 'auftraege', 'contests.php' => 'wettbewerbe', 'showcase.php' => 'showcase', 'gamehub.php' => 'ghostgames', 'pcbau.php' => 'ghostbuild',
     'ghostmovie.php' => 'ghostmovie', 'tutorials.php' => 'tutorials', 'medien.php' => 'medien', 'linkcheck.php' => 'linkcheck', 'backup.php' => 'backup', 'api.php' => 'api',
     'changelog.php' => 'changelog', 'doku.php' => 'doku', 'Roadmap.php' => 'roadmap', 'admin.php' => 'zentrale', 'upload.php' => 'ghostdrop', 'links.php' => 'ghostlinks', 'uebersetzer.php' => 'ghosttranslate', 'live.php' => 'ghostlive', 'ghostsearch.php' => 'suche', 'avatarbasen.php' => 'avatarbasen',
     'collab.php' => 'kollab', 'archiv.php' => 'archiv', 'antrag.php' => 'antrag', 'feedback.php' => 'feedback', 'hilfe.php' => 'hilfe', 'spaces.php' => 'raeume', 'postfach.php' => 'postfach',
@@ -29,7 +29,7 @@ const GN_PAGE_IMAGES = [
     'tpl:gallery' => 'v-galerie', 'tpl:counter' => 'v-zaehler', 'tpl:embed' => 'v-einbettung', 'tpl:external' => 'v-extern',
     // Dienste (GhostCommunity/GhostSocials: Wolfskopf, brand.php)
     '@chat' => 'ghostchat', 'GhostChat' => 'ghostchat', '@panel' => 'ghostservers', 'GhostServers' => 'ghostservers', '@docs' => 'ghostpad', 'GhostPad' => 'ghostpad', '@gdocs' => 'ghostcloud', 'GhostDocs' => 'ghostcloud',
-    '@pixel' => 'ghostpictures', 'GhostPictures' => 'ghostpictures', 'GhostCloud' => 'ghostcloud', 'GhostMail' => 'ghostmail', 'GhostDrop' => 'ghostdrop', 'GhostLinks' => 'ghostlinks', 'GhostTranslate' => 'ghosttranslate', 'GhostLive' => 'ghostlive', 'GhostSearch' => 'suche', 'GhostGames' => 'ghostgames',
+    '@pixel' => 'ghostpictures', 'GhostPictures' => 'ghostpictures', 'GhostCloud' => 'ghostcloud', 'GhostMail' => 'ghostmail', 'GhostDrop' => 'ghostdrop', 'GhostLinks' => 'ghostlinks', 'GhostTranslate' => 'ghosttranslate', 'GhostLive' => 'ghostlive', 'GhostSearch' => 'suche', 'GhostGames' => 'ghostgames', 'GhostBuild' => 'ghostbuild',
     'GhostMovie' => 'ghostmovie', 'GhostBot' => 'ghostbot', 'GhostVoice' => 'ghostvoice', 'GhostVPN' => 'ghostvpn', 'GhostProfile' => 'profilkarte', 'GhostID' => 'ghostid',
     'GhostExtensions' => 'ghostext', 'GhostMedia' => 'ghostmedia', 'VRC Nexus' => 'nexus', 'D2 Nexus' => 'd2nexus', 'Alle Downloads' => 'downloads', 'Sozial' => 'ghostmedia',
     // Gruppen im Menü „Mehr“

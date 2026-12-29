@@ -131,7 +131,7 @@
         // CPU-Kühler
         if (cpu && cooler) {
             const c = sockel(cpu.s), l = liste(cooler.s).map(sockel);
-            const gleich = { 'LGA 2011-3': 'LGA 2011', 'AM3+': 'AM3', 'TR4': 'sTR4' };
+            const gleich = { 'LGA 2011-3': 'LGA 2011', 'AM3+': 'AM3', 'FM2+': 'FM2', 'TR4': 'sTR4' };
             const aehnlich = { 'LGA 1851': 'LGA 1700', 'AM5': 'AM4' };
             if (!c || !l.length) add('kuehlersockel', 'unbekannt', ['cooler', 'cpu'], 'Unterstützte Sockel des Kühlers sind nicht angegeben.');
             else if (l.includes(c) || (gleich[c] && l.includes(gleich[c]))) add('kuehlersockel', 'passt', ['cooler', 'cpu'], 'Kühler unterstützt ' + c + '.');

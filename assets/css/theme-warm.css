@@ -1396,6 +1396,14 @@
 :root[data-site-theme="warm"] .cnt-log li { border-bottom: 1px solid rgba(217,119,87,0.06); }
 :root[data-site-theme="warm"] .cnt-log li b { color: color-mix(in srgb, var(--c) 35%, #141413); }
 :root[data-site-theme="warm"] .emb-frame { background: #141413; }
+/* ---- pcbau.css ---- */
+:root[data-site-theme="warm"] .pb-dialog::backdrop { background: rgba(0,0,0,0.33); }
+@media print {
+:root[data-site-theme="warm"], :root[data-site-theme="warm"] body { background: #ffffff !important; color: #141413 !important; }
+:root[data-site-theme="warm"] body > .pb-druckblatt { color: #141413; }
+:root[data-site-theme="warm"] .pb-druckblatt h2 { color: #141413; }
+:root[data-site-theme="warm"] .pb-druckblatt th, :root[data-site-theme="warm"] .pb-druckblatt td { border: 1px solid #b0aea5; color: #141413; background: #ffffff; }
+}
 /* ---- poster.css ---- */
 :root[data-site-theme="warm"] .ps-meter { background: rgba(255,255,255,0.2); }
 :root[data-site-theme="warm"] .ps-meter i { background: var(--w-orange); }

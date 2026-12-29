@@ -1,0 +1,119 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * GhostBuild (pcbau.php): 4er-Raster mit Liste (1 Spalte), Auswahl (2) und Zusammenfassung (1); Tablet 2 Spalten, Handy 1.
+ * Farben nur über die HUD-Variablen (damit „Warm“ passt); Text ≥ 12 px, Trefferflächen ≥ 28 px (Touch 44 px). */
+.pb-card { border: 1px solid var(--border-color); background: var(--panel-bg); padding: 18px 20px; min-width: 0; border-radius: 10px; box-sizing: border-box; margin-bottom: 16px; }
+.pb-card > :first-child { margin-top: 0; }
+.pb-card > :last-child { margin-bottom: 0; }
+.pb-card h1 { font-size: clamp(1.4rem, 3vw, 2rem); margin: 0 0 6px; overflow-wrap: anywhere; }
+.pb-card h2 { font-size: 1rem; letter-spacing: 1px; color: var(--accent-gold); margin: 0 0 10px; }
+.pb-card h3 { font-size: .85rem; letter-spacing: 1px; color: var(--accent-cyan); margin: 16px 0 8px; text-transform: uppercase; }
+.pb-meldung { margin: 0 0 12px; color: var(--accent-cyan); overflow-wrap: anywhere; }
+.pb-meldung:empty { margin: 0; }
+.pb-fehler { color: var(--accent-red); }
+
+.pb-app { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
+.pb-app > .pb-card { margin: 0; }
+.pb-wahl { grid-column: span 2; scroll-margin-top: 80px; }
+@media (max-width: 979px) {
+    .pb-app { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pb-wahl { grid-column: span 1; }
+    .pb-summe-karte { grid-column: 1 / -1; }
+}
+@media (max-width: 719px) {
+    .pb-app { grid-template-columns: minmax(0, 1fr); }
+    .pb-card { padding: 14px; }
+}
+
+/* Liste der Bauteile */
+.pb-gruppe ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pb-gruppe:first-child h3 { margin-top: 0; }
+.pb-gruppe summary { min-height: 32px; display: flex; align-items: center; gap: 6px; cursor: pointer; margin-top: 10px; font-size: .85rem; font-weight: 700; letter-spacing: 1px; color: var(--accent-cyan); text-transform: uppercase; }
+@media (pointer: coarse) { .pb-gruppe summary { min-height: 44px; } }
+.pb-slot { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; padding: 6px 10px; text-align: left; font: inherit; color: var(--text-main); background: transparent; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer; }
+.pb-slot:hover { border-color: var(--accent-cyan); }
+.pb-slot[aria-current="true"] { border-color: var(--accent-cyan); box-shadow: inset 3px 0 0 var(--accent-cyan); }
+.pb-slot-name { font-weight: 700; font-size: .85rem; }
+.pb-slot-teil { font-size: .8rem; overflow-wrap: anywhere; }
+.pb-slot-leer { font-size: .75rem; color: var(--text-muted); }
+
+/* Status: Farbe + Zeichen + Wort */
+.pb-status { display: inline-flex; align-items: center; gap: 2px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.pb-status.pb-passt { color: var(--accent-green); }
+.pb-status.pb-nicht { color: var(--accent-red); }
+.pb-status.pb-hinweis { color: var(--accent-gold); }
+.pb-status.pb-unbekannt { color: var(--text-muted); }
+
+/* Auswahl */
+.pb-kopf { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.pb-kopf h2 { margin: 0; }
+.pb-gew { border: 1px solid var(--accent-cyan); border-radius: 8px; padding: 10px 12px; margin-top: 10px; display: grid; gap: 6px; overflow-wrap: anywhere; }
+.pb-gew-name { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pb-gew-zeile { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pb-menge { display: inline-flex; gap: 8px; align-items: center; }
+.pb-menge .btn { min-width: 32px; justify-content: center; }
+.pb-preis { display: inline-flex; gap: 6px; align-items: center; font-size: .8rem; color: var(--text-muted); }
+.pb-preis input { width: 8em; min-height: 32px; padding: 4px 8px; }
+.pb-links { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: .8rem; color: var(--text-muted); }
+.pb-links a, .pb-quelle a { color: var(--accent-cyan); display: inline-flex; align-items: center; min-height: 28px; }
+.pb-filter { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; align-items: end; margin: 12px 0; }
+.pb-filter label, .pb-feld { display: flex; flex-direction: column; gap: 4px; font-size: .75rem; color: var(--text-muted); min-width: 0; margin-bottom: 8px; }
+.pb-filter label { margin: 0; }
+.pb-filter label[hidden] { display: none; }
+.pb-breit { grid-column: 1 / -1; }
+.pb-card input[type="text"], .pb-card input[type="search"], .pb-card select, .pb-dialog input, .pb-dialog select { min-height: 36px; padding: 6px 10px; letter-spacing: 0; }
+.pb-filter label.pb-check, label.pb-check { flex-direction: row; align-items: center; gap: 8px; min-height: 32px; font-size: .85rem; color: var(--text-main); }
+.pb-treffer { list-style: none; margin: 0; padding: 0; }
+.pb-tr { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-color); }
+.pb-tr.on .pb-tr-name { color: var(--accent-cyan); }
+.pb-tr-text { min-width: 0; overflow-wrap: anywhere; }
+.pb-tr-name { font-weight: 600; font-size: .9rem; }
+.pb-werte { font-size: .78rem; color: var(--text-muted); }
+.pb-tr > .btn { flex: 0 0 auto; }
+.pb-mehr { margin-top: 12px; }
+
+/* Zusammenfassung */
+.pb-gesamt { font-size: 1rem; }
+.pb-gesamt strong { font-size: 1.3rem; color: var(--accent-gold); }
+.pb-block { display: block; }
+.pb-zuviel { color: var(--accent-red); font-weight: 700; }
+.pb-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: .82rem; }
+.pb-checks li { display: grid; gap: 2px; border-left: 3px solid var(--border-color); padding-left: 8px; overflow-wrap: anywhere; }
+.pb-checks li.pb-nicht { border-left-color: var(--accent-red); }
+.pb-checks li.pb-hinweis { border-left-color: var(--accent-gold); }
+.pb-checks li.pb-passt { border-left-color: var(--accent-green); }
+#pb-pruef summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; font-size: .82rem; margin-top: 8px; }
+
+/* Konto */
+.pb-setups { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.pb-setups li { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; overflow-wrap: anywhere; }
+.pb-setups li.on { border-color: var(--accent-cyan); }
+.pb-link label { display: grid; gap: 4px; font-size: .8rem; }
+.pb-quelle { font-size: .78rem; color: var(--text-muted); }
+.pb-summe { font-size: 1rem; }
+
+.pb-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; border: 1px solid var(--accent-cyan); border-radius: 10px; background: var(--bg-color); color: var(--text-main); padding: 20px; box-sizing: border-box; }
+.pb-dialog::backdrop { background: rgba(0, 0, 0, .65); }
+.pb-dialog h2 { margin-top: 0; font-size: 1.05rem; }
+.pb-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.pb-form > p, .pb-form > .cm-row, .pb-form > fieldset { grid-column: 1 / -1; }
+.pb-form .pb-feld { margin: 0; }
+.pb-form fieldset { border: 1px solid var(--border-color); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.pb-form legend { font-size: .8rem; color: var(--text-muted); }
+
+@media (pointer: coarse) {
+    .pb-card .btn, .pb-dialog .btn, .pb-links a, .pb-card select, .pb-card input[type="text"], .pb-card input[type="search"], label.pb-check { min-height: 44px; }
+    .pb-menge .btn { min-width: 44px; }
+}
+
+/* Drucken: nur die Einkaufsliste (das Skript hängt das Blatt direkt an <body>) */
+.pb-druckblatt { display: none; }
+@media print {
+    html, body { background: #fff !important; color: #000 !important; }
+    body::before, body::after { display: none !important; }
+    body > *:not(.pb-druckblatt) { display: none !important; }
+    body > .pb-druckblatt { display: block; color: #000; font-size: 11pt; }
+    .pb-druckblatt h2 { color: #000; }
+    .pb-druckblatt table { width: 100%; border-collapse: collapse; }
+    .pb-druckblatt th, .pb-druckblatt td { border: 1px solid #555; padding: 4px 6px; text-align: left; color: #000; background: #fff; }
+    .pb-druckblatt .pb-box { width: 3em; }
+}

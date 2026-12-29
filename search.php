@@ -65,7 +65,7 @@ if (mb_strlen($q) >= 2) {
         foreach (widgets_available() as $type => $m) if (empty($m['error']) && widget_allowed($m) && $has((string)$m['name'], (string)$m['description']))
             $hits[] = ['k' => 'Widget', 'icon' => (string)$m['icon'], 't' => (string)$m['name'], 's' => $snip((string)$m['description']), 'h' => 'dashboard.php'];
     } catch (Throwable $e) { /* Widgets optional */ }
-    foreach ([['changelog.php', '📜', 'Changelog'], ['downloads.php', '⬇', 'Downloads'], ['Roadmap.php', '🗺', 'Roadmap'], ['api.php', '🔌', 'API-Dokumentation'], ['market.php', '🧩', 'Marktplatz'], ['nexus.php', '🥽', 'VRC Nexus'], ['contests.php', '🏆', 'Wettbewerbe & Game-Jams'], ['showcase.php', '✨', 'Showcase'], ['tutorials.php', '📘', 'Tutorials'], ['gamehub.php', '🎮', 'GhostGames']] as [$h, $i, $t])
+    foreach ([['changelog.php', '📜', 'Changelog'], ['downloads.php', '⬇', 'Downloads'], ['Roadmap.php', '🗺', 'Roadmap'], ['api.php', '🔌', 'API-Dokumentation'], ['market.php', '🧩', 'Marktplatz'], ['nexus.php', '🥽', 'VRC Nexus'], ['contests.php', '🏆', 'Wettbewerbe & Game-Jams'], ['showcase.php', '✨', 'Showcase'], ['tutorials.php', '📘', 'Tutorials'], ['gamehub.php', '🎮', 'GhostGames'], ['pcbau.php', '🖥', 'GhostBuild – PC-Konfigurator']] as [$h, $i, $t])
         if ($has($t, $h)) $hits[] = ['k' => 'Seite', 'icon' => $i, 't' => $t, 's' => '', 'h' => $h];
     try {   // Changelog
         require_once __DIR__ . '/inc/modules/changelog.php';

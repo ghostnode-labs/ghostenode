@@ -35,7 +35,7 @@ const SITENAV_HIDE_GUEST = ['changelog.php' => 4, 'events.php' => 3, 'market.php
 const SITENAV_GROUPS = [
     'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['community.php', '@chat', '@social', '@pixel', 'events.php', 'live.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'ghostbot.php', 'socialbot.php', 'medien.php', 'furhub.php']],
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
-    'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', '@gdocs', 'nexus.php', 'downloads.php', 'd2nexus.php', 'gamehub.php', 'ghostmovie.php', '@panel', 'fdroid.php', 'api.php']],
+    'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', '@gdocs', 'nexus.php', 'downloads.php', 'd2nexus.php', 'gamehub.php', 'pcbau.php', 'ghostmovie.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php', 'planer.php']],
     'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'antrag.php', 'moderation.php', 'design.php', 'infrastruktur.php', 'transparenz.php', 'lizenzen.php', 'datenschutz.php', 'impressum.php']],
     'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['ghostsearch.php', 'upload.php', 'links.php', 'uebersetzer.php', '1linkseite.php', 'linkcheck.php', 'backup.php']],
@@ -52,7 +52,7 @@ const SITENAV_SHORT = [
     'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'avatarbasen.php' => 'Avatar-Basen und Favoriten', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten', 'ghostbot.php' => 'Discord, Matrix, Telegram', 'socialbot.php' => 'Beiträge für Instagram, Mastodon, Telegram',
     'furhub.php' => 'Fursona, Spiele, Cons, Stammtische, Shops', 'medien.php' => 'Bilder und GIFs durchsuchen', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
     'tutorials.php' => 'Anleitungen Schritt für Schritt', 'assets.php' => 'Assets mit klarer Lizenz', 'creator.php' => 'Portfolios und Aufträge', 'creatorboard.php' => 'Aufträge anfragen und anbieten',
-    '2VRchat.php' => 'Assets, Shader, Prefabs', 'newsletter.php' => 'News für Creator per Mail', 'd2nexus.php' => 'Destiny 2: Reset, Xûr, App, Builds, Guides', 'gamehub.php' => 'Spiele, Termine, Gratis-Spiele, Cheats', 'ghostmovie.php' => 'Filme, Serien, Anime, Kalender',
+    '2VRchat.php' => 'Assets, Shader, Prefabs', 'newsletter.php' => 'News für Creator per Mail', 'd2nexus.php' => 'Destiny 2: Reset, Xûr, App, Builds, Guides', 'gamehub.php' => 'Spiele, Termine, Gratis-Spiele, Cheats', 'pcbau.php' => 'PC-Setup zusammenstellen und prüfen', 'ghostmovie.php' => 'Filme, Serien, Anime, Kalender',
     'fdroid.php' => 'Android-Apps per F-Droid', 'api.php' => 'Web-API und Schlüssel', 'changelog.php' => 'Alle Versionen von VRC Nexus', 'Roadmap.php' => 'Was als Nächstes kommt',
     'archiv.php' => 'Alle Versionen und Ankündigungen', 'feed.php' => 'Neuigkeiten aus dem Netz', 'calendar.php' => 'Termine und Kalender-Abos', 'countdown.php' => 'Countdowns bis zum Ereignis',
     'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Anleitungen und Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'antrag.php' => 'Tickets und Anträge an das Team', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
@@ -224,7 +224,7 @@ function a11y_fix(string $buf): string {
     $page = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
     if (in_array($page, ['index.php', 'downloads.php', 'changelog.php', 'Roadmap.php', 'market.php',
         'events.php', 'calendar.php', 'wiki.php', 'hilfe.php', 'status.php', 'transparenz.php', 'lizenzen.php',
-        'regeln.php', 'furhub.php', 'gamehub.php', 'search.php'], true) && ($hp = strripos($head, '</head>')) !== false) {
+        'regeln.php', 'furhub.php', 'gamehub.php', 'search.php', 'pcbau.php'], true) && ($hp = strripos($head, '</head>')) !== false) {
         $head = substr($head, 0, $hp) . '<link rel="stylesheet" href="assets/css/public-targets.css">' . substr($head, $hp);
     }
     // Seitenbilder in Überschriften (inc/core/pageicons.php): h1 = Bild der Seite, auf Einstellungs-Seiten auch die Kartentitel
