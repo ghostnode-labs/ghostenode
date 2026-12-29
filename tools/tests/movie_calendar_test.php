@@ -277,7 +277,7 @@ $http = function (string $path) use ($port): array {
     return ['code' => $code, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs)];
 };
 try {
-    $r = $http('/ghostmovie.php?v=kalender');
+    $r = $http('/ghostmovie.php?v=kalender&m=' . substr(mv_cal_add_days($today, 3), 0, 7));   // Monat des Termins – am Monatsende ist das schon der nächste
     t($r['code'] === 200 && str_contains($r['body'], 'nx-masonry') && str_contains($r['body'], 'Bald im Kino') && str_contains($r['body'], 'ghostmovie-cal.css') && str_contains($r['body'], 'aria-current="page"') && str_contains($r['body'], 'mv-attr'), 'Kalender-Seite: Raster, Termin, Stil, aktiver Reiter, TMDB-Fußzeile');
     t(!str_contains($r['head'], 'GHOSTNODE=') && str_contains($r['head'], 'Content-Security-Policy') && !preg_match('/\son[a-z]+\s*=/i', preg_replace('/<(script|style)\b.*?<\/style>|<(script)\b.*?<\/script>/is', '', $r['body'])), 'Kalender-Seite: kein Cookie für Gäste, CSP, keine Inline-Handler');
     t(!preg_match('~<(img|link|script)[^>]+(src|href)="https?://~i', $r['body']), 'Kalender-Seite: keine externen Ressourcen');
