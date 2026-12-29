@@ -124,7 +124,7 @@ function admin_mrg_view(?callable $domainStatus = null, ?int $adoptId = null, ?c
 }
 
 /** „Mein Bereich → GhostMail“ als HTML (Karten im me.php-Stil; Formulare mit CSRF-Feld über csrf_inject, keine Inline-Skripte) */
-function mrg_me_html(array $u, ?string $msg = null): string {
+function mrg_me_html(array $u, ?string $msg = null, string $wunschDomain = ''): string {   // $wunschDomain: Vorauswahl (Mail-Startseite), zählt nur, wenn freigegeben
     $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     $p = mrg_profile($u);
     $code = fn(string $s) => '<code data-no-i18n>' . $e($s) . '</code>';
@@ -165,7 +165,7 @@ function mrg_me_html(array $u, ?string $msg = null): string {
             $o .= '<form method="POST" class="me-card"><input type="hidden" name="tab" value="ghostmail"><input type="hidden" name="action" value="mrg_request"><h3>' . gn_img('ghostpad', 22) . ' Postfach beantragen</h3>'
                 . '<div class="me-row"><label for="mrgName">Name vor dem @ (' . MRG_LOCAL_MIN . '–' . MRG_LOCAL_MAX . ' Zeichen: a–z, 0–9, . _ -)</label><input type="text" id="mrgName" name="name" minlength="' . MRG_LOCAL_MIN . '" maxlength="' . MRG_LOCAL_MAX . '" required autocomplete="off" autocapitalize="none" spellcheck="false" pattern="[a-z0-9]+([._-][a-z0-9]+)*" data-no-i18n></div>'
                 . '<div class="me-row"><label for="mrgDomain">Domain</label><select id="mrgDomain" name="domain">';
-            foreach ($p['domains'] as $d) $o .= '<option value="' . $e($d) . '" data-no-i18n>@' . $e($d) . '</option>';
+            foreach ($p['domains'] as $d) $o .= '<option value="' . $e($d) . '"' . ($d === strtolower($wunschDomain) ? ' selected' : '') . ' data-no-i18n>@' . $e($d) . '</option>';
             $o .= '</select></div><p class="muted">Reservierte Namen (admin, support, info, team …), Namen anderer Konten und teamähnliche Namen sind nicht möglich.</p><p class="muted">Regeln:</p><ul class="muted">';
             foreach (MRG_RULES as $x) $o .= '<li>' . $e($x) . '</li>';
             $o .= '</ul><div class="me-row"><label class="check mrg-nomin" for="mrgRules"><input type="checkbox" id="mrgRules" name="rules" value="1" required> Ich habe die Regeln gelesen und bestätige sie.</label></div>'

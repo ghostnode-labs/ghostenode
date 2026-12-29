@@ -455,7 +455,7 @@ t(!preg_match('/(?<!\$db->)\bexec\(|shell_exec|proc_open|passthru|\bsystem\(/', 
 $adm = (string)file_get_contents($root . '/admin.php');
 t(str_contains($adm, 'MRG_ADMIN_ACTIONS') && str_contains($adm, 'admin_mrg_post($act, $_POST)') && str_contains($adm, 'MRG_ADMIN_TABS[$tab]') && str_contains($adm, 'admin_mrg_view()') && str_contains($adm, "inc/admin/mailreg_tab.php"), 'admin.php: Aktionen mit Recht (guard_post), Reiter, Ansicht');
 $me = (string)file_get_contents($root . '/me.php');
-t(str_contains($me, "case 'mrg_request'") && str_contains($me, "'ghostmail' =>") && str_contains($me, 'mrg_me_html($me)') && str_contains($me, 'nw_rate_over(\'mrg|\''), 'me.php: Tab, Aktionen, Ratenbegrenzung');
+t(str_contains($me, "case 'mrg_request'") && str_contains($me, "'ghostmail' =>") && str_contains($me, 'mrg_me_html($me, null,') && str_contains($me, 'nw_rate_over(\'mrg|\''), 'me.php: Tab, Aktionen, Ratenbegrenzung');
 t(str_contains((string)file_get_contents($root . '/inc/modules/mailcow.php'), 'mrg_task($now)') && in_array('mailreg', ADMIN_NAV_GROUPS['people'][2], true), 'Aufgabe „Mailcow-Abgleich“ ruft mrg_task, Menüpunkt in „Benutzer & Rechte“');
 t(!str_contains((string)file_get_contents($root . '/inc/modules/mailcow.php'), 'mailreg_requests'), 'der Mailcow-Abgleich (mcow_sync) kennt die neue Tabelle nicht – fasst diese Postfächer nie an (nur über mrg_held_addresses, um sie auszusparen)');
 

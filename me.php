@@ -11,7 +11,14 @@ auth_require_setup();
 require_once __DIR__ . '/inc/modules/me.php';
 
 $me = current_user();
-if (!$me) { header('Location: admin.php?next=me.php'); exit; }
+if (!$me) {   // ✉️ „Postfach anlegen“ der Mail-Startseite: nach der Anmeldung wieder hierher (nur diese interne Seite + geprüfte Domain)
+    $next = 'me.php';
+    if (($_GET['tab'] ?? '') === 'ghostmail') {
+        $d = is_string($_GET['domain'] ?? null) && preg_match('/^[a-z0-9.\-]{4,200}$/', $_GET['domain']) ? $_GET['domain'] : '';
+        $next .= '?tab=ghostmail' . ($d !== '' ? '&domain=' . $d : '');
+    }
+    header('Location: admin.php?next=' . ($next === 'me.php' ? $next : rawurlencode($next))); exit;
+}
 guard_post();
 $uid = (int)$me['id'];
 $tab = preg_replace('/[^a-z]/', '', (string)($_GET['tab'] ?? $_POST['tab'] ?? 'notes')) ?: 'notes';
@@ -380,7 +387,7 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <?php endif; ?>
 <?php endif; ?>
 
-<?php elseif ($tab === 'ghostmail'): require_once __DIR__ . '/inc/admin/mailreg_tab.php'; echo mrg_me_html($me); ?>
+<?php elseif ($tab === 'ghostmail'): require_once __DIR__ . '/inc/admin/mailreg_tab.php'; echo mrg_me_html($me, null, is_string($_GET['domain'] ?? null) ? $_GET['domain'] : ''); ?>
 
 <?php elseif ($tab === 'kofi'): require_once __DIR__ . '/inc/modules/kofirole.php'; $kp = kr_profile($uid); $kcode = (string)($GLOBALS['kofi_new_code'] ?? ''); ?>
 <div class="me-card"><h3><?= gn_img('unterstuetzen', 22) ?> Ko-fi-Supporter</h3>
