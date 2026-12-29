@@ -210,6 +210,28 @@ $dr = mcow_desired($now + 240);
 $r5 = mcow_sync($api, $now + 240); $w5 = $writes();
 t(($dr['boxes'][$ln]['prev'] ?? '') === $lc && $r5['renamed'] === 1 && isset($mc['boxes'][$ln]) && !isset($mc['boxes'][$lc]) && (string)$one('SELECT address FROM mailcow_box WHERE user_id = ?', [$UC]) === $ln
     && count(array_filter($w5, fn($c) => $c[1] === 'edit/rename-mbox')) === 1 && !array_filter($w5, fn($c) => $c[1] === 'add/mailbox'), 'Umbenennung: rename-mbox statt neuem Postfach (Mails bleiben)');
+// Umbenennen, das bei Mailcow noch nicht durch ist: Das Postfach heißt noch wie früher. Ein neues Konto mit dem alten Namen bekommt es nie (auch nicht nach Ablauf der 90 Tage)
+$UI = auth_create('ines' . $sfx, $PW, $rWeb, 'Ines'); $li = 'ines' . $sfx . '@example.org';
+mcow_sync($api, $now + 250); $writes();
+$db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute(['inesneu' . $sfx, $UI]);
+$UJ = auth_create('ines' . $sfx, $PW, $rWeb, 'Andere Person');
+$mc['fail'] = '"' . $li . '"';   // rename-mbox schlägt fehl
+$dj = mcow_desired($now + 260);
+mcow_sync($api, $now + 260); $wj = $writes();
+t(($dj['boxes']['inesneu' . $sfx . '@example.org']['prev'] ?? '') === $li && !isset($dj['boxes'][$li]) && !in_array($li, $dj['aliases'], true)
+    && (string)$one('SELECT address FROM mailcow_box WHERE user_id = ?', [$UI]) === $li && (int)$one('SELECT COUNT(*) FROM mailcow_box WHERE user_id = ?', [$UJ]) === 0
+    && ($mc['boxes'][$li]['name'] ?? '') === 'Ines' && !array_filter($wj, fn($c) => $c[1] === 'edit/mailbox' && strpos((string)$c[2], $li) !== false),
+    'Umbenennung hängt: fremdes Postfach geht nicht an ein neues Konto mit dem alten Namen');
+$mc['fail'] = '';
+mcow_sync($api, $now + 270); $writes();
+t(isset($mc['boxes']['inesneu' . $sfx . '@example.org']) && (string)$one('SELECT address FROM mailcow_box WHERE user_id = ?', [$UI]) === 'inesneu' . $sfx . '@example.org'
+    && (string)($one('SELECT address FROM mailcow_box WHERE user_id = ?', [$UJ]) ?: '') !== 'inesneu' . $sfx . '@example.org', 'nächster Lauf holt die Umbenennung nach, Postfach bleibt bei der ursprünglichen Person');
+$db->prepare('INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (?, ?, 1, ?, ?)')->execute([999999, 'hanna' . $sfx . '@example.org', $now, $now]);
+$UK = auth_create('hanna' . $sfx, $PW, $rWeb, 'Hanna');
+t(!isset(array_filter(mcow_desired($now + 280)['boxes'], fn($b) => $b['uid'] === $UK)['hanna' . $sfx . '@example.org']), 'Postfach eines gelöschten Kontos bleibt gesperrt und geht nicht an ein gleichnamiges neues');
+$db->prepare('DELETE FROM mailcow_box WHERE user_id = 999999')->execute();
+foreach ([$UI, $UJ, $UK] as $x) { $db->prepare('DELETE FROM mailcow_box WHERE user_id = ?')->execute([$x]); $db->prepare('DELETE FROM users WHERE id = ?')->execute([$x]); }
+foreach (['ines', 'inesneu', 'hanna'] as $x) unset($mc['boxes'][$x . $sfx . '@example.org']);
 // Fehler bei einem Postfach hält die anderen nicht auf; Meldung ohne Inhalt der Antwort
 $UG = auth_create('gabi' . $sfx, $PW, $rWeb, 'Gabi'); $UH = auth_create('hugo' . $sfx, $PW, $rWeb, 'Hugo');
 $mc['fail'] = '"gabi' . $sfx . '"';

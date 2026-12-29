@@ -130,8 +130,8 @@ function mcow_desired(?int $now = null): array {
     // ✉️ Adressen der GhostMail-Anträge (inc/modules/mailreg.php) gehören einem anderen Konto – nie als automatisches Postfach übernehmen
     // (sonst bekäme ein später registriertes Konto mit diesem Namen das fremde Postfach samt GhostID-Anmeldung)
     try { require_once __DIR__ . '/mailreg.php'; $held = mrg_held_addresses(); } catch (Throwable $e) { $held = []; }
-    $ids = array_map('intval', $db->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)); $gone = [];
-    foreach (array_diff_key($known, array_flip($ids)) as $b) $gone[strtolower((string)$b['address'])] = true;
+    $ids = array_map('intval', $db->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)); $inhaber = [];
+    foreach ($known as $kid => $b) $inhaber[strtolower((string)$b['address'])][(int)$kid] = true;   // Adresse => Konten, die dieses Postfach haben
     foreach ($ids as $id) {
         $seen[$id] = true;
         $u = user_load($id);
@@ -143,7 +143,9 @@ function mcow_desired(?int $now = null): array {
         }
         $addr = inbox_user_address($u, $now);
         if (!mcow_addr_ok($addr) || isset($d['boxes'][$addr]) || isset($held[$addr])) continue;
-        if (isset($gone[$addr])) continue;   // Postfach eines gelöschten Kontos, das noch gelöscht wird: nie samt alter Mails an ein neues Konto mit demselben Namen geben
+        // Postfach eines ANDEREN Kontos (gelöscht und noch nicht entfernt, oder umbenannt und das Postfach heißt noch wie früher): nie samt alter
+        // Mails an ein neues Konto mit demselben Namen geben. Das neue Konto wartet, bis das alte Postfach einen anderen Namen hat oder weg ist.
+        if (array_diff_key($inhaber[$addr] ?? [], [$id => true])) continue;
         $prev = $box && (string)$box['address'] !== $addr && mcow_addr_ok((string)$box['address']) ? (string)$box['address'] : '';
         $d['boxes'][$addr] = ['uid' => $id, 'state' => $state, 'name' => mb_substr(trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1f\x7f<>]+/u', ' ', user_label($u)))), 0, 80), 'prev' => $prev];
         if (in_array('mail.admin', (array)$u['permissions'], true) && $state === 1) $d['members'][] = $addr;
