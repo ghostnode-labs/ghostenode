@@ -10,4 +10,10 @@
         <h2>Meine Namen</h2>
         <p class="lo-namen">Sylvie<br>Loona</p>
     </aside>
+<?php if (loona_dm() !== ''): ?>
+    <section class="lo-zettel sz-xl" aria-labelledby="h-besuch">
+        <h2 id="h-besuch">Dein Besuch hier</h2>
+        <p>Diese Seite setzt keine Cookies, führt keine Statistik, bindet keine fremden Dienste ein und schreibt keine Zugriffsprotokolle.</p>
+    </section>
+<?php endif; ?>
 </div>

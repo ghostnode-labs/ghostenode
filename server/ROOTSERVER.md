@@ -1320,6 +1320,19 @@ und die Domain dort eingetragen ist. Keine Eingaben, keine Cookies, kein JavaScr
 Gibt es für die Domain schon einen nginx-Block, der nicht von diesem Befehl stammt (z. B. Zweit-Domain der Webseite), bleibt er unverändert und der
 Befehl meldet die Datei.
 
+**Persönliche Seite unter eigener Domain (`ghostnode loona domain <domain> an|aus|status`, Modul `91-loona.sh`):** `https://<domain>/` und
+`/<unterseite>` zeigen `loona.php` als reine Leseansicht (Gast, keine Sitzung, keine Cookies, kein Zugriffsprotokoll, strenge CSP); alles andere ist
+eine neutrale 404. Solange die Seite nicht „öffentlich“ geschaltet ist, steht dort nur „Hier ist noch nichts.“. Ist beides an, leitet
+`/loona.php` der Webseite Gäste dorthin um; bearbeitet wird weiter auf der Webseite.
+
+1. DNS: `@ A <IP dieses Servers>`, wahlweise `www A …` (leitet um). Die Domain darf weder Webseite, Unterdomain noch Mailserver sein und keinen
+   anderen nginx-Block haben (auch keine Mail-Startseite).
+2. `ghostnode loona domain <domain> an` – eigenes Zertifikat `gn-loona-<domain>`, eigener Block `ghostnode-loona-<domain>.conf`. Die Domain steht nur
+   in `/etc/ghostnode/loona.domains` und `loona.public`.
+3. `… status` prüft, `ghostnode update` zieht nach (auch neue Unterseiten), `… aus` entfernt Block, Zertifikat und Einträge.
+
+Hinweis: Beide Adressen liegen auf demselben Server (gleiche IP), und die Umleitung verbindet sie sichtbar miteinander.
+
 **Zweite Adresse für alle (`ghostnode mailcow domain fueralle <domain> an|aus` bzw. Zentrale → „✉️ GhostMail-Anträge“ → „Zusätzliche Domains für alle
 Konten“):** Jedes Konto mit Postfach bekommt zusätzlich `name@<domain>` als Alias auf dasselbe Postfach (gemeinsames Login, Speicher, Sende-Grenzen; als
 Absender in SOGo und im Postfach der Webseite wählbar). Neue Konten spätestens nach dem nächsten Abgleich (Aufgabe alle 5 Minuten). Von Hand angelegte

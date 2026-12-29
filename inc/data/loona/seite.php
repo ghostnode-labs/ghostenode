@@ -48,6 +48,25 @@ const LOONA_MELDUNGEN = [
     'link'   => 'Nur https-Adressen, ohne Leerzeichen und höchstens 200 Zeichen. Gespeichert wurde nichts.',
 ];
 
+// ---------- Eigene Domain (inc/data/loona/domain.php, server/module/91-loona.sh) ----------
+
+function loona_domain_ok(string $d): bool { return strlen($d) <= 200 && preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{2,59})$/D', $d) === 1; }
+
+/** Domain, unter der DIESE Anfrage läuft ('' = Hauptseite). Kommt nur aus dem nginx-Block, nie aus dem Host-Kopf. */
+function loona_dm(): string {
+    $d = (string)($_SERVER['GN_LOONA_DOMAIN'] ?? '');
+    return loona_domain_ok($d) ? $d : '';
+}
+
+/** Eingeschaltete Domain aus der Datei, die nur das Root-Script schreibt ('' = keine) */
+function loona_adresse(): string {
+    $d = trim((string)@file_get_contents(defined('LOONA_DOMAIN_FILE') ? LOONA_DOMAIN_FILE : '/etc/ghostnode/loona.public'));
+    return loona_domain_ok($d) ? $d : '';
+}
+
+/** Adresse einer Unterseite unter der eigenen Domain */
+function loona_domain_url(string $domain, string $seite): string { return 'https://' . $domain . '/' . ($seite === 'start' ? '' : $seite); }
+
 // ---------- Sichtbarkeit und Rechte ----------
 
 function loona_oeffentlich(): bool { return setting('loona_public', '0') === '1'; }
@@ -178,11 +197,19 @@ function loona_run(?array $u): void {
         header('Location: ' . loona_href($seite) . (strpos(loona_href($seite), '?') !== false ? '&' : '?') . 'm=' . $m, true, 303);
         exit;
     }
+    // eigene Domain eingeschaltet und Seite öffentlich: Gäste lesen dort; die Besitzerin bearbeitet weiter hier
+    $domain = !$ich && loona_oeffentlich() ? loona_adresse() : '';
+    if ($domain !== '') {
+        header('Cache-Control: no-store');
+        header('Location: ' . loona_domain_url($domain, $seite), true, 302);
+        exit;
+    }
     if ($ich) { header('Cache-Control: private, no-store'); header('X-Robots-Tag: noindex, nofollow'); }
     loona_rahmen($seite, $ich);
 }
 
 function loona_href(string $seite): string {
+    if (loona_dm() !== '') return $seite === 'start' ? '/' : '/' . rawurlencode($seite);
     return $seite === 'start' ? 'loona.php' : 'loona.php?seite=' . rawurlencode($seite);
 }
 function loona_a(string $seite, string $text, string $klasse = ''): string {
@@ -193,7 +220,9 @@ function loona_rahmen(string $seite, bool $ich): void {
     [$menue, $titel] = LOONA_SEITEN[$seite];
     $seitentitel = $seite === 'start' ? 'Sylvie / Loona' : $titel . ' · Sylvie / Loona';
     $beschreibung = $seite === 'start' ? LOONA_UNTERTITEL : $titel . ' – von Sylvie / Loona. Furry • VRChat • Gaming • Technik';
-    $url = LOONA_URL . ($seite === 'start' ? '' : '?seite=' . $seite);
+    $dm = loona_dm();
+    $url = $dm !== '' ? loona_domain_url($dm, $seite) : LOONA_URL . ($seite === 'start' ? '' : '?seite=' . $seite);
+    $oeffentlich = $ich && loona_oeffentlich() ? loona_adresse() : '';
     $m = $ich && is_string($_GET['m'] ?? null) ? (LOONA_MELDUNGEN[$_GET['m']] ?? '') : '';
     $v = static fn(string $f) => (int)(@filemtime(APP_ROOT . '/' . $f) ?: 1);
     ?><!DOCTYPE html>
@@ -214,15 +243,22 @@ function loona_rahmen(string $seite, bool $ich): void {
 <meta property="og:title" content="<?php echo e($seitentitel); ?>">
 <meta property="og:description" content="<?php echo e($beschreibung); ?>">
 <meta property="og:url" content="<?php echo e($url); ?>">
-<?php echo emoji_favicon('loona'); ?>
+<?php if ($dm !== ''): // eigene Domain: neutrale Pfade, bereinigte Dateien (domain.php) ?>
+<link rel="icon" type="image/svg+xml" href="/a/bild.svg">
+<link rel="stylesheet" href="/a/grund.css?v=<?php echo $v('assets/css/hig.css'); ?>">
+<link rel="stylesheet" href="/a/stil.css?v=<?php echo $v('assets/css/loona.css'); ?>">
+<script src="/a/menue.js?v=<?php echo $v('assets/js/loona.js'); ?>" defer></script>
+<?php else: echo emoji_favicon('loona'); ?>
+
 <link rel="stylesheet" href="assets/css/hig.css?v=<?php echo $v('assets/css/hig.css'); ?>">
 <link rel="stylesheet" href="assets/css/loona.css?v=<?php echo $v('assets/css/loona.css'); ?>">
 <script src="assets/js/loona.js?v=<?php echo $v('assets/js/loona.js'); ?>" defer></script>
+<?php endif; ?>
 </head>
-<body class="lo lo-<?php echo e($seite); ?>" data-no-sitenav>
+<body class="lo lo-<?php echo e($seite); ?>" <?php echo $dm === '' ? ' data-no-sitenav' : ''; ?>>
 <a class="lo-skip" href="#inhalt">Zum Inhalt springen</a>
 <header class="lo-rand">
-    <a class="lo-marke" href="loona.php"><?php echo loona_emblem('lo-marke-bild'); ?><span><b>Sylvie</b><small>/ Loona</small></span></a>
+    <a class="lo-marke" href="<?php echo e(loona_href('start')); ?>"><?php echo loona_emblem('lo-marke-bild'); ?><span><b>Sylvie</b><small>/ Loona</small></span></a>
     <button type="button" class="lo-knopf-menue" aria-expanded="false" aria-controls="lo-menue"><span class="lo-striche" aria-hidden="true"></span>Menü</button>
     <nav id="lo-menue" class="lo-menue" aria-label="Seiten">
 <?php foreach (LOONA_MENUE as $gruppe => $seiten): ?>
@@ -243,6 +279,7 @@ function loona_rahmen(string $seite, bool $ich): void {
         <?php echo csrf_field(); ?><input type="hidden" name="aktion" value="sichtbar"><input type="hidden" name="wert" value="<?php echo loona_oeffentlich() ? '0' : '1'; ?>">
         <button type="submit" class="lo-btn"><?php echo loona_oeffentlich() ? 'Wieder verstecken' : 'Öffentlich schalten'; ?></button>
     </form>
+<?php if ($oeffentlich !== ''): ?><p>Für Gäste öffentlich unter <a href="<?php echo e(loona_domain_url($oeffentlich, $seite)); ?>"><?php echo e($oeffentlich); ?></a>.</p><?php endif; ?>
 <?php if ($m !== ''): ?><p class="lo-meldung" role="status"><?php echo e($m); ?></p><?php endif; ?>
 </aside>
 <?php endif; ?>

@@ -30,7 +30,8 @@ pages_sync();
 
 $dbCfg = isset($GLOBALS['__db_cfg']) ? '$GLOBALS["__db_cfg"] = ' . var_export($GLOBALS['__db_cfg'], true) . '; ' : '';
 $router = $tmp . '/router.php';
-file_put_contents($router, '<?php ' . $dbCfg . 'define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); chdir(' . var_export($root, true) . ');
+$domFile = $tmp . '/loona.public';   // schreibt im Betrieb nur das Root-Script
+file_put_contents($router, '<?php ' . $dbCfg . 'define("LOONA_DOMAIN_FILE", ' . var_export($domFile, true) . '); foreach (["DOMAIN", "SEITE", "DATEI"] as $k) if (isset($_SERVER["HTTP_X_TEST_$k"])) $_SERVER["GN_LOONA_$k"] = $_SERVER["HTTP_X_TEST_$k"]; define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); chdir(' . var_export($root, true) . ');
 $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); $f = ltrim($p, "/");
 if ($f === "__login") { require ' . var_export("$root/inc/core/pages.php", true) . '; require ' . var_export("$root/tools/tests/_2fa.php", true) . '; auth_session(); test_2fa_login((int)$_GET["u"]); echo "ok"; exit; }
 if ($f === "__preview") { require ' . var_export("$root/inc/core/pages.php", true) . '; auth_session(); $_SESSION["auth"]["preview"] = (int)$_GET["rid"]; echo "ok"; exit; }
@@ -44,9 +45,9 @@ for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 register_shutdown_function(static function () use (&$proc) { if (is_resource($proc)) proc_terminate($proc); });
 
 /** @return array{0:int,1:string,2:string} Status, Inhalt, Kopfzeilen */
-$http = static function (string $path, string $jar = 'gast', ?array $post = null, bool $csrf = true, string $origin = '') use ($port, $tmp): array {
+$http = static function (string $path, string $jar = 'gast', ?array $post = null, bool $csrf = true, string $origin = '', array $mehr = []) use ($port, $tmp): array {
     $ch = curl_init('http://127.0.0.1:' . $port . '/' . $path);
-    $hdr = ['User-Agent: Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0', 'Accept-Language: de'];
+    $hdr = ['User-Agent: Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0', 'Accept-Language: de', ...$mehr];
     if ($post !== null) { $hdr[] = 'Origin: ' . ($origin !== '' ? $origin : 'http://127.0.0.1:' . $port); if ($csrf) $hdr = array_merge($hdr, test_csrf_hdr("$tmp/$jar")); curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post)); }
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_TIMEOUT => 30, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROXY => '', CURLOPT_COOKIEFILE => "$tmp/$jar", CURLOPT_COOKIEJAR => "$tmp/$jar", CURLOPT_HTTPHEADER => $hdr]);
     $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); unset($ch);
@@ -168,6 +169,55 @@ t($anz === 0 && in_array('loona.php', PAGE_IGNORE, true), 'auch öffentlich nich
 foreach (['index.php', 'search.php?q=loona', 'search.php?q=sylvie'] as $p) t(!str_contains($http($p)[1], 'loona.php'), "nicht verlinkt: $p");
 $post('start', ['aktion' => 'sichtbar', 'wert' => '0']);
 t($setting('loona_public') === '0' && $gleich('loona.php', 'gast'), 'wieder versteckt → normale 404');
+// ---------- eigene Domain (im Betrieb setzt nginx die Werte als FastCGI-Parameter, hier der Test-Router) ----------
+require_once $root . '/inc/data/loona/domain.php';
+$D = 'loona.example';
+$dm = static function (string $seite, string $datei = '', string $jar = 'gast', ?array $post = null) use ($http, $D): array {
+    return $http('loona.php', $jar, $post, true, '', array_merge(['X-Test-Domain: ' . $D], $seite !== '' ? ['X-Test-Seite: ' . $seite] : [], $datei !== '' ? ['X-Test-Datei: ' . $datei] : []));
+};
+$neutral = static fn(array $r, int $code) => $r[0] === $code && $r[1] === LOONA_LEER && !preg_match('/^Set-Cookie:/mi', $r[2]);
+t($setting('loona_public') === '0', 'Domain-Modus: Ausgangslage versteckt');
+$zu = array_filter($seiten, fn($s) => !$neutral($dm($s), 404));
+t(!$zu && $neutral($dm('start', '', 'chefin'), 404) && $neutral($dm('', 'stil'), 404) && $neutral($dm('gibtsnicht'), 404), 'versteckt: überall nur die neutrale Seite, auch für die Besitzerin ' . implode(' ', $zu));
+t(!preg_match('/Sylvie|Loona|ghost/i', LOONA_LEER) && str_contains(LOONA_LEER, 'noindex') && str_contains(LOONA_LEER, 'Hier ist noch nichts.'), 'neutrale Seite ohne Hinweis');
+file_put_contents($domFile, "$D\n");
+t($gleich('loona.php', 'gast') && $gleich('loona.php?seite=ueber', 'mitglied'), 'Domain an, Seite versteckt: Hauptseite zeigt die normale 404, keine Weiterleitung');
+t(!str_contains($http('loona.php', 'chefin')[1], $D), 'versteckt: auch kein Hinweis auf die Domain');
+
+set_setting('loona_public', '1');
+foreach (['loona.php' => "https://$D/", 'loona.php?seite=ueber' => "https://$D/ueber", 'loona.php?seite=start' => "https://$D/"] as $p => $ziel) foreach (['gast', 'mitglied', 'admin', 'vorschau'] as $jar) {
+    $r = $http($p, $jar);
+    if ($r[0] !== 302 || !preg_match('#^Location: ' . preg_quote($ziel, '#') . '\r?$#mi', $r[2]) || !str_contains($r[2], 'no-store')) { t(false, "Weiterleitung $jar $p ($r[0])"); }
+}
+t($http('loona.php?seite=kontakt')[0] === 302 && $http('loona.php?seite=nichts')[0] === 404 && $http('loona.php', 'gast', ['aktion' => 'sichtbar', 'wert' => '0'])[0] === 403 && $setting('loona_public') === '1', 'Hauptseite: Gäste 302 zur passenden Seite, Unbekanntes 404, POST 403');
+$c = $http('loona.php?seite=kontakt', 'chefin');
+t($c[0] === 200 && str_contains($c[1], 'lo-bearbeiten') && str_contains($c[1], 'öffentlich unter') && str_contains($c[1], "href=\"https://$D/kontakt\""), 'Besitzerin: Bearbeitungsansicht mit Hinweis auf die Domain');
+
+$alles = ''; $schlecht = [];
+foreach ($seiten as $s) foreach (['gast', 'chefin'] as $jar) {
+    [$code, $b, $h] = $dm($s, '', $jar); $alles .= $h . $b;
+    if ($code !== 200 || !str_contains($b, '</html>') || preg_match('/<form|<input|lo-chefin|lo-bearbeiten|noindex| style=|data-no-sitenav|loona\.php|<!--|csrf/i', $b) || preg_match('/^(Set-Cookie|X-Powered-By|Content-Security-Policy):/mi', $h)) $schlecht[] = "$s($jar $code)";
+}
+t(!$schlecht, 'Domain-Modus: reine Leseansicht als Gast, auch für die Besitzerin, ohne Cookie ' . implode(' ', $schlecht));
+$u = $dm('ueber')[1];
+t(str_contains($u, "<link rel=\"canonical\" href=\"https://$D/ueber\">") && str_contains($u, "property=\"og:url\" content=\"https://$D/ueber\"") && str_contains($u, 'href="/"') && str_contains($u, 'href="/grenzen"') && str_contains($u, 'href="/a/stil.css?v='), 'schöne Adressen, canonical, neutrale Dateipfade');
+foreach (array_keys(LOONA_DATEIEN) as $f) {
+    [$code, $b, $h] = $dm('', $f); $alles .= $h . $b;
+    t($code === 200 && strlen($b) > 100 && !preg_match('#/\*|<!--|SPDX|^\s*//#m', $b), "Datei „{$f}“ ohne Kommentare");
+}
+t(!preg_match('/ghost|gravatar|github|nexus|sitenav|csrf|spdx|agpl|(^|[^a-z])gn[-_]|--gn|zzklarname/i', $alles, $m), 'keine verräterischen Wörter ' . json_encode($m));
+t(str_contains($dm('privatsphaere')[1], 'keine Zugriffsprotokolle') && !str_contains($http('loona.php?seite=privatsphaere', 'chefin')[1], 'keine Zugriffsprotokolle'), 'Absatz zum Besuch nur unter der eigenen Domain');
+t($neutral($dm('start', '', 'chefin', ['aktion' => 'sichtbar', 'wert' => '0']), 405) && $setting('loona_public') === '1', 'Domain-Modus: POST abgewiesen, nichts geändert');
+t($neutral($dm('gibtsnicht'), 404) && $neutral($dm('', 'gibtsnicht'), 404) && $neutral($dm(''), 404), 'Unbekanntes → neutrale 404');
+set_setting('maintenance', '1');
+t($neutral($dm('ueber'), 503), 'Wartung: neutrale 503');
+set_setting('maintenance', '0');
+file_put_contents($domFile, "Kaputt Domain/..\n");
+t($http('loona.php')[0] === 200, 'ungültige Datei: keine Weiterleitung');
+unlink($domFile);
+t($http('loona.php')[0] === 200 && !str_contains($http('loona.php', 'chefin')[1], 'öffentlich unter'), 'ohne Domain wie bisher');
+set_setting('loona_public', '0');
+
 t(!str_contains(file_get_contents("$tmp/srv.log"), 'PHP Fatal'), 'kein PHP-Fehler im Serverprotokoll');
 
 echo "\n" . ($n - $fails) . " von $n Tests ok\n";

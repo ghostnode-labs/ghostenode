@@ -182,6 +182,13 @@ ld_nginx_common() {   # ld_nginx_common VERZEICHNIS DATEI
     echo "    }"
     echo "    location / { return 503; }"
 }
+ld_nginx_neutral() {   # 503 ohne Seite der Webseite (Name, Aussehen)
+    echo "    server_tokens off;"
+    echo "    access_log off;"
+    echo "    error_page 503 /__aus;"
+    echo "    location = /__aus { internal; default_type text/plain; return 503 'Gerade nicht erreichbar.'; }"
+    echo "    location / { return 503; }"
+}
 ld_nginx_text() {   # nginx-Blöcke: jeder Host → 503 (statisch), nur ACME-Prüfungen auf Port 80
     local page dir file d names first=1
     page=$(ld_503_page); dir=$(dirname "$page"); file=$(basename "$page")
@@ -203,8 +210,13 @@ ld_nginx_text() {   # nginx-Blöcke: jeder Host → 503 (statisch), nur ACME-Pr�
         echo "    ssl_certificate $d/fullchain.pem;"
         echo "    ssl_certificate_key $d/privkey.pem;"
         echo "    ssl_protocols TLSv1.2 TLSv1.3;"
-        ld_nginx_common "$dir" "$file"
+        case "${d##*/}" in gn-loona-*) ld_nginx_neutral ;; *) ld_nginx_common "$dir" "$file" ;; esac
         echo "}"
+        # eigene Domain der persönlichen Seite (Block gn-loona): auch auf Port 80 nie die 503-Seite der Webseite
+        case "${d##*/}" in gn-loona-*)
+            echo "server {"; echo "    listen $LD_HTTP_PORT;"; echo "    listen [::]:$LD_HTTP_PORT;"; echo "    server_name $names;"
+            echo "    location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"; ld_nginx_neutral; echo "}" ;;
+        esac
     done < <(ld_certs)
     [ "$first" = 0 ]   # ohne Zertifikat: nur HTTP (443 wird dann verworfen, siehe ld_fw_text)
 }

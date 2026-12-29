@@ -7,6 +7,12 @@
  * (PAGE_IGNORE) und bindet weder das GhostNode-Menü noch die gemeinsame Fußzeile ein. Nie einen Klarnamen oder Kontonamen ausgeben.
  * <title>Sylvie / Loona</title>
  */
+// Eigene Domain: der Merker kommt nur aus dem nginx-Block des Root-Scripts (FastCGI-Parameter), nie aus einem Kopf der Anfrage
+if ((string)($_SERVER['GN_LOONA_DOMAIN'] ?? '') !== '') {
+    require __DIR__ . '/inc/data/loona/domain.php';
+    loona_domain_run();
+    exit;
+}
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/data/loona/seite.php';

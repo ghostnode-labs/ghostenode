@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Persönliche Seite (loona.php): Nachthimmel, Violett und Magenta, Cyan als zweiter Akzent. Eigene Zeichnungen, keine fremden Dateien. */
-.lo { --nacht: #0c0816; --fell: #161026; --fell2: #1e1535; --kante: #3a2b63; --text: #f3eefc; --leise: #bcafd6; --violett: #a98bff; --magenta: #ff6fd4; --cyan: #5fe3f0;
+.lo { --accent-gold: #5fe3f0; --accent-cyan: #5fe3f0; --nacht: #0c0816; --fell: #161026; --fell2: #1e1535; --kante: #3a2b63; --text: #f3eefc; --leise: #bcafd6; --violett: #a98bff; --magenta: #ff6fd4; --cyan: #5fe3f0;
     margin: 0; min-height: 100vh; color: var(--text); background: var(--nacht); font: 1rem/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; color-scheme: dark; }
 .lo *, .lo *::before, .lo *::after { box-sizing: border-box; }
 .lo::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
@@ -186,6 +186,14 @@
 @keyframes lo-funkeln { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: no-preference) {
     .lo-welle rect { animation: lo-takt 1.6s ease-in-out infinite; }
+    .lo-welle rect:nth-child(9n+2) { animation-delay: -0.17s; }
+    .lo-welle rect:nth-child(9n+3) { animation-delay: -0.34s; }
+    .lo-welle rect:nth-child(9n+4) { animation-delay: -0.51s; }
+    .lo-welle rect:nth-child(9n+5) { animation-delay: -0.68s; }
+    .lo-welle rect:nth-child(9n+6) { animation-delay: -0.85s; }
+    .lo-welle rect:nth-child(9n+7) { animation-delay: -1.02s; }
+    .lo-welle rect:nth-child(9n+8) { animation-delay: -1.19s; }
+    .lo-welle rect:nth-child(9n+9) { animation-delay: -1.36s; }
     .lo-funkel path { animation: lo-funkeln 4s ease-in-out infinite; }
     .lo-funkel path:nth-child(2) { animation-delay: -1.4s; }
 }

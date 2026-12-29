@@ -31,7 +31,7 @@ function loona_welle(int $balken = 48): string {
     $s = '<svg class="lo-welle" viewBox="0 0 ' . ($balken * 10) . ' 80" preserveAspectRatio="none" aria-hidden="true" focusable="false">';
     for ($i = 0; $i < $balken; $i++) {
         $h = 10 + (int)round(62 * abs(sin($i * 0.62) * cos($i * 0.23)));
-        $s .= '<rect x="' . ($i * 10 + 2) . '" y="' . (40 - $h / 2) . '" width="6" height="' . $h . '" rx="3" style="animation-delay:-' . (($i % 9) * 0.17) . 's"/>';
+        $s .= '<rect x="' . ($i * 10 + 2) . '" y="' . (40 - $h / 2) . '" width="6" height="' . $h . '" rx="3"/>';
     }
     return $s . '</svg>';
 }
