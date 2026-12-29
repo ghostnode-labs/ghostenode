@@ -717,6 +717,67 @@ PY
 is "$(command python3 -I "$T/raumtest.py" "$T/pyfake" "$T/raum-test.json" 2>&1)" "[$(printf 'true, %.0s' {1..36})true]" "Synapse-Modul: Gruppe bots (genau die Anfragen des Bots, nichts Offenes, Bot-Räume, nach „aus“), Liste, immer/Brücken, Direktnachrichten, keine getarnten Räume, fail closed (alt/kaputt/fehlt), Konfiguration geprüft, DM bleibt DM (Einladung/Öffnen/Alias/Space/Verzeichnis), Berechtigte/gnsystem/Admins unberührt"
 command python3 -I -m py_compile "$MX_RAUM_SRC" && rm -rf "$(dirname "$MX_RAUM_SRC")/__pycache__"; t $(( $? == 0 )) "gn_raumrechte.py kompiliert"
 
+# ---- 🤖 „ghostnode bot raeume an|aus|status“: Recht des Bot-Kontos im Synapse-Modul (Attrappe: whoami + Kontoabfrage)
+grep -q 'bot raeume an|aus|status' <<<"$HELP" && ! grep -qE 'sudo [^ ]* bot raeume' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt „bot raeume“ (ohne sudo)"
+grep -q 'compgen -W "heimserver raeume"' "$RSRC" && grep -q 'compgen -W "status an aus" -- "$cur"' "$RSRC" && grep -qE '"\$CMD" = bot \] && \[ "\$\{ARGS\[0\]:-\}" = raeume \] && continue' "$RSRC" \
+    && grep -q 'cmd_bot_raeume; \[ "${FAILS:-0}" -eq 0 \] || exit 1' "$RSRC" && grep -q 'heimserver:status|raeume:status) return 0' "$HERE/../../server/lib/30-sperre.sh"
+t $(( $? == 0 )) "Befehl eingebunden, Vervollständigung, Status ohne Sperre"
+cp "$T/syn.json" "$T/syn.vor-bot"; cp "$MX_CONF" "$T/conf.vor-bot"
+BTOK=syt_botGeheim_1234567890
+synset() { command python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); exec(sys.argv[2]); json.dump(d, open(p,"w"))' "$T/syn.json" "$1"; }
+synset "d['users']['@ghostbot:gn.example']={'sub':'','admin':False,'locked':False}; d['users']['@bot2:gn.example']={'sub':'','admin':False,'locked':False}; d['tokens']['$BTOK']='@ghostbot:gn.example'"
+GN_BOT_MATRIX_HS=https://matrix.gn.example; GN_BOT_MATRIX_TOKEN=$BTOK; GN_BOT_MATRIX_ROOMS=""; RUN_MODE=systemd; : > "$CONF_DIR/bot.env"
+HSY=$MX_DATA/synapse/homeserver.yaml
+( mx_load; mx_files ) >/dev/null 2>&1
+braum() { : > "$OUT"; : > "$LOG"; ( ARGS=(raeume "$@"); cmd_bot_raeume ) >> "$OUT" 2>&1; }
+neu() { grep -c 'restart synapse' "$LOG"; }
+cp "$HSY" "$T/hs.ohne"
+braum status; grep -q 'Aus: GhostBot darf keine Räume' "$OUT" && [ "$(neu)" = 0 ]; t $(( $? == 0 )) "Status vorher: aus, verständlich, nichts neu gestartet"
+nein() {   # nein GRUND-MUSTER TEXT – „an“ lehnt ab, homeserver.yaml bleibt, kein Neustart
+    braum an; local rc=$?; [ "$rc" != 0 ] && grep -q "$1" "$OUT" && cmp -s "$HSY" "$T/hs.ohne" && [ "$(neu)" = 0 ]; t $(( $? == 0 )) "$2 (rc $rc: $(head -c 200 "$OUT"))"; }
+ACTIVE=0; nein 'GhostChat läuft nicht' "an ohne laufendes GhostChat → nein"; ACTIVE=1
+GN_BOT_MATRIX_TOKEN=""; nein 'nicht hinterlegt' "an ohne Token des Bots → nein"
+GN_BOT_MATRIX_TOKEN=syt_falsch_1234567890; nein 'nimmt das Zugangs-Token' "an mit ungültigem Token → nein"; GN_BOT_MATRIX_TOKEN=$BTOK
+GN_BOT_MATRIX_HS=https://matrix.fremd.example; nein 'nicht mit dem eigenen GhostChat' "an mit fremdem Homeserver → nein"; GN_BOT_MATRIX_HS=https://matrix.gn.example
+rm "$CONF_DIR/bot.env"; nein 'noch nicht eingerichtet' "an ohne eingerichteten Bot → nein"; : > "$CONF_DIR/bot.env"
+synset "d['tokens']['$BTOK']='@ghostbot:fremd.example'; d['users']['@ghostbot:fremd.example']={'sub':'','admin':False,'locked':False}"; nein 'kein Konto dieses GhostChat' "an mit fremdem Konto → nein"
+synset "del d['users']['@ghostbot:fremd.example']; d['tokens']['$BTOK']='@frank:gn.example'"; nein 'Server-Admin' "an mit Server-Admin-Konto → nein (Synapse prüfte dann nichts)"
+synset "d['tokens']['$BTOK']='@gnsystem:gn.example'"; nein 'System-Konto' "an mit dem System-Konto → nein"
+synset "d['tokens']['$BTOK']='@ghostbot:gn.example'"
+: > "$ARGV"
+braum an; RC=$?
+is "$RC" 0 "an ok ($(head -c 300 "$OUT"))"
+has "$HSY" '^      bots: \["@ghostbot:gn\.example"\]$' && ! has "$HSY" 'bots_frueher' && has "$HSY" '^      immer: \["@gnsystem:gn\.example"\]$' && [ "$(neu)" = 1 ]
+t $(( $? == 0 )) "an: Gruppe bots in homeserver.yaml (nicht in „immer“), Synapse einmal neu"
+grep -q "^MX_BOTR='@ghostbot:gn.example'$" "$MX_CONF"; t $(( $? == 0 )) "Einstellung gespeichert (matrix.conf)"
+! grep -qF "$BTOK" "$ARGV" "$OUT" "$LOG" "$MX_LOG" "$MX_CONF" "$HSY"; t $(( $? == 0 )) "Token des Bots nie in argv, Ausgabe, Protokoll oder Einstellung"
+braum an; [ "$(neu)" = 0 ]; t $(( $? == 0 )) "zweites „an“ → kein Neustart"
+braum status; grep -q 'An: @ghostbot:gn.example darf private Räume' "$OUT" && grep -q 'Nur per Einladung' "$OUT" && ! grep -q WARN "$OUT"; t $(( $? == 0 )) "Status: an, erklärt die Grenzen"
+( MX_E2E=alle; GN_BOT_MATRIX_ROOMS='!a:gn.example'; : > "$OUT"; mx_botr_hinweise ); [ "$(grep -c '^WARN' "$OUT")" = 2 ]; t $(( $? == 0 )) "Hinweise: alles verschlüsselt bzw. Raumliste des Bots"
+# ghostnode update pflegt
+: > "$OUT"; : > "$LOG"; ( mx_install pflege ) >/dev/null 2>&1
+has "$HSY" '^      bots: \["@ghostbot:gn\.example"\]$' && grep -q 'Bot-Räume: @ghostbot:gn.example darf' "$OUT"; t $(( $? == 0 )) "„ghostnode update“ pflegt das Recht"
+GN_BOT_MATRIX_TOKEN=syt_falsch_1234567890; : > "$OUT"; ( mx_load; mx_botr_pflege ) >/dev/null 2>&1
+has "$HSY" '^      bots: ' && grep -q 'nicht prüfbar' "$OUT"; t $(( $? == 0 )) "Pflege: Konto gerade nicht prüfbar → Recht bleibt, Warnung"
+GN_BOT_MATRIX_TOKEN=$BTOK; synset "d['tokens']['$BTOK']='@bot2:gn.example'"; : > "$OUT"; ( mx_load; mx_botr_pflege ) >/dev/null 2>&1
+! has "$HSY" '^      bots: ' && has "$HSY" '^      bots_frueher: \["@ghostbot:gn\.example"\]$' && grep -q 'zurückgenommen' "$OUT" && ! has "$HSY" 'bot2'
+t $(( $? == 0 )) "Pflege: Token gehört einem anderen Konto → Recht weg, nichts automatisch neu vergeben"
+synset "d['tokens']['$BTOK']='@ghostbot:gn.example'"
+braum an; has "$HSY" '^      bots: \["@ghostbot:gn\.example"\]$' && ! has "$HSY" 'bots_frueher'; t $(( $? == 0 )) "wieder an → nicht mehr unter „früher“"
+# aus
+braum aus; RC=$?
+[ "$RC" = 0 ] && ! has "$HSY" '^      bots: ' && has "$HSY" '^      bots_frueher: \["@ghostbot:gn\.example"\]$' && [ "$(neu)" = 1 ] && grep -q 'Vorhandene Räume bleiben' "$OUT"
+t $(( $? == 0 )) "aus: nur das Recht weg (Räume bleiben Bot-Räume), Neustart"
+braum aus; [ "$(neu)" = 0 ] && grep -q 'Ist schon aus' "$OUT"; t $(( $? == 0 )) "zweites „aus“ → nichts zu tun"
+# Rücknahme, wenn Synapse nicht hochkommt
+cp "$HSY" "$T/hs.vorher"; : > "$T/kaputt"
+( docker() { echo "docker $*" >> "$LOG"; if [[ " $* " == *" restart synapse "* ]] && [ -f "$T/kaputt" ]; then rm "$T/kaputt"; return 1; fi; return 0; }; : > "$OUT"; : > "$LOG"; ARGS=(raeume an); cmd_bot_raeume ) >/dev/null 2>&1; RC=$?
+[ "$RC" != 0 ] && cmp -s "$HSY" "$T/hs.vorher" && [ "$(neu)" = 2 ] && grep -q 'zurückgenommen' "$OUT" && grep -q "^MX_BOTR=''$" "$MX_CONF" && [ -z "$(find "$MX_HOME" -name '.raeume.*')" ]
+t $(( $? == 0 )) "Synapse kommt nicht hoch → homeserver.yaml + Einstellung wie vorher, zweiter Neustart"
+for x in "status zuviel" "vielleicht"; do ( ARGS=(raeume $x); cmd_bot_raeume ) >/dev/null 2>&1; t $(( $? != 0 )) "Aufruf „$x“ → abgelehnt"; done
+( MX_CONF=$T/keine.conf; : > "$OUT"; ARGS=(raeume an); cmd_bot_raeume ) >/dev/null 2>&1; [ $? != 0 ] && grep -q 'nicht eingerichtet' "$OUT"; t $(( $? == 0 )) "ohne GhostChat → nein"
+cp "$T/conf.vor-bot" "$MX_CONF"; cp "$T/syn.vor-bot" "$T/syn.json"; unset GN_BOT_MATRIX_HS GN_BOT_MATRIX_TOKEN GN_BOT_MATRIX_ROOMS; rm -f "$CONF_DIR/bot.env"; ( mx_load; mx_files ) >/dev/null 2>&1; : > "$LOG"
+
 # ---- Not-Aus-Wache
 PANIK=true; : > "$OUT"; mx_wache auto
 has "$MX_NGINX_DIR/sites-available/ghostnode-matrix.conf" 'GN-MATRIX-NOTAUS' && [ -f "$MX_HOME/panik-down" ]; t $(( $? == 0 )) "Not-Aus an → nginx 503 innerhalb einer Minute"
