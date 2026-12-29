@@ -459,7 +459,7 @@ body.pf{padding:0;display:block}
         <details><summary>Über dein Postfach</summary>
         <?php if (mail_enabled()): ?>
             <p>Deine E-Mail-Adresse auf diesem Server. Mails von außen und von Diensten dieses Servers (Gameserver-Panel, Mastodon …) landen hier; verdächtige Mails sortiert der Spamfilter in den Ordner „Spam“.</p>
-            <?php foreach ($zweit as $za => $bereit): ?><p>Zweite Adresse dieses Postfachs<?php echo $bereit ? '' : ' (wird in wenigen Minuten eingerichtet)'; ?>: <code data-no-i18n><?php echo e($za); ?></code></p><?php endforeach; ?>
+            <?php foreach ($zweit as $za => $bereit): ?><p>Zweite Adresse dieses Postfachs<?php echo $bereit ? '' : ' (als Absender noch nicht wählbar; neue Adressen sind nach wenigen Minuten aktiv)'; ?>: <code data-no-i18n><?php echo e($za); ?></code></p><?php endforeach; ?>
             <?php if ($main !== $addr): ?><p>Feste Adresse (bleibt immer gleich, auch nach einer Namensänderung): <code data-no-i18n><?php echo e($addr); ?></code></p><?php else: ?><p>Dein Benutzername taugt nicht als E-Mail-Adresse (Umlaute, Sonderzeichen oder ein reservierter Name) – du hast die feste Adresse oben.</p><?php endif; ?>
             <?php foreach ($aliases as $a): ?><p>Alte Adresse nach Namensänderung, gilt bis <?php echo e(date('d.m.Y', (int)$a['expires'])); ?>: <code data-no-i18n><?php echo e($a['local'] . '@' . mail_domain()); ?></code></p><?php endforeach; ?>
         <?php else: ?>

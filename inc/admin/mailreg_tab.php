@@ -146,7 +146,7 @@ function mrg_me_html(array $u, ?string $msg = null, string $wunschDomain = ''): 
     // Beide Adressen des automatischen Postfachs (Zusatz-Domains für alle)
     if ($zw = mcow_zweit_for($u)) {
         $o .= '<div class="me-card"><h3>' . gn_img('postfach', 22) . ' Deine Adressen – ein Postfach, ' . (count($zw) + 1) . ' Adressen</h3><ul><li>' . $code(inbox_user_address($u)) . '</li>';
-        foreach ($zw as $a => $bereit) $o .= '<li>' . $code($a) . ($bereit ? '' : ' <span class="muted">– wird in wenigen Minuten eingerichtet</span>') . '</li>';
+        foreach ($zw as $a => $bereit) $o .= '<li>' . $code($a) . ($bereit ? '' : ' <span class="muted">– als Absender noch nicht wählbar (neue Adressen sind nach wenigen Minuten aktiv)</span>') . '</li>';
         $o .= '</ul><p class="muted">' . (mcow_box_state(user_load((int)$u['id'])) === 1
             ? 'Anmeldung im Webmail mit „Mit GhostID anmelden“; beide Adressen sind dort als Absender wählbar.'
             : 'Empfangen geht schon. Fürs Anmelden im Webmail und zum Senden schaltet dich die Verwaltung frei.') . '</p>';
