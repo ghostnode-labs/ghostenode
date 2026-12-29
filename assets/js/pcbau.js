@@ -150,7 +150,7 @@
 
     function suchlinks(name) {
         const q = encodeURIComponent(name);
-        return el('span', { class: 'pb-links' }, 'Preise suchen: ', ...[['Geizhals', 'https://geizhals.de/?fs=' + q], ['idealo', 'https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q=' + q], ['Startpage', 'https://www.startpage.com/do/search?query=' + q]]
+        return el('span', { class: 'pb-links' }, 'Preise suchen: ', ...[['Geizhals', 'https://geizhals.de/?fs=' + q], ['idealo', 'https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q=' + q]]
             .map(([n, u]) => el('a', { href: u, target: '_blank', rel: 'noopener noreferrer', referrerpolicy: 'no-referrer', 'data-no-i18n': true }, n)));
     }
     const centsVon = s => { const t = String(s).trim().replace(/\s|€/g, ''); if (!t) return null; const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); return isFinite(n) && n >= 0 && n <= 1e6 ? Math.round(n * 100) : null; };
