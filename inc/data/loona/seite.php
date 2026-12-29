@@ -7,22 +7,21 @@
 require_once __DIR__ . '/zeichen.php';
 
 const LOONA_URL = 'https://ghostnode-labs.dev/loona.php';
-const LOONA_UNTERTITEL = 'Wichtige Infos über mich, meine Interessen und Projekte sowie Regeln und Hinweise für den Umgang mit mir in VRChat und im echten Leben.';
+const LOONA_UNTERTITEL = 'Wichtige Infos über mich, meine Interessen und Projekte sowie Hinweise für den Umgang mit mir in VRChat und im echten Leben.';
 /** Name => [Menütext, Titel, Kurzbeschreibung für „Was gibt's hier?“] */
 const LOONA_SEITEN = [
     'start'         => ['Startseite', 'Hi, ich bin Sylvie', ''],
     'ueber'         => ['Über mich', 'Über mich', 'wer hier nachts noch am Basteln ist'],
     'furry'         => ['Furry', 'Furry', 'was das Fandom für mich ist'],
-    'vrchat'        => ['VRChat', 'VRChat', 'Freunde, Events und Loona in 3D'],
-    'gaming'        => ['Gaming', 'Gaming', 'zocken, am liebsten mit anderen'],
+    'vrchat'        => ['VRChat', 'VRChat', 'ruhige Welten, Freunde und Dance-Nights'],
+    'gaming'        => ['Gaming', 'Gaming', 'Zelda, Minecraft und kein Fußball'],
     'technik'       => ['Technik & Projekte', 'Technik & Projekte', 'Server, Linux und „Warum geht das jetzt nicht?“'],
-    'musik'         => ['Musik', 'Musik', 'viel Bass, manchmal Lofi'],
+    'musik'         => ['Musik', 'Musik', 'EDM, Pop und Rock'],
     'conventions'   => ['Conventions', 'Conventions & Treffen', 'wo du mich vielleicht triffst'],
-    'fursona'       => ['Fursona', 'Meine Fursona: Loona', 'Novabeast mit Säbelzähnen'],
+    'fursona'       => ['Fursona', 'Meine Fursona: Loona', 'also ich, nur mit Säbelzähnen'],
     'fursuit'       => ['Fursuit', 'Mein Fursuit', 'noch Zukunftsmusik'],
-    'sylvanclub'    => ['The Sylvan Club', 'The Sylvan Club', 'EDM-Club in VRChat'],
+    'sylvanclub'    => ['The Sylvan Club', 'The Sylvan Club', 'mein EDM-Club in VRChat'],
     'grenzen'       => ['Meine Grenzen', 'Meine Grenzen', 'bitte einmal lesen, bevor du mich boopst'],
-    'regeln'        => ['Community-Regeln', 'Community-Regeln', 'wie wir miteinander umgehen'],
     'kontakt'       => ['Kontakt', 'Kontakt', 'wo du mich findest'],
     'privatsphaere' => ['Privatsphäre', 'Privatsphäre', 'was hier mit Absicht fehlt'],
 ];
@@ -31,7 +30,7 @@ const LOONA_MENUE = [
     'Ich'         => ['start', 'ueber', 'fursona', 'fursuit'],
     'Meine Welt'  => ['furry', 'vrchat', 'gaming', 'technik', 'musik', 'conventions'],
     'Community'   => ['sylvanclub'],
-    'Wichtig'     => ['grenzen', 'regeln', 'privatsphaere', 'kontakt'],
+    'Wichtig'     => ['grenzen', 'privatsphaere', 'kontakt'],
 ];
 const LOONA_FUSS = ['ueber' => 'Über mich', 'conventions' => 'Conventions', 'technik' => 'Projekte', 'sylvanclub' => 'Community', 'kontakt' => 'Kontakt', 'privatsphaere' => 'Privatsphäre'];
 
@@ -181,11 +180,55 @@ function loona_speichern(array $in): string {
     return 'ok';
 }
 
+// ---------- Rechnen für die Anzeige (immer deutsche Zeit) ----------
+
+function loona_jetzt(): DateTimeImmutable { return new DateTimeImmutable('now', new DateTimeZone('Europe/Berlin')); }
+
+/** Abstand eines Termins zu heute in Worten ('' ohne Datum oder wenn vorbei) */
+function loona_noch(string $von, string $bis = '', ?string $heute = null): string {
+    $heute ??= loona_jetzt()->format('Y-m-d');
+    if ($von === '' || ($bis ?: $von) < $heute) return '';
+    if ($von <= $heute) return $bis !== '' && $bis !== $von ? 'läuft gerade' : 'heute';
+    $tage = (int)(new DateTimeImmutable($heute))->diff(new DateTimeImmutable($von))->days;
+    return $tage === 1 ? 'morgen' : "noch $tage Tage";
+}
+
+/** Nächster Termin, auf den $passt zutrifft */
+function loona_naechster(callable $passt): ?array {
+    foreach (loona_termine() as $t) if (loona_noch((string)($t['von'] ?? ''), (string)($t['bis'] ?? '')) !== '' && $passt($t)) return $t;
+    return null;
+}
+
+function loona_datum(string $d): string {
+    static $monate = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+    [$j, $m, $t] = array_map('intval', explode('-', $d));
+    return $t . '. ' . $monate[$m] . ' ' . $j;
+}
+
+/** Spruch zur Uhrzeit bei „Über mich“ */
+function loona_uhrspruch(int $stunde): string {
+    return match (true) {
+        $stunde < 5   => 'Genau meine Zeit.',
+        $stunde < 11  => 'Viel zu früh für mich.',
+        $stunde < 17  => 'Ich werde langsam wach.',
+        $stunde < 22  => 'So langsam komme ich in Fahrt.',
+        default       => 'Jetzt fängt der gute Teil an.',
+    };
+}
+
+/** Vorige und nächste Unterseite in Menüreihenfolge */
+function loona_blaettern(string $seite): array {
+    $alle = array_merge(...array_values(LOONA_MENUE));
+    $i = (int)array_search($seite, $alle, true);
+    return [$alle[$i - 1] ?? null, $alle[$i + 1] ?? null];
+}
+
 // ---------- Ablauf ----------
 
 function loona_run(?array $u): void {
     $ich = loona_besitzerin($u);
-    if (!$ich && !loona_oeffentlich()) loona_404();
+    // Eigene Domain eingeschaltet: Gäste lesen nur dort. Hier gibt es für sie dann nichts, auch keine Weiterleitung (die beide Adressen verknüpfen würde).
+    if (!$ich && (!loona_oeffentlich() || loona_adresse() !== '')) loona_404();
     $seite = $_GET['seite'] ?? 'start';
     if (!is_string($seite) || !isset(LOONA_SEITEN[$seite])) loona_404();
 
@@ -195,13 +238,6 @@ function loona_run(?array $u): void {
         guard_post();   // angemeldet, eigene Herkunft, CSRF, 2FA-Hebel
         $m = loona_speichern($_POST);
         header('Location: ' . loona_href($seite) . (strpos(loona_href($seite), '?') !== false ? '&' : '?') . 'm=' . $m, true, 303);
-        exit;
-    }
-    // eigene Domain eingeschaltet und Seite öffentlich: Gäste lesen dort; die Besitzerin bearbeitet weiter hier
-    $domain = !$ich && loona_oeffentlich() ? loona_adresse() : '';
-    if ($domain !== '') {
-        header('Cache-Control: no-store');
-        header('Location: ' . loona_domain_url($domain, $seite), true, 302);
         exit;
     }
     if ($ich) { header('Cache-Control: private, no-store'); header('X-Robots-Tag: noindex, nofollow'); }
@@ -231,7 +267,7 @@ function loona_rahmen(string $seite, bool $ich): void {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0c0816">
+<meta name="theme-color" content="#06111f">
 <title><?php echo e($seitentitel); ?></title>
 <meta name="description" content="<?php echo e($beschreibung); ?>">
 <?php if ($ich && !loona_oeffentlich()): ?><meta name="robots" content="noindex, nofollow">
@@ -288,6 +324,13 @@ function loona_rahmen(string $seite, bool $ich): void {
 <div class="lo-kopf"><?php echo loona_kralle(); ?><h1><?php echo e($titel); ?></h1></div>
 <?php endif; ?>
 <?php (static function (string $lo_datei, bool $ich): void { require $lo_datei; })(__DIR__ . '/seiten/' . $seite . '.php', $ich); ?>
+<?php if ($seite !== 'start'): [$vor, $nach] = loona_blaettern($seite); ?>
+<nav class="lo-blaettern" aria-label="Weiterlesen">
+<?php if ($vor): ?>    <a href="<?php echo e(loona_href($vor)); ?>" rel="prev"><small>Zurück</small><?php echo e(LOONA_SEITEN[$vor][0]); ?></a>
+<?php endif; if ($nach): ?>    <a class="lo-nach" href="<?php echo e(loona_href($nach)); ?>" rel="next"><small>Weiter</small><?php echo e(LOONA_SEITEN[$nach][0]); ?></a>
+<?php endif; ?>
+</nav>
+<?php endif; ?>
 </main>
 <footer class="lo-fuss">
     <?php echo loona_kralle('lo-fuss-kralle'); ?>

@@ -75,6 +75,14 @@ function loona_domain_datei(string $name): void {
     $GLOBALS['__loona_fertig'] = true;
 }
 
+/** Bild unter /a/b-<name>.webp: nur Namen aus LOONA_BILDER */
+function loona_domain_bild(string $name): void {
+    header('Content-Type: image/webp');
+    header('Cache-Control: public, max-age=86400');
+    readfile(APP_ROOT . '/assets/img/loona/' . $name . '.webp');
+    $GLOBALS['__loona_fertig'] = true;
+}
+
 function loona_domain_run(): void {
     ini_set('display_errors', '0');
     header_remove('X-Powered-By');
@@ -99,6 +107,7 @@ function loona_domain_run(): void {
         $datei = (string)($_SERVER['GN_LOONA_DATEI'] ?? '');
         if ($datei !== '') {
             if (isset(LOONA_DATEIEN[$datei])) loona_domain_datei($datei);
+            elseif (str_starts_with($datei, 'b-') && isset(LOONA_BILDER[substr($datei, 2)])) loona_domain_bild(substr($datei, 2));
             else loona_domain_leer(404);
             return;
         }

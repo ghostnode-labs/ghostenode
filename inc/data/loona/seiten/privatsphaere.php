@@ -4,7 +4,8 @@
     <article class="lo-text sz-l">
         <p>Diese Seite zeigt mit Absicht nur meine Online-Identität. Meine Online-Namen sind Sylvie und Loona, und mehr Namen brauchst du hier nicht.</p>
         <p>Einen Klarnamen, eine private Adresse oder eine Telefonnummer wirst du nicht finden. Private Kontaktdaten stehen hier auch keine, außer ich habe sie ausdrücklich als öffentlichen Kontaktweg vorgesehen. Die stehen dann unter <?php echo loona_a('kontakt', 'Kontakt'); ?>.</p>
-        <p>Wenn du mehr über mich weißt als das hier, behandle es bitte so, wie du es bei deinen eigenen Daten gern hättest.</p>
+        <p>Wenn du mehr über mich weißt als das hier, behalte es bitte für dich. Das gilt auch für Fotos von Treffen: erst fragen, dann posten.</p>
+        <p>Andersherum genauso. Was du mir im Vertrauen erzählst, landet nicht auf dieser Seite.</p>
     </article>
     <aside class="lo-zettel sz-s">
         <h2>Meine Namen</h2>

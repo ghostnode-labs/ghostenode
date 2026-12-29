@@ -1,6 +1,10 @@
 <?php if (!defined('LOONA_URL')) { http_response_code(404); exit; } ?>
 <?php $links = loona_links(); ?>
-<p class="lo-einleitung">Schreib mir gern. Wo noch „folgt“ steht, habe ich den Link noch nicht eingetragen.</p>
+<div class="lo-raster lo-kontaktkopf">
+    <div class="lo-text sz-l lo-mitte"><p class="lo-gross">Schreib mir gern.</p>
+        <p>Fang einfach mit „Hi Sylvie“ an und sag kurz, woher du mich kennst oder worum es geht, dann finde ich mich schneller zurecht. Wenn ich nicht gleich antworte, liegt es selten an dir. Meistens schlafe ich, oder ein Server hat gerade andere Pläne mit mir. Wo noch „folgt“ steht, habe ich den Link noch nicht eingetragen.</p></div>
+    <?php echo loona_bild('schuechtern', 'lo-sticker sz-s', true); ?>
+</div>
 <ul class="lo-kontakte">
 <?php foreach (LOONA_PLATTFORMEN as $k => $name): ?>
     <li><b><?php echo e($name); ?></b>

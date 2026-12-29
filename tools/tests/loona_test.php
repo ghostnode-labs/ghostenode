@@ -58,8 +58,8 @@ foreach (['chefin' => $owner, 'admin' => $admin, 'mitglied' => $member, 'vorscha
 $http("__preview?rid=$rolle", 'vorschau');
 
 $seiten = array_keys(LOONA_SEITEN);
-t(!array_diff(['start', 'ueber', 'furry', 'vrchat', 'gaming', 'technik', 'musik', 'conventions', 'fursona', 'fursuit', 'sylvanclub', 'grenzen', 'privatsphaere', 'regeln', 'kontakt'], $seiten)
-    && count($seiten) === 15 && !array_filter($seiten, fn($s) => !is_file("$root/inc/data/loona/seiten/$s.php")), 'alle 15 Unterseiten vorhanden');
+t(!array_diff(['start', 'ueber', 'furry', 'vrchat', 'gaming', 'technik', 'musik', 'conventions', 'fursona', 'fursuit', 'sylvanclub', 'grenzen', 'privatsphaere', 'kontakt'], $seiten)
+    && count($seiten) === 14 && !array_filter($seiten, fn($s) => !is_file("$root/inc/data/loona/seiten/$s.php")), 'alle 14 Unterseiten vorhanden');
 
 // ---------- versteckt (Standard) ----------
 $gleich = static function (string $pfad, string $jar) use ($http): bool {
@@ -100,9 +100,15 @@ t(!$leck, 'nirgends ein Anzeigename der Konten ' . implode(' ', $leck));
 t(!$form, 'Aufbau, Meta, Felder, Links, keine fremden Teile ' . implode(', ', array_unique($form)));
 $g = $alle['grenzen'][1];
 t(str_contains($g, 'Bitte meine Nase in VRChat nicht boopen, drücken oder anderweitig berühren.') && str_contains($g, 'Niesen auslösen und im schlimmsten Fall Nasenbluten') && str_contains($g, 'Phantom Pain') && str_contains($g, 'klaustrophobisch'), 'Grenzen: Regeln mit ihren Begründungen');
-t(str_contains($alle['regeln'][1], '<strong>verboten</strong>') && !str_contains($alle['regeln'][1], 'grundsätzlich erlaubt') && str_contains($alle['regeln'][1], 'id="r-ki">KI-Inhalte'), 'Regeln: KI-Inhalte sind verboten');
 t(str_contains($alle['conventions'][1], '18. August 2027') && str_contains($alle['conventions'][1], 'Midnight at the Lab') && str_contains($alle['conventions'][1], 'CCH Hamburg') && str_contains($alle['conventions'][1], 'geplant'), 'Eurofurence 31 steht als geplant da');
 t(substr_count($alle['kontakt'][1], '>folgt</span>') === 5, 'Kontakt: ohne Links fünfmal „folgt“');
+
+t(str_contains($g, 'Nenn mich bitte Sylvie und sprich mich weiblich an.') && str_contains($alle['ueber'][1], 'Trans Girl, pansexuell und glücklich vergeben'), 'Anrede und „Über mich“ wie von ihr gewünscht');
+$bilder = implode('', array_column($alle, 1));
+t(!array_filter(array_keys(LOONA_BILDER), fn($b) => substr_count($bilder, "assets/img/loona/$b.webp") !== 1), 'jedes Bild genau einmal auf der Seite');
+t(loona_noch('2027-08-18', '2027-08-22', '2027-08-17') === 'morgen' && loona_noch('2027-08-18', '2027-08-22', '2027-08-20') === 'läuft gerade' && loona_noch('2027-08-18', '', '2027-08-18') === 'heute'
+    && loona_noch('2027-08-18', '2027-08-22', '2026-12-30') === 'noch 231 Tage' && loona_noch('2027-08-18', '2027-08-22', '2027-08-23') === '' && loona_noch('') === '', 'Tage bis zum Termin');
+t(loona_blaettern('start') === [null, 'ueber'] && loona_blaettern('kontakt') === ['privatsphaere', null], 'Blättern in Menüreihenfolge');
 
 // ---------- CSRF und Herkunft ----------
 foreach (['ohne Token' => [false, ''], 'fremde Herkunft' => [true, 'https://boese.example']] as $name => [$csrf, $origin]) {
@@ -148,9 +154,9 @@ t($r[0] === 303 && $setting('loona_public') === '1', 'Besitzerin schaltet öffen
 $pub = [];
 foreach ($seiten as $s) { [$c, $b] = $http($s === 'start' ? 'loona.php' : "loona.php?seite=$s"); if ($c !== 200 || str_contains($b, 'lo-chefin') || str_contains($b, 'lo-bearbeiten') || str_contains($b, '<form') || str_contains($b, 'noindex') || str_contains($b, 'Zzklarname')) $pub[] = "$s($c)"; }
 t(!$pub, 'öffentlich: Gäste lesen alles, ohne Formulare ' . implode(' ', $pub));
-$wort = array_filter($seiten, fn($s) => preg_match('/flauschbande/i', $http($s === 'start' ? 'loona.php' : "loona.php?seite=$s")[1] . $alle[$s][1]));
-t(!$wort && $http('loona.php?seite=flauschbande')[0] === 404 && $http('loona.php?seite=flauschbande', 'chefin')[0] === 404,
-    'entfernte Unterseite: nirgends mehr genannt, alte Adresse 404 ' . implode(' ', $wort));
+$wort = array_filter($seiten, fn($s) => preg_match('/flauschbande|community-regeln|seite=regeln/i', $http($s === 'start' ? 'loona.php' : "loona.php?seite=$s")[1] . $alle[$s][1]));
+t(!$wort && !array_filter(['flauschbande', 'regeln'], fn($s) => $http("loona.php?seite=$s")[0] !== 404 || $http("loona.php?seite=$s", 'chefin')[0] !== 404),
+    'entfernte Unterseiten: nirgends mehr genannt, alte Adressen 404 ' . implode(' ', $wort));
 $b = $http('loona.php?seite=conventions')[1];
 t(!str_contains($b, 'Altes Treffen') && str_contains($b, 'Eurofurence 31'), 'vergangene Termine sehen Gäste nicht');
 t($http('loona.php?seite=nichts')[0] === 404, 'öffentlich: unbekannte Unterseite → 404');
@@ -185,11 +191,11 @@ t($gleich('loona.php', 'gast') && $gleich('loona.php?seite=ueber', 'mitglied'), 
 t(!str_contains($http('loona.php', 'chefin')[1], $D), 'versteckt: auch kein Hinweis auf die Domain');
 
 set_setting('loona_public', '1');
-foreach (['loona.php' => "https://$D/", 'loona.php?seite=ueber' => "https://$D/ueber", 'loona.php?seite=start' => "https://$D/"] as $p => $ziel) foreach (['gast', 'mitglied', 'admin', 'vorschau'] as $jar) {
+foreach (['loona.php', 'loona.php?seite=ueber', 'loona.php?seite=nichts'] as $p) foreach (['gast', 'mitglied', 'admin', 'vorschau'] as $jar) {
     $r = $http($p, $jar);
-    if ($r[0] !== 302 || !preg_match('#^Location: ' . preg_quote($ziel, '#') . '\r?$#mi', $r[2]) || !str_contains($r[2], 'no-store')) { t(false, "Weiterleitung $jar $p ($r[0])"); }
+    if ($r[0] !== 404 || str_contains($r[1] . $r[2], $D) || !$gleich($p, $jar)) t(false, "Domain an: $jar sieht $p ($r[0])");
 }
-t($http('loona.php?seite=kontakt')[0] === 302 && $http('loona.php?seite=nichts')[0] === 404 && $http('loona.php', 'gast', ['aktion' => 'sichtbar', 'wert' => '0'])[0] === 403 && $setting('loona_public') === '1', 'Hauptseite: Gäste 302 zur passenden Seite, Unbekanntes 404, POST 403');
+t($http('loona.php', 'gast', ['aktion' => 'sichtbar', 'wert' => '0'])[0] === 404 && $setting('loona_public') === '1', 'Domain an: Hauptseite zeigt allen anderen die normale 404, ohne Weiterleitung oder Hinweis auf die Domain');
 $c = $http('loona.php?seite=kontakt', 'chefin');
 t($c[0] === 200 && str_contains($c[1], 'lo-bearbeiten') && str_contains($c[1], 'öffentlich unter') && str_contains($c[1], "href=\"https://$D/kontakt\""), 'Besitzerin: Bearbeitungsansicht mit Hinweis auf die Domain');
 
@@ -205,6 +211,12 @@ foreach (array_keys(LOONA_DATEIEN) as $f) {
     [$code, $b, $h] = $dm('', $f); $alles .= $h . $b;
     t($code === 200 && strlen($b) > 100 && !preg_match('#/\*|<!--|SPDX|^\s*//#m', $b), "Datei „{$f}“ ohne Kommentare");
 }
+foreach (array_keys(LOONA_BILDER) as $f) {
+    [$code, $b, $h] = $dm('', "b-$f"); $alles .= $h;
+    $masse = @getimagesizefromstring($b) ?: [];
+    t($code === 200 && str_contains($h, 'image/webp') && array_slice($masse, 0, 2) === array_slice(LOONA_BILDER[$f], 0, 2) && !preg_match('/EXIF|XMP |ICCP/', $b), "Bild „{$f}“: richtige Maße, ohne Zusatzdaten");
+}
+t($neutral($dm('', 'b-nichts'), 404) && $neutral($dm('', 'b-../ref'), 404) && $neutral($dm('', 'ref'), 404), 'unbekanntes Bild → neutrale 404');
 t(!preg_match('/ghost|gravatar|github|nexus|sitenav|csrf|spdx|agpl|(^|[^a-z])gn[-_]|--gn|zzklarname/i', $alles, $m), 'keine verräterischen Wörter ' . json_encode($m));
 t(str_contains($dm('privatsphaere')[1], 'keine Zugriffsprotokolle') && !str_contains($http('loona.php?seite=privatsphaere', 'chefin')[1], 'keine Zugriffsprotokolle'), 'Absatz zum Besuch nur unter der eigenen Domain');
 t($neutral($dm('start', '', 'chefin', ['aktion' => 'sichtbar', 'wert' => '0']), 405) && $setting('loona_public') === '1', 'Domain-Modus: POST abgewiesen, nichts geändert');

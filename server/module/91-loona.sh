@@ -6,7 +6,7 @@
 # Eigene Umsetzung nach dem Muster von gn-mailseite (dessen Funktionen ms_* hier mitgenutzt werden). Gelesen, nichts übernommen:
 # nginx-Doku „location“, „limit_except“, „error_page“.
 #   Wozu    https://<Domain>/ und /<Unterseite> zeigen die persönliche Seite als reine Leseansicht (loona.php, inc/data/loona/domain.php),
-#           dazu nur /a/grund.css, /a/stil.css, /a/menue.js, /a/bild.svg – sonst eine neutrale 404. Nur GET/HEAD, kein Cookie, kein
+#           dazu nur /a/grund.css, /a/stil.css, /a/menue.js, /a/bild.svg, /a/b-<name>.webp – sonst eine neutrale 404. Nur GET/HEAD, kein Cookie, kein
 #           Zugriffsprotokoll. Nichts davon darf auf das Projekt hinweisen. Die Domain steht nur in Dateien unter $CONF_DIR.
 #   Befehl  ghostnode loona domain <domain> an|aus|status                  („ghostnode update“ pflegt die eingeschaltete Domain weiter)
 LO_STATE=${LO_STATE:-$CONF_DIR/loona.domains}   # die eingeschaltete Domain (höchstens eine)
@@ -108,6 +108,9 @@ lo_nginx_conf() {   # lo_nginx_conf DOMAIN TLS(0|1) WWW-DNS(0|1) WWW-IM-ZERTIFIK
         lo_fcgi "$host" DATEI "${f#*:}"
         echo "    }"
     done
+    echo "    location ~ \"^/a/(b-[a-z]{1,20})\.webp\$\" {"   # welche Namen es gibt, entscheidet LOONA_BILDER
+    lo_fcgi "$host" DATEI '$1'
+    echo "    }"
     echo "    location / { types { } default_type \"text/html; charset=utf-8\"; return 404 '$LO_LEER'; }"
     echo "}"
 }

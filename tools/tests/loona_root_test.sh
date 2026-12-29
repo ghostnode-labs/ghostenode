@@ -149,6 +149,8 @@ if [ -n "$NGBIN" ] && [ -n "$CGI" ] && command -v node >/dev/null 2>&1; then
     has "$T/seite-ueber" "<link rel=\"canonical\" href=\"https://$D/ueber\">" && has "$T/seite-ueber" "og:url\" content=\"https://$D/ueber\"" && has "$T/seite-start" "href=\"https://$D/\"" && has "$T/seite-start" 'href="/ueber"'; t $(( $? == 0 )) "schöne Adressen, canonical und og:url auf die Domain"
     has "$T/seite-privatsphaere" 'keine Cookies, führt keine Statistik' && has "$T/seite-privatsphaere" 'keine Zugriffsprotokolle'; t $(( $? == 0 )) "Privatsphäre: Absatz zum Besuch"
     bad=''; for a in $(grep -ohE '(href|src)="/[^"]*"' "$T"/seite-* | sed 's/^[a-z]*="//; s/"$//; s/#.*//' | sort -u); do c=$(g "$u$a"); [ "$c" = 200 ] || bad="$bad $a=$c"; done; is "$bad" "" "alle eigenen Verweise laden"
+    c=$(g "$u/a/b-hii.webp?v=1"); [ "$c" = 200 ] && [ "$(head -c 4 "$T/b")" = RIFF ]; t $(( $? == 0 )) "/a/b-hii.webp liefert das Bild ($c)"
+    for p in a/b-nichts.webp a/b-HII.webp a/b-..%2fref.webp a/hii.webp assets/img/loona/hii.webp; do c=$(g "$u/$p"); [ "$c" = 404 ] && cmp -s "$T/b" "$T/leer"; t $(( $? == 0 )) "/$p → neutrale 404 ($c)"; done
     for p in grund.css stil.css menue.js bild.svg; do c=$(g "$u/a/$p?v=1"); cp "$T/b" "$T/d-$p"; [ "$c" = 200 ] && [ -s "$T/b" ] && ! grep -qE '/\*|<!--|SPDX|^\s*//' "$T/b"; t $(( $? == 0 )) "/a/$p ohne Kommentare ($c)"; done
     g "$u/a/grund.css" >/dev/null; has "$T/h" '^Content-Type: text/css' && ! has "$T/b" '\.gn-|--gn-'; t $(( $? == 0 )) "Grund-Stil: Typ und neutrale Namen"
     cp "$T/d-menue.js" "$T/d.js"; node --check "$T/d.js" 2>/dev/null; t $(( $? == 0 )) "bereinigtes Skript ist gültig"
