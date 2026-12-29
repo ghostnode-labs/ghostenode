@@ -16,7 +16,7 @@ function t(bool $ok, string $name): void { global $fails, $n; $n++; if (!$ok) { 
 $f = $tmp . '/sky.public';
 putenv("GN_SKY_PUBLIC=$f");
 if (!auth_account()) auth_create('owner' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', 1, 'Test');   // ohne Konto leitet die Seite zur Einrichtung
-file_put_contents($tmp . '/router.php', '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); chdir(' . var_export($root, true) . '); $_SERVER["SCRIPT_NAME"] = "/datenschutz.php"; require "datenschutz.php";');
+file_put_contents($tmp . '/router.php', '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); ' . (isset($GLOBALS['__db_cfg']) ? '$GLOBALS["__db_cfg"] = ' . var_export($GLOBALS['__db_cfg'], true) . '; ' : '') . 'chdir(' . var_export($root, true) . '); $_SERVER["SCRIPT_NAME"] = "/datenschutz.php"; require "datenschutz.php";');
 $page = function () use ($tmp): string {   // datenschutz.php über den eingebauten PHP-Server (nur 127.0.0.1)
     $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
     $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $tmp . '/router.php'], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes);
