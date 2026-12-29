@@ -7,7 +7,7 @@ summary: Ein Bluesky-Konto, das auf dem eigenen Server von GhostNode liegt – m
 
 GhostSky ist unser eigener Server für das Bluesky-Netzwerk. Ein Konto dort heißt zum Beispiel **ghostnode.sky.** gefolgt von unserer Domain. Du benutzt die normale Bluesky-App, folgst Leuten im ganzen Netzwerk und wirst dort gefunden.
 
-Dein Konto, deine Beiträge und deine Bilder liegen auf unserem Server. **Beiträge und Profil sind öffentlich und werden im ganzen Bluesky-Netzwerk verteilt.** Welche Stellen daran beteiligt sind, steht in der Datenschutzerklärung.
+Dein Konto, deine Beiträge und deine Bilder liegen auf unserem Server. **Beiträge, Profil, Likes und Follows sind öffentlich und werden im ganzen Bluesky-Netzwerk verteilt.** Die Bluesky-App fragt Zeitleiste, Suche und Mitteilungen bei Bluesky ab, und Direktnachrichten laufen über den Chat-Dienst von Bluesky. Welche Stellen daran beteiligt sind, steht in der Datenschutzerklärung.
 
 Ein Bluesky-Konto, das du schon hast, bleibt, wie es ist. GhostSky ist ein zusätzliches Konto daneben.
 
@@ -28,17 +28,21 @@ Für andere Programme erzeugst du in der Bluesky-App ein **App-Passwort** (Einst
 
 Wenn beim Konto deine E-Mail-Adresse hinterlegt ist, wähle beim Anmelden **Passwort vergessen**. Sonst setzt das Team ein neues Anfangspasswort.
 
+## Jemand anderes war in deinem Konto
+
+Sag dem Team sofort Bescheid. Es beendet alle Anmeldungen, App-Passwörter und verbundenen Apps, gibt dir ein neues Passwort und setzt deine E-Mail-Adresse neu. Schon ausgestellte Zugänge können noch bis zu 2 Stunden lesen.
+
 ## Regeln
 
-- Alles auf GhostSky ist öffentlich: **keine 18+-Inhalte.**
+- Beiträge, Profil, Likes und Follows sind öffentlich: **keine 18+-Inhalte.**
 - Es gelten außerdem die Regeln von GhostNode und die Gesetze.
 - Das Team kann Konten sperren, die dagegen verstoßen.
 
 ## Was nicht geht
 
-- Den Kontonamen (Handle) selbst ändern – frage das Team.
+- Den Kontonamen (Handle) selbst ändern – frage das Team. Diese Sperre gilt nur auf unserem Server; das Netzwerk selbst kennt sie nicht.
 - Ein vorhandenes Bluesky-Konto hierher umziehen (noch nicht eingerichtet).
 
 ## Konto löschen
 
-Beiträge löschst du in der App. Für das ganze Konto wende dich an das Team. Kopien, die andere Stellen des Netzwerks schon abgerufen haben, lassen sich nicht sicher zurückholen.
+Beiträge löschst du in der App. Für das ganze Konto wende dich an das Team. Kopien, die andere Stellen des Netzwerks schon abgerufen haben, lassen sich nicht sicher zurückholen. Frühere Kontonamen und die öffentlichen Schlüssel bleiben im Namensverzeichnis dauerhaft sichtbar.

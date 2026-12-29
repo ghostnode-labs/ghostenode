@@ -584,7 +584,7 @@ ghostnode sky install                      # Docker, Abbild, Schlüssel, nginx, 
 ghostnode sky konto anlegen ghostnode --reserviert   # Projekt-Konto ghostnode.sky.<domain>
 ghostnode sky konto anlegen NAME [--email-stdin]     # Passwort erscheint genau einmal im Terminal
 ghostnode sky konto liste
-ghostnode sky konto passwort|sperren|entsperren|loeschen NAME
+ghostnode sky konto passwort|abmelden|sperren|entsperren|loeschen NAME
 ghostnode sky status | check               # check prüft auch die Sperren von außen
 ghostnode sky aus | an                     # aus = nur noch 503, Daten bleiben
 ghostnode sky update                       # feste Version; Versionswechsel: erst Sicherung, bei Fehler zurück
@@ -592,7 +592,7 @@ ghostnode sky remove [--ja]                # Dienst und nginx weg; Daten, Schlü
 ghostnode sky remove --daten-loeschen      # zusätzlich alles endgültig löschen (zweite Bestätigung)
 ```
 
-- **Konten nur per Konsole.** Von außen antwortet nginx auf Kontoanlage, Einladungen, Verwaltung (`com.atproto.admin.*`) und Namenswechsel mit 403, auch über die Anmeldeseite; Einladungspflicht ist zusätzlich an. Folge: Nutzende können ihren Handle nicht selbst ändern (auch nicht auf eine eigene Domain).
+- **Konten nur per Konsole.** Von außen antwortet nginx auf Kontoanlage, Einladungen, Verwaltung (`com.atproto.admin.*`) und Namenswechsel mit 403, auch über die Anmeldeseite; Einladungspflicht ist zusätzlich an. Folge: Nutzende können ihren Handle nicht selbst ändern (auch nicht auf eine eigene Domain). Diese Sperre gilt **nur auf unserem Server** – wer die Schlüssel einer Kennung hat, kann den Handle im Namensverzeichnis trotzdem ändern.
 - **Reservierte Namen** (`ghostnode`, `team`, `support`, `official` …) nur mit `--reserviert`. Namen, die auch der PDS sperrt, werden unter einem Übergangsnamen angelegt und dann über die Verwaltung gesetzt. Gelöschte Namen werden nie neu vergeben.
 - **Relay und AppView:** Voreinstellung `https://bsky.network` und `https://api.bsky.app`; ändern mit `ghostnode sky update --relay=URL[,URL]|aus --appview=URL --appview-did=DID`. Namensverzeichnis: `plc.directory`.
 - **Mail** (Passwort vergessen, Bestätigung) über die SMTP-Angaben der Einrichtung; ein Mailserver auf `localhost` ist aus dem Container nicht erreichbar. Ohne Mail läuft der Dienst trotzdem.
@@ -601,18 +601,33 @@ ghostnode sky remove --daten-loeschen      # zusätzlich alles endgültig lösch
 
 **Backup:** `ghostnode backup` legt `sky-daten.tar` (Datenbanken über die SQLite-Backup-Schnittstelle, Blobs, Kontoschlüssel), `sky.env` und `sky.konten` ins Archiv.
 
-**Wiederherstellen** (neuer oder leerer Server, DNS zeigt hierher):
+**Vor dem ersten Konto:** prüfen, dass das Server-Backup **verschlüsselt** ist (age-Empfänger eingetragen, `ghostnode backup` und `ghostnode backup pruefen`), denn es enthält den PLC-Rotationsschlüssel und die Kontoschlüssel.
+
+**Wiederherstellen** (DNS zeigt hierher). Nie über vorhandene Daten entpacken – alte Datenbank-Nebendateien (`-wal`) würden sich mit dem Backup mischen. Immer: Dienst aus, alten Ordner zur Seite, in einen leeren Ordner entpacken, Rechte, Start, prüfen, erst viel später löschen.
 
 ```bash
-ghostnode sky aus                          # nur falls schon installiert
-install -m 0600 sky.env    /etc/ghostnode/sky.env      # aus dem Archiv
+ghostnode sky aus                                        # nur falls installiert
+mv /var/lib/ghostnode-sky /var/lib/ghostnode-sky-alt     # nur falls vorhanden – nicht löschen
+mv /var/lib/ghostnode-sky-vorher /var/lib/ghostnode-sky-vorher-alt   # nur falls ein Versionswechsel offen war
+install -m 0600 sky.env    /etc/ghostnode/sky.env        # aus dem Archiv
 install -m 0600 sky.konten /etc/ghostnode/sky.konten
-install -d -m 0700 /var/lib/ghostnode-sky && tar -xf sky-daten.tar -C /var/lib/ghostnode-sky
-ghostnode sky install                      # war er schon installiert: „ghostnode sky an“ (setzt auch die Dateirechte)
-ghostnode sky check
+install -d -m 0700 /var/lib/ghostnode-sky                # leer
+tar -xf sky-daten.tar -C /var/lib/ghostnode-sky
+ghostnode sky install                                    # war er schon installiert: „ghostnode sky an“ (setzt auch die Dateirechte)
+ghostnode sky check && ghostnode sky konto liste         # anmelden und Beiträge ansehen; erst danach …-alt löschen
 ```
 
 Nach einer Wiederherstellung aus älterem Stand kann das Relay neue Beiträge übergehen (Folgenummer zu klein) – Vorgehen im PDS-README, „Fixing a Relay desync“.
+
+**Versionswechsel und Rückfall.** Vor einem neuen Abbild sichert das Script Datenbanken und Kontoschlüssel nach `/var/lib/ghostnode-sky-vorher`. Startet die neue Version nicht, wird die Sicherung in einen neuen Ordner entpackt, geprüft und per Umbenennen eingesetzt; der ersetzte Stand bleibt als `/var/lib/ghostnode-sky-defekt-<Zeit>` liegen (nach Prüfung von Hand löschen). Blieb ein Wechsel offen (Abbruch, gescheiterter Rückweg), spielt der nächste `ghostnode sky update` zuerst zurück und hört dann auf – gelingt das nicht, wird nichts gestartet, überschrieben oder gelöscht. Nennt `sky.konten` Konten, fehlt aber die Datenbank, startet das Script nichts.
+
+**Konto übernommen:**
+
+```bash
+ghostnode sky konto abmelden NAME --email=ADRESSE   # sperren, alles abmelden (App-Passwörter, Apps, Token), neues Passwort, E-Mail, entsperren
+```
+
+`konto passwort` und `konto entsperren` melden ebenfalls alles ab (überspringen mit `--nur-passwort` bzw. `--ohne-abmelden`); der Dienst steht dabei kurz. Scheitert ein Schritt, bleibt das Konto gesperrt. Schon ausgestellte Zugänge können noch bis zu 2 Stunden lesen. Danach Handle, Profil, Beiträge und den Eintrag im Namensverzeichnis (`https://plc.directory/<DID>/log`) ansehen.
 
 ## GhostCode (🗃️ `ghostnode code`, eigener Git-Dienst)
 

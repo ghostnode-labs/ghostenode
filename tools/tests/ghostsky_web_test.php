@@ -40,6 +40,14 @@ $row = gsky_datenschutz();
 t($row !== null && count($row) === 6, 'Zeile mit sechs Spalten');
 t(str_contains($row[3], 'api.bsky.app – Bluesky Social, PBC (USA)') && str_contains($row[3], 'relay1.eurosky.network – Eurosky, Stichting Modal (Niederlande)') && str_contains($row[3], 'plc.directory'), 'Empfänger mit Betreiber und Land');
 t(!str_contains(implode(' ', $row), 'CLOUD Act'), 'keine US-Warnkennzeichnung');
+$all = implode(' ', $row);
+t(str_contains($all, 'Abrufe') && str_contains($all, 'Mitteilungen'), 'nicht öffentliche Nutzung genannt');
+t(str_contains($row[3], 'Chat-Dienst von api.bsky.chat – Bluesky Social, PBC (USA)'), 'Direktnachrichten über den Chat-Dienst');
+t(str_contains($row[5], 'Verlauf deiner Handles') && str_contains($row[5], 'öffentlichen Schlüssel dauerhaft'), 'PLC-Verlauf bleibt öffentlich');
+t(str_contains($row[5], '3 Dateien zu je 10 MB') && str_contains($row[5], '14 Tage'), 'Protokoll-Fristen wie eingestellt');
+t(str_contains($row[4], 'Art. 49 Abs. 1 lit. b') && !preg_match('/zertifi|Data Privacy Framework|Angemessenheit/iu', $all), 'Drittland: nur Art. 49, keine Zertifizierung behauptet');
+$help = (string)file_get_contents($root . '/docs/hilfe/de/ghostsky.md');
+t(str_contains($help, 'Beiträge, Profil, Likes und Follows sind öffentlich') && !str_contains($help, 'Alles auf GhostSky') && str_contains($help, 'gilt nur auf unserem Server'), 'Hilfe: was öffentlich ist, Handle-Sperre nur hier');
 $html = $page();
 t(str_contains($html, 'GhostSky (eigener Bluesky-Server)'), 'Datenschutz mit GhostSky: Zeile da');
 
