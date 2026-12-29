@@ -96,6 +96,11 @@ cmd zweit.test an; cp "$NG" "$T/ng.own"; printf 'server { server_name zweit.test
 rm "$MS_NGINX_DIR/sites-enabled/fremd.conf"; INSTALLED=0; cmd zweit.test aus; [ $? = 0 ] && [ ! -e "$NG" ]; t $(( $? == 0 )) "aus geht auch ohne Mailcow"; INSTALLED=1
 : > "$LOG"; ( ms_auto ) >/dev/null 2>&1; [ ! -e "$NG" ]; t $(( $? == 0 )) "update richtet Ausgeschaltetes nicht wieder ein"
 
+# ---- „fueralle“: zweite Adresse für alle (Logik: Webseite – tools/tests/mailzweit_test.php)
+mail_domain_ok() { ms_valid "$1"; }; mcow_sync() { echo "sync" >> "$LOG"; }; mcow_site() { echo "site $*" >> "$LOG"; }
+for a in 'zweit.test' 'zweit.test vielleicht' 'x an'; do read -r d w <<<"$a"; ( mcow_domain_cmd fueralle "$d" "$w" ) >/dev/null 2>&1; t $(( $? != 0 )) "fueralle abgelehnt: $a"; done
+: > "$LOG"; ( mcow_domain_cmd fueralle Zweit.Test an ) >/dev/null 2>&1; is "$(paste -sd'|' "$LOG")" "site domain fueralle zweit.test an|sync" "fueralle: speichern, dann Abgleich"
+
 # ---- 2. Einbindung
 has "$RSRC" '^gn_modul_ok 89-mailseite\.sh && \. "\$GN_MOD_DIR/89-mailseite\.sh"'; t $(( $? == 0 )) "Modul geladen"
 is "$(grep -c 'ms_auto || true' "$REPO/server/ghostnode-root.sh")" "2" "Teil von install und update"

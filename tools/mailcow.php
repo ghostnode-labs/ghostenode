@@ -16,6 +16,7 @@
  *   php tools/mailcow.php domain list            Domains in Mailcow: „domain ghostnode|zusatz an|aus Postfächer“
  *   php tools/mailcow.php domain add DOMAIN      Zusatzdomain + DKIM-Schlüssel anlegen (idempotent); Ausgabe: created=, dkim_created=,
  *                                                selector=, dkim_txt= (öffentlicher Schlüssel für den DNS-Eintrag)
+ *   php tools/mailcow.php domain fueralle DOMAIN an|aus   zweite Adresse für alle Konten auf dieser Domain
  * Logik: inc/modules/mailcow.php.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -88,7 +89,13 @@ try {
         echo 'domain=', $r['domain'], "\ncreated=", $r['created'] ? 1 : 0, "\ndkim_created=", $r['dkim_created'] ? 1 : 0, "\nselector=", $r['selector'], "\ndkim_txt=", $r['dkim_txt'], "\n";
         exit(0);
     }
-    fwrite(STDERR, "Aufruf: php tools/mailcow.php status | export | sync | boxes | maildir --dir=ORDNER | oidc ensure --url=https://mail.<domain> --base=https://<domain> [--rotate] | oidc an|aus | oidc remove | domain list | domain add DOMAIN\n");
+    if ($cmd === 'domain' && ($argv[2] ?? '') === 'fueralle' && in_array($argv[4] ?? '', ['an', 'aus'], true)) {
+        $l = mcow_all_domain_set((string)$argv[3], $argv[4] === 'an');
+        audit('GhostMail: zusätzliche Domains für alle', $l ? implode(',', $l) : 'aus', 'security', ['id' => null, 'username' => 'ghostnode mailcow']);
+        echo 'fueralle=', implode(',', $l), "\n";
+        exit(0);
+    }
+    fwrite(STDERR, "Aufruf: php tools/mailcow.php status | export | sync | boxes | maildir --dir=ORDNER | oidc ensure --url=https://mail.<domain> --base=https://<domain> [--rotate] | oidc an|aus | oidc remove | domain list | domain add DOMAIN | domain fueralle DOMAIN an|aus\n");
     exit(2);
 } catch (Throwable $e) {
     fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");

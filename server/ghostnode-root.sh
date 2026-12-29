@@ -331,12 +331,12 @@ ${b}Einstellungen${z}
                                             mit App-Passwörtern aus dem Postfach der Webseite, nie mit dem Webseiten-Passwort
        webmail [status|an|aus|update]       🌐 Webmailer Roundcube unter https://mail.<domain>/ – Anmeldung über „Mit GhostID anmelden“
   mailcow [status|install|update|sync|import|umschalten|zurueck|logs|remove]
-  mailcow domain [list|add DOMAIN|seite DOMAIN an|aus|status]
-                    seite = ✉️ Startseite https://DOMAIN/ für eine zweite Mail-Domain: „Anmelden“ (Webmail) und „Postfach anlegen“ (auf der
-                    Hauptseite mit GhostID); eigenes Zertifikat, sonst 404; MX/SPF/DKIM und Mailcow bleiben unberührt
                     ✉️ Mailcow statt eigenem Mail-Stack, in Stufen: install = läuft parallel (nur 127.0.0.1), sync = Postfächer aus den
                     Webseiten-Konten, import = alte Mails übernehmen, umschalten = Mailcow bekommt 25/465/587/993/995/4190 (braucht ein
                     frisches „ghostnode backup“), zurueck = alter Stack wieder aktiv. Nie wird etwas gelöscht. RAM ≥ 6 GB.
+  mailcow domain [list|add DOMAIN|seite DOMAIN an|aus|status|fueralle DOMAIN an|aus]
+                    seite = ✉️ Startseite https://DOMAIN/ für eine zweite Mail-Domain (Webmail, Konto/Postfach anlegen; eigenes Zertifikat,
+                    sonst 404; MX/SPF/DKIM und Mailcow bleiben unberührt) · fueralle = jedes Konto hat dort zusätzlich name@DOMAIN
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
   socialapi [status|install|update|restart|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  🌐 GhostSocial API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X, RedGIFs
@@ -475,8 +475,8 @@ _ghostnode() {
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "${COMP_WORDS[2]:-}" = domain ] && [ "$COMP_CWORD" -eq 3 ]; then
-        COMPREPLY=($(compgen -W "list add seite" -- "$cur"))
-    elif [ "$prev" = mailcow ] && [ "${COMP_WORDS[2]:-}" = domain ] && [ "${COMP_WORDS[3]:-}" = seite ] && [ "$COMP_CWORD" -eq 5 ]; then
+        COMPREPLY=($(compgen -W "list add seite fueralle" -- "$cur"))
+    elif [ "$prev" = mailcow ] && [ "${COMP_WORDS[2]:-}" = domain ] && { [ "${COMP_WORDS[3]:-}" = seite ] || [ "${COMP_WORDS[3]:-}" = fueralle ]; } && [ "$COMP_CWORD" -eq 5 ]; then
         COMPREPLY=($(compgen -W "an aus status" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))

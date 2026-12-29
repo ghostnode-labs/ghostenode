@@ -1320,6 +1320,12 @@ und die Domain dort eingetragen ist. Keine Eingaben, keine Cookies, kein JavaScr
 Gibt es für die Domain schon einen nginx-Block, der nicht von diesem Befehl stammt (z. B. Zweit-Domain der Webseite), bleibt er unverändert und der
 Befehl meldet die Datei.
 
+**Zweite Adresse für alle (`ghostnode mailcow domain fueralle <domain> an|aus` bzw. Zentrale → „✉️ GhostMail-Anträge“ → „Zusätzliche Domains für alle
+Konten“):** Jedes Konto mit Postfach bekommt zusätzlich `name@<domain>` als Alias auf dasselbe Postfach (gemeinsames Login, Speicher, Sende-Grenzen; als
+Absender in SOGo und im Postfach der Webseite wählbar). Neue Konten spätestens nach dem nächsten Abgleich (Aufgabe alle 5 Minuten). Von Hand angelegte
+Aliasse und Postfächer bleiben unverändert – belegte Adressen stehen in der Verwaltung als Konflikt. Die Alias-Grenze der Domain hebt der Abgleich bei
+Bedarf an. `postmaster@`/`abuse@` der Domain gehen ans Admin-Postfach, sofern frei. „aus“ schaltet die eigenen Aliasse ab, löscht nichts.
+
 **Admin-Postfach:** geteiltes Postfach `contact@<domain>` (ohne eigene Anmeldung) mit den Aliassen `admin@`, `mail@`, `postmaster@`,
 `abuse@`, `hostmaster@`, `webmaster@`, `root@`, `security@`, `dmarc@`. Zugriff für alle mit dem Recht `mail.admin` über die
 Mailcow-Postfach-Gruppe „GhostNode Admin-Postfach“ (IMAP-Freigabe unter „Shared“, Senden als diese Adressen) – der Abgleich setzt und

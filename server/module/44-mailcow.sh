@@ -1034,7 +1034,7 @@ mcow_domain_dns() {   # mcow_domain_dns DOMAIN SELEKTOR DKIM-TXT → Einträge f
     echo "  Langer DKIM-Wert: lehnt das Panel ihn ab, in Stücke von höchstens 255 Zeichen teilen (\"…\" \"…\")."
     mcow_live || echo "  Hinweis: Mailcow läuft noch parallel – Mails für $d kommen erst nach „ghostnode mailcow umschalten“ an (Port 25)."
 }
-mcow_domain_cmd() {   # ghostnode mailcow domain [list|add DOMAIN|seite DOMAIN an|aus|status]
+mcow_domain_cmd() {   # ghostnode mailcow domain [list|add DOMAIN|seite DOMAIN an|aus|status|fueralle DOMAIN an|aus]
     if [ "${1:-}" = seite ]; then mseite_cmd "${2:-}" "${3:-}"; return; fi   # Block „gn-mailseite“ („aus“ geht auch ohne Mailcow)
     mcow_installed || die "Mailcow ist nicht eingerichtet – zuerst: ghostnode mailcow install"
     mcow_load
@@ -1044,6 +1044,13 @@ mcow_domain_cmd() {   # ghostnode mailcow domain [list|add DOMAIN|seite DOMAIN a
         list|liste|"")
             out=$(mcow_site domain list 2>&1) || { printf '%s\n' "$out" | cut -c1-200 | sed 's/^/    /'; die "Mailcow-API nicht erreichbar."; }
             echo "  Domains in Mailcow (Domain · Art · Stand · Postfächer):"; printf '%s\n' "$out" | cut -c1-200 | sed 's/^/    /' ;;
+        fueralle|für-alle)
+            d=$(printf '%s' "$d" | tr 'A-Z' 'a-z'); v=${3:-}
+            mail_domain_ok "$d" && { [ "$v" = an ] || [ "$v" = aus ]; } || die "Aufruf: ghostnode mailcow domain fueralle DOMAIN an|aus"
+            step "Zweite Adresse für alle Konten – $d $v"
+            out=$(mcow_site domain fueralle "$d" "$v" 2>&1) || { printf '%s\n' "$out" | cut -c1-200 | sed 's/^/    /'; die "Nichts geändert – Details oben."; }
+            ok "Gespeichert – der Abgleich läuft jetzt"
+            ( mcow_sync ) || true ;;
         add|neu|hinzufuegen|hinzufügen)
             d=$(printf '%s' "$d" | tr 'A-Z' 'a-z')
             mail_domain_ok "$d" || die "Aufruf: ghostnode mailcow domain add DOMAIN (z. B. sylvanclub.eu)"
@@ -1054,7 +1061,7 @@ mcow_domain_cmd() {   # ghostnode mailcow domain [list|add DOMAIN|seite DOMAIN a
             [ "$dk" = 1 ] && ok "DKIM-Schlüssel erzeugt (Selektor „$sel“, 2048 Bit)"
             mcow_domain_dns "$d" "$sel" "$txt"
             echo "  Postfächer/Aliasse für $d: https://${MCOW_HOST:-$(pf_mcow_host)}/admin → E-Mail → Konfiguration (alte Mails: dort „Sync-Jobs“ vom alten Anbieter)." ;;
-        *) die "Aufruf: ghostnode mailcow domain [list|add DOMAIN|seite DOMAIN an|aus|status]" ;;
+        *) die "Aufruf: ghostnode mailcow domain [list|add DOMAIN|seite DOMAIN an|aus|status|fueralle DOMAIN an|aus]" ;;
     esac
 }
 
