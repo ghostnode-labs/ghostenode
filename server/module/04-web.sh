@@ -166,6 +166,7 @@ $extra
     <FilesMatch "^sozapi\.php$">
         SetHandler "proxy:unix:/run/php/ghostnode-sozapi.sock|fcgi://sozapi"
     </FilesMatch>
+$(web_php_fehlt_lines)
     LimitRequestBody 73400320
     ErrorLog \${APACHE_LOG_DIR}/ghostnode-error.log
     CustomLog \${APACHE_LOG_DIR}/ghostnode-access.log combined
@@ -223,6 +224,26 @@ web_sozapi_migrate() {   # eigener Pool + Apache-Zeile für sozapi.php bei „up
     cat "$site.tmp" > "$site"; rm -f "$site.tmp"
     if grep -q 'ghostnode-sozapi\.sock' "$site" && apachectl configtest >/dev/null 2>&1; then rm -f "$snap"; svc reload apache2 >/dev/null 2>&1 || true; ok "Apache: Server-Schnittstelle über den eigenen Pool"
     else cat "$snap" > "$site"; rm -f "$snap"; warn "Apache: eigener Pool für die Server-Schnittstelle nicht eingetragen (alter Stand bleibt)."; return 1; fi
+}
+web_php_fehlt_lines() {   # fehlende .php-Dateien nicht an PHP-FPM geben („File not found.“): 404 über ErrorDocument wie jede fehlende Adresse
+    # <If> wirkt nach <FilesMatch>; es greift nur, wenn es die Datei nicht gibt – vorhandene (auch mit PATH_INFO) laufen unverändert über PHP.
+    # Gelesen: Apache-Doku „<If>“ und „Expressions“ (-f, REQUEST_FILENAME).
+    cat <<'EOF'
+    <If "%{REQUEST_FILENAME} =~ /\.php$/ && ! -f %{REQUEST_FILENAME}">
+        SetHandler default-handler
+    </If>
+EOF
+}
+web_php_fehlt_migrate() {   # vorhandene Apache-Datei bei „update“ nachziehen: idempotent, configtest + Rückbau
+    local site=${SOZAPI_SITE:-/etc/apache2/sites-available/ghostnode.conf} snap
+    [ -f "$site" ] && grep -q 'ghostnode\.sock' "$site" || return 0   # keine von uns eingerichtete Webseite
+    ! grep -qF -- '! -f %{REQUEST_FILENAME}' "$site" || return 0
+    snap=$(mktemp) && cp -a "$site" "$snap" || return 1
+    GN_NEU=$(web_php_fehlt_lines) awk '/^<\/VirtualHost>/ && !fertig { print ENVIRON["GN_NEU"]; fertig = 1 } { print }' "$snap" > "$site.tmp" && cat "$site.tmp" > "$site"
+    rm -f "$site.tmp"
+    if grep -qF -- '! -f %{REQUEST_FILENAME}' "$site" && apachectl configtest >/dev/null 2>&1; then
+        rm -f "$snap"; svc reload apache2 >/dev/null 2>&1 || true; ok "Apache: fehlende PHP-Dateien zeigen die normale Fehlerseite"
+    else cat "$snap" > "$site"; rm -f "$snap"; warn "Apache: Regel für fehlende PHP-Dateien nicht eingetragen (alter Stand bleibt)."; return 1; fi
 }
 setup_beweis_key() {   # Schlüsselpaar zum Versiegeln: öffentlich für die Webseite, privat nur root (tools/beweis-oeffnen.php); der private wird nie ersetzt
     local priv=$CONF_DIR/beweis.key pub=$CONF_DIR/beweis.pub
