@@ -128,6 +128,8 @@ Einstellungen
        theme an|aus|status                  GhostNode-Look in CryptPad (Farben dunkel + hell, Zeichen, Favicon, Startseitentexte; Standard an)
   medien-ablage [status]   🖼 Medien „In meinen Speicher“ (Minuten-Timer); Zugang zur Storage Box: Webseite → Medien → Einstellungen
   medien-box [status]      🖼 Medien-Galerie aus der Storage Box (nur lesen); Zugang: Webseite → Medien → Einstellungen
+  medien-telegram [install|login|kanaele|an|aus|status|abmelden|remove]   GhostMedia: ausgewählte Telegram-Kanäle des eigenen
+                                            Kontos, nur lesen (optional; login fragt alles verdeckt am Terminal ab)
   video-dl [status]        ⬇ Video-Downloader in GhostMedia (Minuten-Timer, yt-dlp); Freigaben: Zentrale → Benutzer → Einzelne Rechte
   admindl [status|schluessel [entfernen]|holen|check|remove]   ⬇ Geschützte Downloads im Marktplatz aus dem privaten Werkzeug-Repo (GitHub-Schlüssel, Abruf)
   nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …]   ☁️ Nextcloud auf cloud.<domain> – optional

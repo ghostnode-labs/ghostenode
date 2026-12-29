@@ -115,6 +115,7 @@
         if (window.mdBox) window.mdBox.provChanged(isBox(prov.value), form, ORDER_STD);
         listsFor(p);
         form.order.disabled = !!(isRd || isX || isGs || p.priv);
+        form.rating.disabled = !!p.priv;
         form.order.title = isRd ? 'Bei Reddit: Sortierung je Subreddit unter Einstellungen' : isX ? 'Bei X: immer die neuesten Beiträge' : isGs ? 'Bei GhostStrip: immer die neuesten Beiträge' : '';
         $('#saveSearch').disabled = isGs || isBox(prov.value) || !!p.priv;
         $('#saveSearch').title = isGs ? 'GhostStrip-Suchen lassen sich nicht speichern' : 'Suche merken';
