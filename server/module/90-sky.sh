@@ -17,6 +17,8 @@
 #            z. B. für ein umgezogenes Konto). Nur eigene Namen bekommen Zertifikat und nginx-Block.
 #   TLS      je Kontoname ein eigenes Zertifikat (Webroot); DNS: A-Einträge für sky.<domain> UND *.sky.<domain>.
 #   Befehl   ghostnode sky [status|install|update|check|an|aus|konto …|remove [--ja] [--daten-loeschen]]
+#            „konto abmelden NAME [--email=…]“ nach einer Übernahme; „passwort“ und „entsperren“ melden ebenfalls alles ab.
+#   Wechsel  Versionswechsel sichert nach $SKY_VORHER; ohne Marke „gelungen“ wird nie weitergestartet, sondern zurückgespielt.
 #            install/update: [--relay=URL[,URL]|aus] [--appview=URL --appview-did=DID]
 # Neue Version: https://github.com/bluesky-social/pds lesen (Änderungen an pds.env/compose.yaml!), SKY_VERSION = Versions-Tag (0.4.x),
 # SKY_DIGEST = Digest des Multi-Arch-Index: Token von https://ghcr.io/token?scope=repository:bluesky-social/pds:pull, dann
@@ -61,7 +63,7 @@ sky_ids() {
     SKY_UID=$(id -u "$SKY_USER" 2>/dev/null || true); SKY_GID=$(id -g "$SKY_USER" 2>/dev/null || true)
     [[ "$SKY_UID" =~ ^[1-9][0-9]{0,9}$ && "$SKY_GID" =~ ^[1-9][0-9]{0,9}$ ]] || die "Benutzer $SKY_USER fehlt oder ist root – nichts installiert."
 }
-sky_as() { runuser -u "$SKY_USER" -- "$@"; }   # Dateien im Ordner des Dienstes nie als root verändern (Verknüpfungen)
+sky_as() { ( cd / && runuser -u "$SKY_USER" -- "$@" ); }   # Dateien im Ordner des Dienstes nie als root verändern (Verknüpfungen); „cd /“: der Aufrufordner ist oft nur für root
 sky_write() {   # sky_write DATEI MODUS BESITZER < Inhalt – atomar
     local f=$1 tmp
     tmp=$(mktemp "$(dirname "$f")/.sky.XXXXXX") || die "Kann $(dirname "$f") nicht beschreiben."
@@ -82,6 +84,7 @@ sky_relay() {   # --relay= > gespeichert > bsky.network; „aus“ = keine Meldu
         if [ -f "$SKY_ENV" ] && grep -q "^PDS_CRAWLERS=" "$SKY_ENV"; then sky_env_val PDS_CRAWLERS; return 0; fi
         r=https://bsky.network
     fi
+    [[ "$r" != *[[:space:]]* ]] || die "Ungültige Relay-Adresse: keine Leerzeichen oder Zeilenumbrüche (mehrere mit Komma)."
     [ "$r" = aus ] && return 0
     for u in ${r//,/ }; do sky_url_ok "$u" || die "Ungültige Relay-Adresse: $u (https://name, mehrere mit Komma, oder „aus“)"; done
     printf '%s' "$r"
@@ -288,7 +291,8 @@ sky_nginx_conf() {   # sky_nginx_conf an|aus → vhost; ohne Zertifikat nur ACME
     cat <<'EOF'
     if ($request_uri ~ "^[^?]*(%|//|\\\\|;|#|/\.\.?(/|\?|$))") { return 400; }
     # Konten nur per Konsole: Anlage, Einladungen, Verwaltung und Namenswechsel von außen gesperrt (Groß/Klein egal)
-    location ~* "^/xrpc/com\.atproto\.server\.(createAccount|createInviteCodes?|reserveSigningKey)" { return 403; }
+    location ~* "^/xrpc/com\.atproto\.server\.(createAccount|createInviteCodes?|reserve[a-z]*)" { return 403; }
+    location ~* "^/xrpc/internal\." { return 403; }
     location ~* "^/xrpc/com\.atproto\.admin\." { return 403; }
     location ~* "^/xrpc/com\.atproto\.identity\.updateHandle" { return 403; }
     location ~* "^/@atproto/oauth-provider/~api/(sign-up|update-handle)" { return 403; }
@@ -302,8 +306,8 @@ EOF
     echo "        proxy_send_timeout 1d;"
     echo "    }"
     echo "    location / {"; sky_nginx_proxy
-    echo "        proxy_set_header Upgrade \$http_upgrade;"
-    echo "        proxy_set_header Connection \$http_connection;"
+    echo "        proxy_set_header Upgrade \"\";"            # Protokollwechsel nur beim Datenstrom (subscribeRepos)
+    echo "        proxy_set_header Connection \"\";"
     echo "        proxy_request_buffering off;"
     echo "        proxy_read_timeout 10m;"
     echo "        proxy_send_timeout 10m;"
@@ -334,45 +338,85 @@ sky_nginx() {   # sky_nginx an|aus – vhost schreiben, prüfen, bei Fehler zur�
 }
 
 # ---- Backup
-sky_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner); gelesen als Dienst-Benutzer, SQLite über die Backup-Schnittstelle
+sky_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner, $DW = Ordner für Zwischenkopien); gelesen als Dienst-Benutzer
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Teil von ghostnode-backup: GhostSky (Datenbanken, Blobs, Kontoschlüssel; dazu die Server-Schlüssel)
 if [ -d $SKY_DATA ]; then
-    { runuser -u $SKY_USER -- python3 -I -c 'import os, sqlite3, sys, tarfile, tempfile
-root = sys.argv[1]
-with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as tar, tempfile.TemporaryDirectory() as tmp:
-    for d, dirs, files in os.walk(root):
-        for n in sorted(files):
-            p = os.path.join(d, n)
-            if os.path.islink(p) or n.endswith(("-wal", "-shm", "-journal")): continue
-            rel = os.path.relpath(p, root)
-            if n.endswith(".sqlite"):
-                c = os.path.join(tmp, "db")
-                s = sqlite3.connect("file:" + p + "?mode=ro", uri=True); z = sqlite3.connect(c); s.backup(z); z.close(); s.close()
-                tar.add(c, arcname=rel); os.unlink(c)
-            else:
-                try: tar.add(p, arcname=rel)
-                except FileNotFoundError: pass' $SKY_DATA > "\$W/sky-daten.tar" \\
+    sky_dw=\${DW:-/var/backups/ghostnode-arbeit}; sky_tmp=
+    { install -d -m 0711 "\$sky_dw" && sky_tmp=\$(mktemp -d "\$sky_dw/.arbeit.XXXXXX") && chown $SKY_USER "\$sky_tmp" \\
+      && ( cd / && runuser -u $SKY_USER -- python3 -I -c 'import os, sqlite3, sys, tarfile
+root, tmp = sys.argv[1], sys.argv[2]
+def add(tar, p):
+    if os.path.islink(p) or p.endswith(("-wal", "-shm", "-journal")): return
+    rel = os.path.relpath(p, root)
+    if p.endswith(".sqlite"):
+        c = os.path.join(tmp, "db")
+        s = sqlite3.connect("file:" + p + "?mode=ro", uri=True); z = sqlite3.connect(c); s.backup(z); z.close(); s.close()
+        tar.add(c, arcname=rel); os.unlink(c)
+    else:
+        try: tar.add(p, arcname=rel)
+        except FileNotFoundError: pass
+def walk(tar, top, skip):
+    for d, dirs, files in os.walk(top):
+        if d == root: dirs[:] = [x for x in dirs if x != skip]
+        for n in sorted(files): add(tar, os.path.join(d, n))
+with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as tar:
+    walk(tar, root, "blocks")                       # zuerst Datenbanken und Kontoschlüssel
+    walk(tar, os.path.join(root, "blocks"), None)   # Blobs zuletzt: alles, was die Datenbanken nennen, ist dann dabei
+' $SKY_DATA "\$sky_tmp" ) > "\$W/sky-daten.tar" \\
       && chmod 600 "\$W/sky-daten.tar" && cp $SKY_ENV "\$W/sky.env" && chmod 600 "\$W/sky.env" \\
       && { [ ! -f $SKY_KONTEN ] || cp $SKY_KONTEN "\$W/sky.konten"; }; } \\
         || { echo "GhostSky-Backup fehlgeschlagen" >&2; SKY_BACKUP_FEHLER=1; }
+    [ -z "\$sky_tmp" ] || rm -rf "\${sky_tmp:?}"
 fi
 EOF
 }
 
 # ---- Einrichten und Versionswechsel
-sky_snapshot() {   # Dienst steht: Datenbanken + Kontoschlüssel (ohne Blobs, die kommen nur dazu) nach $SKY_VORHER
-    rm -rf "${SKY_VORHER:?}"; install -d -m 0700 "$SKY_VORHER" \
-        && tar -C "$SKY_DATA" --exclude=./blocks -cf "$SKY_VORHER/daten.tar" . && chmod 600 "$SKY_VORHER/daten.tar"
+sky_offen() { [ -f "$SKY_VORHER/daten.tar" ] && [ ! -f "$SKY_VORHER/gelungen" ]; }   # Versionswechsel ohne „gelungen“ → Sicherung zählt
+sky_snapshot() {   # Dienst steht: Datenbanken + Kontoschlüssel (ohne Blobs, die kommen nur dazu) nach $SKY_VORHER; „daten.tar“ gibt es nur vollständig
+    if sky_offen; then return 1; fi   # nie eine offene Sicherung überschreiben
+    rm -rf "${SKY_VORHER:?}"
+    install -d -m 0700 "$SKY_VORHER" && cp "$(sky_compose)" "$SKY_VORHER/docker-compose.yml" \
+        && tar -C "$SKY_DATA" --exclude=./blocks -cf "$SKY_VORHER/daten.tar.neu" . && chmod 600 "$SKY_VORHER/daten.tar.neu" \
+        && mv "$SKY_VORHER/daten.tar.neu" "$SKY_VORHER/daten.tar"
 }
-sky_back() {   # sky_back ALTE-COMPOSE-DATEI – neue Version startet nicht: altes Abbild und Datenstand von vorher
-    [ -s "$SKY_VORHER/daten.tar" ] && [ -s "$1" ] || return 1
-    sky_dc down >/dev/null 2>&1 || true
-    sky_as find "${SKY_DATA:?}" -mindepth 1 -maxdepth 1 ! -name blocks -exec rm -rf {} + || return 1
-    sky_as tar -C "$SKY_DATA" -xf - < "$SKY_VORHER/daten.tar" || return 1
-    cp "$1" "$(sky_compose)"
+sky_db_ok() {   # sky_db_ok ORDNER → account.sqlite da und unbeschädigt (als Dienst-Benutzer)
+    sky_as python3 -I -c 'import os, sqlite3, sys
+p = sys.argv[1]
+if not os.path.isfile(p) or os.path.islink(p) or os.path.getsize(p) == 0: sys.exit(1)
+c = sqlite3.connect("file:" + p + "?mode=rw", uri=True)
+sys.exit(0 if c.execute("pragma integrity_check").fetchone()[0] == "ok" and c.execute("select count(*) from sqlite_master").fetchone()[0] > 0 else 1)' "$1/account.sqlite" >/dev/null 2>&1
+}
+sky_back() {   # Sicherung in einen NEUEN Ordner entpacken und prüfen, erst dann per Umbenennen tauschen; der ersetzte Stand bleibt. SKY_DEFEKT=…
+    local alt="$SKY_VORHER/docker-compose.yml" zeit neu quelle
+    SKY_DEFEKT=''
+    [ -s "$SKY_VORHER/daten.tar" ] && [ -s "$alt" ] || return 1
+    sky_dc down >/dev/null 2>&1 || return 1
+    zeit=$(date +%Y%m%d-%H%M%S)-$$-$RANDOM
+    neu=$SKY_DATA-neu-$zeit
+    install -d -m 0700 "$neu" && chown "$SKY_USER:$SKY_USER" "$neu" 2>/dev/null || return 1
+    sky_as tar -C "$neu" -xf - < "$SKY_VORHER/daten.tar" || return 1
+    sky_db_ok "$neu" || return 1
+    # Blobs als feste Verweise übernehmen (kein Platz doppelt, der alte Stand bleibt vollständig); nach einem Abbruch aus dem weggelegten Ordner
+    quelle=$SKY_DATA; [ -d "$quelle/blocks" ] || quelle=$(cat "$SKY_VORHER/tausch" 2>/dev/null || echo "$SKY_DATA")
+    if [ -d "$quelle/blocks" ]; then sky_as cp -al "$quelle/blocks" "$neu/blocks" || return 1; fi
+    if [ -e "$SKY_DATA" ]; then
+        SKY_DEFEKT=$SKY_DATA-defekt-$zeit
+        printf '%s\n' "$SKY_DEFEKT" > "$SKY_VORHER/tausch" || return 1
+        mv -T "$SKY_DATA" "$SKY_DEFEKT" || return 1
+    fi
+    mv -T "$neu" "$SKY_DATA" || return 1
+    cp "$alt" "$(sky_compose)" || return 1
     sky_dc up -d --remove-orphans >/dev/null 2>&1 || true
-    sky_wait
+    sky_wait || return 1
+    : > "$SKY_VORHER/gelungen"
+}
+sky_recover() {   # offener Versionswechsel (Abbruch oder gescheiterter Rückweg): zuerst zurückspielen, nie einfach weitermachen
+    sky_offen || return 0
+    warn "GhostSky: ein Versionswechsel wurde nicht abgeschlossen – die Sicherung unter $SKY_VORHER wird zurückgespielt."
+    sky_back || die "GhostSky: Zurückspielen nicht möglich. NICHTS überschrieben oder gelöscht: Sicherung unter $SKY_VORHER, Daten unter $SKY_DATA${SKY_DEFEKT:+, ersetzter Stand unter $SKY_DEFEKT} – siehe ROOTSERVER.md."
+    die "GhostSky: Stand vor dem Versionswechsel zurückgespielt und läuft wieder${SKY_DEFEKT:+ (ersetzter Stand aufbewahrt: $SKY_DEFEKT)}. Für die neue Version erneut ausführen."
 }
 sky_preflight() {
     [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
@@ -390,6 +434,10 @@ sky_install() {   # „install“ und „update“ (auch aus „ghostnode update
     if sky_off && [ "${SKY_AN:-0}" != 1 ]; then warn "GhostSky ist abgeschaltet – nichts geändert. Einschalten (mit Update): ghostnode sky an"; return 0; fi
     step "🌤 GhostSky – $(sky_host)"
     sky_preflight
+    if sky_offen; then sky_ids; sky_recover; fi
+    if [ -n "$(sky_konto_alle)" ] && [ ! -f "$SKY_DATA/account.sqlite" ]; then
+        die "GhostSky: die Kontenliste nennt Konten, aber $SKY_DATA/account.sqlite fehlt – NICHT gestartet (sonst entstünde eine leere Datenbank). Daten aus Sicherung bzw. Backup zurückholen (ROOTSERVER.md)."
+    fi
     host=$(sky_host)
     relay=$(sky_relay) || return 1
     sky_appview; sky_mail
@@ -406,11 +454,12 @@ sky_install() {   # „install“ und „update“ (auch aus „ghostnode update
     if [ -n "$old" ] && [ "$old" != "$(sky_image)" ] && [ -f "$SKY_DATA/account.sqlite" ]; then
         step "GhostSky: Versionswechsel – zuerst sichern"
         sky_dc down >/dev/null 2>&1 || die "GhostSky ließ sich nicht anhalten – nichts geändert."
-        sky_snapshot && cp "$(sky_compose)" "$SKY_VORHER/docker-compose.yml" \
-            || { sky_dc up -d >/dev/null 2>&1 || true; die "GhostSky: Sicherung vor dem Versionswechsel nicht möglich – alte Version läuft weiter."; }
+        sky_snapshot || { sky_dc up -d >/dev/null 2>&1 || true; die "GhostSky: Sicherung vor dem Versionswechsel nicht möglich – alte Version läuft weiter."; }
         oldf=$SKY_VORHER/docker-compose.yml
     fi
-    sky_env_text "$host" "$relay" | sky_write "$SKY_ENV" 0600 root:root
+    local envtext
+    envtext=$(sky_env_text "$host" "$relay") || die "GhostSky: Einstellungen ließen sich nicht erzeugen – nichts geschrieben."   # erst vollständig, dann schreiben
+    printf '%s\n' "$envtext" | sky_write "$SKY_ENV" 0600 root:root
     sky_compose_text | sky_write "$(sky_compose)" 0640 root:root
     sky_unit_text | sky_write "$SKY_UNIT_DIR/$SKY_UNIT.service" 0644 root:root
     sky_public_text "$host" "$relay" | sky_write "$SKY_PUBLIC" 0640 "root:$APP_USER"
@@ -420,12 +469,14 @@ sky_install() {   # „install“ und „update“ (auch aus „ghostnode update
     sky_dc up -d --remove-orphans >/dev/null 2>&1 || true   # übernimmt neue Einstellungen bzw. neues Abbild (sky_wait prüft)
     if ! sky_wait; then
         if [ -n "$oldf" ]; then
-            sky_back "$oldf" && die "GhostSky: Version $SKY_VERSION startet nicht – zurück auf die vorige samt Datenstand (docker compose -p $SKY_PROJECT logs)."
-            die "GhostSky startet nicht, und der Rückweg ist gescheitert – Sicherung liegt unter $SKY_VORHER (ROOTSERVER.md)."
+            sky_back && die "GhostSky: Version $SKY_VERSION startet nicht – zurück auf die vorige samt Datenstand (ersetzter Stand aufbewahrt: ${SKY_DEFEKT:-–}; docker compose -p $SKY_PROJECT logs)."
+            die "GhostSky startet nicht, und der Rückweg ist gescheitert – nichts gelöscht: Sicherung unter $SKY_VORHER${SKY_DEFEKT:+, ersetzter Stand unter $SKY_DEFEKT} (ROOTSERVER.md)."
         fi
         die "GhostSky antwortet nicht auf 127.0.0.1:$SKY_PORT – docker compose -p $SKY_PROJECT -f $(sky_compose) logs"
     fi
-    rm -rf "${SKY_VORHER:?}"
+    if [ -d "$SKY_VORHER" ]; then   # erst markieren, dann in einem Schritt wegräumen (ein Abbruch spielt nie den alten Stand über neue Daten)
+        : > "$SKY_VORHER/gelungen"; rm -rf "${SKY_VORHER:?}.alt"; mv -T "$SKY_VORHER" "$SKY_VORHER.alt" && rm -rf "${SKY_VORHER:?}.alt"
+    fi
     ok "läuft auf 127.0.0.1:$SKY_PORT (von außen nur über nginx)"
     sky_hook_text | sky_write "$SKY_HOOK" 0640 root:root
     rm -f "${SKY_DIR:?}/aus"
@@ -454,20 +505,35 @@ sky_need_running() {
 sky_need_tty() {
     { { : >> "$SKY_TTY"; } 2>/dev/null && { [ "$SKY_TTY" != /dev/tty ] || [ -t 0 ]; }; } || die "Bitte direkt im Terminal ausführen – das Passwort wird nur dort einmal angezeigt."
 }
+sky_mail_ok() { [[ "$1" =~ ^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$ ]]; }
 sky_show_password() {   # sky_show_password HANDLE PASSWORT – nur auf das Terminal, nie stdout/Protokoll
     {
         printf '\n  Konto:    %s\n  Passwort: %s\n' "$1" "$2"
         printf '  Dieses Passwort wird nur jetzt angezeigt – bitte sofort ändern.\n'
-        printf '  Alles auf GhostSky ist öffentlich: keine 18+-Inhalte.\n'
+        printf '  Beiträge, Profil, Likes und Follows sind öffentlich: keine 18+-Inhalte.\n'
         printf '  In der Bluesky-App: Anmelden → Anbieter ändern → „Eigener Anbieter“ → %s, dann Name und Passwort eingeben.\n\n' "$(sky_host)"
     } >> "$SKY_TTY"
 }
+sky_resolve() {   # sky_resolve HANDLE → DID auf stdout, wenn der Dienst den Handle kennt
+    local d
+    sky_api GET "com.atproto.identity.resolveHandle?handle=$1" offen
+    d=$(sky_json did)
+    [ "$SKY_CODE" = 200 ] && [[ "$d" =~ ^did:plc:[a-z2-7]{24}$ ]] && printf '%s' "$d"
+}
 sky_account_create() {   # sky_account_create HANDLE MAIL PASSWORT → SKY_CODE/SKY_BODY (frische Einladung, Daten nur über stdin)
-    local code
+    local code i d
     sky_api POST com.atproto.server.createInviteCode admin <<<'{"useCount":1}'
     code=$(sky_json code)
     [ "$SKY_CODE" = 200 ] && [[ "$code" =~ ^[a-z0-9-]{5,200}$ ]] || die "Einladung ließ sich nicht erzeugen ($(sky_fehler)) – nichts angelegt."
     sky_api POST com.atproto.server.createAccount offen < <(printf '{"handle":"%s","email":"%s","password":"%s","inviteCode":"%s"}' "$1" "$2" "$3" "$code")
+    [ "$SKY_CODE" = 000 ] || return 0
+    # keine Antwort (Zeitüberschreitung): das Konto kann trotzdem entstanden sein – nachsehen
+    warn "Keine Antwort vom Dienst – prüfe, ob $1 entstanden ist …"
+    for i in 1 2 3 4 5 6; do
+        if d=$(sky_resolve "$1"); then SKY_CODE=200; SKY_BODY="{\"did\":\"$d\"}"; return 0; fi
+        sleep 5
+    done
+    SKY_CODE=000; SKY_BODY=''
 }
 sky_konto_anlegen() {
     local name handle host mail='' pw did a fehler res=0 umweg=''
@@ -476,13 +542,17 @@ sky_konto_anlegen() {
     name=$(sky_name "${1:-}" "$res") || exit 1
     host=$(sky_host); handle=$name.$host
     [ -z "$(sky_konto_line "$name")" ] || die "Den Namen „$name“ gibt es schon (oder er war früher vergeben)."
+    if did=$(sky_resolve "$handle"); then   # z. B. nach einer verlorenen Antwort: nie doppelt anlegen, sondern verwaltbar machen
+        sky_konto_set "$name" "$did" ok; sky_nginx an || true
+        die "$handle gibt es im Dienst schon – in die Kontenliste aufgenommen. Neues Passwort: ghostnode sky konto passwort $name"
+    fi
     sky_need_tty
     sky_has_cert "$host" || die "Noch kein Zertifikat für $host – DNS prüfen, dann: ghostnode sky update"
     dns_ok "$handle" || die "DNS fehlt: $handle zeigt nicht auf diesen Server. Nötig sind A-Einträge für $host UND *.$host – nichts angelegt."
     for a in "${ARGS[@]}"; do [ "$a" = --email-stdin ] && { IFS= read -r mail || true; }; done
     if [ -z "$mail" ] && [ -t 0 ]; then read -r -p "  E-Mail für „Passwort vergessen“ (leer = keine): " mail || true; fi
     [ -n "$mail" ] || mail=$name@$host
-    [[ "$mail" =~ ^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$ ]] || die "Ungültige E-Mail-Adresse – nichts angelegt."
+    sky_mail_ok "$mail" || die "Ungültige E-Mail-Adresse – nichts angelegt."
     sky_cert "$handle" || die "Ohne Zertifikat für $handle kein Konto – nichts angelegt."
     pw=$(rand 20)
     sky_account_create "$handle" "$mail" "$pw"
@@ -497,12 +567,12 @@ sky_konto_anlegen() {
     did=$(sky_json did)
     if [ "$SKY_CODE" != 200 ] || [[ ! "$did" =~ ^did:plc:[a-z2-7]{24}$ ]]; then
         pw=''; fehler=$(sky_fehler); SKY_BODY=''
-        die "Konto ließ sich nicht anlegen ($fehler) – Name schon vergeben/reserviert oder E-Mail schon benutzt?"
+        die "Konto ließ sich nicht anlegen ($fehler) – Name schon vergeben/reserviert oder E-Mail schon benutzt? Ohne Antwort: später erneut „konto anlegen $name“."
     fi
     SKY_BODY=''
     if [ -n "$umweg" ]; then
         sky_api POST com.atproto.admin.updateAccountHandle admin < <(printf '{"did":"%s","handle":"%s"}' "$did" "$handle")
-        if [ "$SKY_CODE" != 200 ]; then
+        if [ "$SKY_CODE" != 200 ] && [ "$(sky_resolve "$handle" || true)" != "$did" ]; then
             fehler=$(sky_fehler); pw=''
             sky_api POST com.atproto.admin.deleteAccount admin < <(printf '{"did":"%s"}' "$did")
             die "Reservierter Name ließ sich nicht setzen ($fehler) – Übergangskonto wieder gelöscht."
@@ -528,22 +598,89 @@ sky_konto_did() {   # sky_konto_did KENNUNG → SKY_DID, SKY_STATUS; Abbruch, we
     line=$(sky_konto_line "$1"); read -r _ SKY_DID SKY_STATUS <<<"$line"
     [[ "${SKY_DID:-}" =~ ^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$ ]] && [ "${SKY_STATUS:-}" != geloescht ] || die "Kein solches Konto – ghostnode sky konto liste"
 }
-sky_konto_takedown() {   # sky_konto_takedown KENNUNG true|false
+sky_takedown() {   # sky_takedown KENNUNG true|false – SKY_DID ist gesetzt
     local ref=''
     [ "$2" = true ] && ref=',"ref":"ghostnode"'
     sky_api POST com.atproto.admin.updateSubjectStatus admin < <(printf '{"subject":{"$type":"com.atproto.admin.defs#repoRef","did":"%s"},"takedown":{"applied":%s%s}}' "$SKY_DID" "$2" "$ref")
-    [ "$SKY_CODE" = 200 ] || die "Nicht geändert ($(sky_fehler))."
-    if [ "$2" = true ]; then sky_konto_set "$1" "$SKY_DID" gesperrt; ok "$(sky_handle "$1") gesperrt (keine Anmeldung, Beiträge hier nicht mehr abrufbar)"
-    else sky_konto_set "$1" "$SKY_DID" ok; ok "$(sky_handle "$1") entsperrt"; fi
+    [ "$SKY_CODE" = 200 ] || return 1
+    if [ "$2" = true ]; then sky_konto_set "$1" "$SKY_DID" gesperrt; else sky_konto_set "$1" "$SKY_DID" ok; fi
+}
+# Alles löschen, womit sich jemand weiter anmelden kann (Tabellen und Spalte „did“ aus @atproto/pds 0.7.1, account-manager/db/schema):
+# App-Passwörter, Anmeldeseiten-Geräte, verbundene Apps, offene OAuth-Anfragen, OAuth- und Sitzungs-Token, E-Mail-Codes.
+# Fehlt eine Tabelle (neue Version): nichts ändern und abbrechen. Die DID ist immer Parameter, nie Teil des SQL-Textes.
+sky_revoke_db() {   # nur bei angehaltenem Dienst, als Dienst-Benutzer
+    sky_as python3 -I -c 'import sqlite3, sys
+db, did = sys.argv[1], sys.argv[2]
+tables = ("app_password", "account_device", "authorized_client", "authorization_request", "token", "refresh_token", "email_token")
+c = sqlite3.connect("file:" + db + "?mode=rw", uri=True, timeout=20, isolation_level=None)
+for t in tables:
+    if "did" not in [r[1] for r in c.execute("select * from pragma_table_info(?)", (t,))]:
+        sys.exit("Tabelle %s fehlt oder hat keine Spalte did" % t)
+c.execute("begin immediate")
+for t in tables:
+    c.execute("delete from " + t + " where did = ?", (did,))
+c.execute("commit")' "$SKY_DATA/account.sqlite" "$SKY_DID"
+}
+sky_revoke() {   # Dienst anhalten, abmelden, Dienst starten → 0 nur, wenn beides geklappt hat
+    local rc=0
+    [[ "$SKY_DID" =~ ^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$ ]] || return 1
+    sky_dc stop >/dev/null 2>&1 || return 1
+    sky_revoke_db || rc=1
+    sky_dc up -d --remove-orphans >/dev/null 2>&1 || true
+    sky_wait || { warn "GhostSky läuft nach dem Abmelden nicht wieder – ghostnode sky update"; rc=1; }
+    return $rc
+}
+sky_new_password() {   # sky_new_password KENNUNG – neues Passwort, einmal ans Terminal
+    local pw
+    pw=$(rand 20)
+    sky_api POST com.atproto.admin.updateAccountPassword admin < <(printf '{"did":"%s","password":"%s"}' "$SKY_DID" "$pw")
+    [ "$SKY_CODE" = 200 ] || return 1
+    sky_show_password "$(sky_handle "$1")" "$pw"
+}
+SKY_NACHLAUF="Bereits ausgestellte Zugänge können noch bis zu 2 Stunden lesen (und je nach Weg schreiben)."
+sky_konto_zugang() {   # sky_konto_zugang abmelden|passwort|entsperren KENNUNG
+    local art=$1 name=$2 mail='' nur=0 ohne=0 a war=$SKY_STATUS bleibt
+    for a in "${ARGS[@]}"; do
+        case "$a" in --email=*) mail=${a#--email=} ;; --nur-passwort) nur=1 ;; --ohne-abmelden) ohne=1 ;; esac
+    done
+    [ -z "$mail" ] || [ "$art" = abmelden ] || die "--email= gibt es nur bei „konto abmelden“."
+    [ -z "$mail" ] || sky_mail_ok "$mail" || die "Ungültige E-Mail-Adresse – nichts geändert."
+    [ "$art" = entsperren ] || sky_need_tty
+    if [ "$art" = passwort ] && [ "$nur" = 1 ]; then
+        sky_new_password "$name" || die "Passwort nicht geändert ($(sky_fehler))."
+        ok "Neues Passwort gesetzt. App-Passwörter und verbundene Apps bleiben (--nur-passwort)."; return 0
+    fi
+    if [ "$art" = entsperren ] && [ "$ohne" = 1 ]; then
+        sky_takedown "$name" false || die "Nicht geändert ($(sky_fehler))."
+        ok "$(sky_handle "$name") entsperrt (ohne Abmelden)"; sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update"; return 0
+    fi
+    bleibt="$(sky_handle "$name") bleibt GESPERRT. Erneut: ghostnode sky konto $art $name"
+    sky_takedown "$name" true || die "Sperren nicht möglich ($(sky_fehler)) – nichts geändert."
+    sky_revoke || die "Abmelden nicht möglich – $bleibt"
+    if [ "$art" != entsperren ]; then
+        sky_new_password "$name" || die "Passwort nicht geändert ($(sky_fehler)) – $bleibt"
+    fi
+    if [ -n "$mail" ]; then
+        sky_api POST com.atproto.admin.updateAccountEmail admin < <(printf '{"account":"%s","email":"%s"}' "$SKY_DID" "$mail")
+        mail=''
+        [ "$SKY_CODE" = 200 ] || die "E-Mail nicht geändert ($(sky_fehler)) – $bleibt"
+    fi
+    if [ "$art" = passwort ] && [ "$war" = gesperrt ]; then ok "Alle Anmeldungen beendet, Konto war gesperrt und bleibt es."
+    else
+        sky_takedown "$name" false || die "Entsperren nicht möglich ($(sky_fehler)) – $bleibt"
+        ok "$(sky_handle "$name"): alle Anmeldungen, App-Passwörter und verbundenen Apps beendet, Konto ist frei"
+    fi
+    warn "$SKY_NACHLAUF"
+    [ "$art" != abmelden ] || echo "  Bitte prüfen: Handle, Profil und Beiträge; bei Verdacht auf einen Eingriff ins Namensverzeichnis: https://plc.directory/$SKY_DID/log"
     sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update"
 }
-sky_konto() {   # ghostnode sky konto anlegen|liste|passwort|sperren|entsperren|loeschen [NAME]
-    local sub=${1:-liste} name='' pw ans='' a ja=0
-    local use="Aufruf: ghostnode sky konto anlegen NAME [--reserviert] [--email-stdin] | liste | passwort NAME | sperren NAME | entsperren NAME | loeschen NAME [--ja]"
+sky_konto() {   # ghostnode sky konto anlegen|liste|passwort|abmelden|sperren|entsperren|loeschen [NAME]
+    local sub=${1:-liste} name='' ans='' a ja=0
+    local use="Aufruf: ghostnode sky konto anlegen NAME [--reserviert] [--email-stdin] | liste | passwort NAME [--nur-passwort] | abmelden NAME [--email=ADRESSE] | sperren NAME | entsperren NAME [--ohne-abmelden] | loeschen NAME [--ja]"
     case "$sub" in
         anlegen|neu) sky_konto_anlegen "${2:-}"; return ;;
         liste|list) sky_konto_liste; return ;;
-        passwort|sperren|entsperren|loeschen|löschen) ;;
+        passwort|abmelden|sperren|entsperren|loeschen|löschen) ;;
         *) die "$use" ;;
     esac
     [ -n "${2:-}" ] || die "$use"
@@ -551,15 +688,11 @@ sky_konto() {   # ghostnode sky konto anlegen|liste|passwort|sperren|entsperren|
     name=$(sky_kennung "$2") || exit 1
     sky_konto_did "$name"
     case "$sub" in
-        passwort)
-            sky_need_tty
-            pw=$(rand 20)
-            sky_api POST com.atproto.admin.updateAccountPassword admin < <(printf '{"did":"%s","password":"%s"}' "$SKY_DID" "$pw")
-            [ "$SKY_CODE" = 200 ] || { pw=''; die "Passwort nicht geändert ($(sky_fehler))."; }
-            sky_show_password "$(sky_handle "$name")" "$pw"; pw=''
-            ok "Neues Passwort gesetzt, Anmeldungen laufen aus (App-Passwörter und verbundene Apps prüft die Person selbst; bei Missbrauch: sperren)" ;;
-        sperren) sky_konto_takedown "$name" true ;;
-        entsperren) sky_konto_takedown "$name" false ;;
+        passwort|abmelden|entsperren) sky_konto_zugang "$sub" "$name" ;;
+        sperren)
+            sky_takedown "$name" true || die "Nicht geändert ($(sky_fehler))."
+            ok "$(sky_handle "$name") gesperrt (keine Anmeldung, Beiträge hier nicht mehr abrufbar)"; warn "$SKY_NACHLAUF"
+            sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update" ;;
         loeschen|löschen)
             for a in "${ARGS[@]}"; do [ "$a" = --ja ] && ja=1; done
             echo "  Löscht $(sky_handle "$name") endgültig: alle Beiträge, Bilder, Follower-Listen und die Anmeldung auf diesem Server."
@@ -599,8 +732,12 @@ sky_check() {   # Sicherheits-Selbsttest (nur lesen; die Sperren antwortet nginx
     local host; host=$(sky_host)
     sky_health && ok "GhostSky: antwortet" || { fail "GhostSky: antwortet nicht – ghostnode sky status"; return 0; }
     sky_has_cert "$host" || return 0
-    [ "$(sky_code --resolve "$host:443:127.0.0.1" -X POST "https://$host/xrpc/com.atproto.server.createAccount")" = 403 ] \
-        && ok "GhostSky: Kontoanlage von außen gesperrt" || fail "GhostSky: Kontoanlage von außen NICHT gesperrt – ghostnode sky update"
+    local p offen=''
+    for p in com.atproto.server.createAccount com.atproto.server.reserveKemKey internal.pds.recountSpacesMigration; do
+        [ "$(sky_code --resolve "$host:443:127.0.0.1" -X POST "https://$host/xrpc/$p")" = 403 ] || offen="$offen $p"
+    done
+    [ "$(sky_code --resolve "$host:443:127.0.0.1" -X POST "https://$host/@atproto/oauth-provider/~api/sign-up")" = 403 ] || offen="$offen sign-up"
+    [ -z "$offen" ] && ok "GhostSky: Kontoanlage und Interna von außen gesperrt" || fail "GhostSky: von außen NICHT gesperrt:$offen – ghostnode sky update"
     [ "$(sky_code --resolve "$host:443:127.0.0.1" "https://$host/xrpc/com.atproto.admin.getAccountInfos")" = 403 ] \
         && ok "GhostSky: Verwaltung von außen gesperrt" || fail "GhostSky: Verwaltung von außen erreichbar – ghostnode sky update"
 }
@@ -644,15 +781,17 @@ sky_remove() {   # Dienst, nginx weg; Daten + Schlüssel + Kontenliste (und dami
     sky_cert_remove "$host"
     if [ "$daten" = 1 ]; then
         rm -f "${SKY_HOOK:?}" "${SKY_ENV:?}" "${SKY_KONTEN:?}"
-        [ "$(basename "$SKY_DATA")" = ghostnode-sky ] && rm -rf "${SKY_DATA:?}" "${SKY_VORHER:?}"
+        if [ "$(basename "$SKY_DATA")" = ghostnode-sky ]; then
+            rm -rf "${SKY_DATA:?}" "${SKY_VORHER:?}" "${SKY_VORHER:?}.alt" "${SKY_DATA:?}-defekt-"* "${SKY_DATA:?}-neu-"*
+        fi
         ok "GhostSky samt Daten entfernt."
     else ok "GhostSky entfernt – Daten liegen weiter unter $SKY_DATA und bleiben im täglichen Backup."; fi
 }
 cmd_sky() {   # ghostnode sky …
-    local pos=() a use="Aufruf: ghostnode sky [status|install|update|check|an|aus|konto anlegen|liste|passwort|sperren|entsperren|loeschen NAME|remove [--ja] [--daten-loeschen]]"
+    local pos=() a use="Aufruf: ghostnode sky [status|install|update|check|an|aus|konto anlegen|liste|passwort|abmelden|sperren|entsperren|loeschen NAME|remove [--ja] [--daten-loeschen]]"
     for a in "${ARGS[@]}"; do
         case "$a" in
-            --relay=*|--appview=*|--appview-did=*|--ja|--daten-loeschen|--email-stdin|--reserviert) ;;
+            --relay=*|--appview=*|--appview-did=*|--ja|--daten-loeschen|--email-stdin|--reserviert|--email=*|--nur-passwort|--ohne-abmelden) ;;
             -*) die "Unbekannte Option: $a ($use)" ;;
             *) pos+=("$a") ;;
         esac

@@ -366,7 +366,7 @@ $(sa_sources_help)
   gchat [status|einrichten|update|entfernen]  💬 Browser-Chat auf eigener Adresse (dm.<domain>, --host=NAME): nginx liefert dort nur die Chat-Dateien
                     (sonst 404, kein Zugriffsprotokoll); ohne DNS-Eintrag nur ein Hinweis; Schalter getrennt in der Zentrale (Server, Standard aus)
   sky [status|install|update|check|an|aus|konto …|remove]  🌤 GhostSky: eigener Bluesky-Server (PDS, festes Abbild mit Digest) nur auf
-                    127.0.0.1:18180, nginx https://sky.<domain>; Konten nur hier: „sky konto anlegen|liste|passwort|sperren|entsperren|loeschen NAME“
+                    127.0.0.1:18180, nginx https://sky.<domain>; Konten nur hier: „sky konto anlegen|liste|passwort|abmelden|sperren|entsperren|loeschen NAME“
                     (NAME.sky.<domain>, DNS: sky und *.sky; eigene Projekt-Namen mit --reserviert); --relay=URL|aus, --appview=URL --appview-did=DID;
                     „remove“ behält die Daten (außer --daten-loeschen)
   push [status|install|update [--neu]|check|test|remove [--ja]]  🔔 GhostPush: eigener Meldedienst (ntfy, fest geprüfte Version) nur auf 127.0.0.1:18140,
@@ -579,7 +579,7 @@ _ghostnode() {
     elif [ "$prev" = sky ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update check an aus konto remove" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = sky ] && [ "$prev" = konto ] && [ "$COMP_CWORD" -eq 3 ]; then
-        COMPREPLY=($(compgen -W "anlegen liste passwort sperren entsperren loeschen" -- "$cur"))
+        COMPREPLY=($(compgen -W "anlegen liste passwort abmelden sperren entsperren loeschen" -- "$cur"))
     elif [ "$prev" = search ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install check update logs remove" -- "$cur"))
     elif [ "$prev" = code ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -812,7 +812,7 @@ for a in "$@"; do
            [ "$CMD" = tts ] && continue        # 🔊 status|install|update|check|test|stimmen …|logs|remove --ja --dauerhaft (Block „gn-tts“)
            [ "$CMD" = translate ] && continue  # 🌍 status|install|update|check|test|sprachen …|deepl [entfernen]|logs|remove --ja --dauerhaft (Block „gn-translate“)
            [ "$CMD" = push ] && continue       # 🔔 status|install|update|check|test|remove --ja --host= (Block „gn-push“)
-           [ "$CMD" = sky ] && continue        # 🌤 status|install|update|check|an|aus|konto …|remove --ja --daten-loeschen --reserviert --email-stdin --relay= --appview= (Block „gn-sky“)
+           [ "$CMD" = sky ] && continue        # 🌤 status|install|update|check|an|aus|konto …|remove --ja --daten-loeschen --reserviert --email-stdin --email= --nur-passwort --ohne-abmelden --relay= --appview= (Block „gn-sky“)
            case "$CMD" in medien-ablage|medien-box|video-dl) continue ;; esac   # 🖼 status (Blöcke „gn-medienablage“, „gn-medienbox“)
            [ "$CMD" = admindl ] && continue     # status|schluessel [--stdin|entfernen]|holen|check|remove (Block „gn-admindl“)
            case "$CMD" in motd|anmeldebild|zweitdomain|zweit-domain|altdomain|panel|social|mailbox|mailserver|fw|f-droid|insta|ssh|ssh-key|phpmyadmin|agent2fa) continue ;; esac   # Unterbefehle prüft der jeweilige Block

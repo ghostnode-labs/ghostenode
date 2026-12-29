@@ -20,7 +20,7 @@ SKY_LE_LIVE=$T/le; SKY_ACME=$T/acme; SKY_TTY=$T/tty; SKY_WAIT=3
 mkdir -p "$SKY_UNIT_DIR" "$T/opt" "$T/var"
 APP_USER=ghostnode; DOMAIN=example.org; HAS_SYSTEMD=1; FRONT=nginx; NO_TLS=0; LE_EMAIL=x@example.invalid; ARGS=(); FAILS=0
 GN_MOD_DIR=$HERE/../../server/module
-eval "$(sed -n '/^SKY_[A-Z0-9_]*=/p' "$GN_MOD_DIR/90-sky.sh" | grep -E '^SKY_(VERSION|DIGEST|IMAGE_REPO|PORT|USER|UNIT=|PROJECT|NAME|UPLOAD_MB|RESERVIERT)')"
+eval "$(root_block sky | grep -E '^SKY_(VERSION|DIGEST|IMAGE_REPO|PORT|USER|UNIT|PROJECT|NAME|UPLOAD_MB|RESERVIERT|NACHLAUF)=')"
 eval "$(root_block sky)"
 eval "$(root_func rand)"
 declare -F cmd_sky sky_install sky_nginx_conf sky_remove sky_konto >/dev/null; t $(( $? == 0 )) "gn-sky-Block gefunden"
@@ -55,8 +55,9 @@ docker() {
     echo "docker $*" >> "$LOG"
     case "$*" in
         pull*) [ "${PULL_FAIL:-0}" = 0 ] ;;
-        *" up "*) if [ -n "${BAD_IMAGE:-}" ] && grep -qF "$BAD_IMAGE" "$SKY_DIR/docker-compose.yml"; then echo down > "$T/health"; echo kaputt > "$SKY_DATA/account.sqlite"; else echo up > "$T/health"; fi ;;
+        *" up "*) if [ -n "${BAD_IMAGE:-}" ] && grep -qF "$BAD_IMAGE" "$SKY_DIR/docker-compose.yml"; then echo down > "$T/health"; echo kaputt > "$SKY_DATA/account.sqlite"; rm -f "$SKY_DATA"/account.sqlite-*; else echo up > "$T/health"; fi ;;
         *" down"*) echo down > "$T/health" ;;
+        *" stop") [ "${STOP_FAIL:-0}" = 0 ] || return 1; echo down > "$T/health" ;;
     esac
 }
 runuser() { local u=$2; shift 3; echo "runuser $u $*" >> "$LOG"; "$@"; }
@@ -74,21 +75,36 @@ curl() {   # Attrappe für den lokalen PDS: Argumente ins Protokoll, Zugang und 
     [ -z "$cfg" ] || cat "$cfg" >> "$AUTH"
     [ -z "$body" ] || echo "${url##*/} $body" >> "$BODIES"
     case "$url" in
-        https://*) code=${EXT_CODE:-403} ;;
+        https://*) code=${EXT_CODE:-403}; [ -z "${EXT_OPEN:-}" ] || [[ "$url" != *"$EXT_OPEN"* ]] || code=200 ;;
+        */com.atproto.identity.resolveHandle\?*) if d=$(awk -v h="${url##*handle=}" '$1==h {print $2}' "$T/resolve" 2>/dev/null) && [ -n "$d" ]; then resp="{\"did\":\"$d\"}"; else code=400; resp='{"error":"HandleNotFound"}'; fi ;;
         */_health) [ "$(cat "$T/health" 2>/dev/null)" = up ] && resp='{"version":"0.4.0"}' ;;
         */com.atproto.server.createInviteCode) resp='{"code":"sky-example-org-abcde-fghij"}' ;;
         */com.atproto.server.createAccount)
             case "$body" in
+                *'"handle":"spaet.'*) echo "spaet.sky.example.org ${NEXT_DID:-$DID1}" >> "$T/resolve"; code=000 ;;
+                *'"handle":"weg.'*) code=000 ;;
                 *'"handle":"team.'*) code=400; resp='{"error":"HandleNotAvailable","message":"Reserved handle"}' ;;
                 *'"handle":"voll.'*) code=400; resp='{"error":"HandleNotAvailable","message":"Handle already taken"}' ;;
                 *) resp="{\"handle\":\"x\",\"did\":\"${NEXT_DID:-$DID1}\",\"accessJwt\":\"GEHEIMJWT\"}" ;;
             esac ;;
         */com.atproto.admin.updateAccountHandle) code=${HANDLE_CODE:-200}; [ "$code" = 200 ] || resp='{"error":"InvalidRequest"}' ;;
-        */com.atproto.admin.*) code=${ADMIN_CODE:-200} ;;
+        */com.atproto.admin.*) code=${ADMIN_CODE:-200}; [ -z "${FAIL_NSID:-}" ] || [[ "$url" != *"$FAIL_NSID" ]] || code=500 ;;
     esac
     if [ -n "$o" ] && [ "$o" != /dev/null ]; then printf '%s' "$resp" > "$o"; elif [ -z "$o" ]; then printf '%s' "$resp"; fi
     [ -z "$w" ] || printf '%s' "$code"
 }
+TABLES="app_password account_device authorized_client authorization_request token refresh_token email_token"
+mkdb() {   # account.sqlite wie beim Dienst: Tabellen mit Spalte did, je eine Zeile für zwei Konten, dazu ein Merkwert
+    mkdir -p "$SKY_DATA"; rm -f "${SKY_DATA:?}/account.sqlite" "${SKY_DATA:?}"/account.sqlite-*
+    python3 -I -c 'import sqlite3, sys
+c = sqlite3.connect(sys.argv[1]); c.execute("create table merk(v)"); c.execute("insert into merk values (?)", (sys.argv[2],))
+for t in sys.argv[5:]:
+    c.execute("create table %s(did text, x text)" % t); c.executemany("insert into %s values (?, ?)" % t, [(sys.argv[3], "a"), (sys.argv[4], "b")])
+c.commit()' "$SKY_DATA/account.sqlite" "${1:-alt}" "$DID1" "$DID2" $TABLES
+}
+sql() { python3 -I -c 'import sqlite3, sys
+c = sqlite3.connect(sys.argv[1]); r = c.execute(sys.argv[2]).fetchall(); c.commit(); print(" ".join(str(x[0]) for x in r))' "$SKY_DATA/account.sqlite" "$1" 2>/dev/null; }
+zahl() { local t n=''; for t in $TABLES; do n="$n$(sql "select count(*) from $t where did='$1'")"; done; echo "$n"; }
 run() { : > "$OUT"; ( "$@" ) > "$T/stdout" 2>&1 < /dev/null; }
 sky() { ARGS=("$@"); cmd_sky; }
 
@@ -132,6 +148,8 @@ done
 has "$LOG" 'certbot certonly .*--cert-name sky.example.org -d sky.example.org'; t $(( $? == 0 )) "Zertifikat für sky.<domain>"
 ! has "$LOG" 'certbot .*\*'; t $(( $? == 0 )) "kein Wildcard-Zertifikat"
 
+mkdb   # ab hier gibt es eine Datenbank wie nach dem ersten Start
+
 # ---- 4. zweiter Lauf ändert nichts
 snap() { find "$CONF_DIR" "$SKY_DIR" "$SKY_UNIT_DIR" "$SKY_NGINX_DIR" -type f -printf '%p %i %T@ %m\n' | grep -v '/nginx/' | sort; cat "$SKY_NGINX_DIR/sites-available/ghostnode-sky.conf"; }
 snap > "$T/s1"; : > "$LOG"; command sleep 0.05; run sky install; t $(( $? == 0 )) "zweiter Lauf ok"; snap > "$T/s2"
@@ -143,7 +161,7 @@ N=$SKY_NGINX_DIR/sites-available/ghostnode-sky.conf
 has "$N" 'server_name sky.example.org \*\.sky.example.org;' && has "$N" 'server_name \*\.sky.example.org;'; t $(( $? == 0 )) "nginx: eigene Blöcke, unbekannte Unteradressen 404"
 has "$N" 'client_max_body_size 101m;'; t $(( $? == 0 )) "nginx: Upload-Grenze"
 has "$N" 'location = /xrpc/com.atproto.sync.subscribeRepos' && has "$N" 'proxy_set_header Upgrade \$http_upgrade;'; t $(( $? == 0 )) "nginx: WebSocket"
-[ "$(grep -c 'proxy_set_header X-Forwarded-For \$remote_addr;' "$N")" = 2 ] && ! has "$N" 'proxy_add_x_forwarded_for'; t $(( $? == 0 )) "nginx: Absender-IP nur aus der Verbindung"
+[ "$(grep -c 'proxy_set_header Upgrade \$http_upgrade;' "$N")" = 1 ] && [ "$(grep -c 'proxy_set_header X-Forwarded-For \$remote_addr;' "$N")" = 2 ] && ! has "$N" 'proxy_add_x_forwarded_for'; t $(( $? == 0 )) "nginx: Absender-IP nur aus der Verbindung"
 sky_nginx_conf an > "$T/an.conf"; rm -rf "$SKY_LE_LIVE.bak"; mv "$SKY_LE_LIVE" "$SKY_LE_LIVE.bak"
 sky_nginx_conf an > "$T/notls.conf"; mv "$SKY_LE_LIVE.bak" "$SKY_LE_LIVE"
 ! has "$T/notls.conf" 'proxy_pass|ssl' && has "$T/notls.conf" 'return 503;'; t $(( $? == 0 )) "ohne Zertifikat nur ACME + 503"
@@ -200,15 +218,49 @@ NEXT_DID=$DID1; SKY_TTY=$T/gibt-es-nicht/tty run sky konto anlegen dora; t $(( $
 echo "name.example.net $DID2 ok" >> "$CONF_DIR/sky.konten"   # z. B. später umgezogenes Konto mit fremdem Handle
 run sky konto liste; has "$T/stdout" 'alice\.sky\.example\.org +ok' && has "$T/stdout" 'name\.example\.net +ok' && ! has "$T/stdout" 'name\.example\.net\.sky'; t $(( $? == 0 )) "Liste mit eigenem und fremdem Handle"
 [[ " $(sky_konto_names | tr '\n' ' ') " != *example.net* ]]; t $(( $? == 0 )) "fremder Handle: kein Zertifikat/nginx-Block"
-: > "$BODIES"; : > "$SKY_TTY"; : > "$LOG"; run sky konto passwort alice; t $(( $? == 0 )) "passwort"
+mkdb; : > "$BODIES"; : > "$SKY_TTY"; : > "$LOG"; run sky konto passwort alice; t $(( $? == 0 )) "passwort ($(tail -n 2 "$OUT" | tr '\n' ' '))"
 PW2=$(sed -n 's/^  Passwort: //p' "$SKY_TTY"); [ -n "$PW2" ] && has "$BODIES" "updateAccountPassword \{\"did\":\"$DID1\",\"password\":\"$PW2\"\}" && ! grep -qF "$PW2" "$LOG" "$OUT" "$T/stdout"; t $(( $? == 0 )) "… neu, nur am Terminal"
+[ "$(zahl $DID1)" = 0000000 ] && [ "$(zahl $DID2)" = 1111111 ]; t $(( $? == 0 )) "passwort meldet alles ab, nur für dieses Konto"
+grep -qxF "alice $DID1 ok" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "… Konto wieder frei"
+has "$OUT" 'noch bis zu 2 Stunden'; t $(( $? == 0 )) "… ehrlich: laufende Zugänge bis 2 Stunden"
+mkdb; : > "$LOG"; : > "$SKY_TTY"; run sky konto passwort alice --nur-passwort; t $(( $? == 0 )) "--nur-passwort"
+[ "$(zahl $DID1)" = 1111111 ] && ! has "$LOG" 'compose .* stop'; t $(( $? == 0 )) "… ohne Abmelden, Dienst läuft weiter"
+mkdb; : > "$BODIES"; : > "$SKY_TTY"; : > "$LOG"; : > "$OUT"; run sky konto abmelden alice --email=neu@example.net; t $(( $? == 0 )) "abmelden ($(tail -n 2 "$OUT" | tr '\n' ' '))"
+[ "$(zahl $DID1)" = 0000000 ] && [ "$(zahl $DID2)" = 1111111 ]; t $(( $? == 0 )) "… App-Passwörter, Geräte, Apps, Token, E-Mail-Codes weg"
+has "$BODIES" "updateAccountEmail \{\"account\":\"$DID1\",\"email\":\"neu@example.net\"\}" && [ "$(grep -c 'Passwort:' "$SKY_TTY")" = 1 ]; t $(( $? == 0 )) "… neue E-Mail, Passwort genau einmal"
+! grep -qF 'neu@example.net' "$OUT" "$T/stdout"; t $(( $? == 0 )) "… E-Mail nie in der Ausgabe"
+ORDER=$(awk '/updateSubjectStatus/{printf "t "} /compose .* stop$/{printf "s "} /pragma_table_info/ && !q{printf "d "; q=1} /compose .* up /{printf "u "} /updateAccountPassword/{printf "p "}' "$LOG")
+[ "$ORDER" = "t s d u p t " ]; t $(( $? == 0 )) "… Reihenfolge sperren, anhalten, löschen, starten, Passwort, entsperren ($ORDER)"
+has "$LOG" 'runuser gn-sky python3 '; t $(( $? == 0 )) "… Datenbank nur als Dienst-Benutzer"
+run sky konto abmelden alice '--email=x"y@example.net'; t $(( $? != 0 )) "Einschleusung über --email abgelehnt"
+mkdb; sql 'drop table token' >/dev/null; : > "$BODIES"; : > "$SKY_TTY"; run sky konto abmelden alice; t $(( $? != 0 )) "Tabelle fehlt: Abbruch"
+grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten" && ! has "$BODIES" '"applied":false|updateAccountPassword' && [ ! -s "$SKY_TTY" ]; t $(( $? == 0 )) "… Konto bleibt gesperrt, kein Passwort"
+[ "$(sql "select count(*) from app_password where did='$DID1'")" = 1 ] && [ "$(cat "$T/health")" = up ]; t $(( $? == 0 )) "… nichts halb gelöscht, Dienst läuft wieder"
+mkdb; : > "$BODIES"; : > "$SKY_TTY"; STOP_FAIL=1 run sky konto abmelden alice; t $(( $? != 0 )) "Anhalten scheitert: Abbruch"
+grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten" && ! has "$BODIES" '"applied":false' && [ "$(zahl $DID1)" = 1111111 ]; t $(( $? == 0 )) "… gesperrt, Datenbank unberührt"
+mkdb; : > "$BODIES"; FAIL_NSID=updateAccountPassword run sky konto abmelden alice; t $(( $? != 0 )) "Passwort scheitert: Abbruch"
+grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten" && ! has "$BODIES" '"applied":false'; t $(( $? == 0 )) "… bleibt gesperrt"
+mkdb; : > "$BODIES"; : > "$SKY_TTY"; FAIL_NSID=updateAccountEmail run sky konto abmelden alice --email=neu@example.net; t $(( $? != 0 )) "E-Mail scheitert: Abbruch"
+grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten" && ! has "$BODIES" '"applied":false'; t $(( $? == 0 )) "… bleibt gesperrt"
+mkdb; : > "$BODIES"; : > "$SKY_TTY"; run sky konto passwort alice; grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten" && ! has "$BODIES" '"applied":false'; t $(( $? == 0 )) "passwort bei gesperrtem Konto: bleibt gesperrt"
+mkdb; : > "$BODIES"; run sky konto entsperren alice; t $(( $? == 0 )) "entsperren"
+has "$BODIES" '"applied":false\}' && grep -qxF "alice $DID1 ok" "$CONF_DIR/sky.konten" && [ "$(zahl $DID1)" = 0000000 ]; t $(( $? == 0 )) "… meldet dabei alles ab"
 : > "$BODIES"; run sky konto sperren alice; t $(( $? == 0 )) "sperren"
 has "$BODIES" "\"did\":\"$DID1\"\},\"takedown\":\{\"applied\":true" && grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "… takedown gesetzt"
-: > "$BODIES"; run sky konto entsperren alice; has "$BODIES" '"applied":false\}' && grep -qxF "alice $DID1 ok" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "entsperren"
+mkdb; : > "$LOG"; run sky konto entsperren alice --ohne-abmelden; [ "$(zahl $DID1)" = 1111111 ] && ! has "$LOG" 'compose .* stop' && grep -qxF "alice $DID1 ok" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "--ohne-abmelden"
 : > "$BODIES"; run sky konto sperren name.example.net; t $(( $? == 0 )) "Konto mit fremdem Handle sperren"
 ADMIN_CODE=500 run sky konto sperren alice; t $(( $? != 0 )) "Fehler des Dienstes: Abbruch"; grep -qxF "alice $DID1 ok" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "… Liste unverändert"
 run sky konto sperren nobody; t $(( $? != 0 )) "unbekanntes Konto"
-: > "$BODIES"; run sky konto loeschen bob; t $(( $? != 0 )) "löschen ohne Bestätigung abgelehnt"; [ ! -s "$BODIES" ]; t $(( $? == 0 )) "… keine Anfrage"
+echo "boese did:plc:x';drop-- ok" >> "$CONF_DIR/sky.konten"; : > "$BODIES"; run sky konto abmelden boese; t $(( $? != 0 )) "kaputte Kennung in der Liste abgelehnt"; [ ! -s "$BODIES" ]; t $(( $? == 0 )) "… keine Anfrage"; sed -i '/^boese /d' "$CONF_DIR/sky.konten"
+
+# Anlegen ohne Antwort
+: > "$SKY_TTY"; rm -f "${T:?}/resolve"; NEXT_DID=did:plc:ffffffffffffffffffffffff run sky konto anlegen spaet; t $(( $? == 0 )) "keine Antwort, Konto entstanden ($(tail -n 2 "$OUT" | tr '\n' ' '))"
+grep -qxF "spaet did:plc:ffffffffffffffffffffffff ok" "$CONF_DIR/sky.konten" && [ "$(grep -c 'Passwort:' "$SKY_TTY")" = 1 ]; t $(( $? == 0 )) "… eingetragen, Passwort trotzdem ausgegeben"
+: > "$SKY_TTY"; run sky konto anlegen weg; t $(( $? != 0 )) "keine Antwort, nichts entstanden: Fehler"; ! grep -q '^weg ' "$CONF_DIR/sky.konten" && [ ! -s "$SKY_TTY" ]; t $(( $? == 0 )) "… nicht eingetragen, kein Passwort"
+echo "weg.sky.example.org did:plc:gggggggggggggggggggggggg" > "$T/resolve"; : > "$BODIES"; run sky konto anlegen weg; t $(( $? != 0 )) "Handle gibt es im Dienst schon: keine zweite Anlage"
+grep -qxF "weg did:plc:gggggggggggggggggggggggg ok" "$CONF_DIR/sky.konten" && ! has "$BODIES" createAccount; t $(( $? == 0 )) "… verwaltbar gemacht"
+rm -f "${T:?}/resolve"
+run sky konto loeschen bob; t $(( $? != 0 )) "löschen ohne Bestätigung abgelehnt"; [ ! -s "$BODIES" ]; t $(( $? == 0 )) "… keine Anfrage"
 run sky konto loeschen bob --ja; t $(( $? == 0 )) "löschen"
 grep -q '^bob did.* geloescht$' "$CONF_DIR/sky.konten" && ! has "$N" 'bob.sky' && [ ! -e "$SKY_LE_LIVE/bob.sky.example.org" ]; t $(( $? == 0 )) "… Block und Zertifikat weg"
 run sky konto anlegen bob; t $(( $? != 0 )) "gelöschter Name wird nicht neu vergeben"
@@ -221,21 +273,50 @@ python3 -I -c 'import sqlite3, sys
 for p in sys.argv[1:]:
     c = sqlite3.connect(p); c.execute("pragma journal_mode=wal"); c.execute("create table if not exists u(n)"); c.execute("insert into u values (1)"); c.commit()' "$SKY_DATA/account.sqlite" "$SKY_DATA/actors/ab/$DID1/store.sqlite"
 echo schluessel > "$SKY_DATA/actors/ab/$DID1/key"; echo bild > "$SKY_DATA/blocks/$DID1/cid"; ln -s /etc/hostname "$SKY_DATA/verweis"
-( W=$T/bk; mkdir -p "$W"; SKY_BACKUP_FEHLER=0; . "$H"; [ "$SKY_BACKUP_FEHLER" = 0 ] ); t $(( $? == 0 )) "Haken läuft"
+( W=$T/bk; DW=$T/dw; mkdir -p "$W"; SKY_BACKUP_FEHLER=0; . "$H"; [ "$SKY_BACKUP_FEHLER" = 0 ] ); t $(( $? == 0 )) "Haken läuft"
+[ "$(tar -tf "$T/bk/sky-daten.tar" | tail -n 1)" = "blocks/$DID1/cid" ]; t $(( $? == 0 )) "Backup: Blobs zuletzt"
+awk '/walk\(tar, root, "blocks"\)/{a=NR} /walk\(tar, os.path.join\(root, "blocks"\)/{b=NR} END{exit !(a && b>a)}' "$H"; t $(( $? == 0 )) "Backup: Blobs immer erst nach Datenbanken und Schlüsseln"
+has "$LOG" "$SKY_DATA $T/dw/\.arbeit\." && [ -z "$(ls -A "$T/dw")" ]; t $(( $? == 0 )) "Backup: Zwischenkopien im Arbeitsordner der Sicherung (nicht /tmp), danach weg"
 L=$(tar -tf "$T/bk/sky-daten.tar" | sort | tr '\n' ' ')
 [ "$L" = "account.sqlite actors/ab/$DID1/key actors/ab/$DID1/store.sqlite blocks/$DID1/cid " ]; t $(( $? == 0 )) "Backup: Datenbanken, Kontoschlüssel, Blobs; keine WAL, keine Verweise ($L)"
 [ -s "$T/bk/sky.env" ] && [ "$(stat -c %a "$T/bk/sky.env")" = 600 ] && [ -s "$T/bk/sky.konten" ]; t $(( $? == 0 )) "Backup: Server-Schlüssel und Kontenliste"
-( W=$T/bk2; mkdir -p "$W"; SKY_BACKUP_FEHLER=0; runuser() { return 1; }; . "$H" 2>/dev/null; [ "$SKY_BACKUP_FEHLER" = 1 ] ); t $(( $? == 0 )) "Fehler wird gemeldet"
+( W=$T/bk2; DW=$T/dw; mkdir -p "$W"; SKY_BACKUP_FEHLER=0; runuser() { return 1; }; . "$H" 2>/dev/null; [ "$SKY_BACKUP_FEHLER" = 1 ] ); t $(( $? == 0 )) "Fehler wird gemeldet"
 rm -f "${SKY_DATA:?}/verweis"
 
 # ---- 10. Update mit Rückfall
-OLD=$(sky_image); cp "$C" "$T/compose.alt"; echo alt > "$SKY_DATA/account.sqlite"; rm -f "$SKY_DATA"/account.sqlite-*; : > "$LOG"
+OLD=$(sky_image); mkdb alt; : > "$LOG"
 NEWD=sha256:$(printf '1%.0s' {1..64})
 ( SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; BAD_IMAGE=$NEWD; : > "$OUT"; ARGS=(update); cmd_sky ) >/dev/null 2>&1; t $(( $? != 0 )) "neue Version startet nicht: Fehler"
 grep -qxF "    image: $OLD" "$C"; t $(( $? == 0 )) "… altes Abbild wieder eingetragen"
-[ "$(cat "$SKY_DATA/account.sqlite")" = alt ] && [ -f "$SKY_DATA/blocks/$DID1/cid" ] && [ -f "$SKY_DATA/actors/ab/$DID1/key" ]; t $(( $? == 0 )) "… Datenstand von vorher, Blobs erhalten"
+[ "$(sql "select v from merk")" = alt ] && [ -f "$SKY_DATA/blocks/$DID1/cid" ] && [ -f "$SKY_DATA/actors/ab/$DID1/key" ]; t $(( $? == 0 )) "… Datenstand von vorher, Blobs erhalten"
 has "$OUT" 'zurück auf die vorige'; t $(( $? == 0 )) "… klar gemeldet"
 awk '/docker pull/{p=NR} /compose .* down/{if(!d)d=NR} /compose .* up /{if(!u)u=NR} END{exit !(p && p<d && d<u)}' "$LOG"; t $(( $? == 0 )) "Reihenfolge: laden, anhalten + sichern, starten"
+ls -d "$SKY_DATA"-defekt-* >/dev/null 2>&1 && [ "$(cat "$(ls -d "$SKY_DATA"-defekt-* | head -n 1)/account.sqlite")" = kaputt ] && has "$OUT" 'defekt-'; t $(( $? == 0 )) "… ersetzter Stand aufbewahrt und genannt"
+[ -f "$SKY_DATA-vorher/gelungen" ] && [ -s "$SKY_DATA-vorher/daten.tar" ]; t $(( $? == 0 )) "… Rückfall gelungen markiert"
+
+# Rückweg scheitert (tar beim Zurückspielen): nichts löschen, nie weiterstarten
+upd() { ( SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; : > "$OUT"; ARGS=(update); cmd_sky ) >"$T/stdout" 2>&1; }
+mkdb wichtig
+( runuser() { local u=$2; shift 3; [[ "$*" == "tar -C "*" -xf -" ]] && return 1; "$@"; }; BAD_IMAGE=$NEWD; upd ); t $(( $? != 0 )) "tar-Fehler beim Rückweg: Fehler"
+[ -s "$SKY_DATA-vorher/daten.tar" ] && [ ! -f "$SKY_DATA-vorher/gelungen" ] && [ -e "$SKY_DATA/account.sqlite" ] && [ -f "$SKY_DATA/blocks/$DID1/cid" ]; t $(( $? == 0 )) "… Sicherung offen, Daten nicht gelöscht"
+( runuser() { local u=$2; shift 3; [[ "$*" == "tar -C "*" -xf -" ]] && return 1; "$@"; }; : > "$LOG"; upd ); t $(( $? != 0 )) "zweites Update bei offener Sicherung: erst zurückspielen, sonst Abbruch"
+! has "$LOG" 'docker pull|compose .* up ' && [ -s "$SKY_DATA-vorher/daten.tar" ] && has "$OUT" 'NICHTS überschrieben'; t $(( $? == 0 )) "… nie weitergestartet, nichts überschrieben"
+: > "$LOG"; upd; t $(( $? != 0 )) "drittes Update spielt zurück und hört auf"
+[ "$(sql "select v from merk")" = wichtig ] && grep -qxF "    image: $OLD" "$C" && [ -f "$SKY_DATA-vorher/gelungen" ] && ! has "$LOG" 'docker pull'; t $(( $? == 0 )) "… Daten und Abbild von vorher"
+# Abbruch mittendrin (z. B. Verbindung weg, nachdem die neue Version schon gestartet ist)
+mkdb mitte
+( BAD_IMAGE=$NEWD; sky_wait() { exit 130; }; upd ); t $(( $? != 0 )) "Abbruch mittendrin"
+grep -qF "$NEWD" "$C" && [ -s "$SKY_DATA-vorher/daten.tar" ]; t $(( $? == 0 )) "… neue Version halb eingetragen, Sicherung da"
+: > "$LOG"; upd; t $(( $? != 0 )) "zweites Update danach: zurückspielen"
+[ "$(sql "select v from merk")" = mitte ] && grep -qxF "    image: $OLD" "$C"; t $(( $? == 0 )) "… alter Stand, nichts verloren"
+# unvollständige Sicherung (tar bricht beim Sichern ab): alte Version läuft weiter, Daten unberührt
+mkdb sicher
+( tar() { [[ "$*" != *-cf* ]] && { command tar "$@"; return; }; return 1; }; upd ); t $(( $? != 0 )) "tar-Fehler beim Sichern: Abbruch"
+[ "$(sql "select v from merk")" = sicher ] && grep -qxF "    image: $OLD" "$C" && [ ! -e "$SKY_DATA-vorher/daten.tar" ]; t $(( $? == 0 )) "… alte Version, keine halbe Sicherung"
+# Konten in der Liste, Datenbank fehlt: nicht starten
+mv "$SKY_DATA/account.sqlite" "$T/db.weg"; : > "$LOG"; run sky update; t $(( $? != 0 )) "Datenbank fehlt trotz Konten: Abbruch"
+! has "$LOG" 'compose .* up |docker pull' && [ ! -e "$SKY_DATA/account.sqlite" ]; t $(( $? == 0 )) "… nicht gestartet"
+mv "$T/db.weg" "$SKY_DATA/account.sqlite"; mkdb alt
 ( SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; : > "$OUT"; ARGS=(update); cmd_sky ) >/dev/null 2>&1; t $(( $? == 0 )) "Versionswechsel gelingt"
 grep -qF "$NEWD" "$C" && [ ! -e "$SKY_DATA-vorher" ]; t $(( $? == 0 )) "… neues Abbild, Sicherung aufgeräumt"
 [ "$(sky_env_val PDS_JWT_SECRET)" = "$JWT" ] && [ "$(sky_env_val PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX)" = "$PLC" ]; t $(( $? == 0 )) "Schlüssel bleiben beim Update"
@@ -252,6 +333,13 @@ run sky update "--relay=http://x.example"; t $(( $? != 0 )) "Relay ohne https ab
 run sky update "--relay=https://x.example';id"; t $(( $? != 0 )) "Einschleusung in die Relay-Adresse abgelehnt"
 run sky update --appview=https://api.example.net; t $(( $? != 0 )) "AppView einzeln abgelehnt"; has "$OUT" 'nur zusammen'; t $(( $? == 0 )) "… nur zusammen mit der DID"
 run sky update --quatsch; t $(( $? != 0 )) "unbekannte Option"
+cp "$E" "$T/env.vor"
+for bad in 'https://a.example https://b.example' $'https://a.example\nPDS_INVITE_REQUIRED=false' $'https://a.example\thttps://b.example'; do
+    run sky update "--relay=$bad"; t $(( $? != 0 )) "Leerraum/Zeilenumbruch in --relay abgelehnt: $(printf '%q' "$bad")"
+done
+cmp -s "$E" "$T/env.vor"; t $(( $? == 0 )) "… sky.env unverändert"
+( sky_env_text() { echo "PDS_HOSTNAME='halb'"; return 1; }; ARGS=(update); cmd_sky ) >/dev/null 2>&1; t $(( $? != 0 )) "Einstellungen nur halb erzeugt: Abbruch"
+cmp -s "$E" "$T/env.vor"; t $(( $? == 0 )) "… sky.env unverändert"
 
 # ---- 12. aus / an / check
 : > "$LOG"; run sky aus; t $(( $? == 0 )) "aus"
@@ -259,8 +347,11 @@ run sky update --quatsch; t $(( $? != 0 )) "unbekannte Option"
 : > "$LOG"; run sky_install; t $(( $? == 0 )) "Update bei „aus“: kein Fehler"; ! has "$LOG" '^docker'; t $(( $? == 0 )) "… startet nichts"
 run sky konto sperren alice; t $(( $? != 0 )) "Konto-Befehle brauchen den Dienst"
 run sky an; t $(( $? == 0 )) "an"; [ ! -e "$SKY_DIR/aus" ] && has "$N" 'proxy_pass'; t $(( $? == 0 )) "… wieder da"
-FAILS=0; run sky check; t $(( $? == 0 )) "check ok"; has "$OUT" 'Kontoanlage von außen gesperrt'; t $(( $? == 0 )) "… prüft die Sperre"
+FAILS=0; run sky check; t $(( $? == 0 )) "check ok"; has "$OUT" 'Kontoanlage und Interna von außen gesperrt'; t $(( $? == 0 )) "… prüft die Sperre"
 EXT_CODE=200 run sky check; t $(( $? != 0 )) "check meldet offene Sperre"
+for offen in reserveKemKey 'oauth-provider/~api/sign-up' internal.pds createAccount; do
+    FAILS=0; EXT_OPEN=$offen run sky check; t $(( $? != 0 )) "check merkt: $offen offen"
+done
 FAILS=0
 
 # ---- 13. entfernen
@@ -273,7 +364,32 @@ run sky install; t $(( $? == 0 )) "erneut einrichten"
 [ "$(sky_env_val PDS_JWT_SECRET)" = "$JWT" ] && has "$N" 'server_name alice.sky.example.org;'; t $(( $? == 0 )) "… alte Schlüssel und Konten"
 run sky remove --ja --daten-loeschen; t $(( $? == 0 )) "remove mit --daten-loeschen"
 has "$T/stdout" 'ENDGÜLTIG verloren.*PLC-Rotationsschlüssel'; t $(( $? == 0 )) "… nennt vorher den Verlust"
-[ ! -e "$E" ] && [ ! -e "$SKY_DATA" ] && [ ! -e "$CONF_DIR/sky.konten" ] && [ ! -e "$H" ]; t $(( $? == 0 )) "… alles weg"
+[ ! -e "$E" ] && [ ! -e "$SKY_DATA" ] && ! ls -d "$SKY_DATA"-* >/dev/null 2>&1 && [ ! -e "$CONF_DIR/sky.konten" ] && [ ! -e "$H" ]; t $(( $? == 0 )) "… alles weg"
+
+# ---- R. echter Benutzerwechsel: Aufruf aus einem 0700-Ordner (nur als root)
+if [ "$(command id -u)" = 0 ] && command -v runuser >/dev/null && command id nobody >/dev/null 2>&1; then
+    R=$(mktemp -d); chmod 755 "$R"; mkdir -p "$R/root" "$R/data/blocks"; chmod 700 "$R/root"
+    (
+        unset -f runuser chown id
+        SKY_USER=nobody; SKY_DATA=$R/data; SKY_VORHER=$R/vorher; SKY_DIR=$R/opt; mkdir -p "$SKY_DIR"
+        chown() { local a=() x; for x in "$@"; do a+=("${x//nobody:nobody/nobody:nogroup}"); done; command chown "${a[@]}"; }
+        sky_dc() { return 0; }; sky_wait() { return 0; }
+        DID1=$DID1; mkdb echt; echo bild > "$SKY_DATA/blocks/b"; command chown -R nobody:nogroup "$SKY_DATA"
+        echo "image: alt" > "$(sky_compose)"
+        cd "$R/root" || exit 1
+        sky_snapshot || exit 2
+        cp "$(sky_compose)" "$SKY_VORHER/docker-compose.yml"
+        echo kaputt > "$SKY_DATA/account.sqlite"
+        sky_back "$SKY_VORHER/docker-compose.yml" || exit 3
+        [ "$(sql 'select v from merk')" = echt ] && [ -f "$SKY_DATA/blocks/b" ] && [ "$(cat "${SKY_DEFEKT:-}/account.sqlite")" = kaputt ] || exit 4
+        H=$R/hook.sh; SKY_ENV=$R/env; echo x > "$SKY_ENV"; SKY_KONTEN=$R/konten; sky_hook_text > "$H"
+        W=$R/bk; DW=$R/dw; mkdir -p "$W"; SKY_BACKUP_FEHLER=0; . "$H"; [ "$SKY_BACKUP_FEHLER" = 0 ] && tar -tf "$W/sky-daten.tar" | grep -qx account.sqlite || exit 5
+    ) >"$T/r.log" 2>&1; rc=$?
+    t $(( rc == 0 )) "Sichern, Rückweg und Backup aus 0700-Ordner (Schritt $rc: $(tail -n 3 "$T/r.log" | tr '\n' ' '))"
+    rm -rf "${R:?}"
+else
+    echo "übersprungen: Teil R (braucht root und runuser)"
+fi
 
 # ---- 14. Einbindung
 has "$RSRC" '^gn_modul_ok 90-sky\.sh && \. "\$GN_MOD_DIR/90-sky\.sh"' && has "$RSRC" '^    sky\) .*cmd_sky'; t $(( $? == 0 )) "Modul geladen, Befehl verdrahtet"
@@ -300,7 +416,7 @@ for x in s: x.bind(("127.0.0.1", 0))
 print(*[x.getsockname()[1] for x in s])')
     python3 -I -c 'import http.server, sys
 class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(s): s.send_response(299); s.end_headers()
+    def do_GET(s): s.send_response(299); s.send_header("X-Upg", str(s.headers.get("Upgrade"))); s.end_headers()
     do_POST = do_GET
     def log_message(s, *a): pass
 http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()' "$PU" & SRV_PID=$!
@@ -316,7 +432,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_foreve
     }
     S=sky.example.org
     for p in com.atproto.server.createAccount com.atproto.server.CreateAccount COM.ATPROTO.SERVER.createaccount/ com.atproto.server.createInviteCode com.atproto.server.createInviteCodes \
-             com.atproto.server.reserveSigningKey com.atproto.admin.getAccountInfos com.atproto.Admin.deleteAccount com.atproto.identity.updateHandle 'com.atproto.server.createAccount?x=1'; do
+             com.atproto.server.reserveSigningKey com.atproto.server.reserveKemKey com.atproto.server.ReserveKemKey internal.pds.recountSpacesMigration INTERNAL.pds.completeSpacesMigration com.atproto.admin.getAccountInfos com.atproto.Admin.deleteAccount com.atproto.identity.updateHandle 'com.atproto.server.createAccount?x=1'; do
         [ "$(req $S "/xrpc/$p")" = 403 ]; t $(( $? == 0 )) "403: /xrpc/$p"
     done
     [ "$(req $S '/@atproto/oauth-provider/~api/sign-up')" = 403 ] && [ "$(req $S '/@atproto/oauth-provider/~api/Sign-Up')" = 403 ] && [ "$(req $S '/@atproto/oauth-provider/~api/update-handle')" = 403 ]; t $(( $? == 0 )) "403: Anlage über die Anmeldeseite"
@@ -327,6 +443,9 @@ http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_foreve
     [ "$(req $S /xrpc/com.atproto.server.createSession)" = 299 ] && [ "$(req $S /xrpc/com.atproto.repo.createRecord)" = 299 ] && [ "$(req $S '/xrpc/com.atproto.sync.subscribeRepos?cursor=0' GET)" = 299 ] \
         && [ "$(req $S '/xrpc/app.bsky.feed.getTimeline?cursor=a%3Ab' GET)" = 299 ] && [ "$(req $S /.well-known/oauth-authorization-server GET)" = 299 ]; t $(( $? == 0 )) "normale Aufrufe erreichen den Dienst"
     [ "$(req $S /tls-check GET)" = 404 ]; t $(( $? == 0 )) "tls-check gesperrt"
+    upg() { command curl -sk --noproxy '*' --http1.1 --resolve "$S:$P443:127.0.0.1" -m 5 -D - -o /dev/null -H 'Upgrade: websocket' -H 'Connection: upgrade' "https://$S:$P443$1" | tr -d '\r' | sed -n 's/^X-Upg: //Ip'; }
+    [ "$(upg /xrpc/com.atproto.sync.subscribeRepos)" = websocket ]; t $(( $? == 0 )) "Upgrade beim Datenstrom"
+    [ "$(upg /xrpc/com.atproto.server.describeServer)" = None ] && [ "$(upg /oauth/authorize)" = None ]; t $(( $? == 0 )) "kein Upgrade anderswo"
     [ "$(req alice.sky.example.org /.well-known/atproto-did GET)" = 299 ]; t $(( $? == 0 )) "Handle-Nachweis je Konto"
     [ "$(req alice.sky.example.org /xrpc/com.atproto.server.createAccount)" = 404 ] && [ "$(req fremd.sky.example.org /.well-known/atproto-did GET)" = 404 ]; t $(( $? == 0 )) "Konto-Adresse sonst nichts; unbekannte Unteradresse 404"
 else
