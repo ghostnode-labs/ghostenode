@@ -641,9 +641,80 @@ for c in ({"liste": L, "widgets": "http://gn.example/x"}, {"liste": L, "widgets"
     try: g.GnRaumrechte.parse_config(c)
     except ConfigError: bad += 1
 out.append(bad == 4)                                                                                 # 24 Widget-Konfiguration geprüft
+# 🤖 Gruppe „bots“ („ghostnode bot raeume“) – die /createRoom-Körper genau so, wie GhostBot sie sendet (node_discord struktur.js makeRoom)
+T_ = "@ghostbot:gn.example"
+def zustand(typ, content): return {"type": typ, "state_key": "", "content": content}
+def bot_req(name, space=False, topic="", history="shared", levels=None):
+    b = {"preset": "public_chat", "visibility": "private", "name": name,
+         "initial_state": [zustand("m.room.join_rules", {"join_rule": "invite"}), zustand("m.room.guest_access", {"guest_access": "forbidden"}), zustand("m.room.history_visibility", {"history_visibility": history})],
+         "creation_content": dict({"m.federate": False}, **({"type": "m.space"} if space else {})),
+         "power_level_content_override": dict({"invite": 50}, **(levels or {}))}
+    if topic: b["topic"] = topic
+    return b
+with open(L, "w") as f: f.write("{kaputt")   # das Bot-Recht hängt nicht an der Erlaubt-Liste
+bcfg = {"liste": L, "immer": ["@gnsystem:gn.example"], "widgets": W, "bots": [T_]}
+g.GnRaumrechte(g.GnRaumrechte.parse_config(bcfg), api)
+def bdarf(c, u=T_):
+    try: return asyncio.run(api.kw["user_may_create_room"](u, c)) == "NOT_SPAM"
+    except SynapseError as e:
+        assert e.code == 403 and e.errcode == "M_FORBIDDEN"; return False
+echt = [bot_req("Ticket #1", history="invited"), bot_req("Vorlage", space=True), bot_req("allgemein", topic="Thema"), bot_req("news", levels={"events_default": 50}), bot_req("Frei")]
+out.append(all(bdarf(x) for x in echt) and not any(bdarf(x, B) for x in echt))                        # 25 echte Anfragen des Bots; andere Konten ohne Recht nie
+def anders(**kw): return dict(bot_req("x"), **kw)
+def mit(*st): return anders(initial_state=bot_req("x")["initial_state"][1:] + list(st))
+jr = zustand("m.room.join_rules", {"join_rule": "invite"})
+schlecht = [{}, None, anders(preset="private_chat"), anders(preset="trusted_private_chat"), anders(visibility="public"), anders(room_alias_name="x"), anders(invite=[A]), anders(invite_3pid=[{}]),
+    anders(is_direct=True), anders(room_version="11"), anders(initial_state=[]), mit(), mit(zustand("m.room.join_rules", {"join_rule": "public"})), mit(jr, zustand("m.room.join_rules", {"join_rule": "public"})),
+    mit(zustand("m.room.join_rules", {"join_rule": "knock"})), mit(dict(jr, state_key="x")), mit(jr, zustand("m.room.power_levels", {})), mit(jr, zustand("m.room.canonical_alias", {"alias": "#x:gn.example"})),
+    mit(jr, zustand("im.vector.modular.widgets", {"url": W})), anders(initial_state=[jr, zustand("m.room.history_visibility", {"history_visibility": "world_readable"})]),
+    anders(initial_state=[jr, zustand("m.room.guest_access", {"guest_access": "can_join"})]), anders(creation_content={}), anders(creation_content={"m.federate": True}),
+    anders(creation_content={"m.federate": False, "additional_creators": [A]}), anders(creation_content={"m.federate": False, "type": "x"}), anders(power_level_content_override={"invite": 0}),
+    anders(power_level_content_override={"invite": 50, "users": {A: 100}}), {"is_direct": True, "invite": [A], "preset": "trusted_private_chat"},
+    {"creation_content": {"m.federate": False}, "initial_state": bot_req("x")["initial_state"]}]                # zuletzt: Raum-Upgrade (ohne preset)
+out.append([i for i, x in enumerate(schlecht) if bdarf(x)] == [])                                      # 26 alles andere abgelehnt
+def bok(name, *a):
+    try: return asyncio.run(api.kw[name](*a)) == "NOT_SPAM"
+    except SynapseError as e:
+        assert e.code == 403 and e.errcode == "M_FORBIDDEN"; return False
+def bev(typ, sender, content, rid, sk=""):
+    return asyncio.run(api.kw["check_event_for_spam"](Ev(typ, sender, content, rid, sk))) == "NOT_SPAM"
+schreib([A])
+raum("!bot:gn.example", T_, {T_: "join", A: "join", B: "join"}, {"m.federate": False})
+raum("!fremd:gn.example", A, {A: "join", T_: "join"})                                                  # Raum einer berechtigten Person, Bot als Mitglied
+raum("!bdm:gn.example", B, {B: "join", T_: "join"})                                                    # DM mit dem Bot
+out.append(bok("user_may_invite", T_, C, "!bot:gn.example") and bev("m.space.child", T_, {"via": ["gn.example"]}, "!bot:gn.example", "!y:gn.example")
+           and bev("m.space.parent", T_, {"via": ["gn.example"], "canonical": True}, "!bot:gn.example", "!y:gn.example") and bev("m.room.create", T_, {"type": "m.space"}, "!neu:gn.example")
+           and all(bev(t, T_, c, "!bot:gn.example") for t, c in (("m.room.power_levels", {"users": {}}), ("m.room.name", {"name": "n"}), ("m.room.topic", {"topic": "t"}), ("m.room.join_rules", {"join_rule": "invite"}))))   # 27 der Bot-Raum ist kein kleiner Raum
+OEFFNEN = (("m.room.join_rules", {"join_rule": "public"}), ("m.room.join_rules", {"join_rule": "restricted", "allow": []}), ("m.room.join_rules", {}), ("m.room.history_visibility", {"history_visibility": "world_readable"}),
+           ("m.room.history_visibility", {}), ("m.room.guest_access", {"guest_access": "can_join"}), ("m.room.canonical_alias", {"alias": "#x:gn.example"}), ("m.room.aliases", {"aliases": ["#x:gn.example"]}))
+out.append(not any(bev(t, u, c, r) for t, c in OEFFNEN for u, r in ((T_, "!bot:gn.example"), (T_, "!fremd:gn.example"), (A, "!bot:gn.example"), (B, "!bot:gn.example"))))   # 28 nichts öffnen: Bot nirgends, Menschen nicht im Bot-Raum
+out.append(all(bev(t, A, c, "!fremd:gn.example") for t, c in OEFFNEN) and all(bev(t, u, c, "!bot:gn.example") for t, c in OEFFNEN for u in (G, R))
+           and bok("user_may_publish_room", A, "!fremd:gn.example") and bok("user_may_publish_room", R, "!bot:gn.example"))   # 29 andere Konten/Räume wie bisher, gnsystem/Admins unberührt
+out.append(not bev("im.vector.modular.widgets", T_, {"url": W}, "!bot:gn.example", "w") and bev("im.vector.modular.widgets", T_, {}, "!bot:gn.example", "w")
+           and bev("im.vector.modular.widgets", A, {"url": W}, "!bot:gn.example", "w") and not bok("user_may_publish_room", T_, "!bot:gn.example") and not bok("user_may_publish_room", A, "!bot:gn.example")
+           and not bok("user_may_create_room_alias", T_, "#x:gn.example") and bok("user_may_create_room_alias", A, "#x:gn.example") and not bok("user_may_send_3pid_invite", T_, "email", "c@x.example", "!bot:gn.example"))   # 30 Widgets/Verzeichnis/Alias/3pid
+out.append(not bok("user_may_invite", T_, C, "!bdm:gn.example") and bok("user_may_invite", T_, C, "!fremd:gn.example"))   # 31 fremde DM bleibt DM
+raum("!fed:gn.example", T_, {T_: "join", A: "join"}); raum("!mit:gn.example", T_, {T_: "join", A: "join"}, {"m.federate": False, "additional_creators": (B,)})
+out.append(not bok("user_may_invite", A, C, "!fed:gn.example") and not bok("user_may_invite", A, C, "!mit:gn.example"))   # 32 nur echte Bot-Räume (nicht föderiert, keine Mit-Ersteller)
+api.kaputt = True
+out.append(not bev("m.room.history_visibility", A, {"history_visibility": "world_readable"}, "!fremd:gn.example") and not bok("user_may_invite", T_, C, "!bot:gn.example")
+           and bev("m.room.message", T_, {}, "!bot:gn.example", None))                                  # 33 Raumzustand unlesbar → nein
+api.kaputt = False
+g.GnRaumrechte(g.GnRaumrechte.parse_config({"liste": L, "bots_frueher": [T_]}), api)
+out.append(not any(bdarf(x) for x in echt) and not bok("user_may_invite", T_, C, "!bot:gn.example") and bok("user_may_invite", A, C, "!bot:gn.example")
+           and not bev("m.room.join_rules", A, {"join_rule": "public"}, "!bot:gn.example") and not bev("m.room.join_rules", T_, {"join_rule": "public"}, "!bot:gn.example")
+           and bev("m.room.join_rules", T_, {"join_rule": "public"}, "!fremd:gn.example"))             # 34 nach „aus“: kein Anlegen/Einladen, alte Räume bleiben nutzbar und zu
+g.GnRaumrechte(g.GnRaumrechte.parse_config({"liste": L}), api)
+out.append(not any(bdarf(x) for x in echt) and bev("m.room.history_visibility", B, {"history_visibility": "world_readable"}, "!bdm:gn.example")
+           and not bok("user_may_invite", A, C, "!bot:gn.example"))                                     # 35 ohne Gruppe „bots“: Verhalten wie vorher
+bad = 0
+for c in ({"liste": L, "bots": "x"}, {"liste": L, "bots": ["kaputt"]}, {"liste": L, "bots_frueher": [5]}):
+    try: g.GnRaumrechte.parse_config(c)
+    except ConfigError: bad += 1
+out.append(bad == 3)                                                                                 # 36 Gruppe geprüft
 print(json.dumps(out))
 PY
-is "$(command python3 -I "$T/raumtest.py" "$T/pyfake" "$T/raum-test.json" 2>&1)" "[$(printf 'true, %.0s' {1..24})true]" "Synapse-Modul: Liste, immer/Brücken, Direktnachrichten, keine getarnten Räume, fail closed (alt/kaputt/fehlt), Konfiguration geprüft, DM bleibt DM (Einladung/Öffnen/Alias/Space/Verzeichnis), Berechtigte/gnsystem/Admins unberührt"
+is "$(command python3 -I "$T/raumtest.py" "$T/pyfake" "$T/raum-test.json" 2>&1)" "[$(printf 'true, %.0s' {1..36})true]" "Synapse-Modul: Gruppe bots (genau die Anfragen des Bots, nichts Offenes, Bot-Räume, nach „aus“), Liste, immer/Brücken, Direktnachrichten, keine getarnten Räume, fail closed (alt/kaputt/fehlt), Konfiguration geprüft, DM bleibt DM (Einladung/Öffnen/Alias/Space/Verzeichnis), Berechtigte/gnsystem/Admins unberührt"
 command python3 -I -m py_compile "$MX_RAUM_SRC" && rm -rf "$(dirname "$MX_RAUM_SRC")/__pycache__"; t $(( $? == 0 )) "gn_raumrechte.py kompiliert"
 
 # ---- Not-Aus-Wache
