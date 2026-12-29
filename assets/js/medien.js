@@ -66,17 +66,32 @@
         const search = $('[data-pane=search]'), sel = $('#mdProv');
         $$('[data-quelle]').forEach(b => { if (search && !search.hidden && sel && b.dataset.quelle === sel.value) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
     }
+    // Quellen mit eigenen Listen (Angaben kommen vom Server): Auswahl neben der Quelle
+    const listBox = document.createElement('label'), listName = document.createElement('span'), listSel = document.createElement('select');
+    listBox.className = 'md-f'; listBox.hidden = true; listBox.append(listName, listSel);
+    prov.closest('label').after(listBox);
+    listSel.addEventListener('change', () => search(false));
+    function listsFor(p) {
+        const has = !!(p && p.lists);
+        listBox.hidden = !has;
+        form.order.disabled = has;
+        const save = $('#mdSave'); if (save) save.disabled = has;
+        if (!has) return;
+        listName.textContent = p.listlabel || '';
+        listSel.innerHTML = p.lists.map(l => '<option value="' + esc(l.id) + '" data-no-i18n>' + esc(l.name) + '</option>').join('');
+    }
     function provChanged() {
         const p = SRC[prov.value];
         if (!p) return;
         markSource();
+        listsFor(p);
         $('#mdHint').textContent = p.hint;
         const cats = $('#mdCats');
         if (p.cats) {
             cats.hidden = false;
             cats.innerHTML = '<span class="muted small">Kategorie:</span>' + p.cats.map(c => '<button type="button" class="md-chip' + (form.q.value === c ? ' on' : '') + '" data-cat="' + esc(c) + '" aria-pressed="' + (form.q.value === c) + '">' + esc(c) + '</button>').join('');
             form.q.placeholder = 'Kategorie, z. B. ' + p.cats[0];
-        } else { cats.hidden = true; cats.innerHTML = ''; form.q.placeholder = 'Tags, z. B. fox solo'; }
+        } else { cats.hidden = true; cats.innerHTML = ''; form.q.placeholder = p.priv ? 'In den geladenen Beiträgen filtern' : 'Tags, z. B. fox solo'; }
     }
     prov.addEventListener('change', () => { if (SRC[prov.value] && SRC[prov.value].cats) form.q.value = ''; provChanged(); });
     $('#mdCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { form.q.value = b.dataset.cat; provChanged(); search(false); } });
@@ -91,12 +106,13 @@
         if (!more) { page = 1; posts = []; cursor = ''; box.innerHTML = '<p class="muted">Suche …</p>'; } else page++;
         // „Mehr laden“: die laufende Suche weiterblättern, nicht das inzwischen geänderte Formular
         const q = more && current ? Object.assign({}, current, { page }) : { provider: prov.value, q: form.q.value.trim(), order: form.order.value, page };
+        if (!more && SRC[q.provider] && SRC[q.provider].lists) q.folder = listSel.value;
         current = q;
-        store.set('last', q);
+        if (!(SRC[q.provider] || {}).priv) store.set('last', q);   // private Quellen nicht im Browser merken
         api('search', Object.assign({}, q, { cursor: more ? cursor : '' })).then(r => {
             cursor = r.cursor || '';
             posts = posts.concat(r.posts || []);
-            if (!posts.length) box.innerHTML = '<p class="muted">Nichts gefunden.' + (r.hidden ? ' (' + Number(r.hidden) + ' Treffer ausgeblendet)' : '') + '</p>';
+            if (!posts.length) box.innerHTML = r.empty ? '<p class="muted">' + esc(r.empty) + '</p>' : r.more ? '<p class="muted">Auf diesen Seiten nichts Passendes – mit „Mehr laden“ weitersuchen.</p>' : '<p class="muted">Nichts gefunden.' + (r.hidden ? ' (' + Number(r.hidden) + ' Treffer ausgeblendet)' : '') + '</p>';
             else renderGrid(box, posts);
             if (r.notes && r.notes.length) toast(r.notes.join(' · '), true);
             $('#mdMore').hidden = !r.more;
@@ -157,14 +173,16 @@
             : p.video ? media('video', sources(p, 'url'), 'controls playsinline loop muted' + (calm ? '' : ' autoplay'))
             : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"');
         const vid = !!VIDEO[p.provider];   // YouTube/Twitch: keine Nummer, kein Dateityp
-        $('#mdLbSide').innerHTML = '<h2 class="md-lbtitle">' + srcImg(P, 22) + esc(P.name) + (vid ? '' : ' #' + esc(p.id)) + '</h2>' + (p.title ? '<p class="small">' + esc(p.title) + '</p>' : '')
+        $('#mdLbSide').innerHTML = '<h2 class="md-lbtitle">' + srcImg(P, 22) + esc(P.name) + (vid || p.priv ? '' : ' #' + esc(p.id)) + '</h2>' + (p.priv ? '<p class="muted small" data-no-i18n>' + esc(p.folder) + ' · ' + esc(p.at) + '</p>' : '')
+            + (p.title ? '<p class="small"' + (p.priv ? ' data-no-i18n style="white-space:pre-wrap"' : '') + '>' + esc(p.title) + '</p>' : '')
             + (vid ? '' : '<p class="muted small">' + (p.w ? esc(p.w + '×' + p.h) + ' · ' : '') + esc(String(p.ext || '').toUpperCase()) + (p.score ? ' · ' + esc(p.score) : '') + '</p>')
-            + '<div class="md-acts">' + (D.member ? '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav" aria-pressed="' + (p.fav ? 'true' : 'false') + '">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>' : '')
-            + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Zur Quelle</a></div>'
+            + (p.priv ? '' : '<div class="md-acts">' + (D.member ? '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav" aria-pressed="' + (p.fav ? 'true' : 'false') + '">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>' : '')
+            + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Zur Quelle</a></div>')
             + (p.artists && p.artists.length ? '<h3>' + (p.provider === 'youtube' ? 'Kanal' : p.provider === 'twitch' ? 'Streamer' : 'Künstler') + '</h3><p class="small">' + p.artists.map(esc).join(', ') + '</p>' : '')
             + (p.tags && p.tags.length ? '<h3>Tags</h3><div class="md-tags">' + p.tags.slice(0, 60).map(t => '<button type="button" class="md-chip" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' : '')
             + '<p class="muted small">← → blättern (im angeklickten Video: spulen) · Esc schließen</p>';
         $$('.md-nav', lb).forEach(b => { b.hidden = lbList.length < 2; });
+        if (p.priv) return;
         if (window.mdAblage) window.mdAblage.lightbox(p, $('#mdLbSide .md-acts'));
         document.dispatchEvent(new CustomEvent('md:lightbox', { detail: { post: p, acts: $('#mdLbSide .md-acts') } }));
     }

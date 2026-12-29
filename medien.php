@@ -54,6 +54,18 @@ if (isset($_GET['box']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) 
     }
 }
 
+// ---------------------------------------------------------------- Kanal-Medien (Einzelrecht): ohne Recht bzw. Tor immer 404
+if (isset($_GET['tg'])) {
+    require_once __DIR__ . '/inc/modules/medien_tg.php';
+    if ($guest || !in_array($method, ['GET', 'HEAD'], true) || mtg_scope($me, $G) === '') { http_response_code(404); header('Cache-Control: no-store'); exit; }
+    if (medien_rate_over('img', false)) { http_response_code(429); header('Retry-After: 30'); exit; }
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();   // 18+-Auszeit ist oben schon geprüft
+    @set_time_limit(600);
+    $res = mtg_serve($me, $G, (string)$_GET['tg'], (string)($_GET['k'] ?? ''), (string)($_SERVER['HTTP_RANGE'] ?? ''), $method === 'HEAD');
+    mtg_emit($res, $method === 'GET', fn() => mtg_still_may((int)$me['id'], $res['scope']));
+    exit;
+}
+
 // ---------------------------------------------------------------- Video-Downloader: fertige Datei (ohne Recht wie jeder unbekannte Parameter)
 if (isset($_GET['vdl']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) {
     require_once __DIR__ . '/inc/modules/video_dl.php';
@@ -122,6 +134,8 @@ if ($method === 'POST') {
         if ($G['mode'] === 'nsfw') {
             require_once __DIR__ . '/inc/modules/medien_nsfw.php';
             $r = medien_nsfw_api($G, $act, $in);
+            // Kanal-Medien werden nie weitergegeben: weder „In meinen Speicher“ noch Webhooks
+            if (isset($r['posts'][0]['priv'])) $send(200, $r);
             if ($own && in_array($act, ['search', 'favs'], true) && isset($r['posts'])) $r['posts'] = ma_annotate($r['posts'], 'nsfw', $uid, $act === 'search');
             elseif (isset($r['posts'])) $r['posts'] = ma_strip($r['posts']);
             if ($wh && in_array($act, ['search', 'favs'], true) && isset($r['posts'])) $r['posts'] = mwh_annotate($r['posts'], $uid, $act === 'search');
@@ -137,6 +151,10 @@ if ($method === 'POST') {
             if (($r = yt_api($me, $G, $act, $in)) !== null) $send(200, $r + ['ok' => true]);
         }
         session_write_close();
+        if ($act === 'search' && !$guest && ($in['provider'] ?? '') === 'tg') {   // ohne Recht: weiter unten wie jede unbekannte Quelle
+            require_once __DIR__ . '/inc/modules/medien_tg.php';
+            if (($r = mtg_search_api($me, $G, $in)) !== null) $send(200, $r);
+        }
         switch ($act) {
             case 'search':
                 $favs = $G['member'] ? array_flip(array_column(medien_sfw_favs($uid, $me), 'key')) : [];
@@ -181,6 +199,10 @@ if ($askAge) { require_once __DIR__ . '/inc/modules/medien_nsfw.php'; medien_age
 if ($G['mode'] === 'nsfw') { require_once __DIR__ . '/inc/modules/auszeit18.php'; az18_mark($me); require_once __DIR__ . '/inc/modules/medien_nsfw.php'; medien_nsfw_page($G, $switch); exit; }
 
 $sources = medien_sfw_sources($uid);
+if (!$guest) {   // nur mit Einzelrecht steht die Quelle in der Liste
+    require_once __DIR__ . '/inc/modules/medien_tg.php';
+    if (($tg = mtg_source($me, $G)) !== null) $sources[MTG_ID] = $tg;
+}
 $saved = $G['member'] ? medien_sfw_saved($uid) : [];
 $favCount = $G['member'] ? count(medien_sfw_favs($uid, $me)) : 0;
 $index = $guest && ($_SERVER['QUERY_STRING'] ?? '') === '';   // nur die Startansicht für Gäste darf in Suchmaschinen

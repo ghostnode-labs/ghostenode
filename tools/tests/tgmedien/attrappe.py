@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Für medien_tg_test.php: der echte Lese-Dienst (gntg.Server) auf einem Unix-Socket, dahinter ein Attrappen-Client – nie Telegram.
+#   python3 attrappe.py SOCKET STEUERDATEI PROTOKOLL     Steuerdatei: ''|flood|sitzung ; Protokoll: eine Zeile je Abfrage
+import asyncio
+import os
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_tgmedien as tm  # noqa: E402
+from test_tgmedien import K, dokument, foto, gntg  # noqa: E402
+
+SOCK, STEUER, PROTOKOLL = sys.argv[1:4]
+AUSWAHL = {"c5": {"hash": 1, "titel": "Fuchsbau", "stufe": "sfw"}, "c6": {"hash": 2, "titel": "Nachtkanal", "stufe": "18"},
+           "c7": {"hash": 3, "titel": "Loli Club", "stufe": "sfw"}, "g8": {"hash": 0, "titel": "Kleine Gruppe", "stufe": "sfw"}}
+
+
+def chat(t):
+    return K("Channel", title=t, noforwards=False)
+
+
+def datei(n):
+    return K("DocumentAttributeFilename", file_name=n)
+
+
+NACHRICHTEN = [
+    foto(1, "Hallo Fuchs #wald", kanal=5),
+    foto(2, "süße l\u043eli Bilder", kanal=5),                      # kyrillisches o
+    foto(3, "Neu #fuchs #s\u04bbota", kanal=5),
+    dokument(4, "video/mp4", [datei("12yo_clip.mp4")], kanal=5),
+    foto(5, gruppe=77, kanal=5), foto(6, "young girl", gruppe=77, kanal=5),
+    dokument(9, "video/mp4", [datei("fuchs.mp4")], "Laufender Fuchs", groesse=700000),
+    foto(10, "harmlos", kanal=5, chat=chat("Shota Fans")),
+    foto(21, "Nachtbild", kanal=6),
+    foto(31, "im verbotenen Kanal", kanal=7),
+    foto(41, "Gruppenbild", art="g", kanal=8),
+    foto(50, "Einzel-Chat", art="u", kanal=8),
+]
+DATEN = bytes(range(256)) * 2735   # etwas über 700000 Bytes
+
+
+class Client(tm.Client):
+    async def tick(self):
+        with open(PROTOKOLL, "a") as f:
+            f.write(str(self.rufe[-1][0]) + "\n")
+        with open(STEUER) as f:
+            was = f.read().strip()
+        if was == "flood":
+            self.fehler.append(tm.FloodWaitError(90))
+        if was == "sitzung":
+            self.fehler.append(tm.AuthKeyUnregisteredError())
+
+
+async def main():
+    client = Client(NACHRICHTEN, DATEN)
+    dienst = None
+
+    async def bedienen(r, w):
+        nonlocal dienst
+        with open(STEUER) as f:
+            was = f.read().strip()
+        if dienst is None or was == "neu":
+            dienst = gntg.Dienst(client, tm.Bauer, lambda: AUSWAHL, grenzen=gntg.Grenzen({"api": 100000, "datei": 100000}))
+            if was == "neu":
+                with open(STEUER, "w") as f:
+                    f.write("")
+        await gntg.Server(dienst).bedienen(r, w)
+
+    srv = await asyncio.start_unix_server(bedienen, path=SOCK)
+    print("bereit", flush=True)
+    async with srv:
+        await srv.serve_forever()
+
+
+asyncio.run(main())

@@ -12,7 +12,7 @@ const QUELLBILD_MOTIVE = [
     'e621' => 'q-pfote', 'e926' => 'q-wappen', 'danbooru' => 'q-pinsel', 'gelbooru' => 'q-stapel', 'rule34' => 'q-raster', 'yandere' => 'q-bluete',
     'konachan' => 'q-mondnacht', 'konachannet' => 'q-berge', 'waifuim' => 'q-zufall', 'waifupics' => 'q-herz', 'iwara' => 'q-note', 'reddit' => 'q-blasen',
     'redgifs' => 'q-schleife', 'x' => 'q-raute', 'pixiv' => 'q-palette', 'strip' => 'q-abzug', 'youtube' => 'q-bildschirm', 'twitch' => 'q-sender',
-    'eigen' => 'q-speicherbox',
+    'eigen' => 'q-speicherbox', 'tg' => 'q-papierflug',
 ];
 
 /** Bildname einer Quelle; unbekannte Quellen bekommen das allgemeine Medien-Bild */
