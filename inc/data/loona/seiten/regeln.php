@@ -1,5 +1,5 @@
 <?php if (!defined('LOONA_URL')) { http_response_code(404); exit; } ?>
-<p class="lo-einleitung">Freundlich gemeint, aber ernst. So wollen wir in meiner Community miteinander umgehen.</p>
+<p class="lo-einleitung">Freundlich gemeint, aber ernst. So wollen wir bei Treffen und in Chats mit mir miteinander umgehen.</p>
 <div class="lo-raster">
     <section class="lo-zettel sz-l" aria-labelledby="r-grund">
         <h2 id="r-grund">Grundsätzliches</h2>
@@ -26,7 +26,7 @@
     </section>
     <section class="lo-zettel sz-m" id="nsfw" aria-labelledby="r-nsfw">
         <h2 id="r-nsfw">NSFW</h2>
-        <p>Die Community ist grundsätzlich SFW.</p>
+        <p>Treffen und Chats mit mir sind grundsätzlich SFW.</p>
         <p>Nicht erlaubt sind pornografische, sexuelle, explizit gewalttätige, verstörende oder anderweitig für einen SFW-Bereich ungeeignete Inhalte, einschließlich entsprechender Bilder, Videos, Nachrichten oder Darstellungen von Minderjährigen bzw. entsprechend dargestellten Personen oder Charakteren.</p>
     </section>
     <section class="lo-zettel sz-m" id="diskussionen" aria-labelledby="r-disk">
@@ -42,11 +42,11 @@
     </blockquote>
     <section class="lo-zettel sz-m" id="politik" aria-labelledby="r-pol">
         <h2 id="r-pol">Politik &amp; Religion</h2>
-        <p>Politische und religiöse Diskussionen sind in den Community-Bereichen nicht erlaubt. Wir sind wegen anderer Sachen hier.</p>
+        <p>Politische und religiöse Diskussionen sind bei Treffen und in Chats mit mir nicht erlaubt. Wir sind wegen anderer Sachen hier.</p>
     </section>
     <section class="lo-zettel sz-m" id="scammer" aria-labelledby="r-scam">
         <h2 id="r-scam">Scammer-Liste</h2>
         <p>Nicht jede Meldung führt automatisch zu einem Eintrag. Erst wenn das Team einen Betrugs- oder Scam-Fall geprüft und bestätigt hat, kann er auf die Scammer-Liste kommen.</p>
-        <p>Die Liste soll die Community vor bekannten, bestätigten Betrugsfällen schützen.</p>
+        <p>Die Liste soll alle, die dabei sind, vor bekannten, bestätigten Betrugsfällen schützen.</p>
     </section>
 </div>

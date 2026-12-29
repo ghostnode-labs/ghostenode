@@ -57,8 +57,8 @@ foreach (['chefin' => $owner, 'admin' => $admin, 'mitglied' => $member, 'vorscha
 $http("__preview?rid=$rolle", 'vorschau');
 
 $seiten = array_keys(LOONA_SEITEN);
-t(!array_diff(['start', 'ueber', 'furry', 'vrchat', 'gaming', 'technik', 'musik', 'conventions', 'fursona', 'fursuit', 'flauschbande', 'sylvanclub', 'grenzen', 'privatsphaere', 'regeln', 'kontakt'], $seiten)
-    && !array_filter($seiten, fn($s) => !is_file("$root/inc/data/loona/seiten/$s.php")), 'alle 16 Unterseiten vorhanden');
+t(!array_diff(['start', 'ueber', 'furry', 'vrchat', 'gaming', 'technik', 'musik', 'conventions', 'fursona', 'fursuit', 'sylvanclub', 'grenzen', 'privatsphaere', 'regeln', 'kontakt'], $seiten)
+    && count($seiten) === 15 && !array_filter($seiten, fn($s) => !is_file("$root/inc/data/loona/seiten/$s.php")), 'alle 15 Unterseiten vorhanden');
 
 // ---------- versteckt (Standard) ----------
 $gleich = static function (string $pfad, string $jar) use ($http): bool {
@@ -146,6 +146,9 @@ t($r[0] === 303 && $setting('loona_public') === '1', 'Besitzerin schaltet öffen
 $pub = [];
 foreach ($seiten as $s) { [$c, $b] = $http($s === 'start' ? 'loona.php' : "loona.php?seite=$s"); if ($c !== 200 || str_contains($b, 'lo-chefin') || str_contains($b, 'lo-bearbeiten') || str_contains($b, '<form') || str_contains($b, 'noindex') || str_contains($b, 'Zzklarname')) $pub[] = "$s($c)"; }
 t(!$pub, 'öffentlich: Gäste lesen alles, ohne Formulare ' . implode(' ', $pub));
+$wort = array_filter($seiten, fn($s) => preg_match('/flauschbande/i', $http($s === 'start' ? 'loona.php' : "loona.php?seite=$s")[1] . $alle[$s][1]));
+t(!$wort && $http('loona.php?seite=flauschbande')[0] === 404 && $http('loona.php?seite=flauschbande', 'chefin')[0] === 404,
+    'entfernte Unterseite: nirgends mehr genannt, alte Adresse 404 ' . implode(' ', $wort));
 $b = $http('loona.php?seite=conventions')[1];
 t(!str_contains($b, 'Altes Treffen') && str_contains($b, 'Eurofurence 31'), 'vergangene Termine sehen Gäste nicht');
 t($http('loona.php?seite=nichts')[0] === 404, 'öffentlich: unbekannte Unterseite → 404');

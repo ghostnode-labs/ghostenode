@@ -20,7 +20,6 @@ const LOONA_SEITEN = [
     'conventions'   => ['Conventions', 'Conventions & Treffen', 'wo du mich vielleicht triffst'],
     'fursona'       => ['Fursona', 'Meine Fursona: Loona', 'Novabeast mit Säbelzähnen'],
     'fursuit'       => ['Fursuit', 'Mein Fursuit', 'noch Zukunftsmusik'],
-    'flauschbande'  => ['Die Flauschbande', 'Die Flauschbande', 'Furry-Community auf Deutsch'],
     'sylvanclub'    => ['The Sylvan Club', 'The Sylvan Club', 'EDM-Club in VRChat'],
     'grenzen'       => ['Meine Grenzen', 'Meine Grenzen', 'bitte einmal lesen, bevor du mich boopst'],
     'regeln'        => ['Community-Regeln', 'Community-Regeln', 'wie wir miteinander umgehen'],
@@ -31,10 +30,10 @@ const LOONA_SEITEN = [
 const LOONA_MENUE = [
     'Ich'         => ['start', 'ueber', 'fursona', 'fursuit'],
     'Meine Welt'  => ['furry', 'vrchat', 'gaming', 'technik', 'musik', 'conventions'],
-    'Community'   => ['flauschbande', 'sylvanclub'],
+    'Community'   => ['sylvanclub'],
     'Wichtig'     => ['grenzen', 'regeln', 'privatsphaere', 'kontakt'],
 ];
-const LOONA_FUSS = ['ueber' => 'Über mich', 'conventions' => 'Conventions', 'technik' => 'Projekte', 'flauschbande' => 'Community', 'kontakt' => 'Kontakt', 'privatsphaere' => 'Privatsphäre'];
+const LOONA_FUSS = ['ueber' => 'Über mich', 'conventions' => 'Conventions', 'technik' => 'Projekte', 'sylvanclub' => 'Community', 'kontakt' => 'Kontakt', 'privatsphaere' => 'Privatsphäre'];
 
 const LOONA_KATEGORIEN = ['con' => 'Furry Convention', 'furwalk' => 'Furwalk', 'furdance' => 'Furdance', 'treffen' => 'Community-Treffen', 'vrchat' => 'VRChat-Event', 'sonstiges' => 'Sonstiges Treffen'];
 const LOONA_STATUS = ['geplant' => 'geplant', 'vorauss' => 'voraussichtlich', 'moechte' => 'ich möchte hin'];

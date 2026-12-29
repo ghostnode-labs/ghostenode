@@ -25,7 +25,7 @@
 <section class="lo-wegweiser" aria-labelledby="h-hier">
     <h2 id="h-hier">Was gibt's hier?</h2>
     <ul>
-<?php foreach (['ueber', 'fursona', 'fursuit', 'conventions', 'flauschbande', 'sylvanclub', 'grenzen', 'regeln', 'kontakt'] as $s): ?>
+<?php foreach (['ueber', 'fursona', 'fursuit', 'conventions', 'sylvanclub', 'grenzen', 'regeln', 'kontakt'] as $s): ?>
         <li><a href="<?php echo e(loona_href($s)); ?>"><b><?php echo e(LOONA_SEITEN[$s][0]); ?></b><span><?php echo e(LOONA_SEITEN[$s][2]); ?></span></a></li>
 <?php endforeach; ?>
     </ul>

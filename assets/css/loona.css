@@ -79,7 +79,6 @@
 @media (pointer: coarse) { .lo-zettel li > a, .lo-zettel dd > a, .lo-menue a { min-height: 44px; } }
 .lo-neon { border-color: var(--cyan); box-shadow: 0 0 28px rgba(95, 227, 240, .16); }
 .lo-folgt { border-style: dashed; background: transparent; }
-.lo-hinweis { color: var(--leise); }
 
 .lo .lo-marken { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 1em; padding: 0; }
 .lo .lo-marken li { margin: 0; padding: 5px 13px; border-radius: 3px 12px 3px 12px; background: var(--fell2); border: 1px solid var(--kante); font-size: .9rem; }

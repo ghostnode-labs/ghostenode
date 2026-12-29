@@ -11,7 +11,6 @@
             <li><?php echo loona_a('fursona', 'Wer ist Loona?'); ?></li>
             <li><?php echo loona_a('fursuit', 'Mein Fursuit (irgendwann!)'); ?></li>
             <li><?php echo loona_a('conventions', 'Conventions & Treffen'); ?></li>
-            <li><?php echo loona_a('flauschbande', 'Die Flauschbande'); ?></li>
         </ul>
     </aside>
 </div>
