@@ -834,11 +834,11 @@ function mail_transport_sendmail(string $from, array $rcpts, string $raw): array
     return [$rc === 0, mb_substr(trim((string)$o), 0, 200)];
 }
 /**
- * Schreiben/Antworten: Absender ist IMMER die eigene Hauptadresse (nie frei wählbar), ≤ 10 Empfänger, ≤ 50 Empfänger in 24 h,
+ * Schreiben/Antworten: Absender ist die eigene Hauptadresse oder die eigene zweite Adresse (nie frei wählbar), ≤ 10 Empfänger, ≤ 50 Empfänger in 24 h,
  * Recht mail.send, Konto aktiv. Zustellfehler kommen als Unzustellbar-Meldung von Postfix ins eigene Postfach (Absender = eigene Adresse).
  * $transport(from, rcpts, raw) → [ok, info] (Tests: Attrappe). Liefert die ID in inbox_sent.
  */
-function mail_send(array $u, string $to, string $subject, string $body, int $replyId = 0, ?callable $transport = null, ?int $now = null, string $box = ''): int {
+function mail_send(array $u, string $to, string $subject, string $body, int $replyId = 0, ?callable $transport = null, ?int $now = null, string $box = '', string $absender = ''): int {
     $now = $now ?? time();
     $team = $box !== '';   // 📮 aus einem Team-Postfach (Absender <box>@<domain>, Recht admin.mail.write statt mail.send)
     if (($why = $team ? team_send_denied($u, $box) : mail_send_denied($u, $now)) !== '') throw new InboxError($why);
@@ -856,6 +856,12 @@ function mail_send(array $u, string $to, string $subject, string $body, int $rep
     if ($replyId > 0) { $orig = inbox_get($owner, $replyId); if (!$orig) throw new InboxError('Die Nachricht, auf die du antwortest, gibt es nicht (mehr).'); $irt = (string)$orig['message_id']; }
     $from = $team ? team_box_address($box) : inbox_user_address($full, $now);
     if ($from === '' || inbox_resolve($from, $now) !== [$owner]) throw new InboxError($team ? 'Die Adresse dieses Team-Postfachs ist gerade nicht verfügbar.' : 'Deine Absender-Adresse ist gerade nicht verfügbar.');   // nie eine fremde Adresse
+    if ($absender !== '' && !$team && strtolower($absender) !== $from) {   // zweite eigene Adresse (Zusatz-Domain) – nur die eigene, vom Abgleich bestätigte
+        require_once __DIR__ . '/mailcow.php';
+        $absender = strtolower($absender);
+        if (!mcow_active() || empty(mcow_zweit_for($full, $now)[$absender])) throw new InboxError('Diese Absender-Adresse gehört nicht zu deinem Konto oder ist noch nicht eingerichtet.');
+        $from = $absender;
+    }
     [$mid, $raw] = mail_build($from, $team ? team_display_name() : user_label($full), $rcpts, $subject, $body, $irt, $now);
     $db = site_db();
     $db->prepare('INSERT INTO inbox_sent (user_id, from_addr, to_addrs, subject, body_text, sent_at, message_id, rcpt_count, status, reply_to, team_box) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')

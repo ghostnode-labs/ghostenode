@@ -148,11 +148,11 @@ if ($isPost) {
         case 'send':
             $toRaw = (string)($_POST['to'] ?? ''); $toMax = mail_unlimited($me) ? MAIL_MAX_TO_LEN_ROOT : MAIL_MAX_TO_LEN;
             $draft = ['to' => mb_substr($toRaw, 0, $toMax), 'subject' => mb_substr((string)($_POST['subject'] ?? ''), 0, 300),
-                'body' => mb_substr((string)($_POST['body'] ?? ''), 0, MAIL_MAX_BODY + 1), 'reply' => (int)($_POST['reply'] ?? 0)];
+                'body' => mb_substr((string)($_POST['body'] ?? ''), 0, MAIL_MAX_BODY + 1), 'reply' => (int)($_POST['reply'] ?? 0), 'from' => mb_substr((string)($_POST['from'] ?? ''), 0, 254)];
             try {
                 // nie still abschneiden: ein abgeschnittenes Feld kann eine ANDERE gültige Adresse ergeben (…@example.com → …@example.co)
                 if (mb_strlen($toRaw) > $toMax) throw new InboxError('Die Empfängerliste ist zu lang (höchstens ' . $toMax . ' Zeichen).');
-                mail_send($me, $draft['to'], $draft['subject'], $draft['body'], $draft['reply'], null, null, $box);   // 📮 $box: Absender Team-Postfach
+                mail_send($me, $draft['to'], $draft['subject'], $draft['body'], $draft['reply'], null, null, $box, $draft['from']);   // 📮 $box: Absender Team-Postfach
                 unset($_SESSION['pf_draft']);
                 $_SESSION['pf_flash'] = ['ok', 'Nachricht gesendet. Kommt sie nicht an, meldet sich der Mailserver hier im Posteingang.'];
                 $back .= '?ordner=gesendet';
@@ -184,10 +184,11 @@ $deny = $box !== '' ? team_send_denied($me, $box) : mail_send_denied($me);   // 
 $canSend = $deny === '';
 $compose = null;
 if ($canSend && (isset($_GET['neu']) || isset($_GET['antwort']))) {
-    $compose = ['to' => '', 'subject' => '', 'body' => '', 'reply' => 0];
+    $compose = ['to' => '', 'subject' => '', 'body' => '', 'reply' => 0, 'from' => ''];
     $orig = isset($_GET['antwort']) ? inbox_get($owner, (int)$_GET['antwort']) : null;
     if ($orig) {
         $compose['reply'] = (int)$orig['id'];
+        $compose['from'] = strtolower((string)($orig['rcpt'] ?? ''));   // an die zweite Adresse gekommen → von dort antworten (nur, wenn sie zur Auswahl steht)
         if ($orig['kind'] !== 'bounce' && filter_var((string)$orig['from_addr'], FILTER_VALIDATE_EMAIL)) $compose['to'] = (string)$orig['from_addr'];
         $compose['subject'] = preg_match('/^\s*(re|aw)\s*:/i', (string)$orig['subject']) ? (string)$orig['subject'] : 'Re: ' . $orig['subject'];
         $q = array_slice(explode("\n", (string)$orig['body_text']), 0, 200);
@@ -216,6 +217,8 @@ $addr = inbox_address($uid);
 $main = inbox_user_address($me);
 $shown = $box !== '' ? $boxAddr : (mail_enabled() ? $main : $addr);   // Adresse unten in der Ordnerleiste
 $aliases = mail_enabled() ? inbox_aliases($uid) : [];
+$zweit = mcow_zweit_for($me);   // zweite Adresse(n) desselben Postfachs
+$senderAuswahl = $box === '' && mcow_active() ? array_keys(array_filter($zweit)) : [];
 $ownUnread = $ownHide && $box !== '' ? inbox_counts($uid)['unread'] : 0;   // Hinweis auf das ausgeblendete eigene Postfach
 $teamUnread = $teamAny && $teamBoxes && $teamDeny($teamBoxes[0]) === '' ? team_unread_counts() : [];   // Zahlen erst mit 2FA (Konto + Anmeldung), sonst nichts aus den Team-Postfächern
 $sentBy = [];   // 📮 „Gesendet“ im Team-Postfach: wer hat geschrieben (Anzeigename)
@@ -456,6 +459,7 @@ body.pf{padding:0;display:block}
         <details><summary>Über dein Postfach</summary>
         <?php if (mail_enabled()): ?>
             <p>Deine E-Mail-Adresse auf diesem Server. Mails von außen und von Diensten dieses Servers (Gameserver-Panel, Mastodon …) landen hier; verdächtige Mails sortiert der Spamfilter in den Ordner „Spam“.</p>
+            <?php foreach ($zweit as $za => $bereit): ?><p>Zweite Adresse dieses Postfachs<?php echo $bereit ? '' : ' (wird in wenigen Minuten eingerichtet)'; ?>: <code data-no-i18n><?php echo e($za); ?></code></p><?php endforeach; ?>
             <?php if ($main !== $addr): ?><p>Feste Adresse (bleibt immer gleich, auch nach einer Namensänderung): <code data-no-i18n><?php echo e($addr); ?></code></p><?php else: ?><p>Dein Benutzername taugt nicht als E-Mail-Adresse (Umlaute, Sonderzeichen oder ein reservierter Name) – du hast die feste Adresse oben.</p><?php endif; ?>
             <?php foreach ($aliases as $a): ?><p>Alte Adresse nach Namensänderung, gilt bis <?php echo e(date('d.m.Y', (int)$a['expires'])); ?>: <code data-no-i18n><?php echo e($a['local'] . '@' . mail_domain()); ?></code></p><?php endforeach; ?>
         <?php else: ?>
@@ -549,7 +553,8 @@ body.pf{padding:0;display:block}
 <?php if ($compose): ?>
 <section class="pf-reader pf-card sz-m" aria-labelledby="pf-new"><h2 id="pf-new" style="margin:0 0 12px"><?php echo $compose['reply'] ? '↩ Antworten' : 'Neue Nachricht'; ?></h2>
     <form method="POST" action="postfach.php" class="pf-form"><?php echo $boxIn; ?><input type="hidden" name="action" value="send"><input type="hidden" name="reply" value="<?php echo (int)$compose['reply']; ?>">
-        <p class="pf-muted" style="margin:0">Von: <code data-no-i18n><?php echo e($box !== '' ? team_display_name() . ' <' . $boxAddr . '>' : user_label($me) . ' <' . $main . '>'); ?></code></p>
+        <?php if ($senderAuswahl): ?><label>Von<select name="from" data-no-i18n><?php foreach (array_merge([$main], $senderAuswahl) as $fa): ?><option value="<?php echo e($fa); ?>"<?php echo $fa === ($compose['from'] ?? '') ? ' selected' : ''; ?>><?php echo e(user_label($me) . ' <' . $fa . '>'); ?></option><?php endforeach; ?></select></label>
+        <?php else: ?><p class="pf-muted" style="margin:0">Von: <code data-no-i18n><?php echo e($box !== '' ? team_display_name() . ' <' . $boxAddr . '>' : user_label($me) . ' <' . $main . '>'); ?></code></p><?php endif; ?>
         <label>An (Adressen mit Komma getrennt, höchstens <?php echo $unlimited ? MAIL_MAX_RCPT_ROOT : MAIL_MAX_RCPT; ?>)<input name="to" required maxlength="<?php echo $unlimited ? MAIL_MAX_TO_LEN_ROOT : MAIL_MAX_TO_LEN; ?>" autocomplete="off" inputmode="email" value="<?php echo e((string)$compose['to']); ?>" data-no-i18n></label>
         <label>Betreff<input name="subject" maxlength="200" value="<?php echo e((string)$compose['subject']); ?>" data-no-i18n></label>
         <label>Nachricht (nur Text, keine Anhänge)<textarea name="body" maxlength="<?php echo MAIL_MAX_BODY; ?>" data-no-i18n><?php echo e((string)$compose['body']); ?></textarea></label>

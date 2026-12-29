@@ -175,7 +175,7 @@ if (!$configured) {
     elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
         $r = same_origin_request() ? acc_register($_POST) : 'Anfrage abgelehnt.';
         if (is_string($r)) { $error = $r; auth_register_fail(); }
-        else { auth_finish_login($r, false, 'Registrierung'); header('Location: ' . (can('admin.access') ? 'admin.php?welcome=1' : 'dashboard.php')); exit; }
+        else { auth_finish_login($r, false, 'Registrierung'); require_once __DIR__ . '/inc/modules/mailcow.php'; header('Location: ' . (can('admin.access') ? 'admin.php?welcome=1' : mcow_welcome_url(current_user(), 'dashboard.php'))); exit; }
     }
 } elseif (!is_logged_in() && (isset($_GET['invite']) || isset($_POST['invite']))) {
     // Registrierung mit Einladungscode
@@ -205,7 +205,8 @@ if (!$configured) {
                 $nu = user_load($id);
                 audit('Registriert per Einladung', $u . ' · Rolle ' . $invite['role_name'] . ' · Code ' . $invite['code'], 'security', $nu);
                 auth_finish_login($nu, false);
-                header('Location: ' . (can('admin.access') ? 'admin.php?welcome=1' : 'dashboard.php'));
+                require_once __DIR__ . '/inc/modules/mailcow.php';
+                header('Location: ' . (can('admin.access') ? 'admin.php?welcome=1' : mcow_welcome_url(current_user(), 'dashboard.php')));
                 exit;
             }
         }
