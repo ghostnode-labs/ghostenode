@@ -140,6 +140,9 @@ $DIENSTE = [
 ];
 if ($mwhShow) $DIENSTE[] = ['GhostMedia: Bilder an eigene Webhooks (nur einzeln freigeschaltete Konten)', 'Name, Absendername und Webhook-Adresse (verschlüsselt gespeichert), Kennung von Discord-Server und -Kanal; Warteschlange und Verlauf der Sendungen; beim Senden: Bild (ohne Metadaten wie Aufnahmeort), dein Text, Quelle und Urheber', 'Bilder auf deinen Klick an deinen eigenen Discord-Kanal schicken', 'eigener Server → Discord (US-Anbieter, CLOUD Act)', 'Art. 6 Abs. 1 lit. b DSGVO; freiwillig', 'Liste bis zum Löschen durch dich oder mit dem Konto; Wartendes höchstens 24 Stunden; Verlauf und ein nur für die Betreiberin sichtbares Protokoll 30 Tage; bei Discord gelten dessen Fristen'];
 
+require_once __DIR__ . '/inc/modules/ghostsky.php';
+if ($skyRow = gsky_datenschutz()) $DIENSTE[] = $skyRow;   // nur wenn GhostSky eingerichtet ist
+
 /** Tabelle für eine Gruppe (auf schmalen Karten werden Zeilen zu Blöcken) */
 $table = function (array $rows, array $head = ['Funktion', 'Welche Daten', 'Wohin', 'Freiwillig?', 'Speicherdauer & Schutz']): string {
     $o = '<table class="ds-t"><thead><tr>';

@@ -29,7 +29,7 @@ const GN_PAGE_IMAGES = [
     'tpl:gallery' => 'v-galerie', 'tpl:counter' => 'v-zaehler', 'tpl:embed' => 'v-einbettung', 'tpl:external' => 'v-extern',
     // Dienste (GhostCommunity/GhostSocials: Wolfskopf, brand.php)
     '@chat' => 'ghostchat', 'GhostChat' => 'ghostchat', '@panel' => 'ghostservers', 'GhostServers' => 'ghostservers', '@docs' => 'ghostpad', 'GhostPad' => 'ghostpad', '@gdocs' => 'ghostcloud', 'GhostDocs' => 'ghostcloud',
-    '@pixel' => 'ghostpictures', 'GhostPictures' => 'ghostpictures', 'GhostCloud' => 'ghostcloud', 'GhostMail' => 'ghostmail', 'GhostDrop' => 'ghostdrop', 'GhostLinks' => 'ghostlinks', 'GhostTranslate' => 'ghosttranslate', 'GhostLive' => 'ghostlive', 'GhostSearch' => 'suche', 'GhostGames' => 'ghostgames', 'GhostBuild' => 'ghostbuild',
+    '@pixel' => 'ghostpictures', 'GhostPictures' => 'ghostpictures', 'GhostCloud' => 'ghostcloud', 'GhostMail' => 'ghostmail', 'GhostDrop' => 'ghostdrop', 'GhostLinks' => 'ghostlinks', 'GhostTranslate' => 'ghosttranslate', 'GhostLive' => 'ghostlive', 'GhostSearch' => 'suche', 'GhostSky' => 'ghostsky', 'GhostGames' => 'ghostgames', 'GhostBuild' => 'ghostbuild',
     'GhostMovie' => 'ghostmovie', 'GhostBot' => 'ghostbot', 'GhostVoice' => 'ghostvoice', 'GhostVPN' => 'ghostvpn', 'GhostProfile' => 'profilkarte', 'GhostID' => 'ghostid',
     'GhostExtensions' => 'ghostext', 'GhostMedia' => 'ghostmedia', 'VRC Nexus' => 'nexus', 'D2 Nexus' => 'd2nexus', 'Alle Downloads' => 'downloads', 'Sozial' => 'ghostmedia',
     // Gruppen im Menü „Mehr“
