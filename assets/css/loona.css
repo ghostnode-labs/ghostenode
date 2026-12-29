@@ -75,7 +75,8 @@
 .lo-zettel dt { color: var(--leise); font-size: .82rem; }
 .lo-zettel dd { margin: 0 0 10px; font-weight: 700; }
 .lo-inhalt ul { list-style: none; padding: 0; }
-.lo-inhalt a { display: inline-flex; align-items: center; min-height: 32px; }
+.lo-zettel li > a, .lo-zettel dd > a { display: inline-flex; align-items: center; min-height: 32px; min-width: 48px; }
+@media (pointer: coarse) { .lo-zettel li > a, .lo-zettel dd > a, .lo-menue a { min-height: 44px; } }
 .lo-neon { border-color: var(--cyan); box-shadow: 0 0 28px rgba(95, 227, 240, .16); }
 .lo-folgt { border-style: dashed; background: transparent; }
 .lo-hinweis { color: var(--leise); }

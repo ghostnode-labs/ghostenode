@@ -7,7 +7,7 @@
 require_once __DIR__ . '/zeichen.php';
 
 const LOONA_URL = 'https://ghostnode-labs.dev/loona.php';
-const LOONA_UNTERTITEL = 'Wichtige Infos über mich, meine Interessen und Projekte sowie Regeln und Hinweise für den Umgang mit mir in VRChat und im echten Leben. 🐾✨';
+const LOONA_UNTERTITEL = 'Wichtige Infos über mich, meine Interessen und Projekte sowie Regeln und Hinweise für den Umgang mit mir in VRChat und im echten Leben.';
 /** Name => [Menütext, Titel, Kurzbeschreibung für „Was gibt's hier?“] */
 const LOONA_SEITEN = [
     'start'         => ['Startseite', 'Hey, ich bin Sylvie', ''],
@@ -54,9 +54,8 @@ const LOONA_MELDUNGEN = [
 function loona_oeffentlich(): bool { return setting('loona_public', '0') === '1'; }
 
 /** Das echte Besitzerinnen-Konto – nicht in „Ansicht als Rolle“ */
-function loona_besitzerin(): bool {
+function loona_besitzerin(?array $u): bool {
     try {
-        $u = current_user();
         return $u !== null && empty($u['preview']) && page_is_site_owner($u);
     } catch (Throwable $e) { return false; }
 }
@@ -166,8 +165,8 @@ function loona_speichern(array $in): string {
 
 // ---------- Ablauf ----------
 
-function loona_run(): void {
-    $ich = loona_besitzerin();
+function loona_run(?array $u): void {
+    $ich = loona_besitzerin($u);
     if (!$ich && !loona_oeffentlich()) loona_404();
     $seite = $_GET['seite'] ?? 'start';
     if (!is_string($seite) || !isset(LOONA_SEITEN[$seite])) loona_404();
