@@ -461,10 +461,11 @@ sky_install() {   # „install“ und „update“ (auch aus „ghostnode update
         die "GhostSky: die Kontenliste nennt Konten, aber $SKY_DATA/account.sqlite fehlt – NICHT gestartet (sonst entstünde eine leere Datenbank). Daten aus Sicherung bzw. Backup zurückholen (ROOTSERVER.md)."
     fi
     old=$(sky_current_image)
+    local skip=0
     for a in "${ARGS[@]}"; do [ "$a" = --erneut ] && erneut=1; done
     if [ "$erneut" = 0 ] && [ -n "$old" ] && [ "$old" != "$(sky_image)" ] && [ "$(cat "$SKY_DIR/fehlversion" 2>/dev/null)" = "$(sky_image)" ]; then
         warn "GhostSky: Version $SKY_VERSION ist zuletzt nicht gestartet – übersprungen, die bisherige läuft weiter. Neuer Versuch: ghostnode sky update --erneut"
-        rest=${old%@*}
+        rest=${old%@*}; skip=1
         local SKY_DIGEST=${old##*@} SKY_VERSION=${rest##*:}   # alles Weitere mit dem bisherigen Abbild
     fi
     host=$(sky_host)
@@ -508,7 +509,7 @@ sky_install() {   # „install“ und „update“ (auch aus „ghostnode update
     if [ -d "$SKY_VORHER" ]; then   # erst markieren, dann in einem Schritt wegräumen (ein Abbruch spielt nie den alten Stand über neue Daten)
         : > "$SKY_VORHER/gelungen"; rm -rf "${SKY_VORHER:?}.alt"; mv -T "$SKY_VORHER" "$SKY_VORHER.alt" && rm -rf "${SKY_VORHER:?}.alt"
     fi
-    [ "$(cat "$SKY_DIR/fehlversion" 2>/dev/null)" != "$(sky_image)" ] || rm -f "${SKY_DIR:?}/fehlversion"
+    [ "$skip" = 1 ] || rm -f "${SKY_DIR:?}/fehlversion"   # die festgelegte Version läuft: eine alte Merkung gilt nicht mehr
     ok "läuft auf 127.0.0.1:$SKY_PORT (von außen nur über nginx)"
     sky_hook_text | sky_write "$SKY_HOOK" 0640 root:root
     rm -f "${SKY_DIR:?}/aus"
@@ -743,7 +744,7 @@ sky_konto() {   # ghostnode sky konto anlegen|liste|passwort|abmelden|sperren|en
         passwort|abmelden|entsperren) sky_konto_zugang "$sub" "$name" ;;
         sperren)
             sky_takedown "$name" true || die "Nicht geändert ($(sky_fehler))."
-            ok "$(sky_handle "$name") gesperrt (keine Anmeldung, Beiträge hier nicht mehr abrufbar)"; warn "Sitzungen sofort beenden: ghostnode sky konto abmelden $name. $SKY_NACHLAUF"
+            ok "$(sky_handle "$name") gesperrt (keine Anmeldung, Beiträge hier nicht mehr abrufbar)"; warn "Laufende Zugänge können noch bis zu 2 Stunden lesen und Direktnachrichten senden. Sofort beenden und gesperrt lassen: ghostnode sky konto passwort $name (abmelden würde wieder entsperren)."
             sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update" ;;
         loeschen|löschen)
             for a in "${ARGS[@]}"; do [ "$a" = --ja ] && ja=1; done
@@ -788,6 +789,7 @@ sky_check() {   # Sicherheits-Selbsttest (nur lesen; die Sperren antwortet nginx
     sky_off && return 0
     local host; host=$(sky_host)
     if sky_offen; then fail "GhostSky: Versionswechsel offen – ghostnode sky update"; return 0; fi
+    [ "$(cat "$SKY_DIR/fehlversion" 2>/dev/null)" != "$(sky_image)" ] || fail "GhostSky: Version $SKY_VERSION ist nicht gestartet und wird übersprungen (auch Sicherheitsupdates) – neuer Versuch: ghostnode sky update --erneut"
     sky_health && ok "GhostSky: antwortet" || { fail "GhostSky: antwortet nicht – ghostnode sky status"; return 0; }
     sky_has_cert "$host" || return 0
     local p offen=''

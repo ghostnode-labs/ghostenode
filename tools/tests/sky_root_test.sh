@@ -260,6 +260,7 @@ mkdb; : > "$BODIES"; run sky konto entsperren alice; t $(( $? == 0 )) "entsperre
 has "$OUT" 'konto abmelden alice --email='; t $(( $? == 0 )) "… weist bei Übernahme auf abmelden hin"
 has "$BODIES" '"applied":false\}' && grep -qxF "alice $DID1 ok" "$CONF_DIR/sky.konten" && [ "$(zahl $DID1)" = 0000000 ]; t $(( $? == 0 )) "… meldet dabei alles ab"
 : > "$BODIES"; run sky konto sperren alice; t $(( $? == 0 )) "sperren"
+has "$OUT" 'konto passwort alice' && has "$OUT" '2 Stunden' && ! has "$OUT" 'konto abmelden alice'; t $(( $? == 0 )) "… Hinweis rät zum Weg, der gesperrt lässt"
 has "$BODIES" "\"did\":\"$DID1\"\},\"takedown\":\{\"applied\":true" && grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "… takedown gesetzt"
 mkdb; : > "$LOG"; run sky konto entsperren alice --ohne-abmelden; [ "$(zahl $DID1)" = 1111111 ] && ! has "$LOG" 'compose .* stop' && grep -qxF "alice $DID1 ok" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "--ohne-abmelden"
 : > "$BODIES"; run sky konto sperren name.example.net; t $(( $? == 0 )) "Konto mit fremdem Handle sperren"
@@ -314,6 +315,11 @@ grep -qF "$NEWD" "$SKY_DIR/fehlversion"; t $(( $? == 0 )) "gescheiterte Version 
 : > "$LOG"; ( SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; : > "$OUT"; ARGS=(update); cmd_sky ) >/dev/null 2>&1; t $(( $? == 0 )) "nächtliches Update überspringt sie"
 grep -qxF "    image: $OLD" "$C" && ! has "$LOG" "$NEWD|compose .* down" && has "$OUT" 'übersprungen.*--erneut'; t $(( $? == 0 )) "… mit Hinweis, ohne Anhalten, altes Abbild"
 run sky status; has "$OUT" 'ersetzter Stand|Ersetzter Stand mit Kontodaten' && has "$OUT" 'übersprungen'; t $(( $? == 0 )) "status nennt -defekt-Ordner und übersprungene Version"
+
+( SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; : > "$OUT"; sky_check ) >/dev/null 2>&1; has "$OUT" 'FAIL .*nicht gestartet.*--erneut'; t $(( $? == 0 )) "check meldet die übersprungene Version als Fehler"
+( SKY_VERSION=0.4.9001; SKY_DIGEST=$NEWD; : > "$OUT"; sky_check ) >/dev/null 2>&1; ! has "$OUT" 'FAIL .*nicht gestartet'; t $(( $? == 0 )) "… aber nicht, wenn eine andere Version festgelegt ist"
+[ -e "$SKY_DIR/fehlversion" ] && run sky update && [ ! -e "$SKY_DIR/fehlversion" ]; t $(( $? == 0 )) "festgelegte Version läuft: alte Merkung gelöscht"
+printf '%s\n' "$(SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; sky_image)" > "$SKY_DIR/fehlversion"
 
 # Rückweg scheitert (tar beim Zurückspielen): nichts löschen, nie weiterstarten
 upd() { ( SKY_VERSION=0.4.9000; SKY_DIGEST=$NEWD; : > "$OUT"; ARGS=(update --erneut); cmd_sky ) >"$T/stdout" 2>&1; }   # wie von Hand
