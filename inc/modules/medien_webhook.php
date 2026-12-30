@@ -506,9 +506,14 @@ function mwh_stop_all(string $why = 'Not-Aus.'): void {
     mwh_close_jobs();
 }
 function mwh_cancel(int $uid, int $job): array {
+    // Grund für die Anzeige: offene Bestätigung geschlossen oder selbst abgebrochen
+    $w = site_db()->prepare("SELECT COUNT(*) FROM mwh_items WHERE job_id = ? AND user_id = ? AND status = 'warten'");
+    $w->execute([$job, $uid]);
+    $why = (int)$w->fetchColumn() > 0 ? 'Bestätigung geschlossen – nichts gesendet.' : 'Von dir abgebrochen.';
+    $w->closeCursor();
     $q = site_db()->prepare("UPDATE mwh_jobs SET status = 'abgebrochen', done = ?, nachricht = '' WHERE id = ? AND user_id = ? AND status = 'offen'");
     $q->execute([mwh_now(), $job, $uid]);
-    mwh_cancel_items('job_id = ? AND user_id = ?', [$job, $uid], 'Abgebrochen.');
+    mwh_cancel_items('job_id = ? AND user_id = ?', [$job, $uid], $why);
     return ['msg' => 'Abgebrochen.'];
 }
 /** fertige Aufträge schließen; der Text bleibt nur, solange „Noch einmal senden“ möglich ist */
@@ -970,7 +975,15 @@ function mwh_jobs(int $uid, bool $open): array {
         $e = site_db()->prepare("SELECT fehler FROM mwh_items WHERE job_id = ? AND fehler <> '' ORDER BY done DESC, id DESC LIMIT 1");
         $e->execute([$j['id']]);
         $err = (string)$e->fetchColumn(); $e->closeCursor();
-        $out[] = ['id' => (int)$j['id'], 'status' => (string)$j['status'], 'gesamt' => array_sum(array_map('intval', $by)), 'gesendet' => (int)$by['gesendet'], 'fehler' => (int)$by['fehler'],
+        // Namen der Ziele (im SFW-Teil nie die des zweiten Bereichs)
+        $z = site_db()->prepare('SELECT DISTINCT h.id, h.name FROM mwh_items i JOIN mwh_hooks h ON h.id = i.hook_id WHERE i.job_id = ?' . ($open ? '' : " AND h.bereich = 'sfw'") . ' ORDER BY h.id');
+        $z->execute([$j['id']]);
+        $ziele = array_map('strval', array_column($z->fetchAll(PDO::FETCH_ASSOC), 'name'));
+        $n = site_db()->prepare('SELECT COUNT(*) FROM mwh_items WHERE job_id = ? GROUP BY hook_id');
+        $n->execute([$j['id']]);
+        $bilder = (int)max($n->fetchAll(PDO::FETCH_COLUMN) ?: [0]);
+        $am = (int)($j['done'] ?: $j['created']);
+        $out[] = ['ziele' => $ziele, 'bilder' => $bilder, 'am' => $am, 'alter' => max(0, mwh_now() - $am), 'id' => (int)$j['id'], 'status' => (string)$j['status'], 'gesamt' => array_sum(array_map('intval', $by)), 'gesendet' => (int)$by['gesendet'], 'fehler' => (int)$by['fehler'],
             'abbruch' => (int)$by['abbruch'], 'offen' => (int)$by['neu'] + (int)$by['sendet'] + (int)($by['warten'] ?? 0), 'unklar' => (int)$by['unklar'], 'nochmal' => $again, 'hinweis' => (string)$j['hinweis'], 'grund' => $err, 'at' => (int)$j['created']];
     }
     return $out;
@@ -1083,14 +1096,6 @@ function mwh_i18n(bool $open): array {
     return $out;
 }
 
-/** Kasten in der rechten Leiste */
-function mwh_side_html(): string {
-    return '<section class="mdl-box mwh-box" id="mwhBox" aria-labelledby="mwhT"><h2 id="mwhT">Webhooks</h2>'
-        . '<div class="mwh-acts" id="mwhSelBar"></div>'
-        . '<button type="button" class="btn btn-sm" id="mwhManage">Liste verwalten</button>'
-        . '<p class="mwh-msg" id="mwhMsg" role="status" aria-live="polite"></p><ul class="mwh-jobs" id="mwhJobs"></ul></section>';
-}
-
 /** Karte in den Einstellungen. $open: 18+-Bereich wählbar (nur im NSFW-Modus) */
 function mwh_card_html(string $class, bool $open, bool $owner = false): string {
     $area = $open ? '<label>Bereich<select name="bereich"><option value="sfw">SFW</option><option value="nsfw">NSFW</option></select></label>'
@@ -1108,14 +1113,14 @@ function mwh_card_html(string $class, bool $open, bool $owner = false): string {
         . '<p class="mwh-msg" id="mwhCardMsg" role="status" aria-live="polite"></p>'
         . '<details><summary>So geht es</summary><ol><li>In Discord: Kanal bearbeiten, „Integrationen“, „Webhooks“, neuen Webhook anlegen und die Adresse kopieren.</li>'
         . '<li>Hier einfügen. Die Adresse wird verschlüsselt gespeichert und nie wieder angezeigt.</li>'
-        . '<li>An einem Bild „An Webhook senden“ wählen – oder bis zu 10 Bilder anhaken und zusammen senden. Mehr auf einmal geht mit „Für Webhook auswählen“. Höchstens 10 MB je Bild und 300 Bilder am Tag.</li></ol></details>'
+        . '<li>Bilder anhaken und rechts „An Webhook senden“ wählen (oder an einem Bild in der Großansicht). Eine Nachricht fasst höchstens 10 Bilder; mehr oder sehr große Bilder gehen in weiteren Nachrichten. Höchstens 100 Bilder je Sendung, 10 MB je Bild und 300 Bilder am Tag.</li></ol></details>'
         . '<details id="mwhLogBox"><summary>Verlauf (letzte 50, 30 Tage)</summary><ul class="mwh-jobs" id="mwhLog"></ul></details>'
         . ($owner ? '<details id="mwhAuditBox"><summary>Protokoll aller Konten (nur für dich)</summary><ul class="mwh-jobs" id="mwhAudit"></ul><div class="mwh-acts" id="mwhAuditNav"></div></details>' : '') . '</section>';
 }
 
 function mwh_assets_html(array $u, bool $open): string {
     $uid = (int)$u['id'];
-    $data = ['hooks' => mwh_list($uid, $open), 'jobs' => mwh_jobs($uid, $open), 'open' => $open, 'textMax' => MWH_TEXT, 'selMax' => MWH_SELECT, 'pickMax' => MWH_PER_MSG, 'i18n' => mwh_i18n($open)] + ($open ? ['tag' => 'NSFW'] : []);
+    $data = ['hooks' => mwh_list($uid, $open), 'jobs' => mwh_jobs($uid, $open), 'open' => $open, 'textMax' => MWH_TEXT, 'selMax' => MWH_SELECT, 'proMsg' => MWH_PER_MSG, 'boxMax' => MWH_BOX_MAX, 'i18n' => mwh_i18n($open)] + ($open ? ['tag' => 'NSFW'] : []);
     return '<link rel="stylesheet" href="assets/css/medien-webhook.css"><script type="application/json" id="mwhData">'
         . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script><script src="assets/js/medien-webhook.js"></script>';
 }

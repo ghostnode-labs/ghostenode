@@ -1,29 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only
  * GhostMedia-Webhooks (nur im HTML freigeschalteter Konten). Farben nur über die HUD-Variablen, Text ≥ 12px, Trefferflächen ≥ 28px (44px bei
  * Touch), sichtbarer Fokus. Der Sende-Dialog steht zwischen den Seitenleisten (wie die Großansicht, medien-leisten.css). */
-.mwh-wrap { position: relative; min-width: 0; }
-.mwh-wrap > [data-i] { width: 100%; }
-.mwh-wrap:has(> .broken) { display: none; }
-.mwh-go { position: absolute; bottom: 6px; right: 6px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
-    border: 1px solid #5b6b80; border-radius: 8px; background: rgba(4, 6, 9, .88); color: #e2e8f0; font-size: 1rem; }
-.mwh-tick { position: absolute; bottom: 6px; right: 44px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
-    border: 1px solid #5b6b80; border-radius: 8px; background: rgba(4, 6, 9, .88); color: #8fa0b6; font-size: 1rem; }
-.mwh-tick[aria-pressed="true"] { border-color: var(--accent-cyan); background: var(--accent-cyan); color: #04121a; }
-.mwh-tick.full { opacity: .45; }
-.mwh-wrap:has(> .mwh-tick[aria-pressed="true"]) > [data-i] { outline: 3px solid var(--accent-cyan); outline-offset: -3px; }
-.mwh-bar { position: sticky; bottom: 12px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; width: fit-content; max-width: 100%; margin: 14px auto 0; padding: 10px 16px;
-    border: 1px solid var(--accent-cyan); border-radius: 12px; background: #0a111b; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
-.mwh-bar[hidden] { display: none; }
-.mwh-bar .btn { min-height: 32px; }
-.mwh-bar .mwh-count { color: #e2e8f0; }
-.mwh-selecting .mwh-go, .mda-selecting .mwh-go, .mwh-selecting .mwh-tick, .mda-selecting .mwh-tick { display: none; }
-.mwh-on > [data-i] { outline: 3px solid var(--accent-cyan); outline-offset: -3px; }
-.mwh-on::after { content: ""; position: absolute; top: 10px; left: 12px; width: 6px; height: 12px; border: solid var(--accent-cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); pointer-events: none; filter: drop-shadow(0 0 3px #000); }
-
 .mwh-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.mwh-acts [hidden], .mwh-card [hidden] { display: none !important; }
-.mwh-box .mwh-acts .btn, .mwh-card .btn, .mwh-dlg .btn, .mwh-lb, .mwh-box .btn { min-height: 32px; }
-.mwh-count { font-size: .82rem; font-weight: 700; color: var(--text-muted); }
+.mwh-acts [hidden], .mwh-note[hidden], .mwh-card [hidden] { display: none !important; }
+.mwh-card .btn, .mwh-dlg .btn, .mwh-lb { min-height: 32px; }
 .mwh-msg, .mwh-note { margin: 6px 0; font-size: .8rem; color: var(--text-muted); }
 .mwh-msg:empty { display: none; }
 .mwh-msg.bad, .mwh-err, .mwh-jobs small.mwh-err, .mwh-list small.mwh-err { color: var(--accent-red, #ff8a8a); }
@@ -58,6 +38,7 @@
 .mwh-dlgbox { box-sizing: border-box; width: min(100%, 520px); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; text-align: left;
     background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 12px; }
 .mwh-dlgbox h2 { margin: 0; font-size: 1rem; }
+.mwh-ziel { margin: 0; font-size: .75rem; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
 .mwh-pick { max-height: 220px; overflow: auto; }
 .mwh-pick li { border-bottom: 1px solid var(--border-color); padding: 4px 0; }
 .mwh-pick b { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
@@ -68,7 +49,7 @@
 .mwh-field { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--text-muted); }
 .mwh-field textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 
-.mwh-go:focus-visible, .mwh-tick:focus-visible, .mwh-bar :focus-visible, .mwh-box :focus-visible, .mwh-card :focus-visible, .mwh-dlg :focus-visible, .mwh-lb:focus-visible, .mwh-wrap > [data-i]:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
-@media (pointer: coarse) { .mwh-go, .mwh-tick { width: 44px; height: 44px; } .mwh-tick { right: 56px; } .mwh-bar .btn, .mwh-box .btn, .mwh-card .btn, .mwh-dlg .btn, .mwh-lb, .mwh-card input:not([type=checkbox]), .mwh-card select, .mwh-check, .mwh-card summary { min-height: 44px; } }
-@media (prefers-contrast: more) { .mwh-go, .mwh-tick, .mwh-tag { border-color: #fff; } }
+.mwh-card :focus-visible, .mwh-dlg :focus-visible, .mwh-lb:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+@media (pointer: coarse) { .mwh-card .btn, .mwh-dlg .btn, .mwh-lb, .mwh-card input:not([type=checkbox]), .mwh-card select, .mwh-check, .mwh-card summary { min-height: 44px; } }
+@media (prefers-contrast: more) { .mwh-tag { border-color: #fff; } }
 @media (prefers-reduced-transparency: reduce) { .mwh-dlg { background: var(--bg-color, #040609); backdrop-filter: none; } }

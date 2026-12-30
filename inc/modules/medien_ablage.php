@@ -297,14 +297,15 @@ function ma_progress_read(int $id): ?array {
     $bytes = max(0, (int)($j['bytes'] ?? 0));
     return ['phase' => ($j['phase'] ?? '') === 'ablegen' ? 'ablegen' : 'holen', 'bytes' => $total ? min($bytes, $total) : $bytes, 'gesamt' => $total, 'zeit' => (float)$j['zeit']];
 }
-/** Rechte Leiste live: der laufende Auftrag (mit „lauf“ = Fortschritt), die nächsten zwei wartenden, dann die zuletzt fertigen – zusammen höchstens sechs */
+/** „Zuletzt“ in der rechten Leiste: der laufende Auftrag (mit „lauf“ = Fortschritt), die nächsten zwei wartenden, dann die zuletzt fertigen – zusammen höchstens sechs */
 function ma_live(int $uid, bool $all): array {
     $out = [];
     foreach (["status = 'laedt' ORDER BY id LIMIT 1", "status = 'neu' ORDER BY id LIMIT 2", "status IN ('fertig', 'da', 'fehler') ORDER BY done DESC, id DESC LIMIT 6"] as $w) {
-        $q = site_db()->prepare('SELECT id, name, ordner, status, bytes FROM medien_ablage WHERE user_id = ?' . ($all ? '' : " AND modus = 'sfw'") . ' AND ' . $w);
+        $q = site_db()->prepare('SELECT id, name, ordner, status, bytes, created, done FROM medien_ablage WHERE user_id = ?' . ($all ? '' : " AND modus = 'sfw'") . ' AND ' . $w);
         $q->execute([$uid]);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $x = ['id' => (int)$r['id'], 'name' => ($r['ordner'] !== '' ? $r['ordner'] . '/' : '') . $r['name'], 'status' => (string)$r['status'], 'bytes' => (int)$r['bytes']];
+            $x = ['id' => (int)$r['id'], 'name' => ($r['ordner'] !== '' ? $r['ordner'] . '/' : '') . $r['name'], 'status' => (string)$r['status'], 'bytes' => (int)$r['bytes'],
+                'ordner' => (string)$r['ordner'], 'am' => (int)($r['done'] ?: $r['created']), 'alter' => max(0, time() - (int)($r['done'] ?: $r['created']))];
             if ($r['status'] === 'laedt') $x['lauf'] = ma_progress_read((int)$r['id']);
             $out[] = $x;
         }
@@ -320,11 +321,12 @@ function ma_status(int $uid, bool $all): array {
     $q->execute([$uid, time() - 86400]);
     $n = ['neu' => 0, 'laedt' => 0, 'fertig' => 0, 'da' => 0, 'fehler' => 0];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $n[$r['status']] = (int)$r['n'];
-    $e = $db->prepare("SELECT id, name, fehler FROM medien_ablage WHERE user_id = ? AND status = 'fehler' AND created >= ?$only ORDER BY id DESC LIMIT 50");
+    $e = $db->prepare("SELECT id, name, ordner, fehler, created, done FROM medien_ablage WHERE user_id = ? AND status = 'fehler' AND created >= ?$only ORDER BY id DESC LIMIT 50");
     $e->execute([$uid, time() - 86400]);
     $c = ma_cfg();
     return ['offen' => $n['neu'] + $n['laedt'], 'gespeichert' => $n['fertig'] + $n['da'], 'gesamt' => array_sum($n), 'fehler' => $n['fehler'],
-        'liste' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'grund' => (string)$r['fehler']], $e->fetchAll(PDO::FETCH_ASSOC)),
+        'liste' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'grund' => (string)$r['fehler'],
+            'ordner' => (string)$r['ordner'], 'am' => (int)($r['done'] ?: $r['created'])], $e->fetchAll(PDO::FETCH_ASSOC)),
         'hinweis' => $n['neu'] + $n['laedt'] > 0 && ($all || ($c['wait'] ?? '') !== MA_WAIT_TOR) ? (string)($c['wait'] ?? '') : '', 'verbunden' => ma_connected($c)];
 }
 function ma_retry(int $uid, array $ids, bool $all): int {
@@ -732,13 +734,6 @@ function ma_log_html(string $class): string {
         . '<button type="button" class="btn btn-sm" id="mdaLogLoad">Aktualisieren</button></div>'
         . '<ul class="mda-loglist" id="mdaLogList" aria-live="polite"></ul><button type="button" class="btn btn-sm" id="mdaLogMore" hidden>Ältere Einträge laden</button>'
         . '<p class="mda-lognote">Fertige Einträge bleiben 30 Tage. Die Dateien selbst bleiben in deinem Speicher.</p></section>';
-}
-
-/** Rechte Leiste: Auswahl-Leiste und Downloads live (lädt erst, wenn sichtbar; Namen nie im HTML der Seite) – nur für die Besitzerin */
-function ma_side_html(): string {
-    return '<section class="mdl-box" aria-labelledby="mdaSideT"><h2 id="mdaSideT">Speichern</h2><div class="mda-bar" id="mdaBar"></div></section>'
-        . '<section class="mdl-box mda-recent" id="mdaRecent" aria-labelledby="mdaRecentT"><h2 id="mdaRecentT">Letzte Downloads</h2>'
-        . '<div class="mda-total" id="mdaTotal" hidden><span></span></div><ul id="mdaRecentList"></ul><button type="button" class="btn btn-sm" id="mdaRecentAll">Ganzen Verlauf ansehen</button></section>';
 }
 
 /** Datenblock, Stylesheet und Skript – nur für die Besitzerin */

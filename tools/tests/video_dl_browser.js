@@ -28,6 +28,10 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
             return page;
         };
         const page = await open(info.owner);
+        // mit Auswahl-Kasten steckt der Downloader eingeklappt darin
+        const auf = async () => { const d = page.locator('.mdw-video'); if (await d.count() && await d.getAttribute('open') === null) await d.locator('summary').click(); };
+        t(await page.locator('#mdwBox .mdw-video').count() === 1 && await page.locator('#vdlBox').isHidden(), 'im Auswahl-Kasten eingeklappt: „Video per Link laden“');
+        await auf();
         t(await page.locator('#vdlBox').isVisible() && /Nur für dich privat/.test(await page.locator('#vdlBox').innerText()) && /US-Anbieter/.test(await page.locator('#vdlBox').innerText()), 'Besitzerin: Kasten mit Hinweisen');
         const box = await page.locator('#vdlBox').boundingBox(), h1 = await page.locator('h1').first().boundingBox();
         t(box.x > h1.x + h1.width, 'Kasten steht in der rechten Leiste');
@@ -66,6 +70,7 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
         const k = await page.locator('.vdl-dl').boundingBox();
         t(await page.locator('.vdl-dl').count() === 1 && k.width >= 28 && k.height >= 28, 'Download-Knopf nur auf der YouTube-Kachel, ≥ 28px');
         const req2 = page.waitForRequest(r => (r.postData() || '').includes('act=vdl_add'));
+        await page.locator('.vdl-wrap').hover();   // der Knopf erscheint mittig erst bei Hover
         await page.locator('.vdl-dl').click();
         t(new URLSearchParams((await req2).postData()).get('url') === 'https://www.youtube.com/watch?v=ccccccccccc', 'Kachel-Knopf reiht das Video ein');
         await page.evaluate(() => { const a = document.createElement('div'); a.id = 'probe'; document.body.append(a); document.dispatchEvent(new CustomEvent('md:lightbox', { detail: { post: { provider: 'youtube', id: 'ddddddddddd' }, acts: a } })); });
@@ -84,6 +89,7 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
         await cmd('lauf');
         await cmd('stand');
         await page.reload();
+        await auf();
         await page.locator('#vdlList .mda-prog').waitFor();
         t(await page.locator('#vdlList .mda-prog').getAttribute('aria-valuenow') === '45' && /MB \/ /.test(await page.locator('#vdlList .mda-progtxt').innerText()), 'laufender Auftrag: Balken und Größen');
         if (shot) await page.locator('.mdl-right').screenshot({ path: shot });
@@ -94,6 +100,7 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
         t(true, 'Löschen entfernt die Zeile');
         await page.setViewportSize({ width: 390, height: 844 });
         await page.locator('.mdl-right .mdl-toggle').click();
+        await auf();
         const w = await page.evaluate(() => document.querySelector('#vdlBox').getBoundingClientRect().right);
         t(w <= 390, '390px: Kasten passt in die Breite');
 

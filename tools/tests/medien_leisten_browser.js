@@ -42,7 +42,7 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
             if (act === 'ablage_status') {
                 if (kaputt) return r.fulfill(kaputt === 403 ? { status: 403, contentType: 'text/plain', body: 'Sitzung abgelaufen' } : { status: kaputt, json: { error: 'Testfehler' } });
                 const l = liste || [1, 2, 3].map(i => ({ id: i, name: 'testfarbe_' + i + '.png', status: i === 3 ? 'neu' : 'fertig', bytes: 2000 }));
-                return r.fulfill({ json: { ok: true, stand: { offen: l.filter(x => /neu|laedt/.test(x.status)).length, gespeichert: l.filter(x => x.status === 'fertig').length, gesamt: l.length, fehler: fehler.length, liste: fehler, hinweis: '', verbunden: true, live: l } } });
+                return r.fulfill({ json: { ok: true, stand: { offen: l.filter(x => /neu|laedt/.test(x.status)).length, gespeichert: l.filter(x => x.status === 'fertig').length, gesamt: l.length, fehler: fehler.length, liste: fehler.map(x => Object.assign({ ordner: '', am: 1700000000 }, x)), hinweis: '', verbunden: true, live: l.map(x => Object.assign({ ordner: '', am: 1700000000, alter: 0 }, x)) } } });
             }
             return r.fallback();
         });
@@ -82,7 +82,7 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
                 const sfw = c.mode === 'sfw', sel = sfw ? '#mdProv' : '#provider', res = sfw ? '#mdResults' : '#results';
                 const html = await page.content();
                 t((await page.locator('.mdl-right').count() === 1) === c.right, name + ': rechte Leiste ' + (c.right ? 'da' : 'nicht im HTML'));
-                t(/mdaBar|mdaRecent|Letzte Downloads|medien-ablage/.test(html) === c.dl, name + ': Download-Teile ' + (c.dl ? 'da' : 'nicht im HTML'));
+                t(/mdaData|mdaCard|mdwBox|medien-ablage|medien-auswahl/.test(html) === c.dl, name + ': Download-Teile ' + (c.dl ? 'da' : 'nicht im HTML'));
                 if (sfw) t(!/redgifs|rule34|gelbooru|iwara|pixiv|storagebox/i.test(await page.locator('.mdl-left').innerHTML()), name + ': keine fremden Quellen in der Leiste');
                 let g = await geo(page);
                 t(g.scroll <= g.client, name + ': kein Querscrollen (' + g.scroll + '/' + g.client + ')');
@@ -141,9 +141,9 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
                     t(await zurueck(page, '#sideSlide'), name + ': Fokus wieder auf dem Leisten-Knopf');
                 }
                 if (c.dl && w >= 1200) {
-                    await page.locator('#mdaRecentList li b').first().waitFor();
-                    t(await page.locator('#mdaRecentList li').count() === 3, name + ': letzte Downloads');
-                    await page.locator('#mdaRecentAll').click();
+                    await page.locator('#mdwListe li b').first().waitFor();
+                    t(await page.locator('#mdwListe li').count() === 3, name + ': letzte Downloads');
+                    await page.locator('#mdwLinks button', { hasText: 'Verlauf' }).click();
                     t(await page.locator('#mdaLog').isVisible(), name + ': Knopf führt zum vollen Verlauf');
                 }
                 t(errors.length === 0, name + ': keine Skriptfehler ' + errors.join(' | '));
@@ -151,7 +151,7 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
             }
             if (c.mode === 'nsfw') {   // Panik-Taste mit Fokus in jeder Leiste
                 const ziele = [['links Schalter', '.mdl-switch button'], ['links Bereich', '#tabs [data-tab]'], ['links Quelle', '.mdl-src [data-quelle]'], ['rechts Häkchen', '#blurToggle'], ['rechts Diashow', '#sideSlide'], ['rechts Merken', '#saveSearch']]
-                    .concat(c.dl ? [['rechts Verlauf', '#mdaRecentAll'], ['rechts Filter', '.md-ownerfilter button'], ['rechts Einstellungen', '#mdaBar button:not([hidden]):not([disabled])']] : []);
+                    .concat(c.dl ? [['rechts Verlauf', '#mdwLinks button'], ['rechts Filter', '.md-ownerfilter button'], ['rechts Auswahl', '#mdwKopf button:not([disabled])']] : []);
                 for (const [side, focus] of ziele) {
                     const { ctx, page } = await open(c.role, c.mode, 1600);
                     await page.locator(focus).first().focus();
@@ -213,35 +213,34 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
         {
             liste = [{ id: 1, quelle: 'x', name: '<img src=x onerror="window.__x=1"><b>hallo</b>.png', status: '<script>window.__x=2</script>', grund: '', bytes: 1, am: 1 }];
             const { ctx, page } = await open('besitzerin', 'nsfw', 1600);
-            await page.locator('#mdaRecentList li b').first().waitFor();
-            t(await page.evaluate(() => !window.__x && !document.querySelector('#mdaRecentList img, #mdaRecentList script, #mdaRecentList b b') && document.querySelector('#mdaRecentList li b').textContent.startsWith('<img')), 'Dateiname mit HTML nur als Text');
-            gesperrt = true; await page.goto(page.url()); await page.locator('#mdaRecentList .mda-logerr').waitFor();
+            await page.locator('#mdwListe li b').first().waitFor();
+            t(await page.evaluate(() => !window.__x && !document.querySelector('#mdwListe img, #mdwListe script, #mdwListe b b') && document.querySelector('#mdwListe li b').textContent.startsWith('<img')), 'Dateiname mit HTML nur als Text');
+            gesperrt = true; await page.goto(page.url()); await page.locator('#mdwMsg.bad').waitFor();
             const vorher = reqs.filter(q => q.act === 'ablage_status').length;
             await page.waitForTimeout(500);
             t(reqs.filter(q => q.act === 'ablage_status').length === vorher, 'gesperrt: keine weiteren Anfragen von selbst');
             gesperrt = false; liste = [{ id: 2, quelle: 'x', name: 'wieder.png', status: 'fertig', grund: '', bytes: 1, am: 1 }];
             await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-            t(await page.locator('#mdaRecentList li b', { hasText: 'wieder.png' }).waitFor({ timeout: 3000 }).then(() => true, () => false), 'nach dem Entsperren neu geladen');
+            t(await page.locator('#mdwListe li b', { hasText: 'wieder.png' }).waitFor({ timeout: 3000 }).then(() => true, () => false), 'nach dem Entsperren neu geladen');
             t(reqs.filter(q => q.act === 'ablage_status').every(q => q.seite === 'nsfw'), 'Anfragen nennen den Modus der Seite');
             // Live: Balken wächst, zweite Hälfte beim Ablegen, danach „Gespeichert“
             const lauf = (phase, bytes, zeit) => [{ id: 9, name: 'gross.mp4', status: 'laedt', bytes: 0, lauf: phase && { phase, bytes, gesamt: 41943040, zeit } }, { id: 10, name: 'naechste.jpg', status: 'neu', bytes: 0 }, { id: 2, name: 'wieder.png', status: 'fertig', bytes: 1 }];
-            const text = s => page.waitForFunction(x => document.querySelector('#mdaRecentList').textContent.includes(x), s, { timeout: 13000 }).then(() => true, () => false);
+            const text = s => page.waitForFunction(x => document.querySelector('#mdwListe').textContent.includes(x), s, { timeout: 13000 }).then(() => true, () => false);
             liste = lauf('holen', 10485760, 100);
             await page.reload();
             t(await text('12 %') && await text('10 MB / 40 MB'), 'Live: Prozent und Größe beim Laden');
-            await page.evaluate(() => { document.querySelector('#mdaRecentList li')._merk = 1; });
+            await page.evaluate(() => { document.querySelector('#mdwListe li')._merk = 1; });
             liste = lauf('holen', 20971520, 102);
             t(await text('25 %') && await text('5 MB/s') && await text('4 s'), 'Live: Tempo und Restzeit, ohne neu zu laden');
-            t(await page.evaluate(() => document.querySelector('#mdaRecentList li')._merk === 1 && document.querySelector('.mda-prog').getAttribute('aria-valuenow') === '25' && !document.querySelector('#mdaTotal').hidden), 'Live: Zeile bleibt stehen, Balken auch für Vorlesehilfen');
+            t(await page.evaluate(() => document.querySelector('#mdwListe li')._merk === 1 && document.querySelector('.mda-prog').getAttribute('aria-valuenow') === '25' && !document.querySelector('.mda-total').hidden), 'Live: Zeile bleibt stehen, Balken auch für Vorlesehilfen');
             if (process.env.SHOT) await page.locator('.mdl-right').screenshot({ path: process.env.SHOT });
             // Fehlerliste bleibt beim Sekundentakt stehen, eigene Meldungen auch
             fehler = [{ id: 77, name: 'kaputt.png', grund: 'HTTP 404' }];
-            await page.locator('.mda-fails summary').click();
-            await page.locator('.mda-fails li button').focus();
-            await page.evaluate(() => { window.__n = 0; new MutationObserver(m => window.__n += m.length).observe(document.querySelector('.mda-info'), { childList: true, characterData: true, subtree: true }); });
+            await page.locator('#mdwListe li.mdw-fehler button').first().focus();
+            await page.evaluate(() => { window.__n = 0; new MutationObserver(m => window.__n += m.length).observe(document.querySelector('#mdwListe'), { childList: true, characterData: true, subtree: true }); });
             const vor = reqs.filter(q => q.act === 'ablage_status').length;
             await page.waitForTimeout(2600);
-            t(reqs.filter(q => q.act === 'ablage_status').length >= vor + 2 && await page.evaluate(() => document.activeElement.closest('.mda-fails li') !== null && window.__n === 0), 'Live: Fokus in der Fehlerliste bleibt, gleicher Stand wird nicht neu gemeldet');
+            t(reqs.filter(q => q.act === 'ablage_status').length >= vor + 2 && await page.evaluate(() => document.activeElement.closest('#mdwListe li.mdw-fehler') !== null && window.__n === 0), 'Live: Fokus in der Fehlerliste bleibt, gleicher Stand wird nicht neu gemeldet');
             fehler = [];
             kaputt = 502; t(await text('Keine Verbindung'), 'Live: Verbindungsfehler sichtbar statt stehendem Balken'); kaputt = 0;
             await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -250,12 +249,12 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
             liste = lauf(null);
             t(await page.locator('.mda-prog.offen').waitFor({ timeout: 5000 }).then(() => true, () => false) && await text('Lädt gerade'), 'Live: ohne Zahlen laufender Balken');
             liste = [{ id: 9, name: 'gross.mp4', status: 'fertig', bytes: 41943040 }];
-            t(await page.waitForFunction(() => !document.querySelector('.mda-prog') && document.querySelector('#mdaTotal').hidden && document.querySelectorAll('#mdaRecentList li').length === 1 && /Gespeichert/.test(document.querySelector('#mdaRecentList').textContent), null, { timeout: 5000 }).then(() => true, () => false), 'Live: fertig – Balken weg');
+            t(await page.waitForFunction(() => !document.querySelector('.mda-prog') && document.querySelector('.mda-total').hidden && document.querySelectorAll('#mdwListe li').length === 1 && /Gespeichert/.test(document.querySelector('#mdwListe').textContent), null, { timeout: 5000 }).then(() => true, () => false), 'Live: fertig – Balken weg');
             // eigene Meldung: der letzte Stand kommt nach; 403 als reiner Text: Namen weg, Ruhe
             fehler = [{ id: 78, name: 'weg.png', grund: 'HTTP 404' }]; liste = lauf('holen', 1048576, 200);
-            await page.reload(); await text('gross.mp4'); await page.locator('.mda-fails').waitFor();
+            await page.reload(); await text('gross.mp4'); await page.locator('#mdwListe li.mdw-fehler').waitFor();
             kaputt = 403;
-            t(await page.waitForFunction(() => !document.body.innerText.includes('gross.mp4') && document.querySelector('.mda-fails').hidden && document.querySelector('#mdaRecentList .mda-logerr'), null, { timeout: 5000 }).then(() => true, () => false), 'Live: Zugriff abgelaufen – Namen aus Leiste und Fehlerliste weg');
+            t(await page.waitForFunction(() => !document.body.innerText.includes('gross.mp4') && !document.body.innerText.includes('weg.png') && !document.querySelector('#mdwListe li') && document.querySelector('#mdwMsg.bad'), null, { timeout: 5000 }).then(() => true, () => false), 'Live: Zugriff abgelaufen – Namen aus Leiste und Fehlerliste weg');
             const n403 = reqs.filter(q => q.act === 'ablage_status').length; await page.waitForTimeout(11000);
             t(reqs.filter(q => q.act === 'ablage_status').length === n403, 'Live: nach 403 keine weiteren Anfragen');
             kaputt = 0; fehler = []; liste = [{ id: 9, name: 'gross.mp4', status: 'fertig', bytes: 1 }]; await page.reload(); await text('Gespeichert');

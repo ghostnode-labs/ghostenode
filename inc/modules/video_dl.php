@@ -899,7 +899,7 @@ function vd_side_html(array $u): string {
         . '<label>Adresse<input type="url" name="url" id="vdlUrl" maxlength="300" placeholder="' . e($place) . '" spellcheck="false" required></label>'
         . '<label>Qualität<select name="qual" id="vdlQual">' . $opts . '</select></label>'
         . ($owner ? '<label>Ziel<select name="ziel" id="vdlZiel"><option value="geraet">Auf mein Gerät</option><option value="speicher">In meinen Speicher</option></select></label>'
-            . '<p class="vdl-note" id="vdlOrdnerHint" hidden>Ordner: wie oben unter „Speichern“ gewählt.</p>' : '')
+            . '<p class="vdl-note" id="vdlOrdnerHint" hidden>Ordner: wie bei „Download“ gewählt.</p>' : '')
         . '<button type="submit" class="btn btn-sm btn-gold">Herunterladen</button></form>'
         . '<p class="vdl-msg" id="vdlMsg" role="status" aria-live="polite"></p><ul id="vdlList"></ul></section>';
 }

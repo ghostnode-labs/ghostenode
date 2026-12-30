@@ -158,7 +158,7 @@
             const p = l[+tile.dataset.i];
             if (!yt(p)) return;
             let w = tile.parentNode;
-            if (!w.classList.contains('vdl-wrap') && !w.classList.contains('mda-wrap')) {
+            if (!w.classList.contains('vdl-wrap') && !w.classList.contains('md-wrap')) {
                 w = el('div', { className: 'vdl-wrap' });
                 tile.replaceWith(w);
                 w.append(tile);
