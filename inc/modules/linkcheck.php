@@ -69,14 +69,9 @@ function collect_hub_links(): array {
 function linkcheck_visible(array $links): array {
     if (is_logged_in() && can('linkcheck.run')) return $links;
     require_once __DIR__ . '/../core/pages.php';
-    page_cat_schema();
     $ok = [];
     try {
-        $closed = is_logged_in() ? [] : array_map('intval', site_db()->query('SELECT id FROM page_categories WHERE members_only = 1')->fetchAll(PDO::FETCH_COLUMN));
-        foreach (site_db()->query('SELECT * FROM pages')->fetchAll(PDO::FETCH_ASSOC) as $p) {
-            $perm = PAGE_REQUIRED_PERMISSION[$p['slug']] ?? null;
-            $ok[$p['slug']] = empty($p['hidden']) && page_access_ok($p) && !in_array((int)$p['category_id'], $closed, true) && !in_array($p['slug'], PAGE_OWNER_ONLY, true) && (!$perm || can($perm));
-        }
+        foreach (site_db()->query('SELECT * FROM pages')->fetchAll(PDO::FETCH_ASSOC) as $p) $ok[$p['slug']] = page_is_merged($p) ? page_merged_open($p) : page_visible_in_index($p, false) && page_access_ok($p);
     } catch (Throwable $e) { error_log('linkcheck_visible: ' . get_class($e)); return []; }
     $out = [];
     foreach ($links as $url => $l) {

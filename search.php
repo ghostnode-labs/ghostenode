@@ -32,7 +32,7 @@ if (mb_strlen($q) >= 2) {
         require_once __DIR__ . '/inc/modules/hub.php';
         $seenUrl = [];
         foreach (site_db()->query('SELECT * FROM pages ORDER BY sort, title')->fetchAll() as $p) {
-            if ((!page_visible_in_index($p, false) && !page_is_merged($p)) || !page_access_ok($p)) continue;   // aufgegangene Seiten (furry.php): Links bleiben durchsuchbar
+            if ((!page_visible_in_index($p, false) && !page_merged_open($p)) || !page_access_ok($p)) continue;   // aufgegangene Seiten (furry.php): Links bleiben durchsuchbar
             $hub = null;
             if ($p['kind'] === 'custom' && $p['template'] === 'links') $hub = hub_load('page_' . $p['slug'], []);
             elseif ($p['kind'] === 'file' && preg_match('/^[\w\-]+\.php$/', (string)$p['slug']) && is_file(__DIR__ . '/' . $p['slug'])

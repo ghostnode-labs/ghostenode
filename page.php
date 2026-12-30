@@ -13,7 +13,7 @@ auth_require_setup();
 
 $page = page_get((string)($_GET['p'] ?? ''));
 if (!$page || $page['kind'] !== 'custom') render_notice_page(404, '🔍', 'Seite nicht gefunden', 'Diese Seite gibt es nicht (mehr).');
-if (!page_access_ok($page)) {
+if (!page_access_ok($page) || page_guest_closed($page)) {   // auch Kategorie „Nur für Angemeldete“
     if (!is_logged_in()) { header('Location: admin.php?next=' . urlencode('page.php?p=' . $page['slug'])); exit; }
     render_notice_page(403, '⛔', 'Kein Zugriff', 'Diese Seite ist für deine Rolle nicht freigegeben.');
 }

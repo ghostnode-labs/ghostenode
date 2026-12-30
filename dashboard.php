@@ -190,7 +190,7 @@ $visible_count = 0;
 foreach ($all_pages as $p) {
     $p['_cat_members'] = isset($cat_members[(int)$p['category_id']]);
     $merged = page_is_merged($p);   // z. B. furry.php: keine eigene Kachel mehr, die Links bleiben aber in der Suche
-    if (!$merged && !page_visible_in_index($p, $edit)) continue;
+    if ($merged ? !page_merged_open($p) : !page_visible_in_index($p, $edit)) continue;
     $accessible = page_access_ok($p);
     if (!$merged) {
         $p['locked'] = !$accessible;

@@ -71,18 +71,48 @@ try {
     $db->exec('UPDATE page_categories SET members_only = 1');
     t(!str_contains($get('linkcheck.php')[1], 'pflicht-offen'), 'Link-Check: Hub in Mitglieder-Kategorie bleibt für Gäste verborgen');
     t(!str_contains($get('index.php')[1], 'pflicht-offen'), 'Menü: Seiten aus Mitglieder-Kategorien stehen für Gäste nicht drin');
-    // Gäste-Suche in den Medien: gleiche Anfrage 5 Minuten aus dem Zwischenspeicher, Fehler nie
+    // eigene Seite in Mitglieder-Kategorie: auch per Direktlink zu; Startseite zeigt Dienste mit Schloss statt „Bald“; API-Schlüssel sieht alles
+    [$code, , $to] = $get('page.php?p=pflicht-offen');
+    t($code === 302 && str_contains($to, 'admin.php?next=page.php'), "eigene Seite in Mitglieder-Kategorie: Direktlink führt zur Anmeldung ($code)");
+    t(str_contains($get('index.php')[1], 'next=gamehub.php'), 'Startseite: GhostGames aus Mitglieder-Kategorie führt zur Anmeldung, nicht „Bald“');
+    page_cat_closed(0, true);
+    $row = page_get('pflicht-offen');
+    t(!page_visible_in_index($row, false) && page_visible_in_index($row, false, true), 'Gast: Seite verborgen, mit $ignoreCat sichtbar');
+    $GLOBALS['__wa_user'] = ['id' => 1];
+    t(page_visible_in_index($row, false), 'Web-API mit Schlüssel (ohne Sitzung): Kategorie-Sperre gilt nicht');
+    unset($GLOBALS['__wa_user']);
+    // aufgegangene Seite: nur, wenn auch die Zielseite offen ist
+    $db->exec('UPDATE page_categories SET members_only = 0'); page_cat_closed(0, true);
+    if ($fur = page_get('furry.php')) {
+        t(page_merged_open($fur), 'furry.php: offen, solange Furry Hub offen ist');
+        $db->exec("UPDATE pages SET access = 'users' WHERE slug = 'furhub.php'");
+        t(!page_merged_open($fur), 'furry.php: Links verborgen, wenn Furry Hub zu ist');
+        $db->exec("UPDATE pages SET access = 'public' WHERE slug = 'furhub.php'");
+    }
+    // Gäste-Suche in den Medien: Zwischenspeicher
     require_once $root . '/inc/modules/medien.php';
-    $calls = 0; $load = function () use (&$calls) { $calls++; return ['posts' => [['id' => $calls]]]; };
-    $a = medien_gast_cache(['e926', 'fox'], $load); $b = medien_gast_cache(['e926', 'fox'], $load); $c = medien_gast_cache(['e926', 'wolf'], $load);
-    t($calls === 2 && $a === $b && $c !== $a, 'Medien: gleiche Gäste-Suche kommt aus dem Zwischenspeicher');
+    $calls = 0; $load = function () use (&$calls) { return ['posts' => [['id' => ++$calls]]]; };
+    $s = fn(string $q, string $o = 'new', string $p = 'e926', ?callable $l = null) => medien_gast_search($p, $q, $o, 1, 40, '', $l ?? $load);
+    $a = $s('fox'); $b = $s(' fox ', 'quatsch'); $c = $s('wolf');
+    t($calls === 2 && $a === $b && $c !== $a, 'Medien: gleiche Gäste-Suche (auch andere Schreibweise) kommt aus dem Zwischenspeicher');
     $files = glob(DATA_DIR . '/cache/medien-gast/*.json');
+    t(count($files) === 2 && !preg_grep('/fox|wolf/', $files), 'Medien: Suchbegriff nicht im Dateinamen');
     foreach ($files as $f) touch($f, time() - 400);
-    clearstatcache(); medien_gast_cache(['e926', 'fox'], $load);
-    t($calls === 3 && !preg_grep('/fox|wolf/', $files), 'Medien: nach 5 Minuten neu, Suchbegriff nicht im Dateinamen');
-    try { medien_gast_cache(['x'], function () { throw new RuntimeException('aus'); }); } catch (RuntimeException $e) { }
-    $n0 = $calls; medien_gast_cache(['x'], $load);
-    t($calls === $n0 + 1, 'Medien: Fehler werden nicht gemerkt');
+    clearstatcache(); $s('fox');
+    t($calls === 3, 'Medien: nach 5 Minuten neu');
+    $n0 = $calls; $s('fox', 'random'); $s('fox', 'random');
+    t($calls === $n0 + 2, 'Medien: „zufällig“ nie gemerkt');
+    $leer = 0; $el = function () use (&$leer) { $leer++; return ['posts' => []]; };
+    $s('nichts', 'new', 'e926', $el); $s('nichts', 'new', 'e926', $el);
+    t($leer === 2, 'Medien: leere Ergebnisse nie gemerkt');
+    $err = function (callable $f): string { try { $f(); return ''; } catch (NsfwError $e) { return $e->getMessage(); } };
+    t($err(fn() => $s('fox', 'new', 'rule34')) === 'Unbekannte Quelle.' && $err(fn() => $s("fox\xff")) === 'Ungültige Suche.', 'Medien: gesperrte Quelle und kaputte Zeichen abgelehnt');
+    $n0 = $calls; $s('fox'); $gleich = $calls === $n0;
+    $cfg0 = nsfw_cfg(); nsfw_cfg_save(['blacklist' => array_merge((array)$cfg0['blacklist'], ['pflichttest_tag'])] + $cfg0);
+    t($gleich && in_array('pflichttest_tag', nsfw_blacklist(), true), 'Medien: Test-Sperrwort aktiv'); $s('fox');
+    t($calls === $n0 + 1, 'Medien: geänderte Sperrliste wirkt sofort');
+    nsfw_cfg_save($cfg0);
+    $db->exec('UPDATE page_categories SET members_only = 1');
     // einmaliges Öffnen: nur beim ersten Mal, danach zählt die Seitenverwaltung
     set_setting('pages_guest_open', '0');
     $db->exec("UPDATE pages SET access = 'users' WHERE slug IN ('medien.php', 'feedback.php')");

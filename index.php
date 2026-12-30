@@ -31,8 +31,8 @@ const LANDING_LINKS = [
 // Seiten aus dem Register (für „offen für Gäste?“ der eigenen Seiten)
 $pages = [];
 foreach ($db->query('SELECT * FROM pages ORDER BY sort, title')->fetchAll() as $p) {
-    if (!page_visible_in_index($p, false)) continue;
-    $p['ok'] = page_access_ok($p);
+    if (!page_visible_in_index($p, false, true)) continue;   // Dienste aus Mitglieder-Kategorien bleiben auf der Startseite: „Anmelden & öffnen“ statt „Bald“
+    $p['ok'] = page_access_ok($p) && !page_guest_closed($p);
     $p['href'] = $p['ok'] ? page_href($p) : 'admin.php?next=' . urlencode(page_href($p));
     $pages[$p['slug']] = $p;
 }

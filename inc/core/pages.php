@@ -248,12 +248,27 @@ function page_href(array $p): string {
     return 'page.php?p=' . rawurlencode($p['slug']);
 }
 
-/** Kategorie „Nur für Angemeldete“? (Menü, Suche und Index: Gäste sehen ihre Seiten gar nicht) */
-function page_cat_closed(int $id): bool {
-    if ($id <= 0) return false;
-    page_cat_schema();
-    try { $st = site_db()->prepare('SELECT members_only FROM page_categories WHERE id = ?'); $st->execute([$id]); return (int)$st->fetchColumn() === 1; }
-    catch (Throwable $e) { return false; }   // Spalte noch nicht da
+/** Kategorie „Nur für Angemeldete“? Einmal je Aufruf geladen ($fresh = neu lesen, z. B. in Tests). */
+function page_cat_closed(int $id, bool $fresh = false): bool {
+    static $closed = null;
+    if ($fresh || $closed === null) {
+        page_cat_schema();
+        try { $closed = array_fill_keys(array_map('intval', site_db()->query('SELECT id FROM page_categories WHERE members_only = 1')->fetchAll(PDO::FETCH_COLUMN)), true); }
+        catch (Throwable $e) { $closed = []; }   // Spalte noch nicht da
+    }
+    return isset($closed[$id]);
+}
+/** Für Gäste durch ihre Kategorie gesperrt? (nie für bekannte Personen – auch nicht über einen API-Schlüssel ohne Sitzung – und nie für die fest offenen Seiten) */
+function page_guest_closed(array $p): bool {
+    if (is_logged_in() || !empty($GLOBALS['__wa_user']) || page_always_public($p)) return false;
+    if (($p['kind'] ?? '') === 'file' && in_array($p['slug'] ?? '', PAGE_GUEST_OPEN, true)) return false;
+    return page_cat_closed((int)($p['category_id'] ?? 0));
+}
+/** Aufgegangene Seite (furry.php …): Links nur zeigen, wenn sie selbst UND die Seite, in der sie steckt, offen sind */
+function page_merged_open(array $p): bool {
+    if (!page_is_merged($p) || !empty($p['hidden']) || !page_access_ok($p) || page_guest_closed($p)) return false;
+    $t = page_get((string)strtok(PAGE_MERGED[$p['slug']], '#'));
+    return $t !== null && page_access_ok($t) && !page_guest_closed($t);
 }
 
 /** Darf der aktuelle Benutzer die Seite im Index sehen? (Gäste sehen geschützte Seiten mit Schloss) */
@@ -267,7 +282,7 @@ function page_merged_label(array $p): string {
     return ['furry.php' => 'Furry Hub', '3hueter-Zentrale.php' => 'D2 Nexus'][$p['slug'] ?? ''] ?? (string)($p['title'] ?? '');
 }
 
-function page_visible_in_index(array $p, bool $edit_mode): bool {
+function page_visible_in_index(array $p, bool $edit_mode, bool $ignoreCat = false): bool {   // $ignoreCat: auch Seiten aus Mitglieder-Kategorien (Aufrufer zeigt sie mit Schloss)
     if (page_is_merged($p)) return false;   // eigener Eintrag entfällt – die Zielseite (Furry Hub, D2 Nexus) zeigt die Inhalte
     if ($edit_mode) return true;
     if ($p['hidden']) return false;
@@ -280,7 +295,7 @@ function page_visible_in_index(array $p, bool $edit_mode): bool {
         require_once __DIR__ . '/../modules/ext.php';
         if (!ext_present(PAGE_REQUIRES_EXT[$p['slug']])) return false;
     }
-    if (!is_logged_in() && page_cat_closed((int)($p['category_id'] ?? 0)) && !page_always_public($p) && !(($p['kind'] ?? '') === 'file' && in_array($p['slug'] ?? '', PAGE_GUEST_OPEN, true))) return false;
+    if (!$ignoreCat && page_guest_closed($p)) return false;
     if (!is_logged_in()) return !in_array($p['access'], ['roles', 'members'], true);   // Gäste: öffentliche + "nur angemeldet" (mit Schloss); „unsichtbar“ und Mitglieder-Kategorien gar nicht
     if (!page_access_ok($p)) return false;
     $perm = PAGE_REQUIRED_PERMISSION[$p['slug']] ?? null;

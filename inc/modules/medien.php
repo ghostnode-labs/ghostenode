@@ -122,17 +122,33 @@ function medien_rate_over(string $kind, bool $guest): bool {
 }
 
 /**
- * Suchergebnis für Gäste 5 Minuten merken (schont die Quellen; für alle Gäste gleich, nur SFW, keine persönlichen Angaben). Der Suchbegriff steht
- * nur als Prüfsumme im Dateinamen. Fehler werden nie gemerkt.
+ * Suche für Gäste, Ergebnis 5 Minuten gemerkt (schont die Quellen; für alle Gäste gleich, nur SFW, keine persönlichen Angaben). Der Suchbegriff
+ * steht nur als Prüfsumme im Dateinamen. Quelle ausgeschaltet oder Sperrliste geändert = sofort wirksam (Teil des Schlüssels). Nie gemerkt:
+ * Fehler, leere Ergebnisse, „zufällig“. Höchstens MEDIEN_GAST_MAX Dateien.
  */
 const MEDIEN_GAST_TTL = 300;
-function medien_gast_cache(array $key, callable $load): array {
+const MEDIEN_GAST_MAX = 500;
+function medien_gast_search(string $p, string $q, string $order, int $page, int $limit, string $cursor, ?callable $load = null): array {
+    $src = medien_sfw_sources(0);
+    if (!isset($src[$p])) throw new NsfwError('Unbekannte Quelle.');
+    if (!mb_check_encoding($q . $cursor, 'UTF-8')) throw new NsfwError('Ungültige Suche.');
+    // gleiche Bedeutung = gleicher Schlüssel (Grenzen wie in medien_sfw_search)
+    $video = isset(MEDIEN_VIDEO_SOURCES[$p]);
+    $order = !$video && in_array($order, ['new', 'score', 'favs', 'random'], true) ? $order : 'new';
+    [$page, $limit, $cursor] = $video ? [min(2, max(1, $page)), 40, ''] : [max(1, min(50, $page)), max(1, min(40, $limit)), mb_substr($cursor, 0, 4000)];
+    $q = trim((string)preg_replace('/\s+/u', ' ', $q));
+    $load ??= fn() => medien_sfw_search(0, $p, $q, $order, $page, $limit, $cursor);
+    if ($order === 'random') return $load();
+    $stand = [nsfw_blacklist(), array_keys($src), nsfw_proxy_secret()];
     $dir = DATA_DIR . '/cache/medien-gast';
-    $f = $dir . '/' . hash('sha256', (string)json_encode($key)) . '.json';
-    if (is_file($f) && time() - (int)filemtime($f) < MEDIEN_GAST_TTL && is_array($j = json_decode((string)file_get_contents($f), true))) return $j;
+    $f = $dir . '/' . hash('sha256', json_encode([$p, $q, $order, $page, $limit, $cursor, hash('sha256', serialize($stand))], JSON_THROW_ON_ERROR)) . '.json';
+    if (is_file($f) && time() - (int)@filemtime($f) < MEDIEN_GAST_TTL && is_array($j = json_decode((string)@file_get_contents($f), true))) return $j;
     $r = $load();
+    if (empty($r['posts'])) return $r;
     if (!is_dir($dir)) @mkdir($dir, 0700, true);
-    if (random_int(1, 40) === 1) foreach (glob($dir . '/*') ?: [] as $old) if (time() - (int)@filemtime($old) > MEDIEN_GAST_TTL) @unlink($old);
+    $files = glob($dir . '/*') ?: [];
+    if (count($files) >= MEDIEN_GAST_MAX || random_int(1, 40) === 1) foreach ($files as $k => $old) if (time() - (int)@filemtime($old) > MEDIEN_GAST_TTL) { @unlink($old); unset($files[$k]); }
+    if (count($files) >= MEDIEN_GAST_MAX) return $r;
     $tmp = $f . '.' . bin2hex(random_bytes(4));
     if (($s = json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) !== false && @file_put_contents($tmp, $s) !== false) @rename($tmp, $f);
     return $r;
