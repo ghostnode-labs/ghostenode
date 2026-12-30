@@ -6,7 +6,7 @@
  * - Jeder Benutzer hat eine Rolle; Rollen bündeln Rechte (siehe PERMISSIONS in inc/db.php).
  * - can('recht') prüft ein Recht, require_permission() schützt ganze Seiten, guard_post() alle Änderungen.
  * - Seiten haben eine Zugriffsstufe (öffentlich / angemeldet / bestimmte Rollen), die automatisch geprüft wird.
- * - Wartungsmodus: nur Benutzer mit Admin-Zugang sehen die Seite.
+ * - Wartungsmodus: nur Benutzer mit Admin-Zugang sehen die Seite; Pflichtseiten (PAGE_ALWAYS_PUBLIC) bleiben für alle erreichbar.
  */
 require_once __DIR__ . '/viewonly.php';   // „Ansicht als Rolle“: nur lesen (vo_gate/vo_active)
 require_once __DIR__ . '/site.php';
@@ -684,7 +684,9 @@ function auth_require_setup(): void {
         header('Location: admin.php?tab=account&must=1');
         exit;
     }
-    if (site_settings()['maintenance'] && !can('admin.access')) {
+    if (site_settings()['maintenance'] && !can('admin.access') && in_array($script, PAGE_ALWAYS_PUBLIC, true)) {
+        $GLOBALS['__gn_wartung_pflicht'] = true;   // Pflichtseiten bleiben erreichbar – ohne Menü und ohne Verweise in gesperrte Bereiche (sitenav_inject)
+    } elseif (site_settings()['maintenance'] && !can('admin.access')) {
         require_once __DIR__ . '/errors.php';
         $st = site_settings(); $until = $st['maintenance_until'] !== '' ? strtotime($st['maintenance_until']) : false;
         render_error_page(503, (string)$st['maintenance_message'], ['maintenance' => true, 'login' => !is_logged_in(), 'retry' => $until && $until > time() ? min(86400, $until - time()) : 300]);

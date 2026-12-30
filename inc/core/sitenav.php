@@ -273,10 +273,22 @@ function sitenav_heads(string $body, string $page): string {
     return $h1 === '' && !$cards ? $body : gn_heads($body, $h1, $cards);
 }
 
+/** Wartungsmodus: Verweise auf andere Seiten der Webseite werden zu reinem Text – nur Pflichtseiten, Anker, fremde Adressen und Dateien bleiben */
+function sitenav_nur_pflicht_links(string $buf): string {
+    return (string)preg_replace_callback('#<a\b[^>]*?\shref="([^"]*)"[^>]*>(.*?)</a>#is', static function (array $m): string {
+        $h = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8');
+        if ($h === '' || $h[0] === '#' || str_starts_with($h, '//') || preg_match('#^[a-z][a-z0-9+.-]*:#i', $h)) return $m[0];
+        $pfad = (string)strtok($h, '?#');
+        if (!str_ends_with($pfad, '.php') && !str_ends_with($pfad, '/') && $pfad !== '.') return $m[0];
+        return in_array(basename($pfad), PAGE_ALWAYS_PUBLIC, true) ? $m[0] : '<span>' . $m[2] . '</span>';
+    }, $buf);
+}
+
 function sitenav_inject(string $buf): string {
     try {
         foreach (headers_list() as $h) if (stripos($h, 'content-type:') === 0 && stripos($h, 'text/html') === false) return $buf;
         $pos = stripos($buf, '<body');
+        if ($pos !== false && !empty($GLOBALS['__gn_wartung_pflicht'])) return sitenav_nur_pflicht_links(a11y_fix($buf));   // Wartung: Pflichtseite ohne Menü
         if ($pos === false || strpos($buf, 'data-no-sitenav') !== false || strpos($buf, 'class="gn-nav"') !== false) return $buf;
         $end = strpos($buf, '>', $pos);
         if ($end === false) return $buf;
