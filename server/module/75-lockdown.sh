@@ -186,7 +186,7 @@ ld_nginx_neutral() {   # 503 ohne Seite der Webseite (Name, Aussehen)
     echo "    server_tokens off;"
     echo "    access_log off;"
     echo "    error_page 503 /__aus;"
-    echo "    location = /__aus { internal; default_type text/plain; return 503 'Gerade nicht erreichbar.'; }"
+    echo "    location = /__aus { internal; types { } default_type \"text/html; charset=utf-8\"; return 503 '${LO_LEER:-Gerade nicht erreichbar.}'; }"
     echo "    location / { return 503; }"
 }
 ld_nginx_text() {   # nginx-Blöcke: jeder Host → 503 (statisch), nur ACME-Prüfungen auf Port 80
@@ -218,6 +218,14 @@ ld_nginx_text() {   # nginx-Blöcke: jeder Host → 503 (statisch), nur ACME-Pr�
             echo "    location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"; ld_nginx_neutral; echo "}" ;;
         esac
     done < <(ld_certs)
+    # eigene Domain noch ohne Zertifikat: auf Port 80 ebenfalls neutral, nie die 503-Seite der Webseite
+    if declare -F lo_domain >/dev/null; then
+        d=$(lo_domain)
+        if [ -n "$d" ] && ! ld_certs | grep -q "/gn-loona-$d$(printf '\t')"; then
+            echo "server {"; echo "    listen $LD_HTTP_PORT;"; echo "    listen [::]:$LD_HTTP_PORT;"; echo "    server_name $d www.$d;"
+            echo "    location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"; ld_nginx_neutral; echo "}"
+        fi
+    fi
     [ "$first" = 0 ]   # ohne Zertifikat: nur HTTP (443 wird dann verworfen, siehe ld_fw_text)
 }
 ld_nginx_avail() { printf '%s' "${NGINX_SITES_DIR:-/etc/nginx/sites-available}/$LD_NGINX_NAME"; }

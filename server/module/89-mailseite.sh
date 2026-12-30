@@ -145,8 +145,12 @@ ms_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen → 0 ok, 1 
         if [ -n "$bak" ]; then mv "$bak" "$f"; [ "$was" = 1 ] || rm -f "$l"; else rm -f "$l" "$f"; fi
         warn "${MS_WAS:-Mail-Startseite}: nginx-Konfiguration für $host fehlerhaft – zurückgenommen (nginx läuft unverändert weiter): $why"; return 1
     fi
+    if ! svc reload nginx 2>/dev/null && ! svc restart nginx 2>/dev/null; then
+        # nichts Halbes liegen lassen: alter Block zurück bzw. neuen wieder weg
+        if [ -n "$bak" ]; then mv "$bak" "$f"; [ "$was" = 1 ] || rm -f "$l"; else rm -f "$l" "$f"; fi
+        warn "${MS_WAS:-Mail-Startseite}: nginx ließ sich nicht neu laden – Änderung für $host zurückgenommen."; return 1
+    fi
     rm -f "$bak"
-    svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null || { warn "${MS_WAS:-Mail-Startseite}: nginx ließ sich nicht neu laden."; return 1; }
     if [ "$tls" = 1 ]; then ok "nginx: https://$host/ → ${MS_OKTEXT:-nur die Startseite (sonst 404)}"; else warn "nginx: $host noch ohne Zertifikat – nur 503"; fi
 }
 ms_apply() {   # gemeinsamer Teil von „an“ und „update“: Kollision, Zertifikat, nginx – wiederholbar

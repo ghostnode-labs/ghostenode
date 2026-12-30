@@ -8,16 +8,18 @@
 #   Wozu    https://<Domain>/ und /<Unterseite> zeigen die persönliche Seite als reine Leseansicht (loona.php, inc/data/loona/domain.php),
 #           dazu nur /a/grund.css, /a/stil.css, /a/menue.js, /a/bild.svg, /a/b-<name>.webp – sonst eine neutrale 404. Nur GET/HEAD, kein Cookie, kein
 #           Zugriffsprotokoll. Nichts davon darf auf das Projekt hinweisen. Die Domain steht nur in Dateien unter $CONF_DIR.
+#           Fremde Namen und Aufrufe über die IP-Adresse bekommen hier nichts (444), auch wenn dieser Block der erste ist.
+#           Unter der Hauptdomain sieht /loona.php nur die Besitzerin; „öffentlich“ gilt allein für diese Domain.
 #   Befehl  ghostnode loona domain <domain> an|aus|status                  („ghostnode update“ pflegt die eingeschaltete Domain weiter)
 LO_STATE=${LO_STATE:-$CONF_DIR/loona.domains}   # die eingeschaltete Domain (höchstens eine)
-LO_PUBLIC=${LO_PUBLIC:-$CONF_DIR/loona.public}  # liest die Webseite: erst da, wenn die Domain mit Zertifikat bedient wird
+LO_PUBLIC=${LO_PUBLIC:-$CONF_DIR/loona.public}  # nur für den Hinweis an die Besitzerin auf /loona.php: erst da, wenn die Domain mit Zertifikat bedient wird
 LO_MARK="# erzeugt von ghostnode-root.sh – persönliche Seite"
 # dieselbe Antwort wie LOONA_LEER in inc/data/loona/domain.php (nginx und PHP sehen gleich aus)
 LO_LEER='<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>Nichts gefunden</title></head><body><p>Hier ist noch nichts.</p></body></html>'
 # shellcheck disable=SC2034   # die ms_*-Funktionen lesen diese lokalen Werte
 lo_env() {   # lo_env FUNKTION … – die ms_*-Funktionen mit den Werten dieser Seite ausführen
     local MS_ART=loona MS_STATE=$LO_STATE MS_MARK=$LO_MARK MS_ZEICHEN='🌙' MS_WAS='Eigene Domain' MS_WIEDER='ghostnode loona domain' \
-        MS_CONF_FN=lo_nginx_conf MS_OKTEXT='nur die persönliche Seite (sonst 404)' MS_NACH='die Seite bleibt unter /loona.php der Webseite.'
+        MS_CONF_FN=lo_nginx_conf MS_OKTEXT='nur die persönliche Seite (sonst 404)' MS_NACH='unter /loona.php der Webseite sieht sie weiterhin nur die Besitzerin.'
     "$@"
 }
 lo_domain() { lo_env ms_domains | head -n 1; }
@@ -67,7 +69,9 @@ lo_nginx_conf() {   # lo_nginx_conf DOMAIN TLS(0|1) WWW-DNS(0|1) WWW-IM-ZERTIFIK
     echo "    access_log off;"
     echo "    error_log /var/log/nginx/ghostnode-loona.error.log crit;"
     echo "    location /.well-known/acme-challenge/ { root $MS_ACME; }"
-    if [ "$2" = 1 ]; then echo "    location / { return 301 https://$host\$request_uri; }"; else echo "    location / { return 503; }"; fi
+    # nur auf die eigenen Namen antworten: als Standard-Block (IP-Adresse, fremder Host) gibt es nichts, auch keine Weiterleitung
+    local fremd; fremd="if (\$host !~ \"^(www\\.)?${host//./\\.}\$\") { return 444; }"
+    if [ "$2" = 1 ]; then echo "    location / { $fremd return 301 https://$host\$request_uri; }"; else echo "    location / { $fremd return 503; }"; fi
     echo "}"
     [ "$2" = 1 ] || return 0
     echo "limit_req_zone \$binary_remote_addr zone=$zone:1m rate=10r/s;"
@@ -81,6 +85,7 @@ lo_nginx_conf() {   # lo_nginx_conf DOMAIN TLS(0|1) WWW-DNS(0|1) WWW-IM-ZERTIFIK
         printf '    %s\n' "${head[0]}" "${head[3]}"
         echo "    access_log off;"
         echo "    error_log /var/log/nginx/ghostnode-loona.error.log crit;"
+        echo "    $fremd"
         echo "    return 301 https://$host\$request_uri;"
         echo "}"
     fi
@@ -94,6 +99,7 @@ lo_nginx_conf() {   # lo_nginx_conf DOMAIN TLS(0|1) WWW-DNS(0|1) WWW-IM-ZERTIFIK
     echo "    access_log off;"
     echo "    error_log /var/log/nginx/ghostnode-loona.error.log crit;"
     echo "    client_max_body_size 1k;"
+    echo "    $fremd"
     echo "    limit_req zone=$zone burst=40 nodelay;"; echo "    limit_req_status 429;"
     echo "    error_page 500 502 504 =503 /__aus;"
     echo "    location = /__aus { internal; types { } default_type \"text/html; charset=utf-8\"; return 503 '$LO_LEER'; }"
@@ -114,7 +120,7 @@ lo_nginx_conf() {   # lo_nginx_conf DOMAIN TLS(0|1) WWW-DNS(0|1) WWW-IM-ZERTIFIK
     echo "    location / { types { } default_type \"text/html; charset=utf-8\"; return 404 '$LO_LEER'; }"
     echo "}"
 }
-lo_public() {   # lo_public DOMAIN|'' – die Webseite erfährt die Domain nur, solange sie hier mit Zertifikat bedient wird
+lo_public() {   # lo_public DOMAIN|'' – die Webseite nennt der Besitzerin die Domain nur, solange sie hier mit Zertifikat bedient wird
     local host=${1:-} f
     if [ -n "$host" ]; then
         f="$MS_NGINX_DIR/sites-available/ghostnode-loona-$host.conf"
@@ -129,6 +135,7 @@ lo_public() {   # lo_public DOMAIN|'' – die Webseite erfährt die Domain nur, 
 lo_apply() {   # gemeinsamer Teil von „an“ und „update“
     local rc=0
     [ -n "$(lo_seiten)" ] || { warn "Eigene Domain: keine Unterseiten gefunden – zuerst: ghostnode update"; return 1; }
+    ! declare -F nginx_standard_bloecke >/dev/null || nginx_standard_bloecke || true   # vor dem eigenen Block: er darf nie Standard sein
     lo_env ms_apply "$1" || rc=1
     lo_public "$1" || rc=1
     return "$rc"
@@ -146,10 +153,14 @@ lo_on() {
     lo_env ms_has "$host" || { neu=1; lo_env ms_state add "$host" || die "Einstellung nicht gespeichert ($LO_STATE)."; }
     if ! lo_apply "$host"; then [ "$neu" != 1 ] || lo_env ms_state del "$host" || true; return 1; fi
     echo "  Prüfen: ghostnode loona domain $host status"
-    echo "  Sichtbar ist dort erst etwas, wenn die Seite unter /loona.php auf „öffentlich“ geschaltet ist."
+    echo "  Sichtbar ist dort erst etwas, wenn die Seite unter /loona.php auf „öffentlich“ geschaltet ist (unter /loona.php selbst sieht sie nur die Besitzerin)."
 }
 lo_off() {
-    [ "$(lo_domain)" != "$1" ] || lo_public ''   # zuerst: die Webseite leitet nicht mehr dorthin
+    local p l; p=$(cat "$LO_PUBLIC" 2>/dev/null || true)
+    # zuerst: die Webseite nennt die Domain nicht mehr – auch eine verwaiste Datei (ohne Eintrag in loona.domains) kommt weg
+    if [ -n "$p" ] && { [ "$p" = "$1" ] || ! lo_env ms_has "$p"; }; then lo_public ''; fi
+    l="$MS_NGINX_DIR/sites-enabled/ghostnode-loona-$1.conf"
+    if [ -L "$l" ] && [ ! -e "$l" ]; then rm -f "$l"; fi   # Verweis ohne Datei: nginx -t schlüge daran fehl
     lo_env ms_off "$1"
 }
 lo_status() {

@@ -21,11 +21,14 @@ $lo_echt = loona_als_fehlend();
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 
-$lo_u = loona_kandidatin() ? current_user() : null;
-if (!loona_besitzerin($lo_u)) {
-    require __DIR__ . '/go.php';
-    exit;
+if (loona_kandidatin()) {
+    [$_SERVER, $_GET, $_POST, $_REQUEST] = $lo_echt;   // ab hier die echte Anfrage (Sperre nach Leerlauf usw. sehen auch POST)
+    $lo_u = current_user();
+    if (loona_besitzerin($lo_u)) {
+        auth_require_setup();
+        loona_run($lo_u);
+        exit;
+    }
+    loona_als_fehlend();
 }
-[$_SERVER, $_GET, $_POST, $_REQUEST] = $lo_echt;
-auth_require_setup();
-loona_run($lo_u);
+require __DIR__ . '/go.php';
