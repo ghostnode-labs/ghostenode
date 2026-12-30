@@ -112,11 +112,14 @@ function loona_kandidatin(): bool {
     session_abort();
     session_cache_limiter($grenze);
     unset($_SESSION);
+    // PHP schickt beim zweiten Sitzungsstart dasselbe Cookie noch einmal, und zwar ohne Ablaufdatum: bei einer fehlenden Adresse kommt
+    // keines, und bei der Besitzerin ginge „angemeldet bleiben“ verloren. Eine wirklich erneuerte Sitzungs-ID geht weiter hinaus.
+    $alt = (string)($_COOKIE[auth_cookie_name()] ?? '');
+    if ($gleiche) header_register_callback(static function () use ($alt): void {
+        if (session_id() === '' || session_id() === $alt) header_remove('Set-Cookie');
+    });
     $u = empty($s['uid']) || !empty($s['preview']) ? null : user_load((int)$s['uid']);
-    if ($u !== null && loona_besitzerin($u)) return true;
-    // PHP schickt beim zweiten Sitzungsstart (im Menü von go.php) dasselbe Cookie noch einmal – bei einer fehlenden Adresse kommt keines
-    if ($gleiche) header_register_callback(static function (): void { header_remove('Set-Cookie'); });
-    return false;
+    return $u !== null && loona_besitzerin($u);
 }
 
 /** Dieselbe Antwort wie für eine fehlende Adresse (go.php), ohne Spur, dass es hier etwas gibt */

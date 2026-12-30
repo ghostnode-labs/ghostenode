@@ -148,6 +148,7 @@ ms_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen → 0 ok, 1 
     if ! svc reload nginx 2>/dev/null && ! svc restart nginx 2>/dev/null; then
         # nichts Halbes liegen lassen: alter Block zurück bzw. neuen wieder weg
         if [ -n "$bak" ]; then mv "$bak" "$f"; [ "$was" = 1 ] || rm -f "$l"; else rm -f "$l" "$f"; fi
+        svc restart nginx 2>/dev/null || true   # der gescheiterte Neustart kann nginx beendet haben: mit dem alten Stand wieder an
         warn "${MS_WAS:-Mail-Startseite}: nginx ließ sich nicht neu laden – Änderung für $host zurückgenommen."; return 1
     fi
     rm -f "$bak"

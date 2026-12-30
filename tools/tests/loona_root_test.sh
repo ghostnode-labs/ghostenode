@@ -237,6 +237,7 @@ if [ -n "$NGBIN" ] && [ -n "$CGI" ] && command -v node >/dev/null 2>&1; then
     c=''; for r in 'Host: 127.0.0.1' 'Host: fremd.example' "Host: loonaXexample"; do x=$(h -H "$r" "http://127.0.0.1:$HP/ueber"); [ "$x" = 000 ] || c="$c $r=$x"; done
     is "$c" "" "eigener Block als Standard auf Port 80: fremde Namen und IP → Verbindung zu"
     is "$(h -H "Host: $D" "http://127.0.0.1:$HP/ueber") $(h -H "Host: www.$D" "http://127.0.0.1:$HP/ueber")" "301 301" "…die eigenen Namen leiten weiter um"
+    is "$(h --http1.0 -H "Host:" "http://127.0.0.1:$HP/ueber")" "000" "…HTTP/1.0 ohne Host-Kopf bekommt nichts"
     # und selbst ohne HTTPS-Standard: nach dem Handshake nichts ausliefern
     : > "$T/ngx/default.conf"; neu_laden
     is "$(h -k "https://127.0.0.1:$P/ueber") $(h -k --resolve "fremd.example:$P:127.0.0.1" "https://fremd.example:$P/ueber") $(h -k -H 'Host: fremd.example' "https://127.0.0.1:$P/")" "000 000 000" "eigener Block als Standard auf 443: fremde Namen bekommen keine Seite"

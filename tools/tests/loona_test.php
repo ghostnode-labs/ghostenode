@@ -138,6 +138,9 @@ t(loona_noch('2027-08-18', '2027-08-22', '2027-08-17') === 'morgen' && loona_noc
     && loona_noch('2027-08-18', '2027-08-22', '2026-12-30') === 'noch 231 Tage' && loona_noch('2027-08-18', '2027-08-22', '2027-08-23') === '' && loona_noch('') === '', 'Tage bis zum Termin');
 t(loona_blaettern('start') === [null, 'ueber'] && loona_blaettern('kontakt') === ['privatsphaere', null], 'Blättern in Menüreihenfolge');
 
+$kekse = array_filter(['loona.php', 'loona.php?seite=kontakt', 'loona.php?datei=stil'], fn($p) => preg_match('/^Set-Cookie:/mi', $http($p, 'chefin')[2]));
+t(!$kekse, 'Besitzerin: Sitzungs-Cookie wird nicht ohne Ablaufdatum neu gesetzt („angemeldet bleiben“ bleibt) ' . implode(' ', $kekse));
+
 // ---------- CSRF und Herkunft ----------
 foreach (['ohne Token' => [false, ''], 'fremde Herkunft' => [true, 'https://boese.example']] as $name => [$csrf, $origin]) {
     $c = $http('loona.php', 'chefin', ['aktion' => 'sichtbar', 'wert' => '1'], $csrf, $origin)[0];

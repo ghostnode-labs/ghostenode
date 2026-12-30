@@ -71,6 +71,7 @@ lo_nginx_conf() {   # lo_nginx_conf DOMAIN TLS(0|1) WWW-DNS(0|1) WWW-IM-ZERTIFIK
     echo "    location /.well-known/acme-challenge/ { root $MS_ACME; }"
     # nur auf die eigenen Namen antworten: als Standard-Block (IP-Adresse, fremder Host) gibt es nichts, auch keine Weiterleitung
     local fremd; fremd="if (\$host !~ \"^(www\\.)?${host//./\\.}\$\") { return 444; }"
+    echo "    if (\$http_host = '') { return 444; }"   # HTTP/1.0 ohne Host-Kopf: nginx setzt $host dann selbst auf den eigenen Namen
     if [ "$2" = 1 ]; then echo "    location / { $fremd return 301 https://$host\$request_uri; }"; else echo "    location / { $fremd return 503; }"; fi
     echo "}"
     [ "$2" = 1 ] || return 0
