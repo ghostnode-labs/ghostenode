@@ -58,7 +58,7 @@ $links = linkcheck_visible($links);   // nie Links aus Seiten, die diese Person 
 foreach ($links as $url => $info) {
     $r = $results[$url] ?? null;
     $state = $r ? $r['status'] : 'unchecked';
-    if ($state === 'ok' && moved_to_other_host($url, $r['final_url'])) $state = 'moved';
+    if ($state === 'ok' && moved_to_other_host((string)$url, (string)($r['final_url'] ?? ''))) $state = 'moved';
     $counts[$state]++;
     $rows[] = ['url' => $url, 'info' => $info, 'r' => $r, 'state' => $state];
 }
