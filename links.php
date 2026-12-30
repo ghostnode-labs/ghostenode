@@ -5,7 +5,7 @@
  * <title>GhostLinks</title>
  *   „Meine Links“   nur angemeldet mit Recht ghostlinks.create (Logik: inc/modules/ghostlinks.php, Aufruf der Links: l.php)
  *   „QR-Code“, „Stapel“, „Scanner“, „Verlauf“   für alle, auch ohne Konto – läuft komplett im Browser (assets/js/gl-*.js), nichts wird gesendet
- *                   (Ausnahme: „Artikel nachschlagen“ im Scanner schickt nur die Artikelnummer, inc/modules/gl_article.php)
+ *                   (Ausnahme Scanner, inc/modules/gl_article.php: „Artikel nachschlagen“ schickt nur die Artikelnummer, die Suche nur den Suchbegriff; Bilder holt unser Server)
  */
 require_once __DIR__ . '/inc/core/auth.php';
 require_once __DIR__ . '/inc/core/pages.php';
@@ -14,7 +14,7 @@ require_once __DIR__ . '/inc/modules/ghostlinks.php';
 
 $me = current_user();
 // Scanner: Artikel nachschlagen (auch ohne Konto) – nur auf Klick, der Server fragt den Anbieter
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'article') {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && in_array($_POST['action'] ?? '', ['article', 'article_search', 'article_similar', 'article_img'], true)) {
     require_once __DIR__ . '/inc/modules/gl_article.php';
     gl_article_endpoint($me);
 }

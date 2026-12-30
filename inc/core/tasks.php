@@ -89,6 +89,7 @@ function task_run(string $id): string {
             require_once APP_ROOT . '/inc/modules/gl_article.php';
             require_once APP_ROOT . '/inc/modules/gl_favicon.php';
             gl_art_cache_trim(time());
+            gl_art_img_trim(time());
             gl_fav_trim();
             // Zähler je Minute (Prüfsummen von Konto bzw. IP): spätestens nach einem Tag weg
             foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) if (time() - (int)@filemtime($f) >= 86400) @unlink($f);
