@@ -249,6 +249,10 @@ Einstellungen
   links [status|einrichten|update|entfernen]  🔗 GhostLinks: eigene Kurz-Domain (--domain=NAME) – nginx liefert dort nur die Kurzlinks
   gchat [status|einrichten|update|entfernen]  💬 Browser-Chat auf eigener Adresse (dm.<domain>, --host=NAME): nginx liefert dort nur die Chat-Dateien
                     (sonst 404, kein Zugriffsprotokoll); ohne DNS-Eintrag nur ein Hinweis; Schalter getrennt in der Zentrale (Server, Standard aus)
+  sky [status|install|update|check|an|aus|konto …|remove]  🌤 GhostSky: eigener Bluesky-Server (PDS, festes Abbild mit Digest) nur auf
+                    127.0.0.1:18180, nginx https://sky.<domain>; Konten nur hier: „sky konto anlegen|liste|passwort|abmelden|sperren|entsperren|loeschen NAME“
+                    (NAME.sky.<domain>, DNS: sky und *.sky; eigene Projekt-Namen mit --reserviert); --relay=URL|aus, --appview=URL --appview-did=DID;
+                    „remove“ behält die Daten (außer --daten-loeschen); nicht startende Version: „update --erneut“
   push [status|install|update [--neu]|check|test|remove [--ja]]  🔔 GhostPush: eigener Meldedienst (ntfy, fest geprüfte Version) nur auf 127.0.0.1:18140,
                     nginx https://push.<domain> (--host=NAME), Warnungen an die Besitzerin/RootAdmins aufs Handy; Geräte: Mein Bereich → GhostPush
   code [status|install|check|update|admin [neu]|logs|remove [--daten-loeschen]]  🗃️ GhostCode: eigener Git-Dienst (Forgejo 15 LTS,

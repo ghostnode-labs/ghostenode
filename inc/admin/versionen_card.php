@@ -17,6 +17,7 @@ const VER_CARD_TOOLS = [
     'roundcube' => ['Roundcube (Webmail)', 'https://github.com/roundcube/roundcubemail/releases/tag/'],
     'rclone' => ['rclone (Cloud-Kopie)', 'https://github.com/rclone/rclone/releases/tag/'],
     'ntfy' => ['ntfy (GhostPush)', 'https://github.com/binwiederhier/ntfy/releases/tag/v'],
+    'ghostsky' => ['Bluesky-PDS (GhostSky)', 'https://github.com/bluesky-social/pds/releases/tag/v'],
 ];
 const VER_CARD_RE = '/^[A-Za-z0-9._-]{1,40}$/';
 const VER_CARD_STALE = 3 * 86400;   // tägliche Prüfung älter als 3 Tage → Hinweis
