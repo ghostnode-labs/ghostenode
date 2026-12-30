@@ -3087,3 +3087,217 @@ Download-Einstellungen	Download settings	Paramètres de téléchargement	ダウ�
 # gewählter Beitrag lässt sich nicht herunterladen.	# selected item cannot be downloaded.	# élément sélectionné ne peut pas être téléchargé.	選択中の#件はダウンロードできません。
 # gewählte Beiträge lassen sich nicht herunterladen.	# selected items cannot be downloaded.	# éléments sélectionnés ne peuvent pas être téléchargés.	選択中の#件はダウンロードできません。
 Höchstens # Dateien auf einmal – bitte weniger auswählen.	At most # files at once – please select fewer.	# fichiers maximum à la fois – sélectionnez-en moins.	一度に#件までです。選択を減らしてください。
+// GhostLinks-Scanner: Artikelangaben, Suche, Vergleich
+nicht vegan	not vegan	non végan	ヴィーガンではない
+eventuell vegan	possibly vegan	peut-être végan	ヴィーガンの可能性あり
+nicht vegetarisch	not vegetarian	non végétarien	ベジタリアンではない
+eventuell vegetarisch	possibly vegetarian	peut-être végétarien	ベジタリアンの可能性あり
+ohne Palmöl	palm oil free	sans huile de palme	パーム油不使用
+mit Palmöl	contains palm oil	avec huile de palme	パーム油使用
+eventuell mit Palmöl	may contain palm oil	peut contenir de l’huile de palme	パーム油を含む可能性
+vegan	vegan	végan	ヴィーガン
+vegetarisch	vegetarian	végétarien	ベジタリアン
+wenig	low	faible	少
+mittel	medium	modéré	中
+viel	high	élevé	多
+Unverarbeitet oder kaum verarbeitet	Unprocessed or minimally processed	Non transformé ou peu transformé	未加工または最小限の加工
+Verarbeitete Küchenzutat	Processed culinary ingredient	Ingrédient culinaire transformé	加工された調理用材料
+Verarbeitetes Lebensmittel	Processed food	Aliment transformé	加工食品
+Stark verarbeitetes Lebensmittel	Ultra-processed food	Aliment ultra-transformé	超加工食品
+Gesättigte Fettsäuren	Saturated fat	Acides gras saturés	飽和脂肪酸
+Kinder- und Jugendliteratur	Children’s and young adult books	Littérature jeunesse	児童・青少年向け文学
+Schulbücher	Textbooks	Manuels scolaires	教科書
+Der Zutatentext ist beim Anbieter schlecht erkannt – bitte auf der Packung lesen.	The provider’s ingredient text was badly recognised – please read it on the package.	Le texte des ingrédients est mal reconnu chez le fournisseur – veuillez lire sur l’emballage.	提供元の原材料テキストは認識精度が低いため、パッケージでご確認ください。
+Das Bild ist gerade nicht verfügbar.	The image is not available right now.	L’image n’est pas disponible pour le moment.	画像は現在利用できません。
+Zurück zu den Treffern	Back to results	Retour aux résultats	検索結果に戻る
+je 100 ml	per 100 ml	pour 100 ml	100 ml あたり
+je 100 g	per 100 g	pour 100 g	100 g あたり
+je Portion	per serving	par portion	1食分あたり
+zubereitet je 100 ml	prepared, per 100 ml	préparé, pour 100 ml	調理後 100 ml あたり
+zubereitet je 100 g	prepared, per 100 g	préparé, pour 100 g	調理後 100 g あたり
+zubereitet je Portion	prepared, per serving	préparé, par portion	調理後 1食分あたり
+Produktbild von vorne	Front photo of the product	Photo du produit de face	商品の正面写真
+Erkannten Text trotzdem zeigen	Show recognised text anyway	Afficher quand même le texte reconnu	認識されたテキストを表示する
+Inhaltsstoffe (INCI)	Ingredients (INCI)	Ingrédients (INCI)	成分（INCI）
+Die Allergenangaben können unvollständig sein.	The allergen information may be incomplete.	Les informations sur les allergènes peuvent être incomplètes.	アレルゲン情報は不完全な可能性があります。
+Verkauft in	Sold in	Vendu en	販売国
+Läden	Shops	Magasins	販売店
+Wird gesucht …	Searching …	Recherche …	検索中…
+Ähnliche mit besserem Nutri-Score	Similar with a better Nutri-Score	Similaires avec un meilleur Nutri-Score	Nutri-Score がより良い類似商品
+Nichts Besseres in dieser Kategorie gefunden.	Nothing better found in this category.	Rien de mieux trouvé dans cette catégorie.	このカテゴリーにより良い商品は見つかりませんでした。
+Zutaten und Allergene	Ingredients and allergens	Ingrédients et allergènes	原材料とアレルゲン
+Zutatenbild anzeigen	Show ingredients photo	Afficher la photo des ingrédients	原材料の写真を表示
+Foto der Zutatenliste	Photo of the ingredients list	Photo de la liste des ingrédients	原材料表示の写真
+Siegel und Angaben	Labels and claims	Labels et mentions	認証と表示
+Ernährung (aus den Zutaten berechnet)	Diet (calculated from the ingredients)	Régime (calculé à partir des ingrédients)	食事区分（原材料から算出）
+Nährwert-Ampel	Nutrient traffic light	Feux tricolores nutritionnels	栄養信号
+Süßstoffe erkannt	Sweeteners detected	Édulcorants détectés	検出された甘味料
+Nährwerte	Nutrition	Valeurs nutritionnelles	栄養成分
+Mehr Nährwerte	More nutrients	Plus de nutriments	その他の栄養成分
+Weitere Nährstoffe	Other nutrients	Autres nutriments	その他の栄養素
+Nährwertbild anzeigen	Show nutrition photo	Afficher la photo nutritionnelle	栄養表示の写真を表示
+Foto der Nährwerttabelle	Photo of the nutrition table	Photo du tableau nutritionnel	栄養成分表の写真
+Haltbar nach dem Öffnen	Shelf life after opening	Conservation après ouverture	開封後の使用期限
+Herkunft und Verpackung	Origin and packaging	Origine et emballage	原産地と包装
+Angaben vollständig zu	Information completeness	Informations complètes à	情報の充実度
+Andere Ausgaben	Other editions	Autres éditions	他の版
+Keine weiteren Ausgaben gefunden.	No other editions found.	Aucune autre édition trouvée.	他の版は見つかりませんでした。
+Andere Ausgaben suchen	Find other editions	Chercher d’autres éditions	他の版を検索
+Im Katalog der DNB ansehen	View in the DNB catalogue	Voir dans le catalogue DNB	DNB の目録で見る
+Übersetzt aus	Translated from	Traduit de	原語
+Sachgruppe (DDC)	Subject group (DDC)	Classe (DDC)	分類（DDC）
+Auch erschienen als	Also published as	Également paru sous	他の刊行形態
+Es passen höchstens 4 Produkte in den Vergleich.	The comparison holds at most 4 products.	La comparaison accepte 4 produits au maximum.	比較できる商品は最大4件です。
+Zum Vergleich hinzugefügt.	Added to comparison.	Ajouté à la comparaison.	比較に追加しました。
+Zum Vergleich	Compare	Comparer	比較に追加
+Werte bezogen auf	Values per	Valeurs pour	基準量
+Vergleich leeren	Clear comparison	Vider la comparaison	比較をクリア
+Bitte 3 bis 80 Zeichen eingeben.	Please enter 3 to 80 characters.	Veuillez saisir de 3 à 80 caractères.	3〜80文字で入力してください。
+Quelle: Open Food Facts (Open Database License).	Source: Open Food Facts (Open Database License).	Source : Open Food Facts (Open Database License).	出典：Open Food Facts（Open Database License）。
+Nach Name oder Titel suchen	Search by name or title	Rechercher par nom ou titre	名前やタイトルで検索
+Gesucht wird	Searching for	Recherche de	検索対象
+Der Suchbegriff geht an unseren Server, der beim Anbieter sucht. Er wird nicht mit dir gespeichert.	The search term goes to our server, which searches at the provider. It is not stored with you.	Le terme recherché est envoyé à notre serveur, qui interroge le fournisseur. Il n’est pas enregistré avec toi.	検索語は当サーバーに送られ、サーバーが提供元を検索します。あなたと紐づけて保存されることはありません。
+Inhalt	Content	Contenu	内容
+Zucker	Sugars	Sucres	糖類
+Belletristik	Fiction	Fiction	小説・文芸
+Herstellungsort	Place of manufacture	Lieu de fabrication	製造地
+Verpackung	Packaging	Emballage	包装
+Recycling-Hinweis	Recycling note	Consigne de tri	リサイクル表示
+Inhaltsstoffe	Ingredients	Ingrédients	成分
+Einordnung	Classification	Classification	分類
+Zusatzstoffe	Additives	Additifs	添加物
+Portion	Serving	Portion	1食分
+Haltbarkeit	Shelf life	Conservation	使用期限
+Ausgabe	Edition	Édition	版
+Ort	Place	Lieu	出版地
+Reihe	Series	Collection	シリーズ
+Umfang	Extent	Volume	分量
+Mitwirkende	Contributors	Contributeurs	関係者
+Einfach ungesättigte Fettsäuren	Monounsaturated fat	Acides gras mono-insaturés	一価不飽和脂肪酸
+Mehrfach ungesättigte Fettsäuren	Polyunsaturated fat	Acides gras polyinsaturés	多価不飽和脂肪酸
+Omega-3-Fettsäuren	Omega-3 fat	Acides gras oméga-3	オメガ3脂肪酸
+Omega-6-Fettsäuren	Omega-6 fat	Acides gras oméga-6	オメガ6脂肪酸
+Omega-9-Fettsäuren	Omega-9 fat	Acides gras oméga-9	オメガ9脂肪酸
+Transfettsäuren	Trans fat	Acides gras trans	トランス脂肪酸
+Cholesterin	Cholesterol	Cholestérol	コレステロール
+Zugesetzter Zucker	Added sugars	Sucres ajoutés	添加糖類
+Saccharose	Sucrose	Saccharose	ショ糖
+Glukose	Glucose	Glucose	ブドウ糖
+Fruktose	Fructose	Fructose	果糖
+Laktose	Lactose	Lactose	乳糖
+Maltose	Maltose	Maltose	麦芽糖
+Maltodextrin	Maltodextrin	Maltodextrine	マルトデキストリン
+Stärke	Starch	Amidon	でんぷん
+Mehrwertige Alkohole	Polyols	Polyols	糖アルコール
+Erythrit	Erythritol	Érythritol	エリスリトール
+Lösliche Ballaststoffe	Soluble fibre	Fibres solubles	水溶性食物繊維
+Unlösliche Ballaststoffe	Insoluble fibre	Fibres insolubles	不溶性食物繊維
+Kasein	Casein	Caséine	カゼイン
+Molkenprotein	Whey protein	Protéines sériques	ホエイたんぱく質
+Zugesetztes Salz	Added salt	Sel ajouté	添加塩分
+Natrium	Sodium	Sodium	ナトリウム
+Alkohol	Alcohol	Alcool	アルコール
+Vitamin A	Vitamin A	Vitamine A	ビタミンA
+Beta-Carotin	Beta carotene	Bêta-carotène	β-カロテン
+Vitamin D	Vitamin D	Vitamine D	ビタミンD
+Vitamin E	Vitamin E	Vitamine E	ビタミンE
+Vitamin K	Vitamin K	Vitamine K	ビタミンK
+Vitamin C	Vitamin C	Vitamine C	ビタミンC
+Vitamin B1 (Thiamin)	Vitamin B1 (thiamin)	Vitamine B1 (thiamine)	ビタミンB1（チアミン）
+Vitamin B2 (Riboflavin)	Vitamin B2 (riboflavin)	Vitamine B2 (riboflavine)	ビタミンB2（リボフラビン）
+Vitamin B3 (Niacin)	Vitamin B3 (niacin)	Vitamine B3 (niacine)	ビタミンB3（ナイアシン）
+Pantothensäure (B5)	Pantothenic acid (B5)	Acide pantothénique (B5)	パントテン酸（B5）
+Vitamin B6	Vitamin B6	Vitamine B6	ビタミンB6
+Biotin	Biotin	Biotine	ビオチン
+Folsäure (B9)	Folic acid (B9)	Acide folique (B9)	葉酸（B9）
+Folat	Folate	Folates	フォレート
+Vitamin B12	Vitamin B12	Vitamine B12	ビタミンB12
+Kalium	Potassium	Potassium	カリウム
+Chlorid	Chloride	Chlorure	塩化物
+Calcium	Calcium	Calcium	カルシウム
+Phosphor	Phosphorus	Phosphore	リン
+Magnesium	Magnesium	Magnésium	マグネシウム
+Eisen	Iron	Fer	鉄
+Zink	Zinc	Zinc	亜鉛
+Kupfer	Copper	Cuivre	銅
+Mangan	Manganese	Manganèse	マンガン
+Fluorid	Fluoride	Fluorure	フッ化物
+Selen	Selenium	Sélénium	セレン
+Chrom	Chromium	Chrome	クロム
+Molybdän	Molybdenum	Molybdène	モリブデン
+Jod	Iodine	Iode	ヨウ素
+Hydrogencarbonat	Bicarbonate	Bicarbonate	炭酸水素塩
+Kieselsäure	Silica	Silice	シリカ
+Koffein	Caffeine	Caféine	カフェイン
+Taurin	Taurine	Taurine	タウリン
+Inositol	Inositol	Inositol	イノシトール
+Carnitin	Carnitine	Carnitine	カルニチン
+Kakao	Cocoa	Cacao	カカオ
+Obst, Gemüse, Nüsse	Fruit, vegetables, nuts	Fruits, légumes, noix	果物・野菜・ナッツ
+Obst, Gemüse, Hülsenfrüchte	Fruit, vegetables, legumes	Fruits, légumes, légumineuses	果物・野菜・豆類
+Gerade sind zu viele Anfragen unterwegs – bitte in einer Minute noch einmal.	Too many requests right now – please try again in a minute.	Trop de requêtes en ce moment – réessaie dans une minute.	現在リクエストが多すぎます。1分後にもう一度お試しください。
+Der Anbieter antwortet gerade nicht. Bitte später noch einmal versuchen.	The provider is not responding. Please try again later.	Le fournisseur ne répond pas. Réessaie plus tard.	提供元が応答していません。後でもう一度お試しください。
+Diese Nummer kann nicht nachgeschlagen werden.	This number cannot be looked up.	Ce numéro ne peut pas être recherché.	この番号は検索できません。
+Danach kann nicht gesucht werden.	This cannot be searched for.	Impossible de rechercher cela.	この内容は検索できません。
+Dafür fehlen Kategorie oder Nutri-Score – bitte erst nachschlagen.	Category or Nutri-Score is missing – please look it up first.	Catégorie ou Nutri-Score manquant – consulte d’abord l’article.	カテゴリーまたは Nutri-Score がありません。先に商品を照会してください。
+Bitte die Seite neu laden und noch einmal versuchen.	Please reload the page and try again.	Recharge la page et réessaie.	ページを再読み込みして、もう一度お試しください。
+Beutel	Bag	Sachet	袋
+Flasche	Bottle	Bouteille	ボトル
+Schachtel	Box	Boîte	箱
+Dose	Can	Canette	缶
+Verschluss	Cap	Bouchon	キャップ
+Flaschenverschluss	Bottle cap	Bouchon de bouteille	ボトルキャップ
+Kapsel	Capsule	Capsule	カプセル
+Behälter	Container	Récipient	容器
+Becher	Cup	Gobelet	カップ
+Folie	Film	Film	フィルム
+Glasgefäß	Jar	Bocal	瓶
+Etikett	Label	Étiquette	ラベル
+Deckel	Lid	Couvercle	ふた
+Standbeutel	Pouch	Sachet souple	パウチ
+Siegelfolie	Seal	Opercule	シール蓋
+Banderole	Sleeve	Manchon	帯
+Schale	Tray	Barquette	トレー
+Tube	Tube	Tube	チューブ
+Umhüllung	Wrapper	Enveloppe	包装紙
+Päckchen	Packet	Paquet	小包装
+Portionsbeutel	Sachet	Sachet individuel	個包装
+Trinkhalm	Straw	Paille	ストロー
+Korken	Cork	Bouchon en liège	コルク栓
+Löffel	Spoon	Cuillère	スプーン
+Trägerfolie	Backing film	Film de support	裏打ちフィルム
+Getränkekarton	Beverage carton	Brique alimentaire	飲料用紙パック
+Glas	Glass	Verre	ガラス
+Weißglas	Clear glass	Verre transparent	透明ガラス
+Grünglas	Green glass	Verre vert	緑色ガラス
+Braunglas	Brown glass	Verre brun	茶色ガラス
+Buntglas	Coloured glass	Verre coloré	色付きガラス
+Kunststoff	Plastic	Plastique	プラスチック
+PET	PET	PET	PET
+HDPE	HDPE	PEHD	HDPE
+LDPE	LDPE	PEBD	LDPE
+PP	PP	PP	PP
+Polystyrol	Polystyrene	Polystyrène	ポリスチレン
+Papier	Paper	Papier	紙
+Karton	Cardboard	Carton	厚紙
+Wellpappe	Corrugated cardboard	Carton ondulé	段ボール
+Vollpappe	Solid board	Carton plat	板紙
+Papier oder Karton	Paper or cardboard	Papier ou carton	紙または厚紙
+Metall	Metal	Métal	金属
+Aluminium	Aluminium	Aluminium	アルミ
+dünnes Aluminium	Thin aluminium	Aluminium fin	薄いアルミ
+Stahl	Steel	Acier	スチール
+Weißblech	Tinplate	Fer-blanc	ブリキ
+Holz	Wood	Bois	木
+Verbundmaterial	Composite material	Matériau composite	複合素材
+Kork	Cork	Liège	コルク
+recyceln	recycle	à recycler	リサイクル
+in den Altglascontainer	to the glass bank	au conteneur à verre	ガラス回収へ
+in die Wertstofftonne	to the recycling bin	au bac de tri	資源ごみへ
+in den Restmüll	to general waste	aux ordures ménagères	一般ごみへ
+wiederverwenden	reuse	réutiliser	再利用
+im Laden zurückgeben	return to the shop	à rapporter en magasin	店舗へ返却
+Pfand	Deposit	Consigne	デポジット
+kompostieren	compost	composter	堆肥化
+ins Altpapier	to paper recycling	au bac à papier	古紙回収へ
+Nichts Passendes gefunden.	Nothing suitable found.	Rien d’adapté trouvé.	該当する商品は見つかりませんでした。
