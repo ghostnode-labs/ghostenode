@@ -1657,7 +1657,7 @@ Hier siehst du die Backups der Webseite. Fragen zu Server-Backups bitte an die A
 Webseiten-Backup aktuell	Website backup is current	Sauvegarde du site à jour	サイトのバックアップは最新です
 ＋ Cloud-Ziel hinzufügen	＋ Add cloud destination	＋ Ajouter une destination cloud	＋ クラウド保存先を追加
 Name des Ziels	Destination name	Nom de la destination	保存先の名前
-Behalten (Anzahl)	Keep (count)	Conserver (nombre)	保持数
+Behalten (Tage)	Keep (days)	Conserver (jours)	保持日数
 Bandbreite (leer = unbegrenzt)	Bandwidth (empty = unlimited)	Bande passante (vide = illimitée)	帯域幅（空欄 = 無制限）
 Object Lock (Tage, 0 = aus)	Object Lock (days, 0 = off)	Object Lock (jours, 0 = désactivé)	オブジェクトロック（日数、0 = オフ）
 Endpoint (https)	Endpoint (https)	Point de terminaison (https)	エンドポイント（https）

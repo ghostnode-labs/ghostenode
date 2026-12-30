@@ -83,10 +83,20 @@ if [ -n "$GN_LETZT" ]; then
     GN_G=$(stat -c %s -- "$GN_LETZT" 2>/dev/null || echo 0); [[ "$GN_G" =~ ^[0-9]{1,15}$ ]] || GN_G=0
     [ $((GN_G * 2)) -le "$GN_BRAUCHT" ] || GN_BRAUCHT=$((GN_G * 2))
 fi
-GN_FREI=$(df -Pk "$D" 2>/dev/null | awk 'NR==2 {print $4}' || true)   # KiB als Text, gerechnet wird in bash (64 Bit)
-if [[ "$GN_FREI" =~ ^[0-9]{1,15}$ ]]; then GN_FREI=$((GN_FREI * 1024)); else GN_FREI=; fi
+GN_UPLOADER=/usr/local/sbin/ghostnode-cloud-upload
+gn_frei() {   # freie Bytes auf dem Backup-Datenträger, leer = nicht prüfbar
+    local k; k=$(df -Pk "$D" 2>/dev/null | awk 'NR==2 {print $4}' || true)   # KiB als Text, gerechnet wird in bash (64 Bit)
+    if [[ "$k" =~ ^[0-9]{1,15}$ ]]; then echo $((k * 1024)); fi
+}
+GN_FREI=$(gn_frei)
+if [ -n "$GN_FREI" ] && [ "$GN_FREI" -lt "$GN_BRAUCHT" ] && [ -x "$GN_UPLOADER" ]; then
+    # zu wenig Platz: unter der Sperre einmal hochladen und (bei „nur in der Cloud“) aufräumen, dann neu messen
+    echo "Wenig Platz – zuerst hochladen und aufräumen ($GN_UPLOADER) …" >&2
+    "$GN_UPLOADER" --auto 0 || echo "WARNUNG: Cloud-Kopie vor dem Backup fehlgeschlagen." >&2
+    GN_FREI=$(gn_frei)
+fi
 if [ -n "$GN_FREI" ] && [ "$GN_FREI" -lt "$GN_BRAUCHT" ]; then
-    echo "FEHLER: Zu wenig freier Platz für das Backup auf dem Datenträger von $D: frei $((GN_FREI / 1048576)) MB, nötig mindestens $((GN_BRAUCHT / 1048576)) MB (2 × letztes Archiv, mindestens 2 GB). Nichts gesichert, nichts verändert – Platz schaffen (alte Backups, Docker-Cache: docker builder prune -af) und neu starten." >&2
+    echo "FEHLER: Zu wenig freier Platz für das Backup auf dem Datenträger von $D: frei $((GN_FREI / 1048576)) MB, nötig mindestens $((GN_BRAUCHT / 1048576)) MB (2 × letztes Archiv, mindestens 2 GB). Nichts gesichert – Platz schaffen (ghostnode cloud jetzt, dann ghostnode backup aufraeumen; alte Backups; Docker-Cache: docker builder prune -af) und neu starten." >&2
     exit 5
 fi
 W=$(mktemp -d -p "$D" .arbeit.XXXXXX)
@@ -133,15 +143,25 @@ if [ -x /usr/local/bin/ghostnode ]; then
     # shellcheck disable=SC2046   # ohne ionice darf an der Stelle nichts stehen
     timeout -k 60 3600 nice -n 19 $(command -v ionice >/dev/null 2>&1 && echo ionice -c3) /usr/local/bin/ghostnode backup test --teile="$W" --name="ghostnode-$T.tar" --monatlich </dev/null 9>&- || echo "WARNUNG: Rückspiel-Test mit Hinweisen (ghostnode backup test status)" >&2
 fi
+# Unvollständig (Teil-Backup fehlgeschlagen oder unsicheren Hook ausgelassen) steht im Namen (-unvollstaendig): so erkennen es Aufräumen, Cloud-Ziel
+# und Besitzerin auch später, ohne Statusdatei. Namen ohne diesen Teil (auch alle älteren) gelten als vollständig.
+GN_TEIL=; if [ -n "$GN_HOOKFEHLER$GN_UNSICHER" ]; then GN_TEIL=-unvollstaendig; fi
+gn_vollstaendige() {   # Namen der vollständigen Archive, nach Datum im Namen sortiert
+    find "$D" -maxdepth 1 -type f -name 'ghostnode-*' -printf '%f\n' 2>/dev/null | { grep -E '^ghostnode-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}\.tar(\.age)?$' || true; } | LC_ALL=C sort
+}
+# Größe des letzten vollständigen Archivs (nur root): ein plötzlich viel kleineres darf die älteren nicht verdrängen
+GN_REF=/var/lib/ghostnode/backup-groesse.status; GN_REF_G=; GN_KLEIN=0
+if [ -e "$GN_REF" ] && gn_vertraut "$GN_REF" "Größe des letzten Backups – nicht verwendet"; then GN_REF_G=$(sed -n 's/^size=\([0-9]\{1,15\}\)$/\1/p' "$GN_REF" | head -n 1 || true); fi
+if [ -z "$GN_REF_G" ]; then GN_V=$(gn_vollstaendige | tail -n 1); [ -z "$GN_V" ] || GN_REF_G=$(stat -c %s -- "$D/$GN_V" 2>/dev/null || true); fi
 # 9.4: verschlüsselt an die öffentlichen age-Schlüssel in @BACKUP_RECIPIENTS@ (privater Schlüssel liegt nur offline bei der Besitzerin)
 GN_TMP=$(mktemp -p "$D" "ghostnode-$T.XXXXXX.tmp"); GN_TEILE=("$GN_TMP")   # eindeutiger Name; fürs Aufräumen, falls das Schreiben abbricht
 if [ -s "@BACKUP_RECIPIENTS@" ] && gn_vertraut "@BACKUP_RECIPIENTS@" "age-Empfänger – fremde Schlüssel könnten mitlesen, Backup bleibt lokal unverschlüsselt" && command -v age >/dev/null; then
-    GN_ZIEL="$D/ghostnode-$T.tar.age"
+    GN_ZIEL="$D/ghostnode-$T$GN_TEIL.tar.age"
     # „if !“ statt „&&“-Kette: set -e greift dort nicht – bei voller Platte darf kein „erfolgreiches“ Backup ohne Archiv entstehen
     if ! { tar -cf - -C "$W" . | age -R "@BACKUP_RECIPIENTS@" -o "$GN_TMP"; }; then echo "FEHLER: Archiv nicht verschlüsselt/geschrieben (Platte voll?) – kein neues Backup." >&2; exit 2; fi
 else
     echo "WARNUNG: Backup unverschlüsselt – öffentlichen age-Schlüssel in @BACKUP_RECIPIENTS@ eintragen (server/SECURITY.md)." >&2
-    GN_ZIEL="$D/ghostnode-$T.tar"
+    GN_ZIEL="$D/ghostnode-$T$GN_TEIL.tar"
     if ! tar -cf "$GN_TMP" -C "$W" .; then echo "FEHLER: Archiv nicht geschrieben (Platte voll?) – kein neues Backup." >&2; exit 2; fi
 fi
 if command -v sync >/dev/null && ! sync "$GN_TMP"; then echo "FEHLER: Archiv nicht auf die Platte geschrieben (Platte voll oder defekt?) – kein neues Backup." >&2; exit 2; fi   # erst melden, wenn es wirklich liegt
@@ -150,10 +170,21 @@ sync "$D" 2>/dev/null || true   # auch der neue Name übersteht einen Ausfall
 chmod 600 "$D"/ghostnode-* 2>/dev/null || true
 GN_TEILE=()
 rm -rf "$W"; W=
+if [ -z "$GN_TEIL" ]; then
+    GN_G=$(stat -c %s -- "$GN_ZIEL" 2>/dev/null || echo 0)
+    if [[ "$GN_REF_G" =~ ^[0-9]{1,15}$ ]] && [ $((GN_G * 2)) -lt "$GN_REF_G" ]; then
+        GN_KLEIN=1
+        echo "WARNUNG: Das neue Archiv ($GN_G Bytes) ist weniger als halb so groß wie das letzte vollständige ($GN_REF_G Bytes) – lokal wird nichts gelöscht. Prüfen: ghostnode backup pruefen. War das gewollt: ghostnode backup aufraeumen (mit „ja“)." >&2
+    elif [ -d "${GN_REF%/*}" ] || mkdir -p "${GN_REF%/*}"; then
+        { printf 'size=%s\nfile=%s\n' "$GN_G" "${GN_ZIEL##*/}" > "$GN_REF.tmp" && chmod 640 "$GN_REF.tmp" && mv -f "$GN_REF.tmp" "$GN_REF"; } || echo "WARNUNG: Größe des Backups nicht gemerkt ($GN_REF)." >&2
+    fi
+fi
 # Aufbewahrung aus @BACKUP_CONF@ („ghostnode backup einstellen“, 3–365 Tage, sonst 14) – BACKUP_KEEP_DAYS
 K=; if [ ! -e "@BACKUP_CONF@" ] || gn_vertraut "@BACKUP_CONF@" "Aufbewahrung – Vorgabe 14 Tage"; then K=$(sed -n "s/^BACKUP_KEEP_DAYS='\([0-9]*\)'$/\1/p" "@BACKUP_CONF@" 2>/dev/null | head -n 1 || true); fi
 [[ "$K" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$K" -ge 3 ] && [ "$K" -le 365 ] || K=14
-find "$D" \( -name 'ghostnode-*.tar' -o -name 'ghostnode-*.tar.age' \) -mtime +$K -delete
+# das letzte vollständige Archiv löscht die Tage-Grenze nie; bei auffällig kleinem neuen Archiv löscht sie gar nichts
+GN_V=$(gn_vollstaendige | tail -n 1)
+[ "$GN_KLEIN" = 1 ] || find "$D" \( -name 'ghostnode-*.tar' -o -name 'ghostnode-*.tar.age' \) ! -name "${GN_V:--}" -mtime +$K -delete
 # alte Klartext-Backups (vor der Verschlüsselung) laufen nach 14 Tagen ab – sofort löschen von Hand: find /var/backups/ghostnode -name 'ghostnode-*.tar' -delete
 # 3 = Backup gespeichert, nur die SQLite-Kopie der Webseiten-Datenbank fehlt (Aufrufer dürfen weitermachen)
 # 4 = Backup gespeichert, aber unvollständig: eine unsichere Datei wurde ausgelassen (S2) – Aufrufer vor Änderungen brechen ab, Cloud-Kopie läuft

@@ -19,9 +19,9 @@ RCLONE_SHA256_ARM64=ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1ea
 # feste Version RCLONE_VERSION oben, SHA-256 geprüft.
 #   Regel    Nur verschlüsselte Backups (ghostnode-*.tar.age, age an die öffentlichen Schlüssel der Besitzerin) verlassen den Server.
 #            Ist das neueste Backup unverschlüsselt, wird nichts hochgeladen. Gelöscht werden in der Cloud nur ghostnode-*.tar.age
-#            im Zielordner (die neuesten CLOUD_KEEP bleiben; mit CLOUD_LOCK_DAYS > 0 nie eine Datei, die jünger als Sperrtage + 1 ist
+#            im Zielordner (es bleibt je Tag das letzte vollständige für die neuesten CLOUD_KEEP Tage, immer die 3 neuesten; mit CLOUD_LOCK_DAYS > 0 nie eine Datei, die jünger als Sperrtage + 1 ist
 #            oder deren Alter unbekannt ist) – nie etwas anderes.
-#   Ziele    je Ziel eine Datei /etc/ghostnode/cloud.d/<name>.conf (ohne Geheimnisse: rclone-Zugang, Typ, Ordner, Anzahl,
+#   Ziele    je Ziel eine Datei /etc/ghostnode/cloud.d/<name>.conf (ohne Geheimnisse: rclone-Zugang, Typ, Ordner, Tage,
 #            Bandbreite, Object-Lock-Tage) und ein Ergebnis /var/lib/ghostnode/cloud.d/<name>.status. Jedes Ziel läuft in einer
 #            eigenen Subshell – ein Fehler bei einem Ziel hält die anderen nicht auf; Gesamtcode = höchster Code der Ziele.
 #            Bis 9.5 gab es nur /etc/ghostnode/cloud.conf: sie wird beim ersten Aufruf zu Ziel „1“ (Ergebnis kopiert,
@@ -41,6 +41,8 @@ CLOUD_RECIPIENTS=${BACKUP_RECIPIENTS:-$CONF_DIR/backup-recipients.txt}
 CLOUD_BACKUP_LOCK=/run/ghostnode-backup.lock   # Sperre von ghostnode-backup („backup aufraeumen“ läuft nie während eines Backups)
 CLOUD_LIST_TIMEOUT=300                     # Sekunden für Abfragen und Löschen in einem Ziel (beim lokalen Aufräumen danach: nichts löschen)
 CLOUD_UPLOAD_TIMEOUT=                      # Sekunden je Ziel für das Hochladen; leer = 1 Stunde + 1 s je MiB (bei Bandbreite darunter entsprechend länger)
+CLOUD_PROMPT_TIMEOUT=300                   # Sekunden für die Rückfrage von „backup aufraeumen“ (hält solange die Backup-Sperre)
+CLOUD_TOTAL_TIMEOUT=12600                  # Sekunden für das Hochladen in ALLE Ziele zusammen (3,5 h; der Agent bricht ein Backup nach 5 h ab)
 CLOUD_MAX_AGE=172800                       # „check“ warnt, wenn die letzte erfolgreiche Cloud-Kopie älter ist (2 Tage)
 CLOUD_CONF_VARS=(CLOUD_ENABLED CLOUD_REMOTE CLOUD_TYPE CLOUD_DIR CLOUD_KEEP CLOUD_BWLIMIT CLOUD_LOCK_DAYS CLOUD_HOST CLOUD_USER CLOUD_PORT)   # HOST/USER/PORT nur zur Anzeige (ohne Geheimnisse)
 CLOUD_KEYS_D=$CONF_DIR/cloud-keys            # „cloud neu --typ=sftp“: je Ziel ein eigener ed25519-Schlüssel (0700/0600, nur root)
@@ -99,7 +101,7 @@ cloud_valid() {   # Einstellungen prüfen → 0 gültig, sonst Grund auf stderr
     [[ "$CLOUD_REMOTE" =~ ^[A-Za-z0-9_][A-Za-z0-9_.+@-]{0,63}$ ]] || { cloud_err "rclone-Zugang ungültig: „${CLOUD_REMOTE}“ (Buchstaben, Ziffern, _ . + @ -)"; return 1; }
     [[ "$CLOUD_DIR" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}$ ]] && [[ "/$CLOUD_DIR/" != *"/../"* && "/$CLOUD_DIR/" != *"/./"* && "$CLOUD_DIR" != */ && "$CLOUD_DIR" != *//* ]] \
         || { cloud_err "Ordner ungültig: „${CLOUD_DIR}“ (z. B. ghostnode-backups oder bucket/ordner)"; return 1; }
-    [[ "$CLOUD_KEEP" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$CLOUD_KEEP" -le 365 ] || { cloud_err "Anzahl ungültig: „${CLOUD_KEEP}“ (1–365)"; return 1; }
+    [[ "$CLOUD_KEEP" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$CLOUD_KEEP" -le 365 ] || { cloud_err "Tage ungültig: „${CLOUD_KEEP}“ (1–365)"; return 1; }
     [ -z "$CLOUD_BWLIMIT" ] || [[ "$CLOUD_BWLIMIT" =~ ^[0-9]{1,6}(\.[0-9]{1,3})?[KMG]?(:[0-9]{1,6}(\.[0-9]{1,3})?[KMG]?)?$ ]] \
         || { cloud_err "Bandbreite ungültig: „${CLOUD_BWLIMIT}“ (z. B. 10M = 10 MiB/s, 4M:20M = hoch:runter; leer = unbegrenzt)"; return 1; }
     [[ "$CLOUD_LOCK_DAYS" =~ ^(0|[1-9][0-9]{0,3})$ ]] && [ "$CLOUD_LOCK_DAYS" -le 3650 ] || { cloud_err "Object-Lock-Tage ungültig: „${CLOUD_LOCK_DAYS}“ (0 = aus, sonst 1–3650)"; return 1; }
@@ -120,8 +122,9 @@ CLOUD_RC_PAR=(--transfers 4 --checkers 4)
 cloud_rc() { "$CLOUD_BIN" --config "$CLOUD_RCLONE_CONF" "$@"; }
 cloud_target() { printf '%s:%s' "$CLOUD_REMOTE" "$CLOUD_DIR"; }
 # Zeitgrenze (Vorfall 29./30.12.2026: der Upload ins zweite Ziel wurde nie fertig) – nie hält ein hängendes rclone die Backup-Sperre ewig.
-# --foreground: Strg+C im Terminal erreicht rclone weiter. Rückgabe 124/137 = Zeit abgelaufen.
-cloud_rc_zeit() { local s=$1; shift; timeout --foreground -k 30 "$s" "$CLOUD_BIN" --config "$CLOUD_RCLONE_CONF" "$@"; }
+# Rückgabe 124/137 = Zeit abgelaufen.
+# Im Terminal --foreground (Strg+C erreicht rclone), sonst eigene Prozessgruppe – dann enden mit der Zeit auch alle Kinder.
+cloud_rc_zeit() { local s=$1 fg=(); shift; if [ -t 0 ]; then fg=(--foreground); fi; timeout ${fg[@]+"${fg[@]}"} -k 30 "$s" "$CLOUD_BIN" --config "$CLOUD_RCLONE_CONF" "$@"; }
 cloud_upload_limit() {   # cloud_upload_limit BYTES → Sekunden; großzügig: 1 h + Größe bei 1 MiB/s bzw. der halben eingestellten Bandbreite
     local rate=1024 half   # KiB/s
     if [ -n "${CLOUD_UPLOAD_TIMEOUT:-}" ]; then echo "$CLOUD_UPLOAD_TIMEOUT"; return 0; fi
@@ -135,9 +138,22 @@ cloud_upload_limit() {   # cloud_upload_limit BYTES → Sekunden; großzügig: 1
     echo $((3600 + $1 / 1024 / rate))
 }
 cloud_is_backup() { [[ "$1" == ghostnode-*.tar.age && "$1" != */* ]]; }   # nur solche Dateien zeigt/löscht die Cloud-Kopie
-cloud_newest() {   # neuestes lokales Backup (verschlüsselt oder nicht) → Pfad
-    { find "$CLOUD_BACKUP_DIR" -maxdepth 1 -type f \( -name 'ghostnode-*.tar.age' -o -name 'ghostnode-*.tar' \) -printf '%T@ %p\n' 2>/dev/null || true; } \
-        | sort -k1,1n -k2 | tail -n 1 | cut -d' ' -f2-
+cloud_backups_nach_zeit() {   # „Änderungszeit Pfad“ aller lokalen Backups, ältestes zuerst
+    { find "$CLOUD_BACKUP_DIR" -maxdepth 1 -type f \( -name 'ghostnode-*.tar.age' -o -name 'ghostnode-*.tar' \) -printf '%T@ %p\n' 2>/dev/null || true; } | sort -k1,1n -k2
+}
+cloud_newest() {   # neuestes lokales Backup (verschlüsselt oder nicht) → Pfad. Zeiten in der Zukunft zählen nur, wenn es sonst keines gibt.
+    local list ok max
+    max=$(($(date +%s) + 300)); list=$(cloud_backups_nach_zeit)
+    ok=$(awk -v m="$max" '($1 + 0) <= m' <<<"$list")
+    { [ -n "$ok" ] && printf '%s\n' "$ok" || printf '%s\n' "$list"; } | tail -n 1 | cut -d' ' -f2-
+}
+cloud_future() {   # Namen mit Änderungszeit in der Zukunft (Uhr falsch?)
+    local max; max=$(($(date +%s) + 300))
+    cloud_backups_nach_zeit | awk -v m="$max" '($1 + 0) > m { sub(/^[^ ]+ /, ""); sub(/.*\//, ""); print }'
+}
+cloud_future_warn() {
+    local f; f=$(cloud_future | tr '\n' ' ')
+    [ -z "$f" ] || cloud_err "WARNUNG: Änderungszeit in der Zukunft (Uhr prüfen), gilt nicht als neuestes: ${f% }"
 }
 cloud_is_age() {   # beginnt die Datei mit einem age-Kopf? (zweite Sperre neben der Endung)
     local h; h=$(head -c 34 "$1" 2>/dev/null | tr -d '\000' || true)
@@ -197,17 +213,36 @@ cloud_ready() {   # aktuelles Ziel eingerichtet + rclone + Zugang da? (für test
     [ -s "$CLOUD_RCLONE_CONF" ] || { cloud_err "Zugang fehlt ($CLOUD_RCLONE_CONF) – ghostnode cloud einrichten"; return 1; }
     return 0
 }
-cloud_prune() {   # nur ghostnode-*.tar.age im Zielordner; die neuesten CLOUD_KEEP bleiben → CLOUD_COUNT, CLOUD_DELETED, CLOUD_TOTAL, CLOUD_LOCKED
+cloud_is_partial() { [[ "$1" == *-unvollstaendig.tar* ]]; }
+cloud_prune() {   # nur ghostnode-*.tar.age im Zielordner → CLOUD_COUNT, CLOUD_DELETED, CLOUD_TOTAL, CLOUD_LOCKED
+    # CLOUD_KEEP = TAGE: je Kalendertag (Datum im Namen) bleibt das letzte vollständige Archiv, für die neuesten CLOUD_KEEP Tage mit
+    # vollständigem Archiv; dazu immer die 3 neuesten. Innerhalb der neuesten CLOUD_KEEP Tage bleibt für einen Tag ohne vollständiges das
+    # letzte unvollständige. Namen ohne Datum (von Hand abgelegt) werden nie gelöscht.
     # S3 Object Lock (CLOUD_LOCK_DAYS > 0): nie löschen, was jünger als Sperrtage + 1 ist oder dessen Alter unbekannt ist
-    local list t s p ts n=0 del=0 tot=0 tgt now lock; tgt=$(cloud_target); now=$(date +%s)
+    local list t s p d ts n=0 del=0 tot=0 tgt now lock full=0 alle=0 neu=0 keep
+    local -A voll=() tag=() teil=()
+    tgt=$(cloud_target); now=$(date +%s)
     lock=${CLOUD_LOCK_DAYS:-0}; [[ "$lock" =~ ^[0-9]{1,4}$ ]] || lock=0
     CLOUD_COUNT=; CLOUD_DELETED=0; CLOUD_TOTAL=; CLOUD_LOCKED=0
     list=$(cloud_rc_zeit "$CLOUD_LIST_TIMEOUT" lsf --files-only --format tsp --separator '|' "$tgt" 2>&1) || { CLOUD_ERR=$(printf '%s\n' "$list" | tail -n 2 | cloud_mask || true); return 1; }
+    list=$(printf '%s\n' "$list" | LC_ALL=C sort -t'|' -k3,3r)   # nach Name = Datum, neueste zuerst
+    while IFS='|' read -r t s p; do   # erster Durchgang: welche Tage haben ein vollständiges Archiv
+        cloud_is_backup "$p" && [[ "$p" =~ ^ghostnode-([0-9]{4}-[0-9]{2}-[0-9]{2})_[0-9]{4} ]] || continue
+        cloud_is_partial "$p" || voll[${BASH_REMATCH[1]}]=1
+    done <<<"$list"
     while IFS='|' read -r t s p; do
         cloud_is_backup "$p" || continue
         [[ "$s" =~ ^[0-9]{1,15}$ ]] || s=0
-        n=$((n + 1))
-        if [ "$n" -le "$CLOUD_KEEP" ]; then tot=$((tot + s)); continue; fi
+        n=$((n + 1)); keep=0
+        if ! [[ "$p" =~ ^ghostnode-([0-9]{4}-[0-9]{2}-[0-9]{2})_[0-9]{4}(-unvollstaendig)?\.tar\.age$ ]]; then tot=$((tot + s)); continue; fi
+        d=${BASH_REMATCH[1]}
+        neu=$((neu + 1)); [ "$neu" -gt 3 ] || keep=1
+        if [ -z "${tag[$d]:-}" ]; then tag[$d]=1; alle=$((alle + 1)); teil[$d]=$alle; fi
+        if ! cloud_is_partial "$p"; then
+            if [ "${voll[$d]:-}" = 1 ]; then voll[$d]=2; full=$((full + 1)); [ "$full" -gt "$CLOUD_KEEP" ] || keep=1; fi
+        elif [ -z "${voll[$d]:-}" ] && [ "${teil[$d]}" -le "$CLOUD_KEEP" ]; then voll[$d]=3; keep=1
+        fi
+        if [ "$keep" = 1 ]; then tot=$((tot + s)); continue; fi
         if [ "$lock" -gt 0 ]; then
             ts=; [ -n "$t" ] && ts=$(date -d "$t" +%s 2>/dev/null || true)
             if ! [[ "$ts" =~ ^[0-9]{1,12}$ ]] || [ $((now - ts)) -le $(( (lock + 1) * 86400 )) ]; then
@@ -215,7 +250,7 @@ cloud_prune() {   # nur ghostnode-*.tar.age im Zielordner; die neuesten CLOUD_KE
             fi
         fi
         if cloud_rc_zeit "$CLOUD_LIST_TIMEOUT" deletefile "$tgt/$p" >/dev/null 2>&1; then del=$((del + 1)); else cloud_err "Altes Backup in der Cloud ließ sich nicht löschen: $p"; tot=$((tot + s)); fi
-    done < <(printf '%s\n' "$list" | sort -t'|' -k1,1r -k3,3r)
+    done <<<"$list"
     CLOUD_COUNT=$((n - del)); CLOUD_DELETED=$del; CLOUD_TOTAL=$tot
     return 0
 }
@@ -237,7 +272,17 @@ cloud_upload() {   # neuestes verschlüsseltes Backup ins aktuelle Ziel → 0 ok
     size=$(stat -c %s "$f")
     [ -n "$CLOUD_BWLIMIT" ] && bw=(--bwlimit "$CLOUD_BWLIMIT")
     # --immutable: eine schon vorhandene Datei gleichen Namens wird nie überschrieben (gleich = übersprungen, anders = Fehler)
+    cloud_future_warn
     limit=$(cloud_upload_limit "$size")
+    if [ -n "${CLOUD_DEADLINE:-}" ]; then   # Gesamtgrenze für alle Ziele zusammen
+        urc=$((CLOUD_DEADLINE - $(date +%s)))
+        if [ "$urc" -lt 1 ]; then
+            cloud_err "Zeitüberschreitung: Gesamtgrenze für alle Ziele erreicht – „$CLOUD_NAME“ nicht hochgeladen."
+            cloud_status_write 1 "$name" "$size" "" "Zeitüberschreitung: Gesamtgrenze für alle Ziele erreicht, nicht hochgeladen"; return 1
+        fi
+        [ "$limit" -le "$urc" ] || limit=$urc
+        urc=0
+    fi
     out=$(cloud_rc_zeit "$limit" copyto "$f" "$tgt/$name" "${CLOUD_RC_PAR[@]}" --immutable --retries 3 --low-level-retries 10 --stats 0 ${bw[@]+"${bw[@]}"} 2>&1) || urc=$?
     if [ "$urc" = 124 ] || [ "$urc" = 137 ]; then
         cloud_err "Zeitüberschreitung: $name → $tgt nach $((limit / 60)) Minuten abgebrochen."
@@ -300,37 +345,64 @@ cloud_local_on() {   # Einstellung an? Nur aus einer backup.conf, die niemand au
     [ "$BACKUP_LOCAL_NEWEST" = 1 ]
 }
 cloud_local_name() { [[ "$1" =~ ^ghostnode-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}\.tar\.age$ ]]; }   # genau die Namen von ghostnode-backup
-cloud_local_older() {   # ältere verschlüsselte Archive (Namen): echte Dateien, ohne das neueste nach Änderungszeit und ohne das nach Datum im Namen
-    local n newest last= list=()
+cloud_local_older() {   # ältere verschlüsselte Archive (Namen): echte Dateien, ohne das neueste nach Änderungszeit, nach Datum im Namen und das neueste vollständige
+    local n newest last= voll= list=()
     newest=$(cloud_newest); newest=${newest##*/}
     while IFS= read -r n; do
         cloud_local_name "$n" || continue
-        list+=("$n"); last=$n
+        list+=("$n"); last=$n; cloud_is_partial "$n" || voll=$n
     done < <(find "$CLOUD_BACKUP_DIR" -maxdepth 1 -type f -name 'ghostnode-*.tar.age' -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
     for n in ${list[@]+"${list[@]}"}; do
-        if [ "$n" != "$newest" ] && [ "$n" != "$last" ]; then printf '%s\n' "$n"; fi
+        if [ "$n" != "$newest" ] && [ "$n" != "$last" ] && [ "$n" != "$voll" ]; then printf '%s\n' "$n"; fi
     done
     return 0
+}
+cloud_size_ref() {   # Größe des letzten vollständigen Archivs aus der Statusdatei; ohne sie: das vorige vollständige Archiv → Bytes oder leer
+    local v= n newest voll=
+    if [ -e "$BACKUP_SIZE_STATE" ] && cloud_path_ok "$BACKUP_SIZE_STATE"; then v=$(sed -n 's/^size=\([0-9]\{1,15\}\)$/\1/p' "$BACKUP_SIZE_STATE" | head -n 1 || true); fi
+    if [ -z "$v" ]; then
+        newest=$(cloud_newest); newest=${newest##*/}
+        while IFS= read -r n; do
+            cloud_local_name "$n" && ! cloud_is_partial "$n" && [ "$n" != "$newest" ] && voll=$n
+        done < <(find "$CLOUD_BACKUP_DIR" -maxdepth 1 -type f -name 'ghostnode-*.tar.age' -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
+        [ -z "$voll" ] || v=$(stat -c %s -- "$CLOUD_BACKUP_DIR/$voll" 2>/dev/null || true)
+    fi
+    printf '%s' "$v"
+}
+cloud_shrunk() {   # cloud_shrunk BYTES → 0 = weniger als halb so groß wie das letzte vollständige (CLP_REF = dessen Größe)
+    CLP_REF=$(cloud_size_ref)
+    [[ "$CLP_REF" =~ ^[0-9]{1,15}$ ]] && [ $(($1 * 2)) -lt "$CLP_REF" ]
+}
+cloud_size_accept() {   # gewollte Verkleinerung bestätigt: neue Vergleichsgröße merken
+    local f size; f=$(cloud_newest); size=$(stat -c %s -- "$f" 2>/dev/null) || return 0
+    ! cloud_is_partial "${f##*/}" || return 1   # ein unvollständiges Archiv ist nie die Vergleichsgröße
+    mkdir -p "$(dirname "$BACKUP_SIZE_STATE")" && printf 'size=%s\nfile=%s\n' "$size" "${f##*/}" > "$BACKUP_SIZE_STATE.tmp" && chmod 640 "$BACKUP_SIZE_STATE.tmp" && mv -f "$BACKUP_SIZE_STATE.tmp" "$BACKUP_SIZE_STATE"
 }
 cloud_listing() {   # aktuelles Ziel frisch abfragen → Zeilen „Größe|Name“; Fehler oder Zeitüberschreitung → Rückgabe ≠ 0
     cloud_ready || return 1
     cloud_rc_zeit "$CLOUD_LIST_TIMEOUT" lsf --files-only --format sp --separator '|' "$(cloud_target)" 2>/dev/null
 }
-cloud_local_plan() {   # → CLP_DEL (nachgewiesen, „Größe|Name“), CLP_STAY (bleiben, Namen), CLP_WHY; Rückgabe 1 = Fehler, nichts löschen
-    CLP_DEL=(); CLP_STAY=(); CLP_WHY=
-    local dir=$CLOUD_BACKUP_DIR f nn ns n s t out seen=0 cand=() names=()
+cloud_local_plan() {   # cloud_local_plan [hand] → CLP_DEL (nachgewiesen, „Größe|Name“), CLP_STAY (bleiben), CLP_WHY, CLP_WARN; 1 = Fehler, nichts löschen
+    CLP_DEL=(); CLP_STAY=(); CLP_WHY=; CLP_WARN=(); CLP_SHRUNK=0; CLP_REF=
+    local dir=$CLOUD_BACKUP_DIR f nn ns n s t out seen=0 asked=0 cand=() names=()
     local -A proven=()
     { [ -d "$dir" ] && [ ! -L "$dir" ] && cloud_path_ok "$dir"; } || { CLP_WHY="Ordner $dir ist nicht sicher (Link, fremder Besitzer oder für andere beschreibbar)"; return 1; }
+    f=$(cloud_newest); nn=${f##*/}
+    if [ -f "$f" ] && ns=$(stat -c %s -- "$f") && cloud_shrunk "$ns"; then CLP_SHRUNK=1; fi
     mapfile -t cand < <(cloud_local_older)
+    if [ "$CLP_SHRUNK" = 1 ] && [ "${1:-}" != hand ]; then
+        CLP_STAY=(${cand[@]+"${cand[@]}"}); CLP_WHY="das neueste Archiv ($nn, $(cloud_size "$ns")) ist weniger als halb so groß wie das letzte vollständige ($(cloud_size "$CLP_REF")) – war das gewollt: ghostnode backup aufraeumen (mit „ja“)"; return 0
+    fi
     [ "${#cand[@]}" -gt 0 ] || return 0
     CLP_STAY=("${cand[@]}")
-    f=$(cloud_newest); nn=${f##*/}
     { [[ "$nn" == *.tar.age ]] && [ -f "$f" ] && [ ! -L "$f" ] && cloud_is_age "$f"; } || { CLP_WHY="das neueste Archiv ($nn) ist nicht verschlüsselt und liegt darum in keinem Ziel"; return 0; }
     ns=$(stat -c %s -- "$f") || { CLP_WHY="das neueste Archiv ($nn) ist nicht lesbar"; return 1; }
     mapfile -t names < <(cloud_enabled_names)
     [ "${#names[@]}" -gt 0 ] && [ -n "${names[0]}" ] || { CLP_WHY="kein Cloud-Ziel eingeschaltet"; return 0; }
     for t in "${names[@]}"; do
-        out=$(cloud_use "$t" && cloud_listing) || { CLP_WHY="Abfrage von Ziel „$t“ fehlgeschlagen oder Zeitüberschreitung"; return 1; }
+        # ein gestörtes Ziel zählt als „kein Nachweis“; der Nachweis muss in einem Ziel vollständig sein (altes UND neuestes)
+        out=$(cloud_use "$t" && cloud_listing) || { CLP_WARN+=("Abfrage von Ziel „$t“ fehlgeschlagen oder Zeitüberschreitung – dort gilt nichts als nachgewiesen"); continue; }
+        asked=$((asked + 1))
         grep -qxF -- "$ns|$nn" <<<"$out" || continue
         seen=1
         for n in "${cand[@]}"; do
@@ -338,6 +410,7 @@ cloud_local_plan() {   # → CLP_DEL (nachgewiesen, „Größe|Name“), CLP_STA
             if grep -qxF -- "$s|$n" <<<"$out"; then proven[$n]=$s; fi
         done
     done
+    [ "$asked" -gt 0 ] || { CLP_WHY="kein Ziel ließ sich abfragen"; return 1; }
     [ "$seen" = 1 ] || { CLP_WHY="das neueste Archiv ($nn) ist in keinem Ziel mit gleicher Größe nachgewiesen"; return 0; }
     CLP_STAY=()
     for n in "${cand[@]}"; do
@@ -359,31 +432,42 @@ cloud_local_delete() {   # CLP_DEL löschen – unmittelbar davor noch einmal: e
 cloud_local_auto() {   # am Ende des Backup-Laufs (nach dem Upload, unter dessen Sperre); ändert nie den Rückgabecode
     cloud_local_on || return 0
     case "${1:-}" in 0|3) ;; *) cloud_say "Lokales Aufräumen übersprungen: Backup unvollständig (Code ${1:-?}) – ältere Archive bleiben."; return 0 ;; esac
-    if ! cloud_local_plan; then cloud_err "WARNUNG: ältere Archive bleiben lokal, nichts gelöscht: $CLP_WHY"; return 0; fi
+    local w rc=0
+    cloud_future_warn
+    cloud_local_plan || rc=$?
+    for w in ${CLP_WARN[@]+"${CLP_WARN[@]}"}; do cloud_err "WARNUNG: $w"; done
+    if [ "$rc" != 0 ]; then cloud_err "WARNUNG: ältere Archive bleiben lokal, nichts gelöscht: $CLP_WHY"; return 0; fi
     [ -z "$CLP_WHY" ] || cloud_err "WARNUNG: ältere Archive bleiben lokal: $CLP_WHY"
     cloud_local_delete
     [ "${#CLP_STAY[@]}" = 0 ] || cloud_say "${#CLP_STAY[@]} ältere Archive bleiben lokal (Kopie nicht nachgewiesen) – Liste: ghostnode backup aufraeumen"
     return 0
 }
 cloud_local_manual() {   # ghostnode backup aufraeumen [--ja] – Liste und Platz zeigen, dann nach „ja“ löschen
-    local ja=0 a ans= fd= e n sum=0
+    local ja=0 a ans= fd= e n w rc=0 sum=0
     for a in "${ARGS[@]:1}"; do case "$a" in --ja) ja=1 ;; --yes|-y) ;; *) die "Aufruf: ghostnode backup aufraeumen [--ja]" ;; esac; done
     exec {fd}>"$CLOUD_BACKUP_LOCK" || die "Sperre $CLOUD_BACKUP_LOCK nicht nutzbar – nichts gelöscht."
     flock -n "$fd" || die "Gerade läuft ein Backup (Sperre $CLOUD_BACKUP_LOCK) – nichts gelöscht, danach erneut."
     echo "Lokale Archive aufräumen ($CLOUD_BACKUP_DIR) – das neueste bleibt immer"
-    cloud_local_plan || die "$CLP_WHY – nichts gelöscht."
+    cloud_future_warn
+    cloud_local_plan hand || rc=$?
+    for w in ${CLP_WARN[@]+"${CLP_WARN[@]}"}; do cloud_err "WARNUNG: $w"; done
+    [ "$rc" = 0 ] || die "$CLP_WHY – nichts gelöscht."
     [ -z "$CLP_WHY" ] || cloud_err "$CLP_WHY"
+    if [ "$CLP_SHRUNK" = 1 ]; then
+        cloud_err "ACHTUNG: Das neueste Archiv ist weniger als halb so groß wie das letzte vollständige ($(cloud_size "$CLP_REF")). Nur mit „ja“, wenn die Verkleinerung gewollt ist – sonst zuerst: ghostnode backup pruefen"
+    fi
     for n in ${CLP_STAY[@]+"${CLP_STAY[@]}"}; do cloud_say "bleibt (keine Kopie mit gleicher Größe nachgewiesen): $n · $(cloud_size "$(stat -c %s -- "$CLOUD_BACKUP_DIR/$n" 2>/dev/null)")"; done
     [ "${#CLP_STAY[@]}" = 0 ] || cloud_say "  Diese löscht erst die normale Tage-Grenze nach einem erfolgreichen Backup."
-    if [ "${#CLP_DEL[@]}" = 0 ]; then cloud_say "Nichts zu löschen."; exec {fd}>&-; return 0; fi
-    for e in "${CLP_DEL[@]}"; do sum=$((sum + ${e%%|*})); cloud_say "löschbar (Kopie nachgewiesen): ${e#*|} · $(cloud_size "${e%%|*}")"; done
+    if [ "${#CLP_DEL[@]}" = 0 ] && [ "$CLP_SHRUNK" != 1 ]; then cloud_say "Nichts zu löschen."; exec {fd}>&-; return 0; fi
+    for e in ${CLP_DEL[@]+"${CLP_DEL[@]}"}; do sum=$((sum + ${e%%|*})); cloud_say "löschbar (Kopie nachgewiesen): ${e#*|} · $(cloud_size "${e%%|*}")"; done
     cloud_say "Zusammen: ${#CLP_DEL[@]} Archive, $(cloud_size "$sum") werden frei."
     if [ "$ja" != 1 ]; then
         [ -t 0 ] || die "Ohne Terminal nur mit --ja – nichts gelöscht."
-        read -r -p "  Diese Archive lokal löschen? Zum Bestätigen „ja“ eingeben: " ans || ans=
+        read -r -t "$CLOUD_PROMPT_TIMEOUT" -p "  Weiter? (Löschbares löschen bzw. neue Größe übernehmen) Zum Bestätigen „ja“ eingeben: " ans || ans=   # die Backup-Sperre wartet nicht ewig
         if [ "$ans" != ja ]; then cloud_say "Abgebrochen – nichts gelöscht."; exec {fd}>&-; return 0; fi
     fi
     cloud_local_delete
+    if [ "$CLP_SHRUNK" = 1 ]; then cloud_size_accept && cloud_say "Neue Vergleichsgröße gemerkt – das tägliche Aufräumen läuft wieder."; fi
     exec {fd}>&-
     return 0
 }
@@ -394,7 +478,8 @@ cloud_auto_one() {   # nach einem gelungenen Ziel gleich aufräumen: hängt oder
 }
 cloud_auto() {   # vom täglichen Backup: nur nach Erfolg (0, 3 = nur die SQLite-Kopie der Webseite fehlte, 4 = unsichere Datei ausgelassen), alle eingeschalteten Ziele
     case "${1:-}" in 0|3|4) ;; *) cloud_say "Cloud-Kopie übersprungen (Backup-Code ${1:-?})."; return 0 ;; esac
-    local rc=0 CLOUD_AUTO_CODE=${1:-}
+    local rc=0 CLOUD_AUTO_CODE=${1:-} CLOUD_DEADLINE
+    CLOUD_DEADLINE=$(($(date +%s) + CLOUD_TOTAL_TIMEOUT))
     if [ -n "$(cloud_enabled_names)" ]; then cloud_each cloud_auto_one || rc=$?; fi
     cloud_local_auto "${1:-}"   # „Archive nur in der Cloud“: erst nach dem Hochladen
     return "$rc"
@@ -406,7 +491,7 @@ cloud_uploader_script() {   # eigenständiges Script für das tägliche Backup �
     echo '# Aufruf: ghostnode-cloud-upload [--auto CODE | --ziel NAME]   (von Hand besser: ghostnode cloud jetzt [NAME])'
     echo 'set -uo pipefail'
     echo 'umask 077'
-    for v in CLOUD_OLD_CONF CLOUD_OLD_STATUS CLOUD_CONF_D CLOUD_STATUS_D CLOUD_RCLONE_CONF CLOUD_BACKUP_DIR CLOUD_BIN CLOUD_RECIPIENTS CLOUD_LIST_TIMEOUT CLOUD_UPLOAD_TIMEOUT BACKUP_CONF; do printf '%s=%q\n' "$v" "${!v}"; done
+    for v in CLOUD_OLD_CONF CLOUD_OLD_STATUS CLOUD_CONF_D CLOUD_STATUS_D CLOUD_RCLONE_CONF CLOUD_BACKUP_DIR CLOUD_BIN CLOUD_RECIPIENTS CLOUD_LIST_TIMEOUT CLOUD_UPLOAD_TIMEOUT CLOUD_TOTAL_TIMEOUT BACKUP_CONF BACKUP_SIZE_STATE; do printf '%s=%q\n' "$v" "${!v}"; done
     echo 'CLOUD_NAME=; CLOUD_CONF=; CLOUD_STATUS=; CLOUD_CLIENT='
     declare -p CLOUD_CONF_VARS CLOUD_RC_PAR
     echo 'die() { echo "  ✖ $*" >&2; exit 1; }'
@@ -414,7 +499,7 @@ cloud_uploader_script() {   # eigenständiges Script für das tägliche Backup �
         cloud_valid cloud_host_ok cloud_port_ok cloud_endpoint_ok cloud_user_ok cloud_rc cloud_rc_zeit cloud_upload_limit cloud_target cloud_is_backup cloud_newest cloud_is_age cloud_remote_info cloud_client_hint cloud_last \
         cloud_status_write cloud_ready cloud_prune cloud_upload cloud_each cloud_auto_one cloud_auto \
         bk_days_ok bk_time_ok bk_conf_load cloud_size cloud_path_ok cloud_local_on cloud_local_name cloud_local_older cloud_listing cloud_local_plan \
-        cloud_local_delete cloud_local_auto
+        cloud_local_delete cloud_local_auto cloud_backups_nach_zeit cloud_future cloud_future_warn cloud_is_partial cloud_size_ref cloud_shrunk
     echo 'case "${1:-}" in --auto) cloud_auto "${2:-}" ;; --ziel) cloud_each cloud_upload "${2:-}" ;; *) cloud_each cloud_upload ;; esac'
 }
 cloud_install_uploader() {
@@ -488,7 +573,7 @@ cloud_status_one() {   # Status des aktuellen Ziels
     echo "Ziel „$CLOUD_NAME“"
     echo "  Zustand:      $([ "$CLOUD_ENABLED" = 1 ] && echo "an (täglich nach dem Backup um 03:17)" || echo aus)"
     echo "  Ziel:         $CLOUD_REMOTE:$CLOUD_DIR (Typ: $typ)"
-    echo "  Aufbewahren:  die neuesten $CLOUD_KEEP · Bandbreite: ${CLOUD_BWLIMIT:-unbegrenzt}$([ "${CLOUD_LOCK_DAYS:-0}" -gt 0 ] && echo " · Object Lock: $CLOUD_LOCK_DAYS Tage (jüngere Backups werden nie gelöscht)")"
+    echo "  Aufbewahren:  $CLOUD_KEEP Tage (je Tag das letzte vollständige, immer die 3 neuesten) · Bandbreite: ${CLOUD_BWLIMIT:-unbegrenzt}$([ "${CLOUD_LOCK_DAYS:-0}" -gt 0 ] && echo " · Object Lock: $CLOUD_LOCK_DAYS Tage (jüngere Backups werden nie gelöscht)")"
     cloud_last
     if [ "${CL_TIME:-0}" -gt 0 ]; then
         echo "  Letzter Lauf: $(cloud_when "$CL_TIME") · $([ "$CL_RC" = 0 ] && echo ok || echo "FEHLER (Code $CL_RC)")${CL_FILE:+ · $CL_FILE}${CL_MSG:+ · $CL_MSG}"
@@ -567,7 +652,7 @@ cloud_list() {   # Backups im aktuellen Ziel (nur ghostnode-*.tar.age); Ergebnis
     return 0
 }
 cloud_next_name() { local i=1; while [ -e "$CLOUD_CONF_D/$i.conf" ]; do i=$((i + 1)); done; echo "$i"; }
-cloud_setup() {   # nur im Terminal: rclone einrichten (Zugang), dann Ziel NAME (neu oder ändern): Zugang, Ordner, Anzahl, Bandbreite, Object Lock
+cloud_setup() {   # nur im Terminal: rclone einrichten (Zugang), dann Ziel NAME (neu oder ändern): Zugang, Ordner, Tage, Bandbreite, Object Lock
     [ -t 0 ] || die "„ghostnode cloud einrichten“ nur direkt im Terminal (Eingaben nötig)."
     local names name r
     names=$(cloud_names)
@@ -615,7 +700,7 @@ EOF
     read -r -p "  Welcher Zugang für Ziel „$CLOUD_NAME“? [${CLOUD_REMOTE:-$first}]: " r; CLOUD_REMOTE=${r:-${CLOUD_REMOTE:-$first}}; CLOUD_REMOTE=${CLOUD_REMOTE%:}
     grep -qxF -- "$CLOUD_REMOTE" <<<"$remotes" || die "Zugang „$CLOUD_REMOTE“ gibt es nicht (vorhanden: $(tr '\n' ' ' <<<"$remotes"))."
     read -r -p "  Ordner im Ziel (bei S3/B2: bucket/ordner) [$CLOUD_DIR]: " r; CLOUD_DIR=${r:-$CLOUD_DIR}; CLOUD_DIR=${CLOUD_DIR#/}
-    read -r -p "  Wie viele Backups in der Cloud behalten? [$CLOUD_KEEP]: " r; CLOUD_KEEP=${r:-$CLOUD_KEEP}
+    read -r -p "  Wie viele Tage in der Cloud behalten (je Tag das letzte Backup)? [$CLOUD_KEEP]: " r; CLOUD_KEEP=${r:-$CLOUD_KEEP}
     read -r -p "  Bandbreite begrenzen (z. B. 10M; Enter = ${CLOUD_BWLIMIT:-unbegrenzt}, - = unbegrenzt): " r
     if [ "$r" = - ]; then CLOUD_BWLIMIT=; elif [ -n "$r" ]; then CLOUD_BWLIMIT=$r; fi
     cloud_remote_info "$CLOUD_REMOTE"; CLOUD_TYPE=$CR_TYPE; [ "$CLOUD_TYPE" = "?" ] && CLOUD_TYPE=
@@ -640,7 +725,7 @@ EOF
     [ -n "$other" ] && warn "Ziel „$other“ nutzt schon denselben Ordner $CLOUD_REMOTE:$CLOUD_DIR – beide räumen dort auf (anderen Ordner nehmen ist sicherer)."
     CLOUD_ENABLED=1; cloud_save || die "Einstellungen ließen sich nicht speichern ($CLOUD_CONF)."
     cloud_install_uploader || warn "Upload-Script ließ sich nicht schreiben ($CLOUD_UPLOADER)."
-    ok "Gespeichert: Ziel „$CLOUD_NAME“ = $CLOUD_REMOTE:$CLOUD_DIR (Typ ${CLOUD_TYPE:-?}), behalten: $CLOUD_KEEP$([ "$CLOUD_LOCK_DAYS" -gt 0 ] && echo ", Object Lock $CLOUD_LOCK_DAYS Tage") – ab jetzt täglich nach dem Backup"
+    ok "Gespeichert: Ziel „$CLOUD_NAME“ = $CLOUD_REMOTE:$CLOUD_DIR (Typ ${CLOUD_TYPE:-?}), behalten: $CLOUD_KEEP Tage$([ "$CLOUD_LOCK_DAYS" -gt 0 ] && echo ", Object Lock $CLOUD_LOCK_DAYS Tage") – ab jetzt täglich nach dem Backup"
     [ "$CR_CLIENT" = standard ] && warn "$(cloud_client_hint)"
     if cloud_test; then ok "Verbindungstest bestanden"; else warn "Verbindungstest fehlgeschlagen – Zugang prüfen und erneut: ghostnode cloud test $CLOUD_NAME"; fi
     [ -s "$CLOUD_RECIPIENTS" ] || warn "Backups sind noch unverschlüsselt – die Cloud-Kopie lehnt sie ab, bis ein öffentlicher age-Schlüssel in $CLOUD_RECIPIENTS steht (server/SECURITY.md)."
@@ -809,7 +894,7 @@ cloud_new() {   # ghostnode cloud neu NAME --typ=sftp|s3 … – nur neue Ziele;
     fi
     if ! cloud_save; then cloud_rconf_drop "$remote"; [ "$CLOUD_TYPE" = sftp ] && rm -f "$key" "$key.pub" "$kh"; die "Einstellungen ließen sich nicht speichern ($CLOUD_CONF) – Zugang wieder entfernt."; fi
     cloud_install_uploader || true
-    ok "Ziel „$name“ angelegt: $CLOUD_TYPE · $(cloud_target) · behalten $CLOUD_KEEP$([ "$CLOUD_LOCK_DAYS" -gt 0 ] && echo " · Object Lock $CLOUD_LOCK_DAYS T") – noch aus"
+    ok "Ziel „$name“ angelegt: $CLOUD_TYPE · $(cloud_target) · behalten $CLOUD_KEEP Tage$([ "$CLOUD_LOCK_DAYS" -gt 0 ] && echo " · Object Lock $CLOUD_LOCK_DAYS T") – noch aus"
     if [ "$CLOUD_TYPE" = sftp ]; then
         echo "  Öffentlicher Schlüssel (in der Storage Box eintragen):"
         echo "    $(cat "$key.pub")"
@@ -845,7 +930,7 @@ cloud_edit() {   # ghostnode cloud aendern NAME [--dir=…] [--keep=N] [--bwlimi
     [ -n "$other" ] && warn "Ziel „$other“ nutzt schon denselben Ordner $CLOUD_REMOTE:$CLOUD_DIR – beide räumen dort auf (anderen Ordner nehmen ist sicherer)."
     cloud_save || die "Speichern fehlgeschlagen ($CLOUD_CONF)."
     cloud_install_uploader || true
-    ok "Ziel „$name“ geändert: $([ "$CLOUD_ENABLED" = 1 ] && echo an || echo aus) · $(cloud_target) · behalten $CLOUD_KEEP · Bandbreite ${CLOUD_BWLIMIT:-unbegrenzt}$([ "$CLOUD_LOCK_DAYS" -gt 0 ] && echo " · Object Lock $CLOUD_LOCK_DAYS T")"
+    ok "Ziel „$name“ geändert: $([ "$CLOUD_ENABLED" = 1 ] && echo an || echo aus) · $(cloud_target) · behalten $CLOUD_KEEP Tage · Bandbreite ${CLOUD_BWLIMIT:-unbegrenzt}$([ "$CLOUD_LOCK_DAYS" -gt 0 ] && echo " · Object Lock $CLOUD_LOCK_DAYS T")"
 }
 cmd_cloud() {   # ghostnode cloud [ziele|status [NAME]|einrichten [NAME]|test|jetzt|liste [NAME]|an|aus [NAME] [--zugang-loeschen]|entfernen NAME]
     local pos=() a rc=0
@@ -864,7 +949,7 @@ cmd_cloud() {   # ghostnode cloud [ziele|status [NAME]|einrichten [NAME]|test|je
         status) cloud_status "${pos[1]:-}" || exit 1 ;;
         einrichten|setup) cloud_setup "${pos[1]:-}" ;;
         test) cloud_each cloud_test "${pos[1]:-}" || exit 1 ;;
-        jetzt|upload) cloud_each cloud_upload "${pos[1]:-}" || rc=$?; [ "$rc" = 0 ] || exit "$rc" ;;
+        jetzt|upload) local CLOUD_DEADLINE; CLOUD_DEADLINE=$(($(date +%s) + CLOUD_TOTAL_TIMEOUT)); cloud_each cloud_upload "${pos[1]:-}" || rc=$?; [ "$rc" = 0 ] || exit "$rc" ;;
         liste|list) cloud_each cloud_list "${pos[1]:-}" || exit 1 ;;
         an|on) cloud_on "${pos[1]:-}" || exit 1 ;;
         aus|off) cloud_off "${pos[1]:-}" || exit 1 ;;

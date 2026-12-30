@@ -20,7 +20,7 @@ step() { :; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OU
 CLOUD_OLD_CONF=$CONF_DIR/cloud.conf; CLOUD_OLD_STATUS=$T/var/cloud.status; CLOUD_CONF_D=$CONF_DIR/cloud.d; CLOUD_STATUS_D=$T/var/cloud.d
 CLOUD_RCLONE_CONF=$CONF_DIR/rclone.conf; CLOUD_BACKUP_DIR=$T/backups; CLOUD_BIN=$T/bin/rclone; CLOUD_UPLOADER=$T/sbin/ghostnode-cloud-upload
 CLOUD_RECIPIENTS=$CONF_DIR/backup-recipients.txt; CLOUD_BACKUP_LOCK=$T/backup.lock; CLOUD_LIST_TIMEOUT=20
-BACKUP_CONF=$CONF_DIR/backup.conf; BACKUP_ARCH_DIR=$CLOUD_BACKUP_DIR; BACKUP_CRON_FILE=$T/cron; BACKUP_SCRIPT=$T/sbin/ghostnode-backup
+BACKUP_CONF=$CONF_DIR/backup.conf; BACKUP_ARCH_DIR=$CLOUD_BACKUP_DIR; BACKUP_CRON_FILE=$T/cron; BACKUP_SCRIPT=$T/sbin/ghostnode-backup; BACKUP_SIZE_STATE=$T/var/backup-groesse.status
 mkdir -p "$T/bin" "$T/sbin" "$T/remote"; printf '#!/bin/bash\n# BACKUP_KEEP_DAYS\n' > "$BACKUP_SCRIPT"
 printf '17 3 * * * root ghostnode-run backup /usr/local/sbin/ghostnode-backup\n' > "$BACKUP_CRON_FILE"
 
@@ -63,9 +63,13 @@ mk() { printf 'age-encryption.org/v1\n-> X25519 abc\n%s %s\n' "$1" "${3:-}" > "$
 cp_to() { local r=$1 n; shift; mkdir -p "$MOCK_ROOT/$r/gn"; for n in "$@"; do cp -p "$CLOUD_BACKUP_DIR/$n" "$MOCK_ROOT/$r/gn/$n"; done; }
 neu() {   # frischer Stand: drei Archive, alle Kopien in „sb“, fremde Dateien + Link dabei
     rm -rf "${CLOUD_BACKUP_DIR:?}" "${MOCK_ROOT:?}" "${CLOUD_CONF_D:?}"; mkdir -p "$CLOUD_BACKUP_DIR" "$MOCK_ROOT/sb/gn" "$MOCK_ROOT/zwei/gn"; chmod 700 "$CLOUD_BACKUP_DIR"
-    mk "$A1" '2026-12-01 03:17'; mk "$A2" '2026-12-02 03:17' zweite; mk "$A3" '2026-12-03 03:17' drittes-laengeres
-    cp_to sb "$A1" "$A2" "$A3"; ziel sb 1
-    : > "$OUT"; : > "$MOCK_LOG"
+    if [ "${LEER:-0}" != 1 ]; then
+        mk "$A1" '2026-12-01 03:17'; mk "$A2" '2026-12-02 03:17' zweite; mk "$A3" '2026-12-03 03:17' drittes-laengeres
+        cp_to sb "$A1" "$A2" "$A3"
+    fi
+    ziel sb 1
+    : > "$OUT"; : > "$MOCK_LOG"; :
+    if [ -f "$BACKUP_SIZE_STATE" ]; then unlink "$BACKUP_SIZE_STATE"; fi
 }
 da() { local n out=; for n in "$A1" "$A2" "$A3"; do if [ -e "$CLOUD_BACKUP_DIR/$n" ]; then out+=1; else out+=0; fi; done; echo "$out"; }
 auto() { cloud_local_auto "${1:-0}" > "$T/o" 2>&1; }
@@ -101,7 +105,8 @@ neu; auto 3; is "$(da)" "001" "Code 3 (nur SQLite-Kopie fehlt) → aufgeräumt"
 neu; ziel sb 0; auto; is "$(da)/$(grep -c '^lsf' "$MOCK_LOG")" "111/0" "Ziel aus → nichts gelöscht, keine Abfrage"
 neu; ziel zwei 1; auto; is "$(da)" "001" "zwei Ziele, nur eins hat die Dateien → aufgeräumt"
 neu; ziel zwei 1; rm "$MOCK_ROOT/sb/gn/$A3"; cp_to zwei "$A3"; auto; is "$(da)" "111" "neueste nur in Ziel „zwei“, ältere nur in „sb“ → nichts (Nachweis muss aus demselben Ziel sein)"
-neu; ziel zwei 1; MOCK_FAIL_LSF=zwei auto; is "$(da)" "111" "zwei Ziele, eine Abfrage scheitert → nichts gelöscht"
+neu; ziel zwei 1; MOCK_FAIL_LSF=zwei auto; is "$(da)" "001" "zwei Ziele, „zwei“ gestört → Nachweis aus „sb“ gilt"; grep -q 'WARNUNG: Abfrage von Ziel „zwei“' "$T/o"; t $(( $? == 0 )) "… mit Warnung"
+neu; ziel zwei 1; MOCK_FAIL_LSF=sb auto; is "$(da)" "111" "das Ziel mit den Kopien gestört, das andere leer → nichts gelöscht"
 neu; ziel zwei 0; cp_to zwei "$A1"; rm "$MOCK_ROOT/sb/gn/$A1"; auto; is "$(da)" "101" "Kopie nur in einem ausgeschalteten Ziel zählt nicht"
 # ---- fremde Dateien, Links, Ordner
 neu
@@ -131,7 +136,7 @@ neu; MOCK_FAIL_LSF=sb man --ja; rc=$?; is "$rc/$(da)" "1/111" "von Hand bei Abfr
 neu; exec {sperre}>"$CLOUD_BACKUP_LOCK"; flock -n "$sperre"; man --ja; rc=$?; is "$rc/$(da)/$(wc -l < "$MOCK_LOG")" "1/111/0" "während eines Backups (Sperre) → nichts, keine Abfrage"; exec {sperre}>&-
 neu; man --ja; man --ja; rc=$?; is "$rc/$(da)" "0/001" "zweiter Lauf: nichts mehr zu tun"
 if command -v script >/dev/null 2>&1; then
-    { declare -f; declare -p CLOUD_OLD_CONF CLOUD_OLD_STATUS CLOUD_CONF_D CLOUD_STATUS_D CLOUD_RCLONE_CONF CLOUD_BACKUP_DIR CLOUD_BIN CLOUD_RECIPIENTS CLOUD_BACKUP_LOCK CLOUD_LIST_TIMEOUT BACKUP_CONF CONF_DIR OUT CLOUD_CONF_VARS
+    { declare -f; declare -p CLOUD_OLD_CONF CLOUD_OLD_STATUS CLOUD_CONF_D CLOUD_STATUS_D CLOUD_RCLONE_CONF CLOUD_BACKUP_DIR CLOUD_BIN CLOUD_RECIPIENTS CLOUD_BACKUP_LOCK CLOUD_LIST_TIMEOUT CLOUD_PROMPT_TIMEOUT BACKUP_CONF BACKUP_SIZE_STATE CONF_DIR OUT CLOUD_CONF_VARS
       echo 'ARGS=(aufraeumen); cloud_local_manual'; } > "$T/tty.sh"
     for a in nein ja; do neu; ( sleep 2; printf '%s\n' "$a" ) | script -qec "bash $T/tty.sh" /dev/null > "$T/o" 2>&1; is "$(da)" "$([ $a = ja ] && echo 001 || echo 111)" "im Terminal Antwort „$a“"; done
 fi
@@ -161,7 +166,7 @@ is "$(limit 16106127360 '')/$(limit 16106127360 10M)/$(limit 16106127360 512K)/$
 set_() { ( ARGS=(einstellen "$@"); bk_settings ) > "$T/o" 2>&1; }
 neu; rm -f "$BACKUP_CONF" "$CLOUD_RECIPIENTS"; printf 'age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\n' > "$CLOUD_RECIPIENTS"
 set_ --nur-cloud=an; rc=$?; bk_conf_load; is "$rc/$BACKUP_LOCAL_NEWEST" "0/1" "an: mit Ziel + age-Schlüssel"
-grep -q 'Ziel „sb“: die neuesten 14' "$T/o"; t $(( $? == 0 )) "… nennt die Aufbewahrung im Ziel"
+grep -q 'Ziel „sb“: 14 Tage' "$T/o"; t $(( $? == 0 )) "… nennt die Aufbewahrung im Ziel"
 set_ --tage=30; bk_conf_load; is "$BACKUP_LOCAL_NEWEST/$BACKUP_KEEP_DAYS" "1/30" "--tage verliert nur-cloud nicht"
 set_ --zeit=02:05; bk_conf_load; is "$BACKUP_LOCAL_NEWEST/$BACKUP_KEEP_DAYS/$BACKUP_TIME" "1/30/02:05" "--zeit verliert nichts"
 set_; grep -q 'lokal nur das neueste, 2 Archive warten noch auf ihre Kopie' "$T/o"; t $(( $? == 0 )) "Status-Ausgabe: wartende Archive $(head -c 300 "$T/o")"
@@ -179,6 +184,74 @@ ziel sb 0; : > "$OUT"; cloud_check; grep -q 'WARN .*alle Cloud-Ziele sind aus' "
 # ---- Einbau
 root_grep -qF 'aufraeumen|aufräumen) [ -f "$CONF" ]'; t $(( $? == 0 )) "Befehl „backup aufraeumen“ eingebaut"
 root_grep -qF -- '--nur-cloud=an --nur-cloud=aus'; t $(( $? == 0 )) "Tab-Vervollständigung"
+
+# ---- unvollständige Archive, plötzlich viel kleiner, Zukunfts-Zeit
+U=ghostnode-2026-12-04_0317-unvollstaendig.tar.age
+neu; an; mk "$U" '2026-12-04 03:17' und-etwas-laenger-als-vorher; cp_to sb "$U"; auto; is "$(da)/$([ -e "$CLOUD_BACKUP_DIR/$U" ] && echo u)" "001/u" "neuestes unvollständig: das letzte vollständige bleibt"
+ref() { mkdir -p "$T/var"; printf 'size=%s\nfile=x\n' "$1" > "$BACKUP_SIZE_STATE"; chmod 640 "$BACKUP_SIZE_STATE"; }
+neu; an; ref 100000; auto; is "$(da)" "111" "neuestes weniger als halb so groß → nichts gelöscht"; grep -q 'halb so groß' "$T/o"; t $(( $? == 0 )) "… Warnung"
+neu; ref 100000; man; is "$(da)" "111" "… von Hand ohne „ja“ → nichts"
+neu; ref 100000; man --ja; is "$(da)/$(sed -n 's/^size=//p' "$BACKUP_SIZE_STATE")" "001/$(stat -c %s "$CLOUD_BACKUP_DIR/$A3")" "… von Hand mit ja → gelöscht, neue Größe gilt"
+neu; ref 100000; unlink "$CLOUD_BACKUP_DIR/$A1"; unlink "$CLOUD_BACKUP_DIR/$A2"; man --ja; is "$(sed -n 's/^size=//p' "$BACKUP_SIZE_STATE")" "$(stat -c %s "$CLOUD_BACKUP_DIR/$A3")" "… auch ohne Löschbares lässt sich die neue Größe bestätigen"
+neu; ref 100000; chmod 666 "$BACKUP_SIZE_STATE"; auto; is "$(da)" "001" "fremd beschreibbare Statusdatei wird nicht gelesen (Vergleich mit dem vorigen)"
+neu; printf '%0300d' 1 >> "$CLOUD_BACKUP_DIR/$A2"; touch -d '2026-12-02 03:17' "$CLOUD_BACKUP_DIR/$A2"; cp -p "$CLOUD_BACKUP_DIR/$A2" "$MOCK_ROOT/sb/gn/"; auto; is "$(da)" "111" "ohne Statusdatei: Vergleich mit dem vorigen Archiv"
+Z=ghostnode-2027-06-01_0317.tar.age
+neu; an; mk "$Z" "$(date -d '+40 days' '+%F %T')" zukunft-zukunft-zukunft; auto
+is "$([ "$(cloud_newest)" = "$CLOUD_BACKUP_DIR/$A3" ] && echo ja)/$(da)/$([ -e "$CLOUD_BACKUP_DIR/$Z" ] && echo z)" "ja/001/z" "Zukunfts-Zeit gilt nicht als neuestes"; grep -q 'Zukunft' "$T/o"; t $(( $? == 0 )) "… mit Warnung"
+# ---- unmittelbar vor rm noch einmal prüfen
+neu; an; cloud_local_plan; printf x >> "$CLOUD_BACKUP_DIR/$A1"; mv "$CLOUD_BACKUP_DIR/$A2" "$T/a2"; ln -s "$T/a2" "$CLOUD_BACKUP_DIR/$A2"; cloud_local_delete > "$T/o" 2>&1
+is "$(da)/$([ -L "$CLOUD_BACKUP_DIR/$A2" ] && [ -f "$T/a2" ] && echo ok)" "111/ok" "zwischen Nachweis und Löschen verändert (Größe, Link) → bleibt"
+
+# ---- Aufbewahrung im Ziel: CLOUD_KEEP Tage
+prune() { ( cloud_use sb; cloud_load; CLOUD_KEEP=$1; cloud_prune >/dev/null 2>&1 ); }
+remote() { LEER=1 neu; local n; for n in "$@"; do echo x > "$MOCK_ROOT/sb/gn/ghostnode-2026-12-$n.tar.age"; done; echo y > "$MOCK_ROOT/sb/gn/ghostnode-hand.tar.age"; }
+rest() { ls "$MOCK_ROOT/sb/gn" | grep -v hand | sed 's/ghostnode-2026-12-//;s/.tar.age//' | tr '\n' ' '; }
+remote 01_0317 02_0317 03_0317 04_0100 04_0200 04_0300 04_0400 04_0500; prune 3
+is "$(rest)" "02_0317 03_0317 04_0300 04_0400 04_0500 " "3 Tage: je Tag das letzte, dazu die 3 neuesten – viele an einem Tag verdrängen nichts"
+[ -e "$MOCK_ROOT/sb/gn/ghostnode-hand.tar.age" ]; t $(( $? == 0 )) "Name ohne Datum wird nie gelöscht"
+remote 01_0317 02_0317-unvollstaendig 03_0317-unvollstaendig 04_0317-unvollstaendig 05_0317-unvollstaendig 06_0317-unvollstaendig 07_0317-unvollstaendig; prune 3
+is "$(rest)" "01_0317 05_0317-unvollstaendig 06_0317-unvollstaendig 07_0317-unvollstaendig " "dauerhaft unvollständig: das letzte vollständige bleibt"
+remote 01_0317 02_0100 02_0200-unvollstaendig 03_0317 04_0317 05_0317; prune 5
+is "$(rest)" "01_0317 02_0100 03_0317 04_0317 05_0317 " "am Tag zählt das letzte vollständige, nicht ein späteres unvollständiges"
+
+# ---- ganzes ghostnode-backup: Kennzeichen im Namen, Tage-Grenze, wenig Platz; Sperrpfad
+grep -qF 'exec 9>/run/ghostnode-backup.lock' "$HERE/../../server/libexec/ghostnode-backup.sh" && grep -q '^CLOUD_BACKUP_LOCK=/run/ghostnode-backup.lock ' "$HERE/../../server/module/39-cloud.sh"; t $(( $? == 0 )) "gleicher Sperrpfad in ghostnode-backup und „backup aufraeumen“"
+root_grep -qF 'read -r -t "$CLOUD_PROMPT_TIMEOUT"'; t $(( $? == 0 )) "Rückfrage hat eine Zeitgrenze"
+mkdir -p "$T/stub" "$CONF_DIR/backup.d" "$T/tmp"; chmod 750 "$CONF_DIR/backup.d"
+printf '#!/bin/sh\n[ "$1" = +%%Y-%%m-%%d_%%H%%M ] && [ -n "$FAKE_T" ] && { echo "$FAKE_T"; exit 0; }\nexec /usr/bin/date "$@"\n' > "$T/stub/date"
+printf '#!/bin/sh\n[ -n "$MOCK_DF_KB" ] && { echo "F 1 2 3 4 M"; echo "/d 99999999 1 $MOCK_DF_KB 1%% /"; exit 0; }\nexec /usr/bin/df "$@"\n' > "$T/stub/df"
+printf '#!/bin/sh\no=; while [ $# -gt 0 ]; do case $1 in -o) o=$2; shift 2 ;; *) shift ;; esac; done\n{ echo age-encryption.org/v1; cat; } > "$o"\n' > "$T/stub/age"
+chmod +x "$T/stub"/*
+printf 'age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\n' > "$CLOUD_RECIPIENTS"
+tpl=$(cat "$HERE/../../server/libexec/ghostnode-backup.sh"; printf x); tpl=${tpl%x}
+for p in "CONF_DIR=$CONF_DIR" "WEB_DIR=$T/web" DB_ENGINE=sqlite DB_NAME=gn APP_USER=gnweb "BACKUP_RECIPIENTS=$CLOUD_RECIPIENTS" "BACKUP_CONF=$BACKUP_CONF" WANT_WEB= "CLOUD_BACKUP_HOOK=$(cloud_backup_hook)"; do tpl=${tpl//"@${p%%=*}@"/"${p#*=}"}; done
+tpl=${tpl//"D=/var/backups/ghostnode"/"D=$CLOUD_BACKUP_DIR"}; tpl=${tpl//"/run/ghostnode-backup.lock"/"$CLOUD_BACKUP_LOCK"}
+tpl=${tpl//"-C / etc/ghostnode"/"-C $T etc"}; tpl=${tpl//"/var/lib/mumble-server"/"$T/x1"}; tpl=${tpl//"/opt/ghostnode/discord-bot/data"/"$T/x2"}; tpl=${tpl//"/usr/local/bin/ghostnode"/"$T/x3"}
+tpl=${tpl//"/var/lib/ghostnode/backup-groesse.status"/"$BACKUP_SIZE_STATE"}; tpl=${tpl//"/usr/local/sbin/ghostnode-cloud-upload"/"$CLOUD_UPLOADER"}
+printf '%s' "$tpl" > "$T/backup.sh"; chmod 700 "$T/backup.sh"
+lauf() { env -i TMPDIR="$T/tmp" FAKE_T="$1" PATH="$T/stub:/usr/bin:/bin" MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" MOCK_DF_KB="${MOCK_DF_KB:-}" bash "$T/backup.sh" > "$T/o" 2>&1; }
+leer() { LEER=1 neu; if [ -f "$CONF_DIR/backup.d/x.sh" ]; then unlink "$CONF_DIR/backup.d/x.sh"; fi; cloud_install_uploader; }
+alt() { local f; for f in "$CLOUD_BACKUP_DIR"/ghostnode-*; do touch -d '40 days ago' "$f"; done; }
+kaputt() { echo 'X_BACKUP_FEHLER=1' > "$CONF_DIR/backup.d/x.sh"; chmod 640 "$CONF_DIR/backup.d/x.sh"; }
+for ein in 0 1; do
+    printf "BACKUP_KEEP_DAYS='3'\nBACKUP_LOCAL_NEWEST='%s'\n" "$ein" > "$BACKUP_CONF"
+    leer; lauf 2026-12-01_0317; alt; kaputt; lauf 2026-12-02_0317; rc=$?; alt; lauf 2026-12-03_0317
+    is "$rc/$([ -e "$CLOUD_BACKUP_DIR/ghostnode-2026-12-01_0317.tar.age" ] && echo da)/$([ -e "$CLOUD_BACKUP_DIR/ghostnode-2026-12-03_0317-unvollstaendig.tar.age" ] && echo u)/$([ -e "$CLOUD_BACKUP_DIR/ghostnode-2026-12-02_0317-unvollstaendig.tar.age" ] && echo u2)" "4/da/u/" "Code 4, nur-cloud=$ein: Name -unvollstaendig, Tage-Grenze lässt das letzte vollständige"
+done
+printf "BACKUP_KEEP_DAYS='3'\nBACKUP_LOCAL_NEWEST='0'\n" > "$BACKUP_CONF"
+leer; head -c 300000 /dev/urandom > "$CONF_DIR/gross"; lauf 2026-12-01_0317; alt; unlink "$CONF_DIR/gross"; lauf 2026-12-02_0317
+[ -e "$CLOUD_BACKUP_DIR/ghostnode-2026-12-01_0317.tar.age" ]; t $(( $? == 0 )) "plötzlich viel kleiner: Tage-Grenze löscht nichts"
+alt; lauf 2026-12-03_0317; [ -e "$CLOUD_BACKUP_DIR/ghostnode-2026-12-01_0317.tar.age" ] && grep -q 'halb so groß' "$T/o"; t $(( $? == 0 )) "… auch in der nächsten Nacht noch nicht (Vergleichsgröße bleibt)"
+an; leer; lauf 2026-12-01_0317; head -n 5 "$CLOUD_BACKUP_DIR/ghostnode-2026-12-01_0317.tar.age" > "$CLOUD_BACKUP_DIR/ghostnode-2026-11-30_0317.tar.age"; touch -d '2 days ago' "$CLOUD_BACKUP_DIR/ghostnode-2026-11-30_0317.tar.age"; cp "$CLOUD_BACKUP_DIR/ghostnode-2026-11-30_0317.tar.age" "$MOCK_ROOT/sb/gn/"; unlink "$MOCK_ROOT/sb/gn/ghostnode-2026-12-01_0317.tar.age"
+MOCK_DF_KB=1000 lauf 2026-12-02_0317; rc=$?
+is "$rc/$([ -e "$MOCK_ROOT/sb/gn/ghostnode-2026-12-01_0317.tar.age" ] && echo hoch)/$([ -e "$CLOUD_BACKUP_DIR/ghostnode-2026-11-30_0317.tar.age" ] || echo weg)" "5/hoch/weg" "wenig Platz: erst hochladen und aufräumen, dann erst Code 5"
+grep -q 'ghostnode cloud jetzt' "$T/o" && grep -q 'ghostnode backup aufraeumen' "$T/o"; t $(( $? == 0 )) "… Meldung nennt beide Befehle"
+
+# ---- Gesamtgrenze für alle Ziele
+zwei; CLOUD_UPLOAD_TIMEOUT=; CLOUD_TOTAL_TIMEOUT=3; cloud_install_uploader; CLOUD_TOTAL_TIMEOUT=12600
+s=$SECONDS; env -i PATH=/usr/bin:/bin MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" MOCK_HANG_COPY=sb bash "$CLOUD_UPLOADER" --auto 0 > "$T/o" 2>&1
+t $(( SECONDS - s < 30 )) "Gesamtgrenze: nach der Zeit ist Schluss"; cloud_use zwei; cloud_last; [[ "$CL_MSG" == *Gesamtgrenze* ]]; t $(( $? == 0 )) "… das nächste Ziel meldet die Gesamtgrenze (bekommen: $CL_MSG)"
+cloud_install_uploader
 
 echo "backupnurbox_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

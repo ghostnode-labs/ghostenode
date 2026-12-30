@@ -213,7 +213,7 @@ function admin_bk_post(string $act, array $in): string {
             return sv_request('backup_plan', implode(' ', $o), $otp);
         case 'bk_cloud_edit':
             $t = bk_target((string)($in['target'] ?? ''));
-            $o = ['dir=' . bk_field('dir', ltrim(trim((string)($in['dir'] ?? '')), '/'), 'Ordner'), 'keep=' . bk_field('keep', trim((string)($in['keep'] ?? '')), 'Anzahl (1–365)')];
+            $o = ['dir=' . bk_field('dir', ltrim(trim((string)($in['dir'] ?? '')), '/'), 'Ordner'), 'keep=' . bk_field('keep', trim((string)($in['keep'] ?? '')), 'Tage (1–365)')];
             $bw = trim((string)($in['bw'] ?? '')); $o[] = 'bw=' . bk_field('bw', $bw === '' ? '-' : $bw, 'Bandbreite (z. B. 10M)');
             if (in_array($t['type'], ['s3', 'b2'], true)) $o[] = 'lock=' . bk_field('lock', trim((string)($in['lock'] ?? '0')), 'Object-Lock-Tage (0–3650)');
             return sv_request('cloud_edit', $t['name'] . ' ' . implode(' ', $o), $otp);
@@ -255,7 +255,7 @@ function bk_cloud_add(array $in, string $otp): string {
     if (in_array($name, sv_cloud_names(sv_status()['cloud'] ?? null), true)) throw new InvalidArgumentException('Ein Ziel „' . $name . '“ gibt es schon – unten bearbeiten.');
     $dir = ltrim(trim((string)($in['dir'] ?? '')), '/'); if ($dir === '') $dir = 'ghostnode-backups';
     $or = fn(string $k, string $def) => ($v = trim((string)($in[$k] ?? ''))) === '' ? $def : $v;   // leer → Vorgabe („0“ bleibt „0“)
-    $o = ['dir=' . bk_field('dir', $dir, 'Ordner'), 'keep=' . bk_field('keep', $or('keep', '14'), 'Anzahl (1–365)')];
+    $o = ['dir=' . bk_field('dir', $dir, 'Ordner'), 'keep=' . bk_field('keep', $or('keep', '14'), 'Tage (1–365)')];
     $bw = trim((string)($in['bw'] ?? '')); if ($bw !== '') $o[] = 'bw=' . bk_field('bw', $bw, 'Bandbreite (z. B. 10M)');
     $extra = [];
     if ($typ === 'sftp') {
@@ -370,7 +370,7 @@ function bk_cloud_card(array $s, int $now): string {
             . '<td><span class="' . $res[0] . '">' . $res[1] . '</span>' . ($t['time'] > 0 ? '<br><span class="muted small">' . bk_when($t['time']) . $size . '</span>' : '')
             . '<br><span class="small' . ($stale ? ' sv-warn' : ' muted') . '">Erfolg: ' . bk_when($t['ok_time']) . '</span>'
             . ($t['msg'] !== '' && $t['rc'] !== null && $t['rc'] !== 0 ? '<br><span class="sv-bad small">' . e($t['msg']) . '</span>' : '') . '</td>'
-            . '<td>' . ($t['count'] !== null ? $t['count'] : '–') . ($t['keep'] !== null ? ' / ' . $t['keep'] : '') . ($t['total'] !== null ? '<br><span class="muted small">' . e(sv_bytes((float)$t['total'])) . '</span>' : '') . '</td><td>';
+            . '<td>' . ($t['count'] !== null ? $t['count'] : '–') . ($t['keep'] !== null ? '<br><span class="muted small">behält ' . $t['keep'] . ' Tage</span>' : '') . ($t['total'] !== null ? '<br><span class="muted small">' . e(sv_bytes((float)$t['total'])) . '</span>' : '') . '</td><td>';
         if ($can) {
             $h .= '<form method="POST" class="bk-acts"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_do"><input type="hidden" name="target" value="' . e($t['name']) . '">'
                 . bk_otp_field('cloud_test')
@@ -422,13 +422,13 @@ function bk_cloud_details(array $targets, array $arch, bool $can, int $now): str
                 . ' · <span class="' . ($onlyC ? 'sv-ok' : 'muted') . '">Nur in der Cloud: ' . count($onlyC) . '</span> · <span class="' . ($onlyL ? 'sv-warn' : 'muted') . '">Nur lokal: ' . count($onlyL) . '</span></p>';
             foreach (['Nur in der Cloud' => $onlyC, 'Nur lokal' => $onlyL] as $k => $list) if ($list)
                 $h .= '<p class="small muted">' . $k . ': ' . implode(', ', array_map(fn($x) => '<code>' . e($x) . '</code>', array_slice($list, 0, 10))) . (count($list) > 10 ? ' …' : '') . '</p>';
-            if ($onlyL) $h .= '<p class="small muted">„Nur lokal“ ist normal für Backups, die noch nicht hochgeladen oder in der Cloud schon aufgeräumt sind (die Cloud behält die neuesten ' . ($t['keep'] ?? '?') . ').</p>';
+            if ($onlyL) $h .= '<p class="small muted">„Nur lokal“ ist normal für Backups, die noch nicht hochgeladen oder in der Cloud schon aufgeräumt sind (die Cloud behält je Tag das letzte vollständige Backup für ' . ($t['keep'] ?? '?') . ' Tage und immer die 3 neuesten).' . '</p>';
         } else $h .= '<p class="small muted">Noch keine Liste – „Liste“ drücken, dann erscheint hier der Vergleich „Nur in der Cloud / Nur lokal“.</p>';
         if ($can) {
             $s3 = in_array($t['type'], ['s3', 'b2'], true);
             $h .= '<form method="POST" class="bk-form"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_cloud_edit"><input type="hidden" name="target" value="' . $n . '">'
                 . '<div class="bk-fields"><label class="bk-f">Ordner' . ($s3 ? ' (bucket/ordner)' : '') . '<input name="dir" value="' . e($t['dir']) . '" required maxlength="200" pattern="[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}"></label>'
-                . '<label class="bk-f">Behalten (Anzahl)<input name="keep" type="number" min="1" max="365" value="' . (int)($t['keep'] ?? 14) . '" required></label>'
+                . '<label class="bk-f">Behalten (Tage)<input name="keep" type="number" min="1" max="365" value="' . (int)($t['keep'] ?? 14) . '" required></label>'
                 . '<label class="bk-f">Bandbreite (leer = unbegrenzt)<input name="bw" value="' . e($t['bwlimit']) . '" maxlength="30" placeholder="z. B. 10M"></label>'
                 . ($s3 ? '<label class="bk-f">Object Lock (Tage, 0 = aus)<input name="lock" type="number" min="0" max="3650" value="' . (int)$t['lock_days'] . '"></label>' : '')
                 . '</div>' . bk_otp_field('cloud_edit') . '<button class="btn btn-sm">Speichern</button></form>'
@@ -453,7 +453,7 @@ function bk_cloud_add_card(array $s): string {
     if (!$su) $h .= '<p class="sv-warn small">▲ Neue Zugänge gehen nur aus einer Anmeldung mit 2FA.</p>';
     $common = fn(string $dirPh) => '<label class="bk-f">Name des Ziels<input name="name" required maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,31}" placeholder="z. B. storagebox"></label>'
         . '<label class="bk-f">Ordner<input name="dir" maxlength="200" placeholder="' . e($dirPh) . '" pattern="[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}"></label>'
-        . '<label class="bk-f">Behalten (Anzahl)<input name="keep" type="number" min="1" max="365" value="14"></label>'
+        . '<label class="bk-f">Behalten (Tage)<input name="keep" type="number" min="1" max="365" value="14"></label>'
         . '<label class="bk-f">Bandbreite (leer = unbegrenzt)<input name="bw" maxlength="30" placeholder="z. B. 10M"></label>';
     $h .= '<details class="bk-ed" open><summary><b>Hetzner Storage Box / SFTP</b></summary><form method="POST" class="bk-form"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_cloud_add"><input type="hidden" name="typ" value="sftp">'
         . '<div class="bk-fields">' . $common('ghostnode-backups')
@@ -486,7 +486,7 @@ function bk_plan_card(array $s, array $pend): string {
     $hm = bk_schedule($s); $keep = bk_keep_days($s); $v = bk_verify($s); $arch = bk_archives($s);
     $h = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Plan &amp; Prüfung</span><span class="muted small">täglich ' . bk_hm($hm) . ' · ' . (bk_local_newest($s) ? 'lokal nur das neueste' : $keep . ' Tage') . '</span></div>';
     $h .= '<div class="sv-k"><span>Archive nur in der Cloud</span><b>' . (bk_local_newest($s) ? '● an' : '○ aus') . '</b></div>'
-        . '<p class="muted small">' . (bk_local_newest($s) ? 'Lokal bleibt das neueste Archiv; die Tage-Grenze gilt nur noch für Archive ohne nachgewiesene Kopie. In der Cloud zählt „Behalten“ je Ziel (Anzahl, nicht Tage). ' : '')
+        . '<p class="muted small">' . (bk_local_newest($s) ? 'Lokal bleibt das neueste Archiv; die Tage-Grenze gilt nur noch für Archive ohne nachgewiesene Kopie. In der Cloud zählt „Behalten“ je Ziel in Tagen (je Tag das letzte vollständige Backup). ' : '')
         . 'Umschalten im Terminal: <code>ghostnode backup einstellen --nur-cloud=' . (bk_local_newest($s) ? 'aus' : 'an') . '</code></p>';
     if ($can) $h .= '<form method="POST" class="bk-form"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_plan"><div class="bk-fields">'
         . '<label class="bk-f">Aufbewahrung (Tage, 3–365)<input name="tage" type="number" min="3" max="365" value="' . $keep . '" required></label>'

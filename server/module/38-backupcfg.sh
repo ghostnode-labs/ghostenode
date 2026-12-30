@@ -10,6 +10,7 @@
 # Eigene Umsetzung. Gelesen (nur zur Orientierung): age-Format (github.com/C2SP/C2SP, age.md: Kopfzeile, Empfänger „-> “, MAC „--- “).
 BACKUP_CONF=$CONF_DIR/backup.conf
 BACKUP_ARCH_DIR=/var/backups/ghostnode
+BACKUP_SIZE_STATE=/var/lib/ghostnode/backup-groesse.status   # Größe des letzten vollständigen Archivs (schreibt ghostnode-backup)
 BACKUP_VERIFY_STATUS=/var/lib/ghostnode/backup-verify.status
 BACKUP_CRON_FILE=/etc/cron.d/ghostnode
 BACKUP_SCRIPT=/usr/local/sbin/ghostnode-backup
@@ -60,7 +61,7 @@ bk_settings() {
         ok "Server-Backup: täglich $BACKUP_TIME · lokal nur das neueste (ältere nach nachgewiesener Cloud-Kopie gelöscht, ohne Kopie höchstens $BACKUP_KEEP_DAYS Tage)"
         local n; while IFS= read -r n; do
             [ -n "$n" ] || continue
-            ( cloud_use "$n" && cloud_load && echo "  Aufbewahrung im Ziel „$n“: die neuesten $CLOUD_KEEP Archive (ändern: ghostnode cloud aendern $n --keep=N)" )
+            ( cloud_use "$n" && cloud_load && echo "  Aufbewahrung im Ziel „$n“: $CLOUD_KEEP Tage, je Tag das letzte vollständige Archiv (ändern: ghostnode cloud aendern $n --keep=TAGE)" )
         done < <(cloud_enabled_names)
     else ok "Server-Backup: täglich $BACKUP_TIME · aufbewahrt $BACKUP_KEEP_DAYS Tage (ältere Archive löscht der nächste Lauf)"; fi
 }
@@ -92,10 +93,13 @@ bk_verify() {   # → 0 in Ordnung, 1 beschädigt/fehlt, 2 lesbar, aber Warnung 
             [ "${n:-0}" -gt 0 ] || { msg="tar ohne einstellungen.tar.gz – unvollständig"; rc=1; }
         else msg="tar nicht lesbar – beschädigt"; rc=1; fi
     fi
-    if [ "$rc" != 1 ] && [ -n "$prev" ]; then
-        psize=$(stat -c %s "$prev" 2>/dev/null || echo 0)
-        if [ "${psize:-0}" -gt 0 ] && [ $((size * 2)) -lt "$psize" ]; then msg="$msg · ⚠ weniger als halb so groß wie das vorige ($psize Bytes)"; rc=2; fi
+    if [ "$rc" != 1 ]; then
+        psize=; [ ! -r "$BACKUP_SIZE_STATE" ] || psize=$(sed -n 's/^size=\([0-9]\{1,15\}\)$/\1/p' "$BACKUP_SIZE_STATE" | head -n 1 || true)
+        [ -n "$psize" ] || { [ -z "$prev" ] || psize=$(stat -c %s "$prev" 2>/dev/null || echo 0); }
+        if [ "${psize:-0}" -gt 0 ] && [ $((size * 2)) -lt "$psize" ]; then msg="$msg · ⚠ weniger als halb so groß wie das letzte vollständige ($psize Bytes)"; rc=2; fi
     fi
+    if [ "$rc" != 1 ] && [[ "$name" == *-unvollstaendig.tar* ]]; then msg="$msg · ⚠ unvollständig (ein Teil-Backup fehlte)"; rc=2; fi
+    if [ "$rc" != 1 ] && [ "$(stat -c %Y "$f" 2>/dev/null || echo 0)" -gt $(($(date +%s) + 300)) ]; then msg="$msg · ⚠ Änderungszeit in der Zukunft (Uhr prüfen)"; rc=2; fi
     bk_verify_write "$rc" "$name" "$size" "$msg"
     case $rc in 0) cloud_say "✔ $msg" ;; 2) cloud_err "WARNUNG: $msg" ;; *) cloud_err "$msg" ;; esac
     return "$rc"

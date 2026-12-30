@@ -223,7 +223,7 @@ t(str_contains($pc, 'sz-s') && str_contains($pc, 'Mastodon') && str_contains($pc
 $cc = bk_cloud_card($good, $now);
 t(str_contains($cc, 'sz-l') && substr_count($cc, 'value="cloud_test"') === 3 && substr_count($cc, 'value="cloud_off"') === 2 && substr_count($cc, 'value="cloud_on"') === 1
   && str_contains($cc, 'value="cloud_upload" disabled'), 'Cloud-Ziele: Test, Hochladen (nur wenn an), An/Aus je Ziel');
-t(str_contains($cc, 'Object Lock 30 Tage') && str_contains($cc, '14 / 14') && str_contains($cc, '5,0 MB') && str_contains($cc, 'ghostnode cloud einrichten NAME') && !preg_match('/rclone\.conf[^<]*<\/code>|token|secret|passw/i', $cc),
+t(str_contains($cc, 'Object Lock 30 Tage') && str_contains($cc, 'behält 14 Tage') && str_contains($cc, '5,0 MB') && str_contains($cc, 'ghostnode cloud einrichten NAME') && !preg_match('/rclone\.conf[^<]*<\/code>|token|secret|passw/i', $cc),
     'Cloud-Ziele: Object Lock, Anzahl, Größe, Einrichten-Hinweis, keine Zugangsdaten');
 t(str_contains(bk_cloud_card(['cloud' => ['configured' => false]], $now), 'Noch kein Cloud-Ziel') && str_contains(bk_cloud_card([], $now), 'ghostnode cloud einrichten NAME'), 'Cloud-Ziele: nicht eingerichtet → Terminal-Hinweis');
 $bad = $good; $bad['cloud']['targets'][0] = ['name' => '<b>x', 'enabled' => true, 'remote' => '<script>x</script>', 'type' => '<b>', 'dir' => '"><img src=x>', 'last' => ['time' => 1, 'rc' => 1, 'msg' => '<script>alert(1)</script>']];
