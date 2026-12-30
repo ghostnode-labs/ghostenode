@@ -121,6 +121,23 @@ function medien_rate_over(string $kind, bool $guest): bool {
     return nw_rate_over('medien-' . $kind . '|' . client_ip(), $guest ? $g : $m);
 }
 
+/**
+ * Suchergebnis für Gäste 5 Minuten merken (schont die Quellen; für alle Gäste gleich, nur SFW, keine persönlichen Angaben). Der Suchbegriff steht
+ * nur als Prüfsumme im Dateinamen. Fehler werden nie gemerkt.
+ */
+const MEDIEN_GAST_TTL = 300;
+function medien_gast_cache(array $key, callable $load): array {
+    $dir = DATA_DIR . '/cache/medien-gast';
+    $f = $dir . '/' . hash('sha256', (string)json_encode($key)) . '.json';
+    if (is_file($f) && time() - (int)filemtime($f) < MEDIEN_GAST_TTL && is_array($j = json_decode((string)file_get_contents($f), true))) return $j;
+    $r = $load();
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    if (random_int(1, 40) === 1) foreach (glob($dir . '/*') ?: [] as $old) if (time() - (int)@filemtime($old) > MEDIEN_GAST_TTL) @unlink($old);
+    $tmp = $f . '.' . bin2hex(random_bytes(4));
+    if (($s = json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) !== false && @file_put_contents($tmp, $s) !== false) @rename($tmp, $f);
+    return $r;
+}
+
 // ---------------------------------------------------------------- SFW-Prüfung
 
 function medien_sfw_host_ok(string $host): bool {

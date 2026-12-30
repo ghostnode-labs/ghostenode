@@ -47,11 +47,50 @@ try {
             [$code, $body, $to] = $get($f);
             t($code === 200 && $to === '' && str_contains($body, '</html>'), "$name: Gast sieht $f ($code $to)");
         }
+        foreach (PAGE_GUEST_OPEN as $f) {
+            [$code, , $to] = $get($f);
+            t($access === 'public' ? $code === 200 : $code === 302, "$name: Gast " . ($access === 'public' ? 'sieht' : 'sieht nicht') . " $f ($code)");
+        }
         [$code, , $to] = $get('feedback.php');
         t($code === 302 && str_contains($to, 'admin.php?next=feedback.php'), "$name: andere Seiten bleiben gesperrt ($code)");
         [$code, , $to] = $get('moderation.php');
         t($code === 302 && str_contains($to, 'admin.php?next=moderation.php'), "$name: eigene Moderations-Hinweise bleiben privat ($code)");
     }
+    // Link-Check: Gäste sehen nur Links aus Seiten, die sie selbst öffnen dürfen
+    $db->exec("UPDATE pages SET access = 'public', allowed_roles = ''");
+    $db->exec('UPDATE page_categories SET members_only = 0');
+    require_once $root . '/inc/modules/hub.php';
+    $mk = $db->prepare("INSERT INTO pages (slug, kind, template, title, description, icon, category_id, sort, access, hidden) VALUES (?, 'custom', 'links', ?, '', '', ?, 1, ?, ?)");
+    foreach ([['pflicht-offen', 'Offener Hub', 'public', 0], ['pflicht-rolle', 'Geheimer Hub', 'roles', 0], ['pflicht-versteckt', 'Versteckter Hub', 'public', 1]] as [$sl, $ti, $ac, $hi]) {
+        $mk->execute([$sl, $ti, (int)$cats[0]['id'], $ac, $hi]);
+        save_json(hub_data_file('page_' . $sl), ['Kategorie ' . $sl => [['title' => 'Titel ' . $sl, 'url' => 'https://' . $sl . '.example/'], ['title' => 'Gemeinsam ' . $sl, 'url' => 'https://gemeinsam.example/']]]);
+    }
+    [$code, $body] = $get('linkcheck.php');
+    t($code === 200 && str_contains($body, 'pflicht-offen.example') && str_contains($body, 'Gemeinsam pflicht-offen'), 'Link-Check: Links offener Hubs sichtbar');
+    foreach (['pflicht-rolle', 'pflicht-versteckt', 'Geheimer Hub', 'Versteckter Hub'] as $x) t(!str_contains($body, $x), "Link-Check: für Gäste nichts aus „{$x}“");
+    $db->exec('UPDATE page_categories SET members_only = 1');
+    t(!str_contains($get('linkcheck.php')[1], 'pflicht-offen'), 'Link-Check: Hub in Mitglieder-Kategorie bleibt für Gäste verborgen');
+    t(!str_contains($get('index.php')[1], 'pflicht-offen'), 'Menü: Seiten aus Mitglieder-Kategorien stehen für Gäste nicht drin');
+    // Gäste-Suche in den Medien: gleiche Anfrage 5 Minuten aus dem Zwischenspeicher, Fehler nie
+    require_once $root . '/inc/modules/medien.php';
+    $calls = 0; $load = function () use (&$calls) { $calls++; return ['posts' => [['id' => $calls]]]; };
+    $a = medien_gast_cache(['e926', 'fox'], $load); $b = medien_gast_cache(['e926', 'fox'], $load); $c = medien_gast_cache(['e926', 'wolf'], $load);
+    t($calls === 2 && $a === $b && $c !== $a, 'Medien: gleiche Gäste-Suche kommt aus dem Zwischenspeicher');
+    $files = glob(DATA_DIR . '/cache/medien-gast/*.json');
+    foreach ($files as $f) touch($f, time() - 400);
+    clearstatcache(); medien_gast_cache(['e926', 'fox'], $load);
+    t($calls === 3 && !preg_grep('/fox|wolf/', $files), 'Medien: nach 5 Minuten neu, Suchbegriff nicht im Dateinamen');
+    try { medien_gast_cache(['x'], function () { throw new RuntimeException('aus'); }); } catch (RuntimeException $e) { }
+    $n0 = $calls; medien_gast_cache(['x'], $load);
+    t($calls === $n0 + 1, 'Medien: Fehler werden nicht gemerkt');
+    // einmaliges Öffnen: nur beim ersten Mal, danach zählt die Seitenverwaltung
+    set_setting('pages_guest_open', '0');
+    $db->exec("UPDATE pages SET access = 'users' WHERE slug IN ('medien.php', 'feedback.php')");
+    pages_sync();
+    t(page_get('medien.php')['access'] === 'public' && page_get('feedback.php')['access'] === 'users', 'einmalig geöffnet: medien.php, andere Seiten unverändert');
+    $db->exec("UPDATE pages SET access = 'users' WHERE slug = 'medien.php'");
+    pages_sync();
+    t(page_get('medien.php')['access'] === 'users', 'danach wieder schließbar');
     t(!page_always_public(['kind' => 'custom', 'slug' => 'impressum.php']), 'gilt nur für Dateiseiten, nicht für selbst angelegte');
     [$code, $body] = $get('index.php');
     foreach (['impressum.php', 'datenschutz.php', 'regeln.php', 'transparenz.php'] as $f) t($code === 200 && str_contains($body, 'href="' . $f . '"'), "Startseite verlinkt $f für Gäste");
@@ -59,6 +98,7 @@ try {
     proc_terminate($proc); proc_close($proc);
     $u = $db->prepare('UPDATE pages SET access = ?, allowed_roles = ?, category_id = ? WHERE slug = ?');   // MySQL-Testdatenbank bleibt bestehen
     foreach ($rows as $r) $u->execute([$r['access'], $r['allowed_roles'], $r['category_id'], $r['slug']]);
+    $db->exec("DELETE FROM pages WHERE slug LIKE 'pflicht-%'");
     foreach ($cats as $c) $db->prepare('UPDATE page_categories SET members_only = ? WHERE id = ?')->execute([(int)$c['members_only'], (int)$c['id']]);
     rmrf($tmp);
 }

@@ -53,6 +53,7 @@ $counts = array_fill_keys(array_keys($labels), 0);
 // 🔞 NSFW-Links nur hinter dem 18+-Tor (nsfw_visible), sonst weder Zeile noch Zählung
 $hiddenUrls = linkcheck_hidden_urls($links);
 $links = array_diff_key($links, $hiddenUrls);
+$links = linkcheck_visible($links);   // nie Links aus Seiten, die diese Person nicht öffnen darf
 
 foreach ($links as $url => $info) {
     $r = $results[$url] ?? null;
@@ -117,7 +118,7 @@ $problems = $counts['dead'] + $counts['broken'];
     <header>
         <div class="hud-tag">System // Link Integrity Scanner</div>
         <h1>Link-Check</h1>
-        <p class="subtitle"><?php echo count($links); ?> Links aus <?php echo count(find_hub_files()); ?> Hubs</p>
+        <p class="subtitle"><?php echo count($links); ?> Links aus <?php echo count(array_unique(array_merge([], ...array_values(array_column($links, 'hubs'))))); ?> Hubs</p>
     </header>
 
     <?php if (isset($_GET['done'])): ?>

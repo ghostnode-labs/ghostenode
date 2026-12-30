@@ -38,6 +38,7 @@ function collect_hub_links(): array {
                 $links[$item['url']]['title'] = $item['title'];
                 $links[$item['url']]['category'] = $category;
                 $links[$item['url']]['hubs'][] = $file;
+                $links[$item['url']]['src'][] = ['slug' => $file, 'hub' => $file, 'title' => $item['title'], 'category' => $category];
                 $links[$item['url']]['nsfw'] = !empty($links[$item['url']]['nsfw']) || is_nsfw_link((array)$item, (string)$category);
             }
         }
@@ -52,12 +53,37 @@ function collect_hub_links(): array {
                     $links[$item['url']]['title'] = $item['title'];
                     $links[$item['url']]['category'] = $category;
                     $links[$item['url']]['hubs'][] = $p['title'];
+                    $links[$item['url']]['src'][] = ['slug' => $p['slug'], 'hub' => $p['title'], 'title' => $item['title'], 'category' => $category];
                     $links[$item['url']]['nsfw'] = !empty($links[$item['url']]['nsfw']) || is_nsfw_link((array)$item, (string)$category);
                 }
             }
         }
     } catch (Throwable $e) { /* Datenbank (noch) nicht verfügbar */ }
     return $links;
+}
+
+/**
+ * Nur Links aus Hubs, die diese Person selbst öffnen darf (Zugriffsstufe, Rollen, versteckte Seiten, Kategorie „Nur für Angemeldete“) – Titel,
+ * Kategorie und Hub-Name nur aus diesen Hubs. Wer prüfen darf (linkcheck.run), sieht alle. Unbekannte Seite oder Fehler = nicht zeigen.
+ */
+function linkcheck_visible(array $links): array {
+    if (is_logged_in() && can('linkcheck.run')) return $links;
+    require_once __DIR__ . '/../core/pages.php';
+    page_cat_schema();
+    $ok = [];
+    try {
+        $closed = is_logged_in() ? [] : array_map('intval', site_db()->query('SELECT id FROM page_categories WHERE members_only = 1')->fetchAll(PDO::FETCH_COLUMN));
+        foreach (site_db()->query('SELECT * FROM pages')->fetchAll(PDO::FETCH_ASSOC) as $p) {
+            $perm = PAGE_REQUIRED_PERMISSION[$p['slug']] ?? null;
+            $ok[$p['slug']] = empty($p['hidden']) && page_access_ok($p) && !in_array((int)$p['category_id'], $closed, true) && !in_array($p['slug'], PAGE_OWNER_ONLY, true) && (!$perm || can($perm));
+        }
+    } catch (Throwable $e) { error_log('linkcheck_visible: ' . get_class($e)); return []; }
+    $out = [];
+    foreach ($links as $url => $l) {
+        $src = array_values(array_filter($l['src'] ?? [], fn($s) => !empty($ok[$s['slug']])));
+        if ($src) $out[$url] = ['title' => $src[0]['title'], 'category' => $src[0]['category'], 'hubs' => array_column($src, 'hub')] + $l;
+    }
+    return $out;
 }
 
 /**

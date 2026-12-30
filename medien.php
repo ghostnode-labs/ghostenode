@@ -159,8 +159,8 @@ if ($method === 'POST') {
         switch ($act) {
             case 'search':
                 $favs = $G['member'] ? array_flip(array_column(medien_sfw_favs($uid, $me), 'key')) : [];
-                $r = medien_sfw_search($uid, (string)($in['provider'] ?? 'e926'), (string)($in['q'] ?? ''), (string)($in['order'] ?? 'new'), (int)($in['page'] ?? 1), (int)($in['limit'] ?? 40),
-                    (string)($in['cursor'] ?? ''), $favs);
+                $arg = [(string)($in['provider'] ?? 'e926'), (string)($in['q'] ?? ''), (string)($in['order'] ?? 'new'), (int)($in['page'] ?? 1), (int)($in['limit'] ?? 40), (string)($in['cursor'] ?? '')];
+                $r = $guest ? medien_gast_cache($arg, fn() => medien_sfw_search(0, ...$arg)) : medien_sfw_search($uid, ...[...$arg, $favs]);
                 if ($G['member'] && ($in['provider'] ?? '') === 'youtube') {   // eigene Sperrliste und „Shorts ausblenden“
                     require_once __DIR__ . '/inc/modules/medien_yt.php';
                     [$r['posts'], $weg] = yt_hide($r['posts'], $uid);

@@ -196,6 +196,12 @@ function pages_sync(): void {
         }
         $ins->execute([$f, $title, $desc, $icon, page_category_id($cat), $sort, $access]);
     }
+    // Besitzerin 2026-12-30: vier Seiten einmalig für Gäste öffnen (danach gilt wieder, was in der Seitenverwaltung steht)
+    if (setting('pages_guest_open', '0') !== '1') {
+        $open = $db->prepare("UPDATE pages SET access = 'public', allowed_roles = '' WHERE slug = ? AND kind = 'file'");
+        foreach (PAGE_GUEST_OPEN as $f) $open->execute([$f]);
+        set_setting('pages_guest_open', '1');
+    }
     $gone = array_diff($known, $files);
     if ($gone) {
         $del = $db->prepare("DELETE FROM pages WHERE kind = 'file' AND slug = ?");
@@ -242,6 +248,14 @@ function page_href(array $p): string {
     return 'page.php?p=' . rawurlencode($p['slug']);
 }
 
+/** Kategorie „Nur für Angemeldete“? (Menü, Suche und Index: Gäste sehen ihre Seiten gar nicht) */
+function page_cat_closed(int $id): bool {
+    if ($id <= 0) return false;
+    page_cat_schema();
+    try { $st = site_db()->prepare('SELECT members_only FROM page_categories WHERE id = ?'); $st->execute([$id]); return (int)$st->fetchColumn() === 1; }
+    catch (Throwable $e) { return false; }   // Spalte noch nicht da
+}
+
 /** Darf der aktuelle Benutzer die Seite im Index sehen? (Gäste sehen geschützte Seiten mit Schloss) */
 /** Ist die Seite in eine andere aufgegangen (z. B. furry.php im Furry Hub)? Ihre Link-Daten zählen für Suche/Dashboard weiter. */
 function page_is_merged(array $p): bool {
@@ -266,7 +280,8 @@ function page_visible_in_index(array $p, bool $edit_mode): bool {
         require_once __DIR__ . '/../modules/ext.php';
         if (!ext_present(PAGE_REQUIRES_EXT[$p['slug']])) return false;
     }
-    if (!is_logged_in()) return !in_array($p['access'], ['roles', 'members'], true) && empty($p['_cat_members']);   // Gäste: öffentliche + "nur angemeldet" (mit Schloss); „unsichtbar“ und Mitglieder-Kategorien gar nicht
+    if (!is_logged_in() && page_cat_closed((int)($p['category_id'] ?? 0)) && !page_always_public($p) && !(($p['kind'] ?? '') === 'file' && in_array($p['slug'] ?? '', PAGE_GUEST_OPEN, true))) return false;
+    if (!is_logged_in()) return !in_array($p['access'], ['roles', 'members'], true);   // Gäste: öffentliche + "nur angemeldet" (mit Schloss); „unsichtbar“ und Mitglieder-Kategorien gar nicht
     if (!page_access_ok($p)) return false;
     $perm = PAGE_REQUIRED_PERMISSION[$p['slug']] ?? null;
     return !$perm || can($perm);

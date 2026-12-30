@@ -702,6 +702,9 @@ function page_always_public(array $p): bool {
     return ($p['kind'] ?? '') === 'file' && in_array($p['slug'] ?? '', PAGE_ALWAYS_PUBLIC, true);
 }
 
+/** Besitzerin 2026-12-30: auch für Gäste offen, selbst wenn die Kategorie „Nur für Angemeldete“ ist – über den Zugriff der einzelnen Seite weiter schließbar */
+const PAGE_GUEST_OPEN = ['medien.php', 'fdroid.php', 'design.php', 'linkcheck.php'];
+
 /** Zugriffsstufe einer registrierten Seite prüfen */
 function page_access_ok(array $page): bool {
     if (page_always_public($page)) return true;   // Impressum, Datenschutz, Regeln …: nie sperrbar
@@ -719,7 +722,7 @@ function require_page_access(string $slug): void {
     $st->execute([$slug]);
     $page = $st->fetch();
     // Seiten in einer Kategorie „nur für Angemeldete“ sind für Gäste auch per direktem Link gesperrt
-    if ($page && !is_logged_in() && !empty($page['category_id'])) {
+    if ($page && !is_logged_in() && !empty($page['category_id']) && !(($page['kind'] ?? '') === 'file' && in_array($slug, PAGE_GUEST_OPEN, true))) {
         try { $c = site_db()->prepare('SELECT members_only FROM page_categories WHERE id = ?'); $c->execute([(int)$page['category_id']]); if ((int)$c->fetchColumn() === 1) $page['access'] = 'members'; } catch (Throwable $e) { /* Spalte noch nicht da */ }
     }
     if (!$page || page_access_ok($page)) return;
