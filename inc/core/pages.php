@@ -266,7 +266,7 @@ function page_guest_closed(array $p): bool {
 }
 /** Aufgegangene Seite (furry.php …): Links nur zeigen, wenn sie selbst UND die Seite, in der sie steckt, offen sind */
 function page_merged_open(array $p): bool {
-    if (!page_is_merged($p) || !empty($p['hidden']) || !page_access_ok($p) || page_guest_closed($p)) return false;
+    if (!page_is_merged($p) || !page_access_ok($p) || page_guest_closed($p)) return false;
     $t = page_get((string)strtok(PAGE_MERGED[$p['slug']], '#'));
     return $t !== null && page_access_ok($t) && !page_guest_closed($t);
 }

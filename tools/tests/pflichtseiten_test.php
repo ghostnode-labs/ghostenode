@@ -100,6 +100,8 @@ try {
     foreach ($files as $f) touch($f, time() - 400);
     clearstatcache(); $s('fox');
     t($calls === 3, 'Medien: nach 5 Minuten neu');
+    $n0 = $calls; $s('', 'new', 'waifuim'); $s('', 'new', 'waifuim');
+    t($calls === $n0 + 2, 'Medien: Quellen mit Zufallsbildern nie gemerkt');
     $n0 = $calls; $s('fox', 'random'); $s('fox', 'random');
     t($calls === $n0 + 2, 'Medien: „zufällig“ nie gemerkt');
     $leer = 0; $el = function () use (&$leer) { $leer++; return ['posts' => []]; };

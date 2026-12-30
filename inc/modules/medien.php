@@ -138,8 +138,8 @@ function medien_gast_search(string $p, string $q, string $order, int $page, int 
     [$page, $limit, $cursor] = $video ? [min(2, max(1, $page)), 40, ''] : [max(1, min(50, $page)), max(1, min(40, $limit)), mb_substr($cursor, 0, 4000)];
     $q = trim((string)preg_replace('/\s+/u', ' ', $q));
     $load ??= fn() => medien_sfw_search(0, $p, $q, $order, $page, $limit, $cursor);
-    if ($order === 'random') return $load();
-    $stand = [nsfw_blacklist(), array_keys($src), nsfw_proxy_secret()];
+    if ($order === 'random' || isset(MEDIEN_SFW_CATS[$p])) return $load();   // Kategorie-Quellen liefern immer Zufallsbilder
+    $stand = [nsfw_blacklist(), array_keys($src), !empty(nsfw_cfg()['proxy']), nsfw_proxy_secret()];
     $dir = DATA_DIR . '/cache/medien-gast';
     $f = $dir . '/' . hash('sha256', json_encode([$p, $q, $order, $page, $limit, $cursor, hash('sha256', serialize($stand))], JSON_THROW_ON_ERROR)) . '.json';
     if (is_file($f) && time() - (int)@filemtime($f) < MEDIEN_GAST_TTL && is_array($j = json_decode((string)@file_get_contents($f), true))) return $j;
