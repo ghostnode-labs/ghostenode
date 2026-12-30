@@ -27,7 +27,7 @@ Die Rolle fragt das Script beim `install` ab. Sie steht danach in `/etc/ghostnod
 | `wings` (Rolle) | zweiter Server nur als Gameserver-Knoten – `ghostnode install --rolle=wings` (siehe „Zweiter Knoten (nur Wings)“) | `https://node2.<domain>:8080` (Wings-API) |
 | `social` (optional) | Mastodon über Docker Compose – nur mit `ghostnode mastodon install` bzw. `install --rolle=social` (siehe „Mastodon“) | `https://social.<domain>` |
 
-Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (oder lokal nur das neueste, siehe „Archive nur auf der Storage Box/Cloud“) (`/var/backups/ghostnode`; ändern: `ghostnode backup einstellen --tage=N --zeit=HH:MM` oder Zentrale → 💾 Backup). Es enthält auch eine SQLite-Kopie der Webseiten-Datenbank (siehe „SQLite-Kopie im Backup“). Optional zusätzlich verschlüsselt in eine Cloud: siehe „Cloud-Kopie der Backups“. Das Backup läuft gedrosselt (niedrige Priorität, höchstens 80 MB/s Schreiben; ausgenommen ist, was andere Container selbst schreiben, z. B. Mailcow), damit die Dienste nebenher normal antworten; einmalig anders: `GN_BACKUP_MBS=200 ghostnode backup` (0 = ohne Grenze).
+Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (oder lokal nur das neueste, siehe „Archive nur in der Cloud“) (`/var/backups/ghostnode`; ändern: `ghostnode backup einstellen --tage=N --zeit=HH:MM` oder Zentrale → 💾 Backup). Es enthält auch eine SQLite-Kopie der Webseiten-Datenbank (siehe „SQLite-Kopie im Backup“). Optional zusätzlich verschlüsselt in eine Cloud: siehe „Cloud-Kopie der Backups“. Das Backup läuft gedrosselt (niedrige Priorität, höchstens 80 MB/s Schreiben; ausgenommen ist, was andere Container selbst schreiben, z. B. Mailcow), damit die Dienste nebenher normal antworten; einmalig anders: `GN_BACKUP_MBS=200 ghostnode backup` (0 = ohne Grenze).
 
 **Nicht im Backup: versiegelte Originale zu Meldungen.** Der private Schlüssel `/etc/ghostnode/beweis.key` (nur root) und die versiegelten Dateien
 `beweis-*.sealed` gehören bewusst nicht ins Archiv. Den Schlüssel einmal getrennt und offline sichern (z. B. zusammen mit dem age-Schlüssel);
@@ -895,7 +895,7 @@ ghostnode cloud neu NAME --typ=s3 --endpoint=fsn1.your-objectstorage.com [--regi
                                      # S3: Zugang verdeckt im Terminal (oder --zugang-stdin) → nur rclone.conf (Zugang gn-NAME); nach bestandenem Test an
 ghostnode cloud aendern NAME [--dir=…] [--keep=N] [--bwlimit=10M|-] [--lock=TAGE] [--an|--aus]   # nur diese Einstellungen, gleiche Prüfung wie „einrichten“
 ghostnode backup einstellen [--tage=N] [--zeit=HH:MM]   # Aufbewahrung (3–365 Tage, /etc/ghostnode/backup.conf) und Uhrzeit des täglichen Backups (Cron-Zeile)
-ghostnode backup einstellen --nur-cloud=an|aus   # lokal nur das neueste Archiv (siehe „Archive nur auf der Storage Box/Cloud“)
+ghostnode backup einstellen --nur-cloud=an|aus   # lokal nur das neueste Archiv (siehe „Archive nur in der Cloud“)
 ghostnode backup aufraeumen [--ja]   # ältere lokale Archive mit nachgewiesener Kopie löschen (zeigt erst Liste und Platz)
 ghostnode backup pruefen             # neuestes Archiv prüfen: echte Datei, Größe, age-Kopf (Empfänger + MAC), Vergleich mit dem vorigen – nie entschlüsseln
 ```
@@ -907,6 +907,7 @@ Ohne `NAME` gelten `status`, `test`, `jetzt`, `liste`, `an` und `aus` für **all
 - **Übernahme (Update auf 9.6):** eine bestehende Einrichtung (`/etc/ghostnode/cloud.conf`) wird beim ersten `ghostnode update` (oder beim ersten Aufruf von `ghostnode cloud`/dem täglichen Upload) automatisch zu Ziel **„1“** – Einstellungen und letztes Ergebnis werden übernommen, die alte Datei bleibt als `cloud.conf.vor-9.6` liegen. Keine Neueinrichtung nötig.
 - **Nur verschlüsselt:** hochgeladen wird ausschließlich `ghostnode-*.tar.age` (age an die öffentlichen Schlüssel in `/etc/ghostnode/backup-recipients.txt`, siehe `server/SECURITY.md`); die Datei muss außerdem mit einem age-Kopf beginnen. Ist das neueste Backup unverschlüsselt (`.tar`), wird **nichts** hochgeladen und `status`/`check` warnen. Der private Schlüssel liegt nie auf dem Server – ein Zugriff auf die Cloud allein reicht also nicht zum Lesen.
 - **Täglich:** `ghostnode-backup` (03:17) ruft nach einem erfolgreichen Backup (Code 0, oder 3 = nur die SQLite-Kopie der Webseite fehlte) `/usr/local/sbin/ghostnode-cloud-upload` auf; das lädt in jedes eingeschaltete Ziel: `rclone copyto --immutable` (eine vorhandene Datei gleichen Namens wird nie überschrieben), danach Vergleich der Größe in der Cloud. Ein Fehler der Cloud-Kopie ändert den Code des Backups nicht; er steht im Ergebnis des Ziels und im Admin-Bereich (🖥 Server → Backups, Tabelle je Ziel), `ghostnode check` warnt je Ziel, wenn der letzte Erfolg älter als 2 Tage ist. Die Aktion „Backup“ im Admin-Bereich darf dafür bis zu 2 Stunden laufen.
+- **Zeitgrenze:** je Ziel darf das Hochladen 1 Stunde plus 1 Sekunde je MiB dauern (15 GB: gut 5 Stunden; bei kleinerer Bandbreiten-Grenze entsprechend länger), Abfragen und Löschen 5 Minuten. Danach wird rclone beendet, das Ziel meldet „Zeitüberschreitung“ und die anderen Ziele laufen weiter.
 - **Aufräumen:** in jedem Ziel bleiben die neuesten `CLOUD_KEEP` (Standard 14) Dateien `ghostnode-*.tar.age` im Zielordner. Andere Dateien im Ordner (und Unterordner) fasst das Script nie an. Zwei Ziele sollten nicht denselben Ordner nutzen (`einrichten` warnt).
 - **S3 Object Lock** (`CLOUD_LOCK_DAYS`, fragt `einrichten` bei `s3`/`b2`): gelöschte oder überschriebene Backups lassen sich dann auch mit gestohlenem Zugang nicht vernichten. Das Script löscht nie ein Backup, das jünger als Sperrtage + 1 ist oder dessen Alter es nicht sicher kennt – solche bleiben über `CLOUD_KEEP` hinaus liegen. Object Lock beim **Anlegen** des Buckets einschalten (Versionierung ist dann an, Standard-Aufbewahrung z. B. „Compliance, 30 Tage“) und dieselbe Zahl als Sperrtage eintragen. Weil Löschen bei Versionierung nur eine Lösch-Markierung setzt, im Bucket eine **Lebenszyklus-Regel** anlegen, die nicht aktuelle Versionen nach Sperrtage + 1 Tagen endgültig entfernt (sonst wächst der Speicher).
 - **Anbieter:** alles, was rclone kann – Google Drive (`drive`), OneDrive (`onedrive`), Dropbox (`dropbox`), S3-kompatibel (`s3`: Hetzner Object Storage, Backblaze B2, Wasabi …), `b2`, Hetzner Storage Box (`sftp`). Für S3/B2 einen Schlüssel nur für den einen Bucket anlegen.
@@ -917,32 +918,32 @@ Ohne `NAME` gelten `status`, `test`, `jetzt`, `liste`, `an` und `aus` für **all
 - **Dateien:** Zugang `/etc/ghostnode/rclone.conf` (0600, nur root – enthält Tokens/Schlüssel, für alle Ziele gemeinsam), Einstellungen je Ziel `/etc/ghostnode/cloud.d/<name>.conf` (0640, ohne Geheimnisse: `CLOUD_ENABLED`, `CLOUD_REMOTE` = rclone-Zugang, `CLOUD_TYPE`, `CLOUD_DIR` = `ghostnode-backups`, `CLOUD_KEEP` = 14, `CLOUD_BWLIMIT` – leer = unbegrenzt, z. B. `10M` oder `4M:20M` für hoch:runter –, `CLOUD_LOCK_DAYS` = 0). Alles liegt im Backup (`einstellungen.tar.gz`) – verschlüsselt.
 - **Version:** rclone wird als feste Version aus der offiziellen GitHub-Veröffentlichung geladen und per SHA-256 geprüft (`RCLONE_VERSION`, `RCLONE_SHA256_AMD64/ARM64` oben im Script; bei falscher Prüfsumme bleibt alles, wie es war). Nicht das Debian-Paket – das ist für die Änderungen bei Google Drive zu alt. `ghostnode update` hält die feste Version, solange mindestens ein Ziel an ist.
 
-### Archive nur auf der Storage Box/Cloud
+### Archive nur in der Cloud (S3, Storage Box …)
 
 Die Archive sind groß; 14 Tage davon füllen die Platte. Mit `ghostnode backup einstellen --nur-cloud=an` bleibt auf dem Server nur das **neueste** Archiv (für schnelles Zurückspielen, die Platzprüfung und `backup pruefen`). Voraussetzung: mindestens ein eingeschaltetes Cloud-Ziel und ein age-Schlüssel – sonst wird nichts geändert. Vorgabe ist `aus`; `--nur-cloud=aus` stellt das bisherige Verhalten wieder her (schon gelöschte lokale Archive kommen nicht zurück, sie liegen im Ziel).
 
 **Ablauf** nach jedem Backup-Lauf, unter derselben Sperre:
 
-1. Das neue Archiv wird hochgeladen und im Ziel die Größe verglichen (wie bisher); danach räumt das Ziel auf die neuesten `CLOUD_KEEP` auf.
+1. Das neue Archiv wird hochgeladen und im Ziel die Größe verglichen (wie bisher); danach räumt das Ziel auf die neuesten `CLOUD_KEEP` auf. Nach jedem gelungenen Ziel folgt gleich Schritt 2, damit ein hängendes weiteres Ziel das Aufräumen nicht verhindert.
 2. Jedes eingeschaltete Ziel wird **frisch** abgefragt (höchstens 5 Minuten). Ein älteres lokales Archiv wird nur gelöscht, wenn ein Ziel es mit **demselben Namen und genau derselben Größe** hat **und** dasselbe Ziel auch das neueste Archiv so hat.
 3. Schlägt eine Abfrage fehl, ist das neueste Archiv nirgends nachgewiesen oder unverschlüsselt, oder war das Backup unvollständig (Code 4): **nichts** wird gelöscht, eine Warnung steht im Protokoll.
 
 Gelöscht werden ausschließlich echte Dateien `ghostnode-JJJJ-MM-TT_HHMM.tar.age`. Andere Dateien im Ordner (`alte-mysql-*`, `vor-umzug-*`, `pelican-code-*`, unverschlüsselte `.tar`, Pixelfed-/Matrix-Backups) und Links bleiben unberührt.
 
 - **Archive ohne Kopie** (z. B. ältere, die nie hochgeladen wurden, oder wenn das Hochladen dauerhaft scheitert) bleiben, bis die normale Tage-Grenze (`--tage`, Vorgabe 14) sie nach einem erfolgreichen Backup löscht. Das neueste Archiv bleibt immer. `ghostnode backup aufraeumen` nennt sie einzeln.
-- **Die eigentliche Aufbewahrung ist jetzt `CLOUD_KEEP`** im Ziel – eine **Anzahl** von Archiven, keine Zahl von Tagen (jedes Backup von Hand oder vor einem Update zählt mit). Ändern: `ghostnode cloud aendern NAME --keep=30`; dabei den Platz auf der Storage Box beachten (Anzahl × Archivgröße).
+- **Die eigentliche Aufbewahrung ist jetzt `CLOUD_KEEP`** im Ziel – eine **Anzahl** von Archiven, keine Zahl von Tagen (jedes Backup von Hand oder vor einem Update zählt mit). Ändern: `ghostnode cloud aendern NAME --keep=30`; dabei Platz bzw. Kosten im Ziel beachten (Anzahl × Archivgröße).
 - Von Hand: `ghostnode backup aufraeumen` zeigt Liste und Platz und löscht erst nach „ja“ (ohne Terminal nur mit `--ja`); nicht während eines laufenden Backups.
 - Ein älteres Archiv liegt nur noch im Ziel: vor einer Rückspielung zuerst von dort holen.
 
-**Zurückspielen aus der Storage Box:**
+**Zurückspielen aus dem Cloud-Ziel:**
 
 ```bash
-ghostnode cloud liste storagebox                     # Name des Ziels: ghostnode cloud ziele
+ghostnode cloud liste NAME                           # NAME: ghostnode cloud ziele
 ghostnode cloud ziele                                # zeigt Zugang:Ordner
 rclone --config /etc/ghostnode/rclone.conf copy "ZUGANG:ghostnode-backups/ghostnode-<datum>.tar.age" /root/
 ```
 
-Ist der Server verloren, geht dasselbe vom eigenen PC (SFTP auf die Storage Box, Port 23, mit dem Zugang des Kontos). Entschlüsselt wird **nur dort**: der **private age-Schlüssel liegt offline bei der Besitzerin** und nie auf dem Server – ohne ihn ist kein Archiv zu öffnen, auf der Box liegt nur Verschlüsseltes. Weiter wie unter „Wiederherstellen aus der Cloud“.
+Ist der Server verloren, geht dasselbe vom eigenen PC (eigene rclone-Anmeldung, Weboberfläche des Anbieters oder bei einer Storage Box SFTP, Port 23). Entschlüsselt wird **nur dort**: der **private age-Schlüssel liegt offline bei der Besitzerin** und nie auf dem Server – ohne ihn ist kein Archiv zu öffnen, im Cloud-Ziel liegt nur Verschlüsseltes. Weiter wie unter „Wiederherstellen aus der Cloud“.
 
 ### Rückspiel-Test und Lösch-Protokoll
 

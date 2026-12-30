@@ -35,7 +35,7 @@ Täglich
                     · cloud entfernen NAME [--zugang-loeschen]   (alles auch in der Zentrale → 💾 Backup)
   backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]   Aufbewahrung (3–365 Tage) und Uhrzeit des täglichen Backups;
                     neuestes Archiv prüfen (age-Kopf/Größe, nie entschlüsseln)
-  backup einstellen --nur-cloud=an|aus   Archive nur auf Storage Box/Cloud: lokal bleibt das neueste, ältere gehen, sobald ihre
+  backup einstellen --nur-cloud=an|aus   Archive nur im Cloud-Ziel (S3, Storage Box …): lokal bleibt das neueste, ältere gehen, sobald ihre
                     Kopie im Ziel nachgewiesen ist · backup aufraeumen [--ja]: dasselbe von Hand (zeigt erst Liste und Platz)
   backup test [DATEI|status]   Rückspiel-Test ohne Eingriff in den Betrieb: Teile, Datenbank-Dump in eine Wegwerf-Datenbank, SQLite,
                     Stichprobe (auch monatlich beim Backup) · backup nachloeschen: nach jeder Rückspielung gelöschte Konten erneut löschen

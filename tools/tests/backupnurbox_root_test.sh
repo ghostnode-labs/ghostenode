@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC1111   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
-# „Archive nur auf der Storage Box/Cloud“ (ghostnode backup einstellen --nur-cloud=an, backup aufraeumen): es geht um Löschen – geprüft wird vor
+# „Archive nur in der Cloud“ (ghostnode backup einstellen --nur-cloud=an, backup aufraeumen): es geht um Löschen – geprüft wird vor
 # allem, was BLEIBEN muss. Nur Attrappen: rclone ist ein Platzhalter-Script mit einer „Cloud“ in einem Wegwerf-Ordner; kein Netz, keine Konten.
 # Aufruf: bash tools/tests/backupnurbox_root_test.sh   (läuft auch am Ende von tools/tests/server_root_test.sh mit)
 set -uo pipefail
@@ -32,7 +32,7 @@ echo "${args[*]}" >> "$MOCK_LOG"
 path() { local r=${1%%:*} p=${1#*:}; echo "$MOCK_ROOT/$r/$p"; }
 case "${args[0]}" in
   version) echo "rclone v1.76.0" ;;
-  copyto) [ "${MOCK_FAIL_COPY:-0}" = 1 ] && exit 1; d=$(path "${args[2]}"); mkdir -p "$(dirname "$d")"; cp -p "${args[1]}" "$d" ;;
+  copyto) [ "${MOCK_FAIL_COPY:-0}" = 1 ] && exit 1; [ "${MOCK_HANG_COPY:-}" = "${args[2]%%:*}" ] && exec sleep 60; [ "${MOCK_KILL_COPY:-}" = "${args[2]%%:*}" ] && { kill -9 "$MOCK_LAUF"; exit 1; }; d=$(path "${args[2]}"); mkdir -p "$(dirname "$d")"; cp -p "${args[1]}" "$d" ;;
   lsf)
     fmt=tsp; sep=';'; tgt=; i=1
     while [ $i -lt ${#args[@]} ]; do case "${args[$i]}" in --format) i=$((i+1)); fmt=${args[$i]} ;; --separator) i=$((i+1)); sep=${args[$i]} ;; --files-only) ;; *) tgt=${args[$i]} ;; esac; i=$((i+1)); done
@@ -143,6 +143,19 @@ is "$rc/$(da)" "0/001" "Upload-Script: erst hochgeladen, dann aufgeräumt $(head
 neu; rm "$MOCK_ROOT/sb/gn/$A3"; MOCK_FAIL_COPY=1 up 0; rc=$?; is "$(da)" "111" "Upload scheitert → nichts gelöscht"; t $(( rc != 0 )) "… Code des Uploads bleibt"
 neu; ziel sb 0; up 0; is "$?/$(da)" "0/111" "Upload-Script, alle Ziele aus → nichts"
 neu; up 2; is "$(da)/$(wc -l < "$MOCK_LOG")" "111/0" "Upload-Script --auto 2 → nichts"
+
+# ---- zweites Ziel hängt (Zeitgrenze) bzw. der ganze Lauf stirbt dabei
+zwei() { neu; ziel zwei 1; rm "$MOCK_ROOT/sb/gn/$A3"; }
+zwei; CLOUD_UPLOAD_TIMEOUT=2; cloud_install_uploader; CLOUD_UPLOAD_TIMEOUT=
+s=$SECONDS; env -i PATH=/usr/bin:/bin MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" MOCK_HANG_COPY=zwei bash "$CLOUD_UPLOADER" --auto 0 > "$T/o" 2>&1; rc=$?
+is "$rc/$(da)" "1/001" "hängendes zweites Ziel: erstes hochgeladen und aufgeräumt, Code 1"; t $(( SECONDS - s < 30 )) "… nach der Zeitgrenze beendet (Backup-Sperre wird frei)"
+cloud_use zwei; cloud_last; [ "$CL_RC" = 1 ] && [[ "$CL_MSG" == *Zeitüberschreitung* ]]; t $(( $? == 0 )) "… Status des Ziels: Zeitüberschreitung"
+cloud_use sb; cloud_last; is "$CL_RC" "0" "… erstes Ziel ok"
+zwei; cloud_install_uploader
+env -i PATH=/usr/bin:/bin MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" MOCK_KILL_COPY=zwei bash -c 'export MOCK_LAUF=$$; exec bash "$0" --auto 0' "$CLOUD_UPLOADER" > "$T/o" 2>&1
+is "$(da)" "001" "Lauf wird beim zweiten Ziel getötet: das Aufräumen nach dem ersten ist schon geschehen"
+limit() { ( CLOUD_UPLOAD_TIMEOUT=; CLOUD_BWLIMIT=$2; cloud_upload_limit "$1" ); }
+is "$(limit 16106127360 '')/$(limit 16106127360 10M)/$(limit 16106127360 512K)/$(limit 1048576 '')" "18960/18960/65040/3601" "Zeitgrenze: 1 h + 1 s je MiB, bei kleiner Bandbreite länger"
 
 # ---- einstellen --nur-cloud
 set_() { ( ARGS=(einstellen "$@"); bk_settings ) > "$T/o" 2>&1; }

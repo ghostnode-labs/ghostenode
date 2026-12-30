@@ -335,6 +335,11 @@ SPEC = {
                         ('def safety_refresh(c, now):', "    os.chmod(tmp, 0o640); os.chown(tmp, 0, grp.getgrnam(APP_GROUP).gr_gid); os.replace(tmp, f)", ''),
                         # 2026-12-09: Stand eines Cloud-Imports (ghostnode speicher import) – kein Gegenstück in BASE
                         ("SPI_JSON = S + '/speicher-import.json'", "            'check': {k: num(ck.get(k)) for k in ('time', 'rc', 'ok', 'missing', 'differ', 'errors', 'src_count', 'src_bytes', 'dst_count', 'dst_bytes')}}", '')], [
+    # 2026-12-30: „Archive nur in der Cloud“ (ghostnode backup einstellen --nur-cloud=an) – nur gemeldet
+    ("def backup_local_newest():\n    # „Archive nur in der Cloud“ (ghostnode backup einstellen --nur-cloud=an): lokal bleibt nur das neueste, ältere nach Cloud-Nachweis\n"
+     "    if not os.path.lexists(BACKUP_CONF) or not path_trusted(BACKUP_CONF)[0]: return False\n    on = False\n    try:\n        for l in open(BACKUP_CONF).read(4096).splitlines():\n"
+     "            m = re.fullmatch(r\"BACKUP_LOCAL_NEWEST='([01])'\", l)\n            if m: on = m.group(1) == '1'\n    except (OSError, UnicodeDecodeError): pass\n    return on\n", ''),
+    ("'local_newest': backup_local_newest(), ", ''),
     # 2026-12-25: Ergebnis des Rückspiel-Tests (ghostnode backup test)
     ("BACKUP_RESTORETEST = S + '/backup-restoretest.status'   # „ghostnode backup test“: Monatslauf\nBACKUP_RESTORETEST_HAND = S + '/backup-restoretest-hand.status'   # … von Hand\n", ''),
     ("            elif k == 'state' and v in ('laeuft', 'abgebrochen', 'uebersprungen'): st[k] = v\n", ''),
