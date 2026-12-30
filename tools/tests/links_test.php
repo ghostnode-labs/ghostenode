@@ -465,9 +465,18 @@ t($r['ok'] && count($r['hits']) === 1 && count($GLOBALS['__gl_art_calls']) === 2
 $rates(); $fake(); array_map('unlink', glob(gl_art_cache_dir() . '/q*') ?: []);
 $GLOBALS['__net_http'] = function ($m, $url) { $GLOBALS['__gl_art_calls'][] = $url; return ['code' => 200, 'headers' => [], 'body' => '{"count":0,"products":[]}']; };
 $r = gl_art_similar('4006381333931', null, '198.51.100.82');
-t($r['ok'] && $r['hits'] === [] && count($GLOBALS['__gl_art_calls']) === 1, 'Ähnliche: ohne Treffer kein weiterer Abruf');
+t($r['ok'] && $r['hits'] === [] && count($GLOBALS['__gl_art_calls']) <= 2, 'Ähnliche: ohne Treffer höchstens eine Stufe höher');
 $GLOBALS['__net_http'] = $keep;
 t(gl_art_parse_hits(['products' => [['code' => '96385074', 'product_name' => ' ']]]) === [], 'Treffer ohne Namen werden nicht gezeigt');
+$up = fn($c) => gl_art_parse_off(['status' => 1, 'product' => ['categories_tags' => ['en:a-b', 'en:c-d', 'en:e-f'], 'compared_to_category' => $c]])['category_up'];
+t($up('en:e-f') === 'en:c-d' && $up('en:a-b') === '' && $up('en:x-y') === '', 'Nächsthöhere Kategorie nur aus der Rangfolge');
+// genaue Kategorie leer → höhere wird gefragt
+$rates(); $fake(); array_map('unlink', glob(gl_art_cache_dir() . '/q*') ?: []);
+$pc = gl_art_cache_get('product', '4006381333931', time()); $pc['data']['category'] = 'en:genau'; $pc['data']['category_up'] = 'en:hoeher'; gl_art_cache_put('product', '4006381333931', ['found' => true, 'data' => $pc['data']], time());
+$GLOBALS['__net_http'] = function ($m, $url) use ($keep) { if (str_contains($url, 'genau')) { $GLOBALS['__gl_art_calls'][] = $url; return ['code' => 200, 'headers' => [], 'body' => '{"count":0,"products":[]}']; } return $keep($m, $url, '', [], ''); };
+$r = gl_art_similar('4006381333931', null, '198.51.100.83');
+t($r['ok'] && count($r['hits']) === 1 && count($GLOBALS['__gl_art_calls']) === 2 && str_contains($GLOBALS['__gl_art_calls'][1], 'hoeher'), 'Ähnliche: genaue Kategorie ohne Besseres, dann eine Stufe höher');
+$GLOBALS['__net_http'] = $keep;
 $cat = fn($c) => gl_art_parse_off(['status' => 1, 'product' => ['categories_tags' => ['en:a-b', 'en:c-d'], 'compared_to_category' => $c]])['category'];
 t($cat('en:x-y') === 'en:x-y' && $cat('x" &') === 'en:c-d' && $cat(['en:x-y']) === 'en:c-d' && $cat(null) === 'en:c-d', 'Kategorie: Vergleichskategorie nur als gültiger Tag');
 $GLOBALS['__net_http'] = $keep;

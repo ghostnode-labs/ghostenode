@@ -41,7 +41,7 @@ const GL_ART_NUTRIENTS = [
 /** übliche Verpackungsformen, Materialien und Entsorgungswege (OFF liefert sie oft englisch) → Deutsch */
 const GL_ART_PACK = [
     'bag' => 'Beutel', 'bottle' => 'Flasche', 'box' => 'Schachtel', 'can' => 'Dose', 'canister' => 'Dose', 'cap' => 'Verschluss', 'bottle cap' => 'Flaschenverschluss', 'capsule' => 'Kapsel', 'card' => 'Karte',
-    'container' => 'Behälter', 'cup' => 'Becher', 'film' => 'Folie', 'jar' => 'Glasgefäß', 'label' => 'Etikett', 'lid' => 'Deckel', 'net' => 'Netz', 'pot' => 'Topf', 'pouch' => 'Standbeutel', 'seal' => 'Siegelfolie',
+    'container' => 'Behälter', 'cup' => 'Becher', 'film' => 'Folie', 'jar' => 'Glasgefäß', 'label' => 'Etikett', 'lid' => 'Deckel', 'net' => 'Netz', 'pot' => 'Becher', 'pouch' => 'Standbeutel', 'seal' => 'Siegelfolie',
     'sleeve' => 'Banderole', 'tray' => 'Schale', 'tube' => 'Tube', 'wrapper' => 'Umhüllung', 'packet' => 'Päckchen', 'sachet' => 'Portionsbeutel', 'straw' => 'Trinkhalm', 'cork' => 'Korken', 'spoon' => 'Löffel', 'backing' => 'Trägerfolie',
     'brick' => 'Getränkekarton', 'tetra pak' => 'Getränkekarton',
     'glass' => 'Glas', 'clear glass' => 'Weißglas', 'green glass' => 'Grünglas', 'brown glass' => 'Braunglas', 'coloured glass' => 'Buntglas', 'colored glass' => 'Buntglas',
@@ -138,6 +138,9 @@ function gl_art_parse_off(array $j): ?array {
     $cats = is_array($p['categories_tags'] ?? null) ? array_values(array_filter($p['categories_tags'], fn($c) => is_string($c) && preg_match(GL_ART_TAG, $c))) : [];
     $compared = $p['compared_to_category'] ?? null;
     $category = is_string($compared) && preg_match(GL_ART_TAG, $compared) ? $compared : ($cats ? $cats[count($cats) - 1] : '');
+    // nächsthöhere Kategorie: steht in der Rangfolge direkt davor (für „Ähnliche“, wenn die genaue nichts Besseres hat)
+    $at = array_search($category, $cats, true);
+    $upper = $at ? $cats[$at - 1] : '';
     $packaging = gl_art_tags($p, 'packaging_tags_de', '', 15);
     $recycling = $first(800, 'packaging_text_de') ?: ($packaging ? '' : $first(800, 'packaging_text'));
     if ($recycling === '' && !$packaging) $recycling = implode(', ', array_map(fn($t) => gl_art_pack_word($t)[0], gl_art_tags($p, 'packaging_recycling_tags_de', '', 10)));
@@ -154,7 +157,7 @@ function gl_art_parse_off(array $j): ?array {
         'brand' => $first(200, 'brands'),
         'quantity' => $first(80, 'quantity'),
         'categories' => array_slice(gl_art_list($p['categories_tags_de'] ?? [], 40), -4),
-        'category' => $category,
+        'category' => $category, 'category_up' => $upper,
         'ingredients' => $first(3000, 'ingredients_text_de', 'ingredients_text'),
         'unreadable' => $bad,
         'allergens' => gl_art_tags($p, 'allergens_tags_de', 'allergens_tags'),

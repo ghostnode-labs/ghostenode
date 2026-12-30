@@ -25,7 +25,7 @@ const GL_ART_MISSING = 86400;
 const GL_ART_SEARCH_TTL = 86400;
 const GL_ART_CACHE_MAX = 4000;
 /** Aufbau der gespeicherten Angaben – ältere Einträge werden neu geholt */
-const GL_ART_VER = 3;
+const GL_ART_VER = 4;
 const GL_ART_TERM_MIN = 3;
 const GL_ART_TERM_MAX = 80;
 /** Abrufe je Minute (feste Fenster): je Konto/IP und gesamt – gesamt bleibt auch über die Fenstergrenze unter den Grenzen der Anbieter */
@@ -209,6 +209,18 @@ function gl_art_similar(string $number, ?array $me, string $ip, ?int $now = null
     $cat = is_string($d['category'] ?? null) ? $d['category'] : ''; $grade = is_string($d['nutriscore'] ?? null) ? $d['nutriscore'] : '';
     if ($cat === '' || !in_array($grade, ['b', 'c', 'd', 'e'], true)) return ['ok' => false, 'error' => 'Dafür fehlen Kategorie oder Nutri-Score – bitte erst nachschlagen.', 'status' => 400];
     $better = array_slice(['a', 'b', 'c', 'd'], 0, ord($grade) - ord('a'));
+    $up = is_string($d['category_up'] ?? null) ? $d['category_up'] : '';
+    $out = [];
+    foreach (array_filter([$cat, $up], 'strlen') as $c) {   // nichts Besseres in der genauen Kategorie: eine Stufe höher
+        $hits = gl_art_similar_in($c, $grade, $better, $who, $now);
+        if (isset($hits['error'])) return $hits;
+        $out = array_slice(array_values(array_filter($hits, fn($x) => $x['number'] !== $number)), 0, 20);
+        if ($out !== []) break;
+    }
+    return ['ok' => true, 'hits' => $out];
+}
+/** Treffer einer Kategorie mit besserem Nutri-Score (1 Tag gemerkt) oder Fehlermeldung */
+function gl_art_similar_in(string $cat, string $grade, array $better, string $who, int $now): array {
     $key = gl_art_key('similar-de|' . $cat . '|' . $grade);
     $hits = gl_art_cache_get('qsim', $key, $now)['data'] ?? null;
     if ($hits === null) {
@@ -228,7 +240,7 @@ function gl_art_similar(string $number, ?array $me, string $ip, ?int $now = null
         $hits = array_slice($hits, 0, 25);
         gl_art_cache_put('qsim', $key, ['found' => $hits !== [], 'data' => $hits, 'ttl' => GL_ART_SEARCH_TTL], $now);
     }
-    return ['ok' => true, 'hits' => array_slice(array_values(array_filter($hits, fn($x) => $x['number'] !== $number)), 0, 20)];
+    return $hits;
 }
 /** Suchbegriff: eine Zeile ohne Steuerzeichen (ohne HTML-Dekodierung – er kommt vom Nutzer) */
 function gl_art_text_plain(string $s): string {
