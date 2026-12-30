@@ -16,12 +16,17 @@ MTG_DIR=${MTG_DIR:-/opt/ghostnode/tgmedien}
 MTG_DATA=${MTG_DATA:-/var/lib/ghostnode-tgmedien}
 MTG_UNIT_DIR=${MTG_UNIT_DIR:-/etc/systemd/system}
 MTG_SOCK=/run/ghostnode-tgmedien/api.sock          # fest: inc/modules/medien_tg.php, server/tgmedien/cli.py
+MTG_RUN=${MTG_RUN:-/run/ghostnode-tgmedien}        # Ordner des Sockets (legt systemd an)
+MTG_TMP=${MTG_TMP:-/run/ghostnode-tgmedien-root}   # Zwischendateien von root: eigener Ordner, 0700
+# $MTG_DATA gehört dem Dienst-Benutzer: root liest und schreibt dort nie selbst, sondern als dieser Benutzer (mtg_as), und folgt keinen Verweisen.
 MTG_CODE="gntg.py bibliothek.py dienst.py cli.py"
 
 mtg_src() { echo "${MTG_SRC_DIR:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/tgmedien}"; }
 mtg_off_file() { echo "$CONF_DIR/medien-telegram.aus"; }
 mtg_installed() { [ -x "$MTG_DIR/venv/bin/python" ] && [ -f "$MTG_UNIT_DIR/$MTG_UNIT.socket" ]; }
-mtg_logged_in() { [ -s "$MTG_DATA/zugang.cred" ] || [ -s "$MTG_DATA/zugang.json" ]; }
+mtg_file() { [ ! -L "$1" ] && [ -f "$1" ] && [ -s "$1" ]; }   # nur echte Dateien, nie Verweise
+mtg_logged_in() { mtg_file "$MTG_DATA/zugang.cred" || mtg_file "$MTG_DATA/zugang.json"; }
+mtg_as() { runuser -u "$MTG_USER" -- "$@"; }
 mtg_pins_ok() {
     local d f s; d=$(mtg_src)
     for f in "requirements-$MTG_VERSION.txt:$MTG_REQ_SHA256" "requirements-bau.txt:$MTG_BAU_SHA256"; do
@@ -97,7 +102,7 @@ Wants=network-online.target
 User=$MTG_USER
 Group=$MTG_USER
 Environment=PYTHONDONTWRITEBYTECODE=1 GN_TG_ZUSTAND=$MTG_DATA
-$([ -s "$MTG_DATA/zugang.cred" ] && echo "LoadCredentialEncrypted=zugang:$MTG_DATA/zugang.cred")
+$(mtg_file "$MTG_DATA/zugang.cred" && echo "LoadCredentialEncrypted=zugang:$MTG_DATA/zugang.cred")
 ExecStart=$MTG_DIR/venv/bin/python -I $MTG_DIR/venv/app/dienst.py
 Restart=on-failure
 RestartSec=10
@@ -171,26 +176,37 @@ mtg_install() {
 }
 mtg_need() { mtg_installed || die "Nicht eingerichtet – zuerst: ghostnode medien-telegram install"; }
 mtg_cli() { (cd / && runuser -u "$MTG_USER" -- "$MTG_DIR/venv/bin/python" -I -B "$MTG_DIR/venv/app/cli.py" "$@" --zustand "$MTG_DATA"); }
-mtg_secret() {   # Klartext nur auf die Standardausgabe (Pipe zum Programm)
-    if [ -s "$MTG_DATA/zugang.cred" ]; then systemd-creds decrypt --name=zugang "$MTG_DATA/zugang.cred" -; else cat "$MTG_DATA/zugang.json"; fi
+mtg_secret() {   # Klartext nur auf die Standardausgabe (Pipe zum Programm); gelesen wird als Dienst-Benutzer
+    if mtg_file "$MTG_DATA/zugang.cred"; then mtg_as cat -- "$MTG_DATA/zugang.cred" | systemd-creds decrypt --name=zugang - -
+    elif mtg_file "$MTG_DATA/zugang.json"; then mtg_as cat -- "$MTG_DATA/zugang.json"
+    else return 1; fi
+}
+mtg_tmp() {   # leere Zwischendatei (0600) im root-eigenen Ordner → Pfad
+    [ ! -L "$MTG_TMP" ] && command install -d -m 0700 "$MTG_TMP" && chmod 700 "$MTG_TMP" && mktemp "$MTG_TMP/neu.XXXXXX"
+}
+mtg_store() {   # mtg_store QUELLE ZIEL – als Dienst-Benutzer schreiben und atomar umbenennen; ein Verweis am Ziel wird abgelehnt
+    local ziel=$2
+    [ ! -L "$ziel" ] && { [ ! -e "$ziel" ] || [ -f "$ziel" ]; } || return 1
+    mtg_as sh -c 'umask 077; set -C; rm -f -- "$1.neu" && cat > "$1.neu" && mv -T -- "$1.neu" "$1"' sh "$ziel" < "$1"
 }
 mtg_tty() { [ -t 0 ] || [ -n "${MTG_TEST_TTY:-}" ] || die "„$1“ geht nur interaktiv am Terminal."; }
 mtg_login() {
     mtg_need; mtg_tty login
     ! mtg_logged_in || die "Es gibt schon eine Sitzung – zuerst: ghostnode medien-telegram abmelden"
     local tmp ziel rc=0
-    tmp=$(mktemp "$MTG_DATA/.neu.XXXXXX") || die "Kein Platz in $MTG_DATA?"
+    tmp=$(mtg_tmp) || die "Zwischendatei in $MTG_TMP ließ sich nicht anlegen."
     if mtg_creds_ok; then
         ziel=$MTG_DATA/zugang.cred
         # der Zugang läuft nur durch die Pipe (Deskriptor 3) direkt in die Verschlüsselung; Fragen und Meldungen bleiben am Terminal
-        { mtg_cli login --ausgabe-fd 3 3>&1 1>&4 | systemd-creds encrypt --name=zugang - - > "$tmp"; rc="${PIPESTATUS[0]}${PIPESTATUS[1]}"; } 4>&1
-        [ "$rc" = 00 ] || { rm -f "${tmp:?}"; die "Anmeldung nicht abgeschlossen – nichts gespeichert."; }
+        { mtg_cli login --ausgabe-fd 3 3>&1 1>&4 | systemd-creds encrypt --name=zugang - - > "$tmp" && rc=0 || rc=$?; } 4>&1
     else
         ziel=$MTG_DATA/zugang.json
-        mtg_cli login --ausgabe-fd 3 3> "$tmp" || { rm -f "${tmp:?}"; die "Anmeldung nicht abgeschlossen – nichts gespeichert."; }
+        mtg_cli login --ausgabe-fd 3 3> "$tmp" && rc=0 || rc=$?
     fi
-    [ -s "$tmp" ] || { rm -f "${tmp:?}"; die "Anmeldung nicht abgeschlossen – nichts gespeichert."; }
-    chown "$MTG_USER:$MTG_USER" "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$ziel" || { rm -f "${tmp:?}"; die "Zugang ließ sich nicht speichern."; }
+    if [ "$rc" != 0 ] || [ ! -s "$tmp" ]; then rm -f "${tmp:?}"; die "Anmeldung nicht abgeschlossen – nichts gespeichert."; fi
+    mtg_store "$tmp" "$ziel" && rc=0 || rc=$?
+    rm -f "${tmp:?}"
+    [ "$rc" = 0 ] || die "Zugang ließ sich nicht speichern – nichts gespeichert."
     mtg_units && mtg_start || warn "Dienst neu starten: ghostnode medien-telegram an"
     ok "Sitzung gespeichert ($([ "$ziel" = "$MTG_DATA/zugang.cred" ] && echo "mit systemd-creds verschlüsselt" || echo "0600")) – nicht im Backup."
     echo "  Weiter: ghostnode medien-telegram kanaele"
@@ -200,7 +216,7 @@ mtg_kanaele() {
     mtg_logged_in || die "Nicht angemeldet – zuerst: ghostnode medien-telegram login"
     mtg_cli kanaele --zugang-fd 3 3< <(mtg_secret) || die "Auswahl nicht geändert."
 }
-mtg_forget() { rm -f "${MTG_DATA:?}/zugang.cred" "${MTG_DATA:?}/zugang.json" "${MTG_DATA:?}/kanaele.json" "${MTG_DATA:?}"/.neu.*; }
+mtg_forget() { rm -f "${MTG_DATA:?}/zugang.cred" "${MTG_DATA:?}/zugang.json" "${MTG_DATA:?}/kanaele.json" "${MTG_DATA:?}"/*.neu; }   # rm entfernt nur den Eintrag, folgt keinem Verweis
 mtg_abmelden() {
     local a ja=0 lokal=0 ans=''
     mtg_need
@@ -218,6 +234,19 @@ mtg_abmelden() {
     mtg_units && mtg_start || true
     ok "Abgemeldet, lokale Dateien gelöscht.$([ "$lokal" = 1 ] && echo " Die Sitzung noch in Telegram → Einstellungen → Geräte beenden.")"
 }
+mtg_check() {   # aus „ghostnode check“: nur wenn eingerichtet; keine Abfrage bei Telegram
+    mtg_installed || return 0
+    [ -f "$(mtg_off_file)" ] && { ok "Optionaler Lese-Dienst: ausgeschaltet"; return 0; }
+    is_active "$MTG_UNIT.socket" || { fail "Optionaler Lese-Dienst: Anschluss läuft nicht (systemctl status $MTG_UNIT.socket)"; return 0; }
+    mtg_logged_in || { warn "Optionaler Lese-Dienst: keine Sitzung (ghostnode medien-telegram login)"; return 0; }
+    local rc=0
+    mtg_cli status --pruefen >/dev/null 2>&1 && rc=0 || rc=$?
+    case "$rc" in
+        0) ok "Optionaler Lese-Dienst läuft, Sitzung gültig (Stand des Dienstes)" ;;
+        2) warn "Optionaler Lese-Dienst: Sitzung abgelaufen (ghostnode medien-telegram abmelden --lokal, dann login)" ;;
+        *) fail "Optionaler Lese-Dienst antwortet nicht (journalctl -u $MTG_UNIT)" ;;
+    esac
+}
 mtg_status() {
     echo "${c_b}Telegram-Medien (nur lesen)${c_0}"
     mtg_installed || { echo "  nicht eingerichtet (ghostnode medien-telegram install)"; return 0; }
@@ -230,7 +259,7 @@ mtg_an() { mtg_need; rm -f "$(mtg_off_file)"; mtg_units && mtg_start || die "Ein
 mtg_aus() { mtg_need; : > "$(mtg_off_file)"; mtg_stop; ok "ausgeschaltet (Sitzung und Auswahl bleiben)"; }
 mtg_remove() {
     local a ja=0 ans=''
-    [ -d "$MTG_DIR" ] || [ -d "$MTG_DATA" ] || [ -f "$MTG_UNIT_DIR/$MTG_UNIT.socket" ] || die "Nicht eingerichtet."
+    [ -d "$MTG_DIR" ] || [ -d "$MTG_DATA" ] || [ -d "$MTG_RUN" ] || [ -f "$MTG_UNIT_DIR/$MTG_UNIT.socket" ] || die "Nicht eingerichtet."
     ! mtg_logged_in || die "Zuerst die Sitzung beenden: ghostnode medien-telegram abmelden"
     for a in "${ARGS[@]}"; do [ "$a" = --ja ] && ja=1; done
     if [ "$ja" != 1 ]; then
@@ -242,6 +271,8 @@ mtg_remove() {
     systemctl daemon-reload 2>/dev/null || true
     [ "$(basename "$MTG_DIR")" = tgmedien ] && rm -rf "${MTG_DIR:?}"
     [ "$(basename "$MTG_DATA")" = ghostnode-tgmedien ] && rm -rf "${MTG_DATA:?}"
+    [ "$(basename "$MTG_RUN")" = ghostnode-tgmedien ] && rm -rf "${MTG_RUN:?}"
+    [ "$(basename "$MTG_TMP")" = ghostnode-tgmedien-root ] && rm -rf "${MTG_TMP:?}"
     if id -u "$MTG_USER" >/dev/null 2>&1; then userdel "$MTG_USER" >/dev/null 2>&1 || warn "Benutzer $MTG_USER ließ sich nicht entfernen."; fi
     ok "entfernt – „ghostnode update“ richtet es nicht wieder ein."
 }

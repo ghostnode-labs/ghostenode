@@ -67,6 +67,8 @@ class Iter:
         c = self.client
         c.rufe.append(("datei", self.pos))
         await c.tick()
+        if getattr(self, "obj", None) in c.veraltet:
+            raise FileReferenceExpiredError()
         if c.fehler:
             raise c.fehler.pop(0)
         if self.pos >= len(self.daten):
@@ -84,6 +86,7 @@ class Client:
         self.nachrichten, self.daten = list(nachrichten), daten
         self.rufe, self.fehler, self.verbunden, self.ok = [], [], False, True
         self.laufend = self.hoechstens = 0
+        self.veraltet = set()
 
     def is_connected(self):
         return self.verbunden
@@ -110,13 +113,22 @@ class Client:
             raise self.fehler.pop(0)
         # wie bei kleinen Gruppen: nach Nummern abgefragt kommt alles des Kontos, egal aus welchem Chat
         if ids is not None:
-            return [m for i in ids for m in self.nachrichten if m.id == i]
+            r = [m for i in ids for m in self.nachrichten if m.id == i]
+            for m in r:   # frisch geholt: neuer Datei-Verweis (neues Objekt)
+                for art in ("photo", "document"):
+                    o = getattr(m.media, art, None)
+                    if o is not None and o.id in self.veraltet:
+                        self.veraltet.discard(o.id)
+                        setattr(m.media, art, K(type(o).__name__, **o.__dict__))
+            return r
         nr = peer[1]
         eigene = [m for m in self.nachrichten if getattr(m.peer_id, "channel_id", getattr(m.peer_id, "chat_id", None)) == nr and (not offset_id or m.id < offset_id)]
         return sorted(eigene, key=lambda m: -m.id)[:limit]
 
     def iter_download(self, ort, offset=0, **kw):
-        return Iter(self.daten if ort[2] != "m" else b"JPEG" * 10, offset, self)
+        it = Iter(self.daten if ort[2] != "m" else b"JPEG" * 10, offset, self)
+        it.obj = ort[1]
+        return it
 
 
 class Bauer:
@@ -287,6 +299,20 @@ class Medien(unittest.TestCase):
         self.assertEqual(lauf(d.eins("c5", "sfw", 12))[0]["text"], "Beschriftung #tag")
         self.assertEqual(r["weiter"], 12)
 
+    def test_herkunft_in_pruef(self):
+        def weiter(chat=None, sender=None):
+            return K("Forward", chat=chat, sender=sender)
+        kanal = K("Channel", title="Testkanal", username="kanalname", noforwards=False)
+        n = [foto(1, gruppe=4, chat=kanal, post_author="Autorin A"),
+             foto(2, gruppe=4, fwd_from=K("MessageFwdHeader", from_name="Verborgen B", post_author="Autor C"),
+                  forward=weiter(K("Channel", title="Ursprung D", username="ursprung_e", usernames=[K("Username", username="zweit_f")]))),
+             nachricht(3, None, "", gruppe=4, forward=weiter(sender=K("User", first_name="Vor", last_name="Nach", username="konto_g")))]
+        c, d, _a = neu(n)
+        for b in lauf(d.seite("c5", "sfw"))["beitraege"]:
+            for x in ("Testkanal", "kanalname", "Autorin A", "Verborgen B", "Autor C", "Ursprung D", "ursprung_e", "zweit_f", "Vor Nach", "konto_g"):
+                self.assertIn(x, b["pruef"], x)
+        self.assertEqual(len(c.rufe), 1, "nur die Seite – keine Zusatzabfrage für Namen")
+
     def test_blaettern_ohne_medien(self):
         c, d, _a = neu([nachricht(i, None, "Text") for i in range(2, 22)] + [foto(1)])
         r = lauf(d.seite("c5", "sfw", anzahl=5))
@@ -437,6 +463,73 @@ class Schnittstelle(unittest.TestCase):
         self.assertEqual(self.c.rufe, [])
 
 
+def galerie():
+    """40 Medien: Einzelbilder, ein Album aus 6, ein Album aus 3 über Videos."""
+    n = [foto(i) for i in range(1, 32)] + [foto(i, "Album" if i == 32 else "", gruppe=8) for i in range(32, 38)]
+    v = K("DocumentAttributeVideo", w=10, h=10, duration=2, round_message=False)
+    return n + [dokument(i, "video/mp4", [v], gruppe=9) for i in range(38, 41)]
+
+
+async def viele(dienst, wege, **kw):
+    """Alle Anfragen gleichzeitig an EINEN Server."""
+    with tempfile.TemporaryDirectory() as ordner:
+        pfad = os.path.join(ordner, "s")
+        srv = await asyncio.start_unix_server(gntg.Server(dienst, **kw).bedienen, path=pfad)
+
+        async def eine(weg):
+            r, w = await asyncio.open_unix_connection(pfad)
+            w.write(("GET %s HTTP/1.1\r\n\r\n" % weg).encode())
+            roh = await r.read()
+            w.close()
+            return int(roh.split()[1])
+
+        async with srv:
+            return await asyncio.gather(*[eine(x) for x in wege])
+
+
+class Gleichzeitig(unittest.TestCase):
+    """Mit den ECHTEN Standard-Grenzen (30 API-Abfragen, 600 Datei-Stücke je Minute, 12 gleichzeitig)."""
+
+    def test_seite_dann_alle_vorschauen(self):
+        c, d, _a = neu(galerie())
+
+        async def m():
+            st = await viele(d, ["/v1/kanaele/c5/beitraege?umfang=sfw&anzahl=40"])
+            st += await viele(d, ["/v1/kanaele/c5/vorschau/%d?umfang=sfw" % i for i in range(1, 41)])
+            st += await viele(d, ["/v1/kanaele/c5/beitrag/%d?umfang=sfw" % i for i in range(1, 41)])
+            st += await viele(d, ["/v1/kanaele/c5/datei/%d?umfang=sfw" % i for i in (1, 33, 39)])
+            return st
+
+        c.daten = b"x" * 90000
+        for o in galerie_objekte(c):
+            o.size = 90000
+        st = lauf(m())
+        self.assertEqual(sorted(set(st)), [200])
+        api = [r for r in c.rufe if r[0] == "nachrichten"]
+        self.assertLessEqual(len(api), 3, "Seite und höchstens ein Blick auf die Album-Ränder")
+        self.assertEqual(c.hoechstens, 1)
+
+    def test_veraltete_verweise_bei_vorschauen(self):
+        c, d, _a = neu(galerie())
+        lauf(d.seite("c5", "sfw", anzahl=40))
+        c.veraltet = {o.id for o in galerie_objekte(c)}
+        n = len([r for r in c.rufe if r[0] == "nachrichten"])
+        st = lauf(viele(d, ["/v1/kanaele/c5/vorschau/%d?umfang=sfw" % i for i in range(1, 41)]))
+        self.assertEqual(sorted(set(st)), [200])
+        self.assertEqual(len([r for r in c.rufe if r[0] == "nachrichten"]) - n, 1, "alle Verweise in einer Abfrage erneuert")
+
+    def test_wartende_begrenzt(self):
+        c, d, _a = neu(galerie())
+        lauf(d.seite("c5", "sfw", anzahl=40))
+        st = lauf(viele(d, ["/v1/kanaele/c5/vorschau/%d?umfang=sfw" % i for i in range(1, 11)], gleichzeitig=1, wartende=3))
+        self.assertEqual(st.count(429), 6)
+        self.assertEqual(st.count(200), 4)
+
+
+def galerie_objekte(client):
+    return [o for m in client.nachrichten for o in (getattr(m.media, "photo", None), getattr(m.media, "document", None)) if o is not None]
+
+
 class Konsole(unittest.TestCase):
     def dialoge(self):
         k = lambda name, i, **kw: K("Dialog", entity=K(name, id=i, title=kw.pop("titel", "T%d" % i), **kw))
@@ -481,6 +574,11 @@ class Konsole(unittest.TestCase):
         self.assertEqual(c.rufe, [("code", "+49151000111"), ("rein", "+49151000111", "12345", None), ("rein", None, None, "pw")])
         with self.assertRaises(cli.Abbruch):
             lauf(cli.anmelden(C(), lambda _f: "keine nummer"))
+
+    def test_pruefen(self):
+        self.assertEqual(cli.main(["status", "--pruefen"]) if not os.path.exists(cli.SOCKET) else 1, 1)
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(cli.pruefen(os.path.join(d, "weg")), 1)
 
     def test_geheimnisse_nie_in_ausgabe(self):
         aus, err = io.StringIO(), io.StringIO()

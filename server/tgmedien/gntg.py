@@ -206,6 +206,24 @@ def gehoert_zu(msg, schluessel):
     return getattr(peer, "chat_id", None) == int(nr)
 
 
+def _namen(obj):
+    """Titel, Vor-/Nachname und @Namen eines Chats oder Kontos aus der Antwort."""
+    if obj is None:
+        return []
+    aus = [getattr(obj, "title", ""), " ".join(x for x in (getattr(obj, "first_name", ""), getattr(obj, "last_name", "")) if x), getattr(obj, "username", "")]
+    aus += [getattr(u, "username", "") for u in (getattr(obj, "usernames", None) or [])]
+    return [sauber(x, 255) for x in aus if x]
+
+
+def herkunft(msg):
+    """Alle Namen an einer Nachricht (Kanal, Weiterleitung, Autor) – nur was in der Antwort schon steckt, nie eine Zusatzabfrage."""
+    weiter = getattr(msg, "forward", None)
+    kopf = getattr(msg, "fwd_from", None)
+    aus = _namen(getattr(msg, "chat", None)) + _namen(getattr(weiter, "chat", None)) + _namen(getattr(weiter, "sender", None))
+    aus += [sauber(x, 255) for x in (getattr(kopf, "from_name", None), getattr(kopf, "post_author", None), getattr(msg, "post_author", None)) if x]
+    return aus
+
+
 def beitraege(nachrichten, umfeld, schluessel):
     """Medien der Seite als Ausgabe; „text“ = Beschriftung des ganzen Albums, „pruef“ = alles, was der Jugendschutz-Filter sehen muss."""
     alben = collections.defaultdict(list)
@@ -225,6 +243,7 @@ def beitraege(nachrichten, umfeld, schluessel):
         gruppe = sorted(alben.get(getattr(m, "grouped_id", None), [m]), key=lambda n: n.id)
         texte, pruef = [], []
         for n in gruppe:
+            pruef += [x for x in herkunft(n) if x not in pruef]
             t = str(getattr(n, "message", "") or "")
             if t and t not in texte:
                 texte.append(t)
@@ -284,7 +303,8 @@ SEITE = 100                  # Nachrichten je Abfrage
 SEITEN_JE_AUFRUF = 3         # so oft weiterblättern, wenn noch kein Medium dabei war
 VORSCHAU_MAX = 32 * 1024 * 1024
 VORSCHAU_ALTER = 600
-META_ALTER = 60
+META_ALTER = 600             # Angaben je Beitrag (Beschriftung, Datei-Verweis) nach dem Laden einer Seite
+META_MAX = 1000
 ZEITLIMIT = 40
 
 
@@ -298,7 +318,8 @@ class Dienst:
         self.sperre = asyncio.Lock()          # nie zwei Anfragen an Telegram gleichzeitig
         self.zuletzt = time.monotonic()
         self.vorschauen = collections.OrderedDict()
-        self.meta = collections.OrderedDict()
+        self.meta = collections.OrderedDict()   # (Kanal, Nummer) → (Zeit, Angaben, Medium)
+        self.frisch_sperre = asyncio.Lock()
         self.verbunden_geprueft = False
 
     # ---- Telegram (jeder Aufruf läuft hier durch)
@@ -337,7 +358,6 @@ class Dienst:
                     self.angemeldet = False
                     raise Fehler(503, "sitzung")
                 if name.startswith("FileReference"):
-                    self.meta.clear()
                     raise Fehler(409, "veraltet")
                 if name.startswith(("Channel", "Chat", "Peer", "MsgId", "MessageId")):
                     raise Fehler(404, "nichts")
@@ -397,7 +417,19 @@ class Dienst:
                 nach += range(unten.id - 9, unten.id)
             umfeld = await self._nach_nummern(peer, list(nach))
         self.kanal(schluessel, umfang)   # während des Abrufs abgewählt?
-        return {"kanal": {"id": schluessel, "titel": k["titel"], "stufe": k["stufe"]}, "beitraege": beitraege(alle, umfeld, schluessel), "weiter": weiter}
+        liste = beitraege(alle, umfeld, schluessel)
+        nach_nr = {m.id: m for m in alle}
+        for b in liste:   # Vorschaubilder und Dateien dieser Seite brauchen damit keine eigene Abfrage
+            self._merken(schluessel, k, b, medium(nach_nr[b["id"]]))
+        return {"kanal": {"id": schluessel, "titel": k["titel"], "stufe": k["stufe"]}, "beitraege": liste, "weiter": weiter}
+
+    def _merken(self, schluessel, k, b, x):
+        info = dict(b, titel=k["titel"], stufe=k["stufe"])
+        self.meta.pop((schluessel, b["id"]), None)
+        self.meta[(schluessel, b["id"])] = (time.monotonic(), info, x)
+        while len(self.meta) > META_MAX:
+            self.meta.popitem(last=False)
+        return info
 
     async def eins(self, schluessel, umfang, nr, frisch=False):
         """→ (Beschreibung für die Webseite, Medium) – 404, wenn es nicht in diesem ausgewählten Kanal liegt."""
@@ -414,11 +446,27 @@ class Dienst:
             raise Fehler(404, "nichts")
         umfeld = await self._nach_nummern(peer, [i for i in range(nr - 9, nr + 10) if i != nr]) if getattr(msg, "grouped_id", None) else []
         self.kanal(schluessel, umfang)
-        info = dict(beitraege([msg], umfeld, schluessel)[0], titel=k["titel"], stufe=k["stufe"])
-        self.meta[(schluessel, nr)] = (time.monotonic(), info, medium(msg))
-        while len(self.meta) > 200:
-            self.meta.popitem(last=False)
-        return info, medium(msg)
+        return self._merken(schluessel, k, beitraege([msg], umfeld, schluessel)[0], medium(msg)), medium(msg)
+
+    async def auffrischen(self, schluessel, umfang, nr, alt):
+        """Datei-Verweis abgelaufen: diesen und die übrigen gemerkten Beiträge des Kanals in EINER Abfrage neu holen."""
+        async with self.frisch_sperre:
+            da = self.meta.get((schluessel, nr))
+            if da and da[2]["obj"] is not alt["obj"]:
+                return da[2]   # inzwischen von einem anderen Abruf erneuert
+            k = self.kanal(schluessel, umfang)
+            andere = [n for s, n in reversed(self.meta) if s == schluessel and n != nr][:SEITE - 1]
+            r = await self._nach_nummern(self._peer(schluessel, k), [nr] + andere)
+            for m in r:
+                x = medium(m) if gehoert_zu(m, schluessel) else None
+                eintrag = self.meta.get((schluessel, m.id))
+                if x is not None and eintrag:
+                    self.meta[(schluessel, m.id)] = (eintrag[0], eintrag[1], x)
+            da = self.meta.get((schluessel, nr))
+            if not da or da[2]["obj"] is alt["obj"]:
+                self.meta.pop((schluessel, nr), None)
+                return (await self.eins(schluessel, umfang, nr, frisch=True))[1]
+            return da[2]
 
     async def vorschau(self, schluessel, umfang, nr):
         _info, x = await self.eins(schluessel, umfang, nr)
@@ -430,17 +478,25 @@ class Dienst:
             del self.vorschauen[s]
         if merk in self.vorschauen:
             return self.vorschauen[merk][1]
-        ort = self.bauer.ort(x["obj"], x["vorschau"], x["foto"])
-        daten = bytearray()
-        async for teil in self._teile(ort, x["dc"], 0, None):
-            daten += teil
-            if len(daten) > 4 * 1024 * 1024:
-                raise Fehler(404, "nichts")
-        daten = bytes(daten)
+        try:
+            daten = await self._vorschau_holen(x)
+        except Fehler as e:
+            if e.code != "veraltet":
+                raise
+            x = await self.auffrischen(schluessel, umfang, nr, x)
+            daten = await self._vorschau_holen(x)
         self.vorschauen[merk] = (jetzt, daten)
         while sum(len(d) for _t, d in self.vorschauen.values()) > VORSCHAU_MAX:
             self.vorschauen.popitem(last=False)
         return daten
+
+    async def _vorschau_holen(self, x):
+        daten = bytearray()
+        async for teil in self._teile(self.bauer.ort(x["obj"], x["vorschau"], x["foto"]), x["dc"], 0, None):
+            daten += teil
+            if len(daten) > 4 * 1024 * 1024:
+                raise Fehler(404, "nichts")
+        return bytes(daten)
 
     async def _teile(self, ort, dc, ab, groesse):
         """Datei in Stücken von CHUNK ab „ab“ (Vielfaches von CHUNK); jedes Stück einzeln durch Sperre und Grenzen."""
@@ -497,11 +553,36 @@ GRUND = {200: "OK", 206: "Partial Content", 400: "Bad Request", 404: "Not Found"
 WEG = re.compile(r"^/v1/kanaele/([cg][0-9]{1,19})/(beitraege|beitrag|vorschau|datei)(?:/([0-9]{1,10}))?$")
 
 
+class Schlange:
+    """Höchstens „frei“ gleichzeitig; weitere warten kurz. Zu viele Wartende oder zu lange → 429."""
+
+    def __init__(self, frei, wartende=100, sekunden=30):
+        self.plaetze = asyncio.Semaphore(frei)
+        self.wartende, self.hoechstens, self.sekunden = 0, wartende, sekunden
+
+    async def __aenter__(self):
+        if self.plaetze.locked():
+            if self.wartende >= self.hoechstens:
+                raise Fehler(429, "zuviel", 5)
+            self.wartende += 1
+            try:
+                await asyncio.wait_for(self.plaetze.acquire(), self.sekunden)
+            except asyncio.TimeoutError:
+                raise Fehler(429, "zuviel", 5)
+            finally:
+                self.wartende -= 1
+        else:
+            await self.plaetze.acquire()
+
+    async def __aexit__(self, *_a):
+        self.plaetze.release()
+
+
 class Server:
-    def __init__(self, dienst, gleichzeitig=12):
+    def __init__(self, dienst, gleichzeitig=12, stroeme=8, wartende=100, warten=30):
         self.dienst = dienst
-        self.offen = 0
-        self.gleichzeitig = gleichzeitig
+        self.kurz = Schlange(gleichzeitig, wartende, warten)   # Listen, Angaben, Vorschauen
+        self.lang = Schlange(stroeme, wartende, warten)        # Dateien (laufen lange – nehmen den Vorschauen keinen Platz)
 
     @staticmethod
     def _kopf(w, status, kopf, laenge):
@@ -515,7 +596,6 @@ class Server:
             w.write(roh)
 
     async def bedienen(self, r, w):
-        self.offen += 1
         gesendet = [False]
         try:
             roh = await asyncio.wait_for(r.readuntil(b"\r\n\r\n"), 10)
@@ -523,10 +603,9 @@ class Server:
             methode, ziel, _ = zeilen[0].split(" ", 2)
             if methode not in ("GET", "HEAD"):
                 return self._json(w, 405, {"fehler": "methode"})
-            if self.offen > self.gleichzeitig:
-                return self._json(w, 429, {"fehler": "zuviel", "sekunden": 5})
             kopf = {k.strip().lower(): v.strip() for k, _s, v in (z.partition(":") for z in zeilen[1:] if z)}
-            await self._weg(w, methode, ziel, kopf, gesendet)
+            async with (self.lang if "/datei/" in ziel.split("?", 1)[0] else self.kurz):
+                await self._weg(w, methode, ziel, kopf, gesendet)
         except Fehler as e:
             if not gesendet[0]:
                 self._json(w, e.status, {"fehler": e.code, "sekunden": e.sekunden})
@@ -537,7 +616,6 @@ class Server:
                 except Exception:
                     pass
         finally:
-            self.offen -= 1
             try:
                 await w.drain()
                 w.close()
@@ -601,7 +679,7 @@ class Server:
                 if e.code != "veraltet":
                     raise
                 await strom.aclose()   # Datei-Verweis abgelaufen: Nachricht neu holen, einmal wiederholen
-                _info, x = await d.eins(schluessel, umfang, nr, frisch=True)
+                x = await d.auffrischen(schluessel, umfang, nr, x)
                 strom = d.stuecke(x, von, laenge)
                 erstes = await strom.__anext__()
             except StopAsyncIteration:

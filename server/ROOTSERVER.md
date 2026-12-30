@@ -2441,6 +2441,7 @@ sudo ghostnode medien-telegram login      # fragt api_id, api_hash, Nummer, Code
 sudo ghostnode medien-telegram kanaele    # Kanäle/Gruppen auflisten und je Eintrag aus | sfw | 18 wählen (neue sind immer aus)
 sudo ghostnode medien-telegram status     # an | aus | abmelden [--lokal] | remove
 ```
+`ghostnode check` prüft, ob der Anschluss läuft und die Sitzung gilt (Stand des Dienstes, ohne Abfrage bei Telegram).
 Danach erscheint die Quelle in **Medien**: „sfw“-Kanäle in der SFW- und der NSFW-Ansicht, „18“-Kanäle nur in der NSFW-Ansicht hinter dem
 vollen 18+-Tor. Der Minderjährigenschutz-Filter (Kanalname, Beschriftung, Hashtags, Dateiname) gilt immer, auch für die Besitzerin.
 Nach `kanaele` ist kein Neustart nötig.
@@ -2454,6 +2455,12 @@ Nach `kanaele` ist kein Neustart nötig.
 - Keine Kopie auf der Platte (Vorschaubilder höchstens 10 Minuten im Arbeitsspeicher), Antworten `Cache-Control: private, no-store`.
 - Eigener Benutzer, `ProtectSystem=strict`, kein Zugriff auf Webseite, Einstellungen, Datenbank und Sicherungen. Die Webseite erreicht ihn
   nur über `/run/ghostnode-tgmedien/api.sock` (Gruppe des Webseiten-Benutzers).
+
+**Was ein Angreifer über den Socket könnte:** Wer Code als Benutzer der Webseite ausführt (oder in dessen Gruppe ist), kann den Dienst direkt
+ansprechen – ohne die Rechte- und 18+-Prüfung der Webseite und ohne deren Minderjährigenschutz-Filter. Er kann damit die **ausgewählten** Kanäle
+lesen (Liste, Beiträge, Dateien, auch die mit „18“), mehr nicht: kein Senden, Beitreten oder „als gelesen“, keine anderen Chats, keine Kontodaten,
+nicht an Sitzung oder `api_hash`. Die Obergrenzen je Minute gelten auch für ihn. Darum nur auswählen, was bei einem Einbruch in die Webseite
+mitgelesen werden dürfte; bei Verdacht `ghostnode medien-telegram aus` und die Sitzung in Telegram → Geräte beenden.
 
 **Zugang und Sicherung:** `api_hash` und Sitzung liegen nur unter `/var/lib/ghostnode-tgmedien` (0600, Benutzer `gn-tgmedien`), mit
 `systemd-creds` zusätzlich verschlüsselt. Sie sind **nicht im Backup** – nach einem Umzug oder einer Wiederherstellung neu anmelden

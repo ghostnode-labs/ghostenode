@@ -118,8 +118,8 @@ $search = fn(int $id, array $in = []) => mtg_search_api($u($id), $G($u($id)), $i
 $ids = fn(array $r) => array_column($r['posts'], 'id');
 foreach ([$oid, $F] as $who) {
     $r = $search($who, ['folder' => 'c5']);
-    t($ids($r) === ['c5_9', 'c5_1'] && $r['hidden'] === 6 && !preg_match('/loli|shota|young|12yo/iu', json_encode($r, JSON_UNESCAPED_UNICODE)),
-        ($who === $oid ? 'Besitzerin' : 'Freigeschaltete') . ': Filter auf Beschriftung (Homoglyph), Hashtag, Dateiname, Album, Kanaltitel der Nachricht');
+    t($ids($r) === ['c5_9', 'c5_1'] && $r['hidden'] === 12 && !preg_match('/loli|shota|young|12yo/iu', json_encode($r, JSON_UNESCAPED_UNICODE)),
+        ($who === $oid ? 'Besitzerin' : 'Freigeschaltete') . ': Filter auf Beschriftung (Homoglyph), Hashtag, Dateiname, Album, Kanaltitel, Weiterleitung, Autor, @Name');
 }
 $r = $search($F, ['folder' => 'c5']);
 $vp = $r['posts'][0];
@@ -151,7 +151,7 @@ t($x['status'] === 416 && str_contains($x['h'], 'bytes */700000'), 'Range außer
 $x = $serve($F, 'c5_1', 't');
 t($x['status'] === 200 && str_contains($x['h'], 'image/jpeg') && $x['body'] !== '', 'Vorschau');
 $bad = [];
-foreach (['c5_2', 'c5_3', 'c5_4', 'c5_5', 'c5_10', 'c7_31', 'c6_21', 'g8_50', 'g8_1', 'c5_999', 'c5_0', 'c5_9/../status', 'x5_1'] as $ref) foreach (['v', 't'] as $k) if ($serve($F, $ref, $k)['status'] !== 404) $bad[] = $ref . $k;
+foreach (['c5_2', 'c5_3', 'c5_4', 'c5_5', 'c5_10', 'c5_11', 'c5_12', 'c5_13', 'c5_14', 'c5_15', 'c5_16', 'c7_31', 'c6_21', 'g8_50', 'g8_1', 'c5_999', 'c5_0', 'c5_9/../status', 'x5_1'] as $ref) foreach (['v', 't'] as $k) if ($serve($F, $ref, $k)['status'] !== 404) $bad[] = $ref . $k;
 t($bad === [], 'gesperrt, verboten, 18er im SFW-Modus, fremde Nummern: 404 ' . implode(' ', $bad));
 t($serve($oid, 'c5_2', 'v')['status'] === 404 && $serve($oid, 'c7_31', 'v')['status'] === 404, 'auch die Besitzerin sieht Gesperrtes nicht');
 t($serve($V, 'c5_1', 'v')['status'] === 404 && $serve($SU, 'c5_1', 'v')['status'] === 404, 'ohne Recht: 404');
@@ -166,7 +166,8 @@ set_setting('discord_nsfw_off', '');
 $post = json_encode(mtg_gallery_post(['id' => 9, 'mime' => 'video/mp4'], 'c5', 'Fuchsbau', 'sfw'));
 t(err(fn() => medien_sfw_post_from_input($post)) !== '' && err(fn() => medien_sfw_saved_add($F, MTG_ID, '', 'x', 'new')) !== '', 'nie Favorit oder gespeicherte Suche (SFW)');
 $Gn = $G($u($F));
-t(err(fn() => medien_nsfw_api($Gn, 'saved_add', ['provider' => MTG_ID, 'name' => 'x', 'q' => ''])) !== '' && err(fn() => medien_nsfw_api($Gn, 'fav_toggle', ['post' => $post])) !== '', 'ebenso im NSFW-Modus');
+$save = fn(string $p) => medien_nsfw_api($Gn, 'saved_add', ['provider' => $p, 'name' => 'x', 'q' => ''])['items'][0]['provider'];
+t($save(MTG_ID) === $save('gibtsnicht') && $save(MTG_ID) === 'e621' && err(fn() => medien_nsfw_api($Gn, 'fav_toggle', ['post' => $post])) !== '', 'NSFW: gespeicherte Suche wie bei jedem unbekannten Namen, nie Favorit');
 $leak = [];
 foreach (['assets/js', 'assets/css'] as $dir) foreach (glob($root . '/' . $dir . '/*.{js,css}', GLOB_BRACE) as $f) if (preg_match('/telegram.{0,20}(kanal|medien)|medien_tg|medien\.php\?tg|[\'"]tg[\'"]|\bmtg[A-Z_]/i', (string)file_get_contents($f))) $leak[] = basename($f);
 t($leak === [], 'öffentliche Skripte/Stile verraten nichts ' . implode(' ', $leak));
@@ -184,6 +185,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' $GLOBALS["__mtg_socket"] = ' . var_export($sock, true) . ';'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
+    . ' if (strpos($u, "/__preview/") === 0) { require "inc/core/pages.php"; auth_session(); $_SESSION["auth"]["preview"] = (int)substr($u, 12); echo "ok"; exit; }'
     . ' if (!in_array($u, ["/medien.php", "/datenschutz.php"], true)) { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1);');
 $s0 = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($s0, false))[1]; fclose($s0);
 $procs[] = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes);
@@ -227,10 +229,18 @@ $a = req('/medien.php', '', ['act' => 'search', 'provider' => 'tg']);
 t(!str_contains($a['body'], 'c5_') && !preg_match($specific, $a['body']), 'Gast-Suche: nichts');
 $p = req('/medien.php?tg=c5_9&k=v', $jF, null, ['Range: bytes=10-19']);
 t($p['code'] === 206 && $p['body'] === substr($daten, 10, 10) && str_contains($p['head'], 'private, no-store') && str_contains($p['head'], 'Content-Range: bytes 10-19/700000'), 'Abruf über die Seite mit Range');
-foreach ([['Gast', ''], ['ohne Recht', $jV], ['RootAdmin', $jS]] as [$who, $jar]) {
-    $p = req('/medien.php?tg=c5_9&k=v', $jar);
-    t($p['code'] === 404 && $p['body'] === '', "Abruf ($who): 404");
+// ohne Recht antwortet ?tg=… exakt wie ein unbekannter Parameter (auch in „Ansicht als Rolle“)
+$jP = $login($oid); req('/__preview/' . $rv, $jP);
+$norm = fn(string $b) => (string)preg_replace(['/[A-Za-z0-9_-]{22,}/', '/nonce="[^"]*"/'], ['', ''], $b);
+foreach (['sfw', 'nsfw'] as $m) {
+    $mode($V, $m); $mode($SU, $m); $mode($oid, $m);
+    foreach ([['Gast', ''], ['ohne Recht', $jV], ['RootAdmin', $jS], ['Vorschau', $jP]] as [$who, $jar]) {
+        $p = req('/medien.php?tg=c5_9&k=v', $jar);
+        $q = req('/medien.php?zz=x', $jar);
+        t($p['code'] === $q['code'] && $norm($p['body']) === $norm($q['body']) && !str_contains($p['head'], 'video/mp4'), "Abruf ($m, $who): wie ein unbekannter Parameter ({$p['code']})");
+    }
 }
+$mode($F, 'nsfw');
 t(req('/medien.php?tg=c6_21&k=v', $jS2)['code'] === 404 && req('/medien.php?tg=c5_1&k=t', $jS2)['code'] === 200, 'ohne Verified: nur sfw');
 t(req('/datenschutz.php', $jF)['body'] !== '' && str_contains(req('/datenschutz.php', $jF)['body'], 'GhostMedia: Telegram-Kanäle'), 'Datenschutzseite mit Recht: Zeile');
 foreach ([['Gast', ''], ['ohne Recht', $jV], ['RootAdmin', $jS]] as [$who, $jar]) t(!str_contains(req('/datenschutz.php', $jar)['body'], 'Telegram-Kanäle'), "Datenschutzseite ($who): nichts");
@@ -242,7 +252,7 @@ $e = err(fn() => $search($F, ['folder' => 'c5']));
 t(str_contains($e, 'Telegram verlangt eine Pause') && str_contains($e, 'Sekunden'), 'FloodWait verständlich: ' . $e);
 $control('');
 $before = $calls();
-t(str_contains(err(fn() => $search($F, ['folder' => 'c5'])), 'Pause') && $calls() === $before && $serve($F, 'g8_41', 'v')['status'] === 503, 'während der Pause keine Abfrage');
+t(str_contains(err(fn() => $search($F, ['folder' => 'c5'])), 'Pause') && $calls() === $before && $serve($F, 'g8_9999', 'v')['status'] === 503, 'während der Pause keine Abfrage');
 $control('neu'); mtg_json('/v1/status');
 $control('sitzung');
 t(str_contains(err(fn() => $search($F, ['folder' => 'c5'])), 'abgelaufen'), 'abgelaufene Sitzung: klare Meldung');

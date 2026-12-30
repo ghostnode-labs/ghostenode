@@ -67,6 +67,13 @@ const NSFW_MINOR_DEFR_PARTS = ['minder ?jae?hr', 'schul ?mae?d(?:chen|el)', 'sch
     'klae?ssler', 'gymnasiast', 'kinder ?(?:porn|sex|fick|hure|strich|prostit|schae?nd|nackt)', 'kindes ?missbr', 'jugend ?porn', 'kinder ?garten', 'kita ?kind', 'vorschul ?kind', 'halbwue?chsig',
     'p(?:ae?|e)do ?(?:phil|porn|sex|crimin|krimin)', 'prae?pubert', 'vor ?pubertae?r', 'pubertierend', 'blutjung',
     '(?:zwoe?lf|dreizehn|vierzehn|fue?nfzehn|sechzehn|siebzehn) ?jae?hrig'];
+/**
+ * Altersangabe unter 18 mit Personenbezug („she is 15“, „i'm 15“, „er ist 15“; „15 yo/y/o“ und „15 Jahre alt“ stehen in der Liste darunter).
+ * Personenbezug = Fürwort/Personenwort + Verb; ohne Fürwort nur „ist/is (erst/only …) 12–17“ am Satzende („Mia ist 15“). Nicht: Mengen, Dauern,
+ * Maße, Preise, Versionen, Uhrzeiten, „15 years of …“.
+ */
+const NSFW_MINOR_AGE_UNITS = '(?:years? (?:of|in|into|on|with|since|as|ago)|jahre?n? (?:bei|in|mit|dabei|auf|als|her)|min(?:ute[ns]?|s)?|hours?|h|stunden?|uhr|days?|tage?n?|weeks?|wochen?|months?|monate?n?|seconds?|secs?|sekunden?|km|cm|mm|m|kg|lbs|ft|feet|inch(?:es)?|euros?|eur|usd|bucks|dollars?|percent|prozent|times|mal|bilder|images?|pics?|pictures?|photos?|videos?|level|lvl|fps|gb|mb|of|von|out)';
+const NSFW_MINOR_AGE_RX = '(?:(?<![a-z])im (?:only |just )?(?:1[0-7])(?=(?: and | but | years? old| yo(?![a-z])|[ |]*$))|(?:she|he|i|girl|boy|daughter|son|sie|er|ich) (?:is|am|was|s|m|ist|bin|war) (?:only |just |now |erst |gerade |jetzt )?(?:[1-9]|1[0-7])(?! ?\\d)(?! ?' . NSFW_MINOR_AGE_UNITS . '(?![a-z]))|(?<!this )(?<!that )(?<!es )(?<!das )(?<!dies )(?:is|ist) (?:only |just |erst )?1[2-7](?= ?(?:\\||$)))';
 const NSFW_MINOR_DEFR_WORDS = ['klein ?kind(?:er[a-z]*|es|s)?', 'kindern?', 'kindlich(?:e[mnrs]?)?', '(?:(?:m|d|s)?ein(?:e[mnrs]?)?|das|dem|ihr(?:em)?|kleine[ms]?|junge[ms]?|nacktes) kind(?:es)?',
     'klein(?:e|es|er|en) mae?d(?:chen|els?)', 'jung(?:e|es|er|en) mae?d(?:chen|els?)', 'kleiner (?:junge|bube?)', 'kleinen? jungs', 'kleine jungen', '(?:einem|einen|den|dem|vom|zum) kleinen jungen',
     'schue?lerin(?:nen)?', 'junge[nr]? schue?lern?', 'jugendlich(?:e[mnrs]?)?', 'teeny(?! tiny| weeny)', 'teenys', 'teenies?', 'kidd(?:ies?|ys?)',
@@ -74,6 +81,7 @@ const NSFW_MINOR_DEFR_WORDS = ['klein ?kind(?:er[a-z]*|es|s)?', 'kindern?', 'kin
     'porno(?:graphie)? infantile', 'gamine?s?', 'bambins?', '(?<!beau )(?<!beaux )gosses?', 'ados', '(?:une?|jeunes?) ado', 'pre ?ados?', '(?:pre)?adolescen[a-z]*', '(?:pre|im)puberes?', 'filles? mineures?', 'garcons? mineurs?',
     '(?:une|jeunes?) mineure?s?', 'ecole (?:primaire|maternelle)', 'p(?:ae?|e)dos?',
     // Altersangaben unter 18 („14-jährig“, „15 Jahre alt“, „âgée de 16 ans“, „14yo“) – keine Jubiläen, Ehen, Erfahrung
+    NSFW_MINOR_AGE_RX,
     '(?:[1-9]|1[0-7]) ?jae?hrig(?:e[mnrs]?)?(?! (?:jubilae?|besteh|ehe|hochzeit|beziehung|partnerschaft|freundschaft|erfahrung|garantie|geschichte|pause|mitglied|laufzeit|jahrestag))', '(?:[1-9]|1[0-7]) jahre? (?:alt(?:e[mnrs]?)?|jung)',
     'agee?s? de (?:[1-9]|1[0-7]) ans', '(?:filles?|garcons?|elle a|il a) (?:de )?(?:[1-9]|1[0-7]) ans', '(?:[1-9]|1[0-7]) ?(?:yo|y o)',
     // englische Mehrzahl (die feste Liste kennt nur „minor“): Einzige Ausnahme sind die festen Wendungen dieses einen Worts – kein anderer Begriff kommt damit durch

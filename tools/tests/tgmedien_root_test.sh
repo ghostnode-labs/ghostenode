@@ -36,6 +36,7 @@ OUT=$T/out.log; : > "$OUT"; SVC=$T/svc.log; : > "$SVC"; CLI=$T/cli.log; : > "$CL
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; die() { echo "DIE $*" >> "$OUT"; exit 1; }
 want() { return 0; }; HAS_SYSTEMD=1; APP_USER=www-data; WEB_DIR=$T/web; c_b=''; c_0=''; ARGS=()
 MTG_DIR=$T/opt/tgmedien; MTG_DATA=$T/var/ghostnode-tgmedien; MTG_UNIT_DIR=$T/units; MTG_SRC_DIR=$SRV/tgmedien
+MTG_RUN=$T/run/ghostnode-tgmedien; MTG_TMP=$T/run/ghostnode-tgmedien-root
 mkdir -p "$MTG_UNIT_DIR"
 systemctl() { echo "$*" >> "$SVC"; [ -z "${SYSTEMCTL_FAIL:-}" ] || [[ "$*" != $SYSTEMCTL_FAIL ]]; }
 is_active() { [ -f "$MTG_UNIT_DIR/$1" ]; }
@@ -52,10 +53,11 @@ python3() {   # venv-Attrappe; die Versionsabfragen gehen an das echte Python
     fi
     command python3 "$@"
 }
-runuser() { shift 3; "$@"; }
+runuser() { echo "$*" >> "$T/runuser.log"; shift 3; "$@"; }
 eval "$(root_block tgmedien)"
 declare -F cmd_medien_telegram mtg_install mtg_login mtg_abmelden mtg_remove >/dev/null; ok_ "gn-tgmedien-Block gefunden"
-run() { ( "$@" ) >> "$OUT" 2>&1; }
+fail() { echo "FAIL $*" >> "$OUT"; }
+run() { ( set -Eeuo pipefail; "$@" ) >> "$OUT" 2>&1; }   # wie im Root-Script
 
 mtg_pins_ok; ok_ "Sperrlisten passen zu den Summen im Script"
 for f in "$SRV"/tgmedien/requirements-*.txt; do
@@ -92,22 +94,37 @@ mtg_cli() {
         login) [ -z "${LOGIN_FAIL:-}" ] || return 1; echo "Frage am Terminal"; printf '{"api_id":1,"api_hash":"GEHEIMHASH","session":"GEHEIMSITZUNG"}' >&3 ;;
         kanaele) cat <&3 > "$T/kanaele.zugang" ;;
         abmelden) [ -z "${LOGOUT_FAIL:-}" ] || return 1; cat <&3 >/dev/null ;;
-        status) echo "  Auswahl:     0 sfw, 0 18" ;;
+        status) [ "${2:-}" != --pruefen ] || return "${PRUEF:-0}"; echo "  Auswahl:     0 sfw, 0 18" ;;
     esac
 }
 systemd-creds() {   # „verschlüsseln“ = umdrehen
     case "$1" in
-        encrypt) [ -z "${NO_CREDS:-}" ] || return 1; if [ "${*: -2:1}" = - ]; then rev; fi ;;
-        decrypt) rev < "${*: -2:1}" ;;
+        encrypt) [ -z "${NO_CREDS:-}" ] || return 1; rev ;;
+        decrypt) rev ;;
     esac
 }
 export MTG_TEST_TTY=1
 : > "$OUT"
-LOGIN_FAIL=1 run mtg_login; t $(( $? != 0 )) "abgebrochene Anmeldung"
-! mtg_logged_in && [ -z "$(ls -A "$MTG_DATA")" ]; ok_ "nach Abbruch nichts gespeichert"
+leer() { [ -z "$(ls -A "$MTG_DATA")" ] && [ -z "$(ls -A "$MTG_TMP" 2>/dev/null)" ]; }
+for creds in '' 1; do
+    : > "$OUT"
+    LOGIN_FAIL=1 NO_CREDS=$creds run mtg_login; t $(( $? != 0 )) "abgebrochene Anmeldung (${creds:+ohne }systemd-creds)"
+    hasf "$OUT" 'nichts gespeichert'; ok_ "… mit Meldung unter set -e/pipefail"
+    ! mtg_logged_in && leer; ok_ "… nichts gespeichert, keine Zwischendatei liegengeblieben"
+done
+# Verweise im Ordner des Dienst-Benutzers: nie folgen
+echo "nur-root" > "$T/ziel"; ln -s "$T/ziel" "$MTG_DATA/zugang.cred"
+! mtg_logged_in; ok_ "Verweis gilt nicht als Zugang"
+! run mtg_secret; ok_ "Verweis wird nicht gelesen"
+: > "$OUT"; ! run mtg_login && hasf "$OUT" 'nichts gespeichert' && [ "$(cat "$T/ziel")" = nur-root ] && [ -z "$(ls -A "$MTG_TMP")" ]; ok_ "Verweis am Ziel: abgelehnt, nichts durchgeschrieben"
+rm -f "$MTG_DATA/zugang.cred"; ln -s "$T/ziel" "$MTG_DATA/zugang.cred.neu"
+run mtg_login; ok_ "untergeschobener Verweis auf die Zwischendatei wird ersetzt"
+[ "$(cat "$T/ziel")" = nur-root ] && [ ! -L "$MTG_DATA/zugang.cred" ] && [ "$(stat -c %a "$MTG_TMP")" = 700 ]; ok_ "… ohne durchzuschreiben; root-Ordner 0700"
+rm -f "$MTG_DATA/zugang.cred"
 run mtg_login; ok_ "login (mit systemd-creds)"
 [ -s "$MTG_DATA/zugang.cred" ] && [ ! -e "$MTG_DATA/zugang.json" ] && [ "$(stat -c %a "$MTG_DATA/zugang.cred")" = 600 ]; ok_ "nur verschlüsselt, 0600"
-hasf "$SVC" "chown gn-tgmedien:gn-tgmedien"; ok_ "gehört dem Dienst-Benutzer"
+hasf "$T/runuser.log" '-u gn-tgmedien -- sh -c'; ok_ "geschrieben als Dienst-Benutzer"
+! grep -qE '^chown .*ghostnode-tgmedien/' "$SVC"; ok_ "root ändert dort keine Besitzer"
 ! grep -rq GEHEIM "$MTG_DATA" "$OUT" "$SVC" "$CLI" "$MTG_UNIT_DIR"; ok_ "Zugang weder im Klartext noch in Ausgabe/Protokoll/Unit"
 grep -qxF "LoadCredentialEncrypted=zugang:$MTG_DATA/zugang.cred" "$S"; ok_ "Unit lädt das Credential"
 ! run mtg_login; ok_ "zweite Anmeldung erst nach abmelden"
@@ -115,6 +132,11 @@ run mtg_kanaele; ok_ "kanaele"
 hasf "$T/kanaele.zugang" GEHEIMSITZUNG; ok_ "Zugang nur über die Pipe an das Programm"
 ARGS=(status); run cmd_medien_telegram; hasf "$OUT" 'gespeichert (verschlüsselt)'; ok_ "status"
 ! grep -q GEHEIM "$OUT"; ok_ "status zeigt nichts Geheimes"
+for f in "0:OK Optionaler Lese-Dienst läuft, Sitzung gültig" "2:WARN Optionaler Lese-Dienst: Sitzung abgelaufen" "1:FAIL Optionaler Lese-Dienst antwortet nicht"; do
+    : > "$OUT"; PRUEF=${f%%:*} run mtg_check; hasf "$OUT" "${f#*:}"; ok_ "check: ${f#*:}"
+done
+! grep -qi telegram <(sed 's/ghostnode medien-telegram[^)]*//g' "$OUT"); ok_ "check neutral formuliert"
+has "$RSRC" 'declare -F mtg_check >/dev/null && mtg_check'; ok_ "Teil von ghostnode check"
 ARGS=(remove --ja); ! run cmd_medien_telegram; ok_ "remove erst nach abmelden"
 ARGS=(abmelden); MTG_TEST_TTY='' ; ! run cmd_medien_telegram < /dev/null; ok_ "abmelden ohne Terminal und ohne --ja abgelehnt"
 ARGS=(abmelden --ja); LOGOUT_FAIL=1 run cmd_medien_telegram; t $(( $? != 0 )) "Telegram lehnt ab"
@@ -131,11 +153,15 @@ ARGS=(abmelden --ja --lokal); : > "$CLI"; run cmd_medien_telegram; ok_ "abmelden
 
 # ---- an/aus/update/remove
 ARGS=(aus); : > "$SVC"; run cmd_medien_telegram; [ -f "$CONF_DIR/medien-telegram.aus" ] && hasf "$SVC" 'disable --now ghostnode-tgmedien.socket'; ok_ "aus"
+ARGS=(); : > "$OUT"; run mtg_check; hasf "$OUT" 'ausgeschaltet'; ok_ "check: ausgeschaltet"
 ARGS=(); : > "$SVC"; run mtg_install; ! hasf "$SVC" 'enable ghostnode-tgmedien'; ok_ "update lässt ausgeschaltet aus"
 ARGS=(an); : > "$SVC"; run cmd_medien_telegram; [ ! -f "$CONF_DIR/medien-telegram.aus" ] && hasf "$SVC" 'enable ghostnode-tgmedien.socket'; ok_ "an"
 [ "$(find "$MTG_DIR" -maxdepth 1 -name 'venv-*' | wc -l)" = 1 ] && [ -f "$MTG_DIR/venv/app/dienst.py" ]; ok_ "genau ein venv samt Programm"
 ARGS=(unsinn); ! run cmd_medien_telegram; ok_ "unbekannter Unterbefehl"
+mkdir -p "$MTG_RUN"; : > "$MTG_RUN/api.sock"
+: > "$OUT"; run mtg_check; ok_ "check nach an/aus"
 ARGS=(remove --ja); run cmd_medien_telegram; ok_ "remove"
+[ ! -e "$MTG_RUN" ] && [ ! -e "$MTG_TMP" ]; ok_ "/run aufgeräumt"
 [ ! -e "$MTG_DIR" ] && [ ! -e "$MTG_DATA" ] && [ ! -e "$S" ] && [ ! -e "$K" ]; ok_ "alles weg"
 
 echo "gn-tgmedien: $PASS ok, $FAILN Fehler"

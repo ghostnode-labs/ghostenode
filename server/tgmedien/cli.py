@@ -195,6 +195,14 @@ def status(datei, mit_dienst):
             print("  Dienst:      antwortet nicht")
 
 
+def pruefen(pfad=SOCKET):
+    """Für „ghostnode check“: 0 = läuft und angemeldet, 2 = Sitzung abgelaufen, 1 = antwortet nicht."""
+    try:
+        return 0 if dienst_status(pfad)["angemeldet"] else 2
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return 1
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="ghostnode medien-telegram", add_help=False)
     p.add_argument("befehl", choices=["login", "kanaele", "abmelden", "status"])
@@ -202,6 +210,7 @@ def main(argv=None):
     p.add_argument("--ausgabe-fd", type=int, default=-1)
     p.add_argument("--zugang-fd", type=int, default=-1)
     p.add_argument("--dienst", action="store_true")
+    p.add_argument("--pruefen", action="store_true")
     a = p.parse_args(argv)
     datei = os.path.join(a.zustand, "kanaele.json")
     try:
@@ -211,6 +220,8 @@ def main(argv=None):
             asyncio.run(kanaele(a.zugang_fd, datei))
         elif a.befehl == "abmelden" and a.zugang_fd > 2:
             asyncio.run(abmelden(a.zugang_fd))
+        elif a.befehl == "status" and a.pruefen:
+            return pruefen()
         elif a.befehl == "status":
             status(datei, a.dienst)
         else:

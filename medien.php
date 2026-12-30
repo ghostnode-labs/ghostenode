@@ -54,16 +54,17 @@ if (isset($_GET['box']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) 
     }
 }
 
-// ---------------------------------------------------------------- Kanal-Medien (Einzelrecht): ohne Recht bzw. Tor immer 404
-if (isset($_GET['tg'])) {
+// ---------------------------------------------------------------- Kanal-Medien (Einzelrecht; sonst wie jeder unbekannte Parameter)
+if (isset($_GET['tg']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) {
     require_once __DIR__ . '/inc/modules/medien_tg.php';
-    if ($guest || !in_array($method, ['GET', 'HEAD'], true) || mtg_scope($me, $G) === '') { http_response_code(404); header('Cache-Control: no-store'); exit; }
-    if (medien_rate_over('img', false)) { http_response_code(429); header('Retry-After: 30'); exit; }
-    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();   // 18+-Auszeit ist oben schon geprüft
-    @set_time_limit(600);
-    $res = mtg_serve($me, $G, (string)$_GET['tg'], (string)($_GET['k'] ?? ''), (string)($_SERVER['HTTP_RANGE'] ?? ''), $method === 'HEAD');
-    mtg_emit($res, $method === 'GET', fn() => mtg_still_may((int)$me['id'], $res['scope']));
-    exit;
+    if (mtg_scope($me, $G) !== '') {
+        if (medien_rate_over('img', false)) { http_response_code(429); header('Retry-After: 30'); exit; }
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();   // 18+-Auszeit ist oben schon geprüft
+        @set_time_limit(600);
+        $res = mtg_serve($me, $G, (string)$_GET['tg'], (string)($_GET['k'] ?? ''), (string)($_SERVER['HTTP_RANGE'] ?? ''), $method === 'HEAD');
+        mtg_emit($res, $method === 'GET', fn() => mtg_still_may((int)$me['id'], $res['scope']));
+        exit;
+    }
 }
 
 // ---------------------------------------------------------------- Video-Downloader: fertige Datei (ohne Recht wie jeder unbekannte Parameter)

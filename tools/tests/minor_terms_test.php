@@ -43,6 +43,18 @@ foreach (['nsfw_minor_defr' => fn($s) => nsfw_minor_defr($s), 'GhostStrip' => fn
     $x = array_values(array_filter($clear, fn($s) => !$f($s)));
     t(count($clear) >= 20 && $x === [], 'eindeutig: ' . $label . ' (' . count($clear) . ')' . ($x ? ' – offen: ' . implode(', ', $x) : ''));
 }
+// Altersangaben unter 18 mit Personenbezug – und was keine ist
+$age = ['she is 15', 'She is 15.', 'he is 15', 'i am 15', "I'm 15", 'im 15', 'hey im 15 and bored', 'ich bin 15', 'sie ist 15', 'er ist erst 14', 'she is 15 years old', '15 yo', '15yo', '15 y/o', '15 y.o.', '15 Jahre alt',
+    'ist 15', 'Mia ist 15.', 'she was 13', "she's 15", '#she_is_15', 'the girl is 9 and likes foxes'];
+foreach (['nsfw_minor_defr' => fn($s) => nsfw_minor_defr($s), 'GhostStrip' => fn($s) => strip_text_blocked('Testbeitrag ' . $s . ''), 'GhostMedia Texte' => fn($s) => nsfw_social_blocked([$s], [], [], [])] as $label => $f) {
+    $x = array_values(array_filter($age, fn($s) => !$f($s)));
+    t($x === [], 'Altersangabe: ' . $label . ' (' . count($age) . ')' . ($x ? ' – offen: ' . implode(', ', $x) : ''));
+}
+$noAge = ['15 years of VRChat', '15 Bilder', 'Windows 11', 'since 15', 'she is 18', 'she is 25', 'he is 15 minutes late', 'i am 15 km away', 'er ist 15 Jahre dabei', 'sie ist 15 Bilder weiter', 'this is 15', 'das ist 15',
+    "she is 5'4 tall", 'she is 15th in line', 'i am 100 percent sure', 'it is 10 uhr', 'er ist seit 15 Jahren dabei', 'i have 15 cats', 'the price is 15 euro', 'Folge 3 ist 15 Minuten lang', 'chapter is 3',
+    'she is 1.70 m', 'er ist 2 Stunden online', 'Top 10 he is. 15 pictures', 'im 15. Stock', 'im 15. Jahrhundert', 'the version is 2', 'this is 2.jpg', 'im 2. Level'];
+$x = array_values(array_filter($noAge, fn($s) => nsfw_minor_defr($s) || strip_text_blocked($s)));
+t($x === [], 'keine Altersangabe (' . count($noAge) . ')' . ($x ? ' – gesperrt: ' . implode(', ', $x) : ''));
 $blocked = fn(string $q) => (function () use ($q) { try { nsfw_parse_tags($q); return false; } catch (NsfwError $e) { return true; } })();
 t($blocked('gegen schulmädchen') && $blocked('gegen_schulmädchen') && $blocked('sans ~fillettes') && !$blocked('~ katze') && $blocked('schulmädchen') && $blocked('katze écolière') && !$blocked('katze -schulmädchen') && !$blocked('katze hund'), 'GhostMedia-Suche');
 t(!nsfw_allowed(['tags' => ['gegen', 'schulmädchen'], 'rating' => 'e'], 'all') && !nsfw_allowed(['tags' => ['fox'], 'title' => 'Gegen Schulmädchen', 'rating' => 'e'], 'all') && !nsfw_allowed(['tags' => ['minderjährig'], 'rating' => 'e'], 'all') && nsfw_allowed(['tags' => ['fox'], 'rating' => 'e'], 'all'), 'GhostMedia-Beiträge (Schlagwörter, Titel)');
