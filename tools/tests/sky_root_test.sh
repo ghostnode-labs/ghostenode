@@ -76,7 +76,7 @@ curl() {   # Attrappe für den lokalen PDS: Argumente ins Protokoll, Zugang und 
     [ -z "$body" ] || echo "${url##*/} $body" >> "$BODIES"
     case "$url" in
         https://*/.well-known/atproto-did) h=${url#https://}; h=${h%%/*}
-            if [ -f "$T/wk/$h" ]; then resp=$(cat "$T/wk/$h")$'\n'; else code=404; resp=$'\n'; fi ;;
+            if [ -f "$T/wk/$h" ]; then resp=$(cat "$T/wk/$h")$'\n'; code=${WK_CODE:-200}; else code=404; resp=$'\n'; fi ;;
         https://*) code=${EXT_CODE:-403}; [ -z "${EXT_OPEN:-}" ] || [[ "$url" != *"$EXT_OPEN"* ]] || code=200 ;;
         */com.atproto.identity.resolveHandle\?*) if d=$(awk -v h="${url##*handle=}" '$1==h {print $2}' "$T/resolve" 2>/dev/null) && [ -n "$d" ]; then resp="{\"did\":\"$d\"}"; else code=400; resp='{"error":"HandleNotFound"}'; fi ;;
         */_health) [ "$(cat "$T/health" 2>/dev/null)" = up ] && resp='{"version":"0.4.0"}' ;;
@@ -90,9 +90,13 @@ curl() {   # Attrappe für den lokalen PDS: Argumente ins Protokoll, Zugang und 
                 *) resp="{\"handle\":\"x\",\"did\":\"${NEXT_DID:-$DID1}\",\"accessJwt\":\"GEHEIMJWT\"}" ;;
             esac ;;
         */com.atproto.admin.updateAccountHandle) code=${HANDLE_CODE:-200}
+            cp "$SKY_NGINX_DIR/sites-available/ghostnode-sky.conf" "$T/conf.beim" 2>/dev/null
             if [ "$code" = 200 ]; then printf '%s\n' "$body" | sed -n 's/.*"did":"\([^"]*\)","handle":"\([^"]*\)".*/\1 \2/p' >> "$T/handles"; else resp='{"error":"InvalidRequest"}'; fi
             [ -z "${HANDLE_LOST:-}" ] || code=000 ;;
         */com.atproto.admin.getAccountInfo\?did=*) h=$(awk -v d="${url##*did=}" '$1==d {h=$2} END {print h}' "$T/handles" 2>/dev/null)
+            # LATE: die nächsten N Abfragen nach einer Änderung zeigen noch den vorigen Handle
+            if [ -s "$T/late" ] && [ "$(cat "$T/late")" -gt 0 ] && grep -q updateAccountHandle "$BODIES"; then
+                echo $(( $(cat "$T/late") - 1 )) > "$T/late"; h=$(awk -v d="${url##*did=}" '$1==d {v=h; h=$2} END {print v}' "$T/handles"); fi
             if [ -n "${INFO_FAIL:-}" ] || [ -z "$h" ]; then code=000; else resp="{\"handle\":\"$h\"}"; fi ;;
         */com.atproto.admin.*) code=${ADMIN_CODE:-200}; [ -z "${FAIL_NSID:-}" ] || [[ "$url" != *"$FAIL_NSID" ]] || code=500 ;;
     esac
@@ -331,7 +335,9 @@ sed -i '/^carla /d' "$K"
 NODNS="$H1" neu "$NH" alice --ja; t $(( $? != 0 )) "Rückweg ohne DNS: Abbruch"; grep -qxF "$NH $DID1 ok" "$K" && ! has "$BODIES" updateAccountHandle; t $(( $? == 0 )) "… nichts geändert"
 CERT_FAIL=$H1 neu "$NH" alice --ja; t $(( $? != 0 )) "Rückweg ohne Zertifikat: Abbruch"; grep -qxF "$NH $DID1 ok" "$K" && ! has "$BODIES" updateAccountHandle; t $(( $? == 0 )) "… nichts geändert"
 : > "$LOG"; neu "$NH" "$H1" --ja; t $(( $? == 0 )) "Rückweg ($(tail -n 2 "$OUT" | tr '\n' ' '))"
-has "$BODIES" "updateAccountHandle \{\"did\":\"$DID1\",\"handle\":\"$H1\"\}" && grep -qxF "alice $DID1 ok" "$K" && [ "$(grep -c "$DID1" "$K")" = 1 ]; t $(( $? == 0 )) "… Liste wie am Anfang"
+has "$BODIES" "updateAccountHandle \{\"did\":\"$DID1\",\"handle\":\"$H1\"\}" && grep -qxF "alice $DID1 ok" "$K" && grep -qxF "$NH $DID1 war" "$K" && [ "$(grep -c "$DID1" "$K")" = 2 ]; t $(( $? == 0 )) "… Liste wie am Anfang (früherer fremder Handle gemerkt)"
+has "$T/stdout" "Anmeldung ab jetzt mit dem NEUEN Handle \(@$H1\)"; t $(( $? == 0 )) "… nennt die Anmeldung mit dem neuen Handle"
+grep -q "server_name $H1;" "$T/conf.beim" && grep -qF 'location = /.well-known/atproto-did' "$T/conf.beim"; t $(( $? == 0 )) "Nachweis-Block stand schon VOR der Änderung beim Dienst"
 has "$N" "server_name $H1;" && [ -s "$SKY_LE_LIVE/$H1/fullchain.pem" ] && has "$LOG" "certbot certonly .*-d $H1"; t $(( $? == 0 )) "… Zertifikat und nginx-Block wieder da"
 neu "$NH" alice; t $(( $? == 0 )) "Rückweg noch einmal: gefahrlos (alte fremde Kennung)"
 # .well-known-Weg, verlorene Antwort, DNS-Abfrage nicht möglich
@@ -340,7 +346,25 @@ HANDLE_LOST=1 neu alice "@$(echo "$NH" | tr a-z A-Z)" --ja; t $(( $? == 0 )) ".w
 grep -qxF "$NH $DID1 ok" "$K"; t $(( $? == 0 )) "… umgestellt"
 neu "$NH" alice --ja; t $(( $? == 0 )) "zurück"
 DIG_FAIL=1 neu alice "$NH" --ja; t $(( $? == 0 )) "DNS-Abfrage nicht möglich: .well-known zählt"; has "$OUT" 'ließ sich nicht abfragen'; t $(( $? == 0 )) "… mit Hinweis"
-neu "$NH" alice --ja; rm -f "$T/wk/$NH"
+neu "$NH" alice --ja
+WK_CODE=404 neu alice "$NH" --ja; rc=$?; [ $rc != 0 ] && unveraendert; t $(( $? == 0 )) ".well-known mit richtiger DID, aber HTTP 404: abgelehnt"
+rm -f "$T/wk/$NH"
+echo "\"did=$DID1\"" > "$T/txt/_atproto.sky.example.org"; neu alice sky.example.org --ja; rc=$?; [ $rc != 0 ] && unveraendert && has "$OUT" 'Ungültiger Handle'; t $(( $? == 0 )) "sky.<domain> als Ziel abgelehnt, auch mit Nachweis"
+rm "$T/txt/_atproto.sky.example.org"
+# Tippfehler bei der Kennung, gesperrtes Konto, Fehlercode
+printf '"did=%s"\n' "$DID1" > "$T/txt/_atproto.$NH"; neu alice "$NH" --ja
+neu alcie "$NH" --ja; t $(( $? != 0 )) "Tippfehler in der Kennung ist nie „OK“"; has "$OUT" '^OK '; t $(( $? != 0 )) "… keine OK-Meldung"
+neu alice "$H1" --ja; : > "$LOG"; sed -i "s/^alice $DID1 ok$/alice $DID1 gesperrt/" "$K"; neu alice "$NH" --ja; t $(( $? != 0 )) "gesperrtes Konto abgelehnt"
+has "$OUT" 'zuerst entsperren: ghostnode sky konto entsperren alice' && ! has "$LOG" 'certbot' && ! has "$BODIES" updateAccountHandle; t $(( $? == 0 )) "… mit Befehl, vor jedem Zertifikat"
+sed -i "s/^alice $DID1 gesperrt$/alice $DID1 ok/" "$K"
+INFO_FAIL=1 neu alice "$NH" --ja; has "$OUT" 'HTTP 000' && ! has "$T/stdout" 'unbound'; t $(( $? == 0 )) "Fehlercode wird ausgegeben"
+# Dienst antwortet nicht bzw. mit 5xx: nachsehen statt „nicht geändert“
+echo 3 > "$T/late"; HANDLE_LOST=1 neu alice "$NH" --ja; rc=$?; [ $rc = 0 ] && grep -qxF "$NH $DID1 ok" "$K"; t $(( $? == 0 )) "Antwort verloren, Änderung kommt erst später: trotzdem erkannt"
+rm -f "$T/late"; neu "$NH" alice --ja
+HANDLE_CODE=500 neu alice "$NH" --ja; rc=$?; [ $rc != 0 ] && grep -qxF "alice $DID1 ok" "$K" && has "$OUT" 'Ausgang unklar.*noch einmal ausführen' && ! has "$OUT" 'nicht geändert'; t $(( $? == 0 )) "HTTP 500: Ausgang unklar statt „nicht geändert“"
+# eigener Name: bei Ablehnung Nachweis wieder weg
+neu alice "$NH" --ja; HANDLE_CODE=400 neu "$NH" alice --ja; rc=$?; [ $rc != 0 ] && grep -q "server_name $H1;" "$T/conf.beim" && ! has "$N" "server_name $H1;" && [ ! -e "$SKY_LE_LIVE/$H1" ]; t $(( $? == 0 )) "abgelehnt: Nachweis-Block und neues Zertifikat zurückgenommen"
+neu "$NH" alice --ja; rm -f "$T/txt/_atproto.$NH"
 neu alice; t $(( $? != 0 )) "ohne neuen Handle"; neu nobody "$NH" --ja; t $(( $? != 0 )) "unbekanntes Konto"
 unset -f dig; cp "$T/konten.vor" "$K"; ( sky_nginx an ) >/dev/null 2>&1
 

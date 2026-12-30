@@ -536,23 +536,27 @@ kein Zugriffsprotokoll, keine Cookies, HSTS ohne `includeSubDomains`.
 4. **Recht:** „GhostLinks“ vergeben (Besitzerin/RootAdmin, einzeln oder je Rolle); Moderation: Zentrale → GhostLinks.
 
 Entfernen: `ghostnode links entfernen` (nginx-Block und eigenes Zertifikat weg; die Links bleiben und laufen wieder unter der Hauptdomain –
-schon gedruckte Adressen der Kurz-Domain gehen dann nicht mehr).
+schon gedruckte Adressen der Kurz-Domain gehen dann nicht mehr). Der Befehl fragt nach (ohne Terminal: `--ja`).
 
 ### Team-Namen unter der Kurz-Domain (`ghostnode links name`)
 
 `https://NAME.<Kurz-Domain>/` leitet per 302 auf ein Ziel weiter und kann zugleich Handle eines AT-Protokoll-Kontos sein
 (`/.well-known/atproto-did` liefert dann nur die DID; ein eigener TXT-Eintrag ist nicht nötig). Beispiel mit der Kurz-Domain `kurz.example`:
 
-1. **DNS:** A-Eintrag `alice` oder einmal `*` (Wildcard) → dieser Server.
+1. **DNS:** A-Eintrag `alice` oder einmal `*` (Wildcard) → dieser Server. **Achtung:** `*` gilt nicht für einen Namen, unter dem es schon
+   irgendeinen Eintrag gibt, etwa ein TXT für `alice` oder `_atproto.alice` (RFC 4592). Dann braucht `alice` einen eigenen A-Eintrag – auch
+   ein neuer TXT-Eintrag macht den eigenen A-Eintrag nötig.
 2. **Name setzen** (die DID zeigt `ghostnode sky konto liste`):
    `ghostnode links name setzen alice --ziel=https://bsky.app/profile/alice.kurz.example --did=did:plc:…`
 3. **Handle umstellen:** `ghostnode sky konto name alice alice.kurz.example` (Rückfrage; ohne Terminal `--ja`).
 4. **Prüfen:** `ghostnode links name liste`, `ghostnode check`.
 
-`ghostnode links name entfernen alice` nimmt Weiterleitung, Nachweis und Zertifikat wieder weg – vorher den Handle zurückstellen:
+`ghostnode links name entfernen alice` nimmt Weiterleitung, Nachweis und Zertifikat (nur ein selbst geholtes) wieder weg. Solange ein Konto
+den Handle führt, bricht der Befehl ab (auch `--did=aus` oder eine andere DID) – vorher zurückstellen:
 `ghostnode sky konto name alice.kurz.example alice`.
 
-- Name: 1–32 Zeichen (a–z, 0–9, Bindestrich), nicht `www`, `mail`, `ns…`, `autodiscover`. Ziel nur `https`, ohne Zugangsdaten und ohne
+- Name: 1–32 Zeichen (a–z, 0–9, Bindestrich), nicht `www`, `mail`, `ns`, `ns1…`, `autodiscover`, `autoconfig`, `mta-sts`. nginx nimmt ohne
+  `server_names_hash_bucket_size` nur Adressen bis 46 Zeichen; längere werden vorab abgelehnt. Ziel nur `https`, ohne Zugangsdaten und ohne
   Leerzeichen, `$ " \ ; { } < >` (notfalls %-kodiert). `setzen` ohne `--did=` behält eine vorhandene DID, `--did=aus` entfernt sie.
 - Je Name ein eigenes Zertifikat (Let's Encrypt: derzeit 50 neue je Domain und Woche) und ein eigener nginx-Block ohne Zugriffsprotokoll
   und Cookies, nur GET/HEAD; unbekannte Unterdomains bleiben unbedient. Adressen anderer Dienste werden nie übernommen.
@@ -616,7 +620,7 @@ ghostnode sky remove --daten-loeschen      # zusätzlich alles endgültig lösch
 ```
 
 - **Konten nur per Konsole.** Von außen antwortet nginx auf Kontoanlage, Einladungen, Verwaltung (`com.atproto.admin.*`) und Namenswechsel mit 403, auch über die Anmeldeseite; Einladungspflicht ist zusätzlich an. Folge: Nutzende können ihren Handle nicht selbst ändern (auch nicht auf eine eigene Domain). Diese Sperre gilt **nur auf unserem Server** – wer die Schlüssel einer Kennung hat, kann den Handle im Namensverzeichnis trotzdem ändern.
-- **Handle ändern** (`sky konto name`): Follower und Beiträge bleiben, alte Profil-Links mit dem alten Namen gehen danach nicht mehr. Ein fremder Handle (z. B. `alice.kurz.example`) wird nur gesetzt, wenn er nachweislich auf die DID zeigt: DNS-TXT `_atproto.HANDLE` = `did=…` (geht immer vor) oder `https://HANDLE/.well-known/atproto-did` (siehe „Team-Namen“ bei GhostLinks). Der frühere eigene Name bleibt für dieses Konto reserviert (Rückweg `sky konto name alice.kurz.example alice`). Bricht der Wechsel mittendrin ab: denselben Befehl erneut ausführen.
+- **Handle ändern** (`sky konto name`): Follower und Beiträge bleiben, alte Profil-Links mit dem alten Namen gehen danach nicht mehr. Ein fremder Handle (z. B. `alice.kurz.example`) wird nur gesetzt, wenn er nachweislich auf die DID zeigt: DNS-TXT `_atproto.HANDLE` = `did=…` (geht immer vor) oder `https://HANDLE/.well-known/atproto-did` (siehe „Team-Namen“ bei GhostLinks). Der frühere eigene Name bleibt für dieses Konto reserviert (Rückweg `sky konto name alice.kurz.example alice`). Gesperrte Konten zuerst entsperren. Danach meldet man sich mit dem neuen Handle an (Programme anpassen). Bricht der Wechsel mittendrin ab: denselben Befehl erneut ausführen.
 - **Reservierte Namen** (`ghostnode`, `team`, `support`, `official` …) nur mit `--reserviert`. Namen, die auch der PDS sperrt, werden unter einem Übergangsnamen angelegt und dann über die Verwaltung gesetzt. Gelöschte Namen werden nie neu vergeben.
 - **Relay und AppView:** Voreinstellung `https://bsky.network` und `https://api.bsky.app`; ändern mit `ghostnode sky update --relay=URL[,URL]|aus --appview=URL --appview-did=DID`. Namensverzeichnis: `plc.directory`.
 - **Mail** (Passwort vergessen, Bestätigung) über die SMTP-Angaben der Einrichtung; ein Mailserver auf `localhost` ist aus dem Container nicht erreichbar. Ohne Mail läuft der Dienst trotzdem.

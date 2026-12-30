@@ -18,6 +18,7 @@ LNK_SOCK=${LNK_SOCK:-/run/php/ghostnode.sock}     # PHP-Pool der Webseite (gn-we
 LNK_ACME=${LNK_ACME:-/var/www/letsencrypt}
 LNK_NAME=ghostnode-links
 LNK_NAMEN=${LNK_NAMEN:-$CONF_DIR/links.namen}
+LNK_CERTS=${LNK_CERTS:-$CONF_DIR/links.certs}   # Namen, deren Zertifikat GhostLinks selbst geholt hat
 lnk_val() { [ -f "$LNK_ENV" ] || return 0; sed -n "s/^$1='\(.*\)'\$/\1/p" "$LNK_ENV" | tail -n 1; }   # Wert lesen, ohne die Datei auszuführen
 # Kamera für links.php (Scanner) in Apache erlauben: vorhandene Einrichtungen, bei denen „ghostnode update“ die Datei nicht neu
 # schreibt (setup_web läuft nur bei install/secrets) – idempotent, configtest + Rückbau. Neue bekommen es aus setup_web.
@@ -216,7 +217,7 @@ lnk_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen → 0 ok, 1
     return 0
 }
 # ---- Team-Namen: NAME.<Kurz-Domain>
-lnk_name_ok() { local LC_ALL=C; [[ "$1" =~ ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$ ]] || return 1; case "$1" in www|mail|ns*|autodiscover) return 1 ;; esac; }
+lnk_name_ok() { local LC_ALL=C; [[ "$1" =~ ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$ ]] || return 1; case "$1" in www|mail|ns|ns[0-9]*|autodiscover|autoconfig|mta-sts) return 1 ;; esac; }
 lnk_ziel_ok() {   # nur https mit Rechnername, ohne Zugangsdaten; ohne Leer-/Steuerzeichen und ohne $ " \ ; { } < > (nginx kennt kein Maskieren von $)
     local LC_ALL=C re
     re="^https://[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?([/?#][]A-Za-z0-9._~:/?#[@!&'()*+,=%-]*)?\$"
@@ -226,12 +227,17 @@ lnk_did_ok() { local LC_ALL=C; [[ "$1" =~ ^did:(plc:[a-z2-7]{24}|web:([a-z0-9]([
 lnk_namen_liste() {   # „name ziel did|-“ – nur Zeilen, die alle Prüfungen bestehen (die Datei könnte von Hand geändert sein)
     local n z d rest
     [ -f "$LNK_NAMEN" ] || return 0
-    while read -r n z d rest; do
+    while read -r n z d rest || [ -n "$n" ]; do   # auch eine letzte Zeile ohne Zeilenende
         if [ -z "$rest" ] && lnk_name_ok "$n" && lnk_ziel_ok "$z" && { [ "$d" = - ] || lnk_did_ok "$d"; }; then printf '%s %s %s\n' "$n" "$z" "$d"; fi
     done < "$LNK_NAMEN"
 }
 lnk_namen_frei() {   # lnk_namen_frei VOLLER-NAME → 0 = weder Webseite noch ein anderer nginx-Block
     [ "$1" != "${DOMAIN:-}" ] && [ "$1" != "www.${DOMAIN:-}" ] && ! lnk_collision "$1" >/dev/null
+}
+lnk_name_max() {   # längster server_name, den nginx mit der eingestellten server_names_hash_bucket_size aufnimmt (Vorgabe 64 → 46)
+    local b
+    b=$(cat "$LNK_NGINX_DIR/nginx.conf" "$LNK_NGINX_DIR"/conf.d/*.conf 2>/dev/null | sed -n 's/^[[:space:]]*server_names_hash_bucket_size[[:space:]]\{1,\}\([0-9]\{1,5\}\)[[:space:]]*;.*/\1/p' | tail -n 1)
+    echo $(( ${b:-64} - 18 ))
 }
 lnk_name_block() {   # lnk_name_block VOLLER-NAME ZIEL DID|- – ohne Zertifikat nur ACME + 503
     local full=$1 v6='' cert="$LNK_LE_LIVE/$1" tls=0
@@ -287,7 +293,9 @@ lnk_namen_nginx() {   # lnk_namen_nginx HOST – eigene Datei schreiben, prüfen
         warn "GhostLinks: nginx-Konfiguration der Namen fehlerhaft – zurückgenommen: $why"; return 1
     fi
     rm -f "$bak"
+    local NGINX_RELOAD_OK=1   # svc meldet damit ein still gescheitertes Neuladen (wie bei GhostSky)
     svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null || { warn "GhostLinks: nginx ließ sich nicht neu laden."; return 1; }
+    [ "$NGINX_RELOAD_OK" != 0 ] || { warn "GhostLinks: nginx hat die Namen nicht übernommen (Fehlerprotokoll ansehen)."; return 1; }
 }
 lnk_name_cert() {   # eigenes Zertifikat je Name (Webroot); Fehler nur als Meldung
     local full=$1 out
@@ -297,7 +305,16 @@ lnk_name_cert() {   # eigenes Zertifikat je Name (Webroot); Fehler nur als Meldu
     command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
     out=$(certbot certonly --webroot -w "$LNK_ACME" --non-interactive --agree-tos -m "$LE_EMAIL" --keep-until-expiring --cert-name "$full" -d "$full" 2>&1) \
         || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $full nicht erhalten – Port 80 offen, DNS richtig?"; return 1; }
+    grep -qxF "$full" "$LNK_CERTS" 2>/dev/null || echo "$full" >> "$LNK_CERTS"   # nur selbst geholte werden beim Entfernen gelöscht
     ok "Zertifikat für $full (Verlängerung automatisch)"
+}
+lnk_name_cert_remove() {   # lnk_name_cert_remove VOLLER-NAME – nur, was lnk_name_cert selbst geholt hat
+    local full=$1 rest
+    [ -e "$LNK_LE_LIVE/$full/fullchain.pem" ] || return 0
+    grep -qxF "$full" "$LNK_CERTS" 2>/dev/null || { warn "Zertifikat für $full stammt nicht von GhostLinks – bleibt."; return 0; }
+    lnk_cert_remove "$full"
+    [ ! -e "$LNK_LE_LIVE/$full/fullchain.pem" ] || return 0
+    rest=$(grep -vxF "$full" "$LNK_CERTS" || true); printf '%s\n' "$rest" > "$LNK_CERTS"
 }
 lnk_namen_apply() {   # lnk_namen_apply HOST – Blöcke, dann fehlende Zertifikate, dann Blöcke mit TLS
     local host=$1 n z d neu=0
@@ -305,7 +322,7 @@ lnk_namen_apply() {   # lnk_namen_apply HOST – Blöcke, dann fehlende Zertifik
     while read -r n z d; do
         [ ! -s "$LNK_LE_LIVE/$n.$host/fullchain.pem" ] || continue
         if ! lnk_namen_frei "$n.$host"; then warn "GhostLinks: $n.$host wird schon von einem anderen Dienst bedient – ausgelassen."
-        elif ! dns_ok "$n.$host"; then warn "GhostLinks: $n.$host zeigt (noch) nicht auf diesen Server – A-Eintrag „$n“ oder „*“ → $(public_ip 2>/dev/null), dann: ghostnode links update"
+        elif ! dns_ok "$n.$host"; then warn "GhostLinks: $n.$host zeigt (noch) nicht auf diesen Server – eigener A-Eintrag „$n“ → $(public_ip 2>/dev/null) („*“ gilt nicht, wenn es für „$n“ schon Einträge wie TXT oder _atproto.$n gibt), dann: ghostnode links update"
         elif lnk_name_cert "$n.$host"; then neu=1; fi
     done < <(lnk_namen_liste)
     [ "$neu" = 0 ] || lnk_namen_nginx "$host"
@@ -315,6 +332,15 @@ lnk_namen_schreiben() {   # Liste atomar ersetzen (Inhalt auf stdin)
     install -d -m 0750 "$CONF_DIR"
     tmp=$(mktemp "$CONF_DIR/.links.XXXXXX") || return 1
     cat > "$tmp" && chmod 640 "$tmp" && mv -f "$tmp" "$LNK_NAMEN" || { rm -f "${tmp:?}"; return 1; }
+}
+lnk_name_konto() {   # lnk_name_konto VOLLER-NAME → DID des GhostSky-Kontos (ok/gesperrt), das genau diesen Handle führt
+    [ -n "${SKY_KONTEN:-}" ] && [ -f "$SKY_KONTEN" ] || return 0
+    awk -v k="$1" '$1==k && ($3=="ok" || $3=="gesperrt") {print $2}' "$SKY_KONTEN" | tail -n 1
+}
+lnk_name_haelt() {   # lnk_name_haelt VOLLER-NAME DID – Abbruch mit dem Rückweg-Befehl
+    local alt
+    alt=$(awk -v d="$2" '$2==d && $3=="alt" {print $1}' "$SKY_KONTEN" | tail -n 1)
+    die "$1 ist der Handle eines Kontos – nichts geändert. Zuerst zurückstellen: ghostnode sky konto name $1 ${alt:-NEUER-HANDLE}"
 }
 lnk_name() {   # ghostnode links name [liste|setzen NAME --ziel=URL [--did=DID|aus]|entfernen NAME]
     local sub=${1:-liste} name host full a ziel='' did='' hat_ziel=0 hat_did=0 alt line n z d
@@ -339,9 +365,10 @@ lnk_name() {   # ghostnode links name [liste|setzen NAME --ziel=URL [--did=DID|a
     line=$(lnk_namen_liste | awk -v n="$name" '$1==n' | tail -n 1)
     if [ "$sub" != setzen ]; then
         [ -n "$line" ] || die "Den Namen $full gibt es nicht."
+        a=$(lnk_name_konto "$full"); [ -z "$a" ] || lnk_name_haelt "$full" "$a"
         awk -v n="$name" '$1!=n' <<<"$alt" | lnk_namen_schreiben || die "Liste nicht geschrieben – nichts geändert."
         lnk_namen_nginx "$host" || { printf '%s\n' "$alt" | lnk_namen_schreiben; die "nginx nicht aktualisiert – Name bleibt."; }
-        [ ! -e "$LNK_LE_LIVE/$full/fullchain.pem" ] || lnk_cert_remove "$full"
+        lnk_name_cert_remove "$full"
         ok "$full entfernt$([ "${line##* }" = - ] || echo ' – ein Handle mit diesem Namen wird damit ungültig (ohne eigenen TXT-Eintrag)')"
         return 0
     fi
@@ -358,8 +385,12 @@ lnk_name() {   # ghostnode links name [liste|setzen NAME --ziel=URL [--did=DID|a
     if [ "$hat_did" = 0 ]; then did=-; [ -z "$line" ] || did=${line##* }   # ohne --did= bleibt eine vorhandene DID
     elif [ "$did" = aus ]; then did=-
     else lnk_did_ok "$did" || die "Ungültige DID (did:plc:… oder did:web:…) – nichts geändert."; fi
+    a=$(lnk_name_konto "$full")   # den Nachweis eines benutzten Handles weder entfernen noch ändern
+    [ -z "$a" ] || [ "$did" = "$a" ] || { [ -n "$line" ] && [ "$did" = "${line##* }" ]; } || lnk_name_haelt "$full" "$a"
     if [ "$full" = "${DOMAIN:-}" ] || [ "$full" = "www.${DOMAIN:-}" ]; then die "$full ist die Adresse der Webseite – nichts geändert."; fi
     if a=$(lnk_collision "$full"); then die "$full wird schon von $a bedient – nichts geändert."; fi
+    a=$(lnk_name_max)
+    [ ${#full} -le "$a" ] || die "$full ist für nginx zu lang (höchstens $a Zeichen) – kürzeren Namen wählen oder „server_names_hash_bucket_size 128;“ in $LNK_NGINX_DIR/nginx.conf setzen. Nichts geändert."
     { [ -z "$alt" ] || awk -v n="$name" '$1!=n' <<<"$alt"; printf '%s %s %s\n' "$name" "$ziel" "$did"; } | lnk_namen_schreiben || die "Liste nicht geschrieben – nichts geändert."
     if ! lnk_namen_apply "$host"; then
         { [ -z "$alt" ] || printf '%s\n' "$alt"; } | lnk_namen_schreiben; lnk_namen_nginx "$host" || true
@@ -450,11 +481,18 @@ lnk_cert_remove() {   # nur das eigene Zertifikat: gleicher Name, nur diese Doma
     else warn "Zertifikat für $host bleibt – bei Bedarf von Hand: certbot delete --cert-name $host"; fi
 }
 lnk_remove() {   # vhost, Werte der Webseite und eigenes Zertifikat weg; die Links in der Datenbank bleiben (laufen dann unter der Hauptdomain)
-    local host a; host=$(lnk_val LINKS_HOST)
+    local host a ja=0 anzahl ans=''; host=$(lnk_val LINKS_HOST)
     lnk_valid "$host" || { warn "GhostLinks: keine gespeicherte Kurz-Domain ($LNK_ENV) – nichts entfernt."; return 1; }
     for a in "${ARGS[@]}"; do
         case "$a" in --domain=*) [ "$(printf '%s' "${a#--domain=}" | tr 'A-Z' 'a-z')" = "$host" ] || die "„entfernen“ gilt nur für die eingerichtete Domain $host – nichts geändert." ;; esac
     done
+    for a in "${ARGS[@]}"; do [ "$a" = --ja ] && ja=1; done
+    anzahl=$(lnk_namen_liste | wc -l | tr -d ' ')
+    if [ "$ja" != 1 ]; then
+        [ -t 0 ] || die "Bitte im Terminal bestätigen oder „--ja“ – nichts geändert."
+        echo "  Schaltet die Kurz-Domain $host ab (Namen darunter: $anzahl)."
+        read -r -p "  Entfernen? (ja): " ans; [ "$ans" = ja ] || die "Abgebrochen – nichts geändert."
+    fi
     step "🔗 GhostLinks entfernen"
     if [ -f "$LNK_NGINX_DIR/sites-available/$LNK_NAME.conf" ]; then
         rm -f "$LNK_NGINX_DIR/sites-enabled/$LNK_NAME.conf" "$LNK_NGINX_DIR/sites-available/$LNK_NAME.conf"
@@ -467,20 +505,27 @@ lnk_remove() {   # vhost, Werte der Webseite und eigenes Zertifikat weg; die Lin
         rm -f "$LNK_NGINX_DIR/sites-enabled/$LNK_NAME-namen.conf" "$LNK_NGINX_DIR/sites-available/$LNK_NAME-namen.conf"
         nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
     fi
-    while read -r n z d; do [ ! -e "$LNK_LE_LIVE/$n.$host/fullchain.pem" ] || lnk_cert_remove "$n.$host"; done < <(lnk_namen_liste)
+    while read -r n z d; do lnk_name_cert_remove "$n.$host"; done < <(lnk_namen_liste)
     [ -z "$(lnk_namen_liste)" ] || warn "Namen unter $host sind abgeschaltet (auch Handle-Nachweise), die Liste bleibt und gilt beim nächsten Einrichten wieder."
     lnk_env_write "$host" 1 || return 1
     ok "Kurz-Domain entfernt – gedruckte Kurzlinks auf $host funktionieren nicht mehr. Wieder an: ghostnode links einrichten"
 }
 cmd_links() {   # ghostnode links [status|einrichten|update|entfernen|name …] [--domain=…]
-    local pos=() a use="Aufruf: ghostnode links [status|einrichten|update|entfernen|name liste|setzen|entfernen] [--domain=NAME]"
+    local pos=() a use="Aufruf: ghostnode links [status|einrichten|update|entfernen [--ja]|name liste|setzen|entfernen] [--domain=NAME]"
     for a in "${ARGS[@]}"; do
         case "$a" in
-            --domain=*|--ziel=*|--did=*) ;;
+            --domain=*|--ziel=*|--did=*|--ja) ;;
             -*) die "Unbekannte Option: $a ($use)" ;;
             *) pos+=("$a") ;;
         esac
     done
+    case "${pos[0]:-status}" in   # nie ein Wort still übergehen: „entfernen NAME“ ohne „name“ träfe sonst die ganze Kurz-Domain
+        entfernen|remove|aus) [ ${#pos[@]} -le 1 ] || die "Meintest du: ghostnode links name entfernen ${pos[1]}? Nichts geändert." ;;
+        name|namen)
+            a=2; case "${pos[1]:-}" in setzen|entfernen|remove) a=3 ;; esac
+            [ ${#pos[@]} -le "$a" ] || die "Zu viele Angaben: ${pos[*]:$a} – nichts geändert. ($use)" ;;
+        *) [ ${#pos[@]} -le 1 ] || die "Zu viele Angaben: ${pos[*]:1} – nichts geändert. ($use)" ;;
+    esac
     case "${pos[0]:-status}" in
         status) lnk_status ;;
         einrichten|install|an) lnk_install || exit 1 ;;

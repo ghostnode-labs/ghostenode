@@ -196,7 +196,8 @@ WantedBy=multi-user.target
 EOF
 }
 
-# ---- Kontenliste (status: ok | gesperrt | alt | geloescht – gelöschte und frühere Namen werden nie an andere vergeben)
+# ---- Kontenliste (status: ok | gesperrt | alt | war | geloescht – gelöschte und frühere eigene Namen werden nie an andere vergeben;
+#      „war“ merkt nur einen früheren fremden Handle (für den erneuten Aufruf), sperrt ihn aber für niemanden)
 sky_konto_line() { [ -f "$SKY_KONTEN" ] || return 0; awk -v n="$1" '$1==n' "$SKY_KONTEN" | tail -n 1; }
 sky_konto_alle() { [ -f "$SKY_KONTEN" ] || return 0; awk '$3=="ok" || $3=="gesperrt" {print $1}' "$SKY_KONTEN" | grep -E '^[a-z0-9.-]{3,253}$' || true; }
 sky_konto_names() { sky_konto_alle | grep -E '^[a-z0-9-]{3,18}$' || true; }   # nur eigene Namen (ohne Punkt): Zertifikat + nginx-Block
@@ -208,13 +209,13 @@ sky_konto_umtragen() {   # sky_konto_umtragen ALT NEU DID STATUS – eine Schrei
     {
         [ -f "$SKY_KONTEN" ] && awk -v a="$1" -v n="$2" '$1!=a && $1!=n' "$SKY_KONTEN"
         printf '%s %s %s\n' "$2" "$3" "$4"
-        if [ "$1" != "$2" ]; then case "$1" in *.*) ;; *) printf '%s %s alt\n' "$1" "$3" ;; esac; fi
+        if [ "$1" != "$2" ]; then case "$1" in *.*) printf '%s %s war\n' "$1" "$3" ;; *) printf '%s %s alt\n' "$1" "$3" ;; esac; fi
     } | sky_write "$SKY_KONTEN" 0600 root:root
 }
 sky_konto_von_did() { [ -f "$SKY_KONTEN" ] || return 0; awk -v d="$1" '$2==d && ($3=="ok" || $3=="gesperrt") {print $1}' "$SKY_KONTEN" | tail -n 1; }   # aktuelle Kennung einer DID
 sky_reserviert() { local r; for r in $SKY_RESERVIERT; do [ "$1" != "$r" ] || return 0; done; return 1; }
 sky_name() {   # sky_name EINGABE RESERVIERT(0|1) → geprüfter neuer Name (klein) oder Abbruch
-    local n
+    local n LC_ALL=C
     n=$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z'); n=${n%".$(sky_host)"}
     [[ "$n" =~ ^[a-z0-9][a-z0-9-]{1,16}[a-z0-9]$ ]] && [[ "$n" != *--* ]] \
         || die "Ungültiger Kontoname – 3 bis 18 Zeichen: a–z, 0–9, einzelne Bindestriche, nicht am Rand."
@@ -222,7 +223,7 @@ sky_name() {   # sky_name EINGABE RESERVIERT(0|1) → geprüfter neuer Name (kle
     printf '%s' "$n"
 }
 sky_kennung() {   # vorhandenes Konto ansprechen: eigener Name oder ganzer fremder Handle
-    local n
+    local n LC_ALL=C
     n=$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z'); n=${n%".$(sky_host)"}
     if [[ "$n" == *.* ]]; then
         [[ "$n" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$ ]] || die "Ungültiger Handle."
@@ -337,7 +338,7 @@ EOF
         echo "    location = /.well-known/atproto-did {"; sky_nginx_proxy; echo "    }"
         echo "    location / { return 404; }"
         echo "}"
-    done < <(sky_konto_names)
+    done < <({ sky_konto_names; [ -z "${SKY_NEU:-}" ] || printf '%s\n' "$SKY_NEU"; } | awk '!x[$0]++')   # SKY_NEU: Nachweis schon vor einem Namenswechsel
 }
 sky_nginx() {   # sky_nginx an|aus – vhost schreiben, prüfen, bei Fehler zurücknehmen
     local f="${SKY_NGINX_DIR:?}/sites-available/${SKY_NAME:?}.conf" l="${SKY_NGINX_DIR:?}/sites-enabled/${SKY_NAME:?}.conf" bak='' why art=$1 NGINX_RELOAD_OK=1
@@ -636,13 +637,13 @@ sky_konto_liste() {
     if [ -z "$(sky_konto_alle)" ]; then echo "  Keine Konten – ghostnode sky konto anlegen NAME"; return 0; fi
     printf '  %-40s %-10s %s\n' Konto Zustand Kennung
     while read -r n did st; do
-        [ "$st" = geloescht ] || [ "$st" = alt ] || printf '  %-40s %-10s %s\n' "$(sky_handle "$n")" "$st" "$did"
+        [ "$st" = geloescht ] || [ "$st" = alt ] || [ "$st" = war ] || printf '  %-40s %-10s %s\n' "$(sky_handle "$n")" "$st" "$did"
     done < "$SKY_KONTEN"
 }
 sky_konto_did() {   # sky_konto_did KENNUNG → SKY_DID, SKY_STATUS; Abbruch, wenn es das Konto nicht gibt
     local line
     line=$(sky_konto_line "$1"); read -r _ SKY_DID SKY_STATUS <<<"$line"
-    [ "${SKY_STATUS:-}" != alt ] || die "Das Konto heißt nicht mehr so – jetzt: $(sky_konto_von_did "$SKY_DID") (ghostnode sky konto liste)"
+    [ "${SKY_STATUS:-}" != alt ] && [ "${SKY_STATUS:-}" != war ] || die "Das Konto heißt nicht mehr so – jetzt: $(sky_konto_von_did "$SKY_DID") (ghostnode sky konto liste)"
     [[ "${SKY_DID:-}" =~ ^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$ ]] && [ "${SKY_STATUS:-}" != geloescht ] || die "Kein solches Konto – ghostnode sky konto liste"
 }
 # ---- Handle ändern
@@ -656,7 +657,7 @@ sky_txt() {   # sky_txt NAME → je TXT-Eintrag eine Zeile; 1 = Abfrage nicht m�
 }
 sky_handle_beweis() {   # sky_handle_beweis HANDLE DID – Abbruch, wenn der Handle nicht nachweislich auf die DID zeigt
     local h=$1 did=$2 recs dids='' out code body noetig
-    noetig="Nötig ist dieser DNS-Eintrag – Typ TXT, Name: _atproto.$h  Wert: did=$did"
+    noetig="Nötig ist dieser DNS-Eintrag – Typ TXT, Name: _atproto.$h  Wert: did=$did (Achtung: danach gilt ein A-Eintrag „*“ für diesen Namen nicht mehr – eigenen A-Eintrag anlegen)"
     if recs=$(sky_txt "_atproto.$h"); then
         dids=$(printf '%s\n' "$recs" | grep '^did=' | tr -d '\r' | sort -u || true)
     else warn "DNS-TXT ließ sich nicht abfragen – prüfe nur https://$h/.well-known/atproto-did"; fi
@@ -670,14 +671,17 @@ sky_handle_beweis() {   # sky_handle_beweis HANDLE DID – Abbruch, wenn der Han
     [ "$code" = 200 ] && [ "$body" = "$did" ] && return 0
     die "$h zeigt nicht nachweislich auf $did (kein TXT-Eintrag, https://$h/.well-known/atproto-did passt nicht). $noetig (oder unter der Kurz-Domain: ghostnode links name setzen … --did=$did) – nichts geändert."
 }
-sky_account_handle() {   # sky_account_handle DID → aktueller Handle laut Dienst (Quelle der Wahrheit)
+sky_account_handle() {   # sky_account_handle DID → SKY_IST = aktueller Handle laut Dienst; ohne Subshell, damit SKY_CODE erhalten bleibt
     local h
     sky_api GET "com.atproto.admin.getAccountInfo?did=$1" admin
     h=$(sky_json handle); h=$(printf '%s' "$h" | tr 'A-Z' 'a-z')
-    [ "$SKY_CODE" = 200 ] && [[ "$h" =~ ^[a-z0-9.-]{3,253}$ ]] && printf '%s' "$h"
+    SKY_IST=''
+    [ "$SKY_CODE" = 200 ] && [[ "$h" =~ ^[a-z0-9.-]{3,253}$ ]] && SKY_IST=$h
 }
+sky_handle_ok() { local LC_ALL=C; [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$ ]] && [ ${#1} -le 253 ]; }
 sky_konto_handle() {   # ghostnode sky konto name KENNUNG NEUER-HANDLE
-    local alt neu=$2 host kurz='' handle ist fehler ans='' a ja=0 res=0 line zdid
+    local alt neu=$2 host kurz='' handle ist fehler ans='' a ja=0 res=0 line zdid zst i neucert=0
+    local SKY_IST='' SKY_NEU=''
     local use="Aufruf: ghostnode sky konto name KENNUNG NEUER-HANDLE [--ja] [--reserviert]"
     [ -n "$1" ] && [ -n "$neu" ] || die "$use"
     for a in "${ARGS[@]}"; do [ "$a" = --ja ] && ja=1; [ "$a" = --reserviert ] && res=1; done
@@ -685,12 +689,11 @@ sky_konto_handle() {   # ghostnode sky konto name KENNUNG NEUER-HANDLE
     neu=$(printf '%s' "$neu" | tr 'A-Z' 'a-z'); neu=${neu#@}; neu=${neu%.}
     alt=$(sky_kennung "$1") || exit 1
     line=$(sky_konto_line "$alt"); read -r _ SKY_DID SKY_STATUS <<<"$line"
-    if [ "${SKY_STATUS:-}" = alt ]; then alt=$(sky_konto_von_did "$SKY_DID"); [ -n "$alt" ] || die "Kein solches Konto – ghostnode sky konto liste"
-    elif [ -z "$line" ]; then   # erneuter Aufruf nach gelungenem Wechsel: die alte fremde Kennung steht nicht mehr in der Liste
-        case "$neu" in *".$host") a=${neu%".$host"} ;; *) a=$neu ;; esac
-        [ -z "$(sky_konto_line "$a")" ] || alt=$a
+    if [ "${SKY_STATUS:-}" = alt ] || [ "${SKY_STATUS:-}" = war ]; then   # erneuter Aufruf mit der früheren Kennung
+        alt=$(sky_konto_von_did "$SKY_DID"); [ -n "$alt" ] || die "Kein solches Konto – ghostnode sky konto liste"
     fi
-    sky_konto_did "$alt"
+    sky_konto_did "$alt"   # eine unbekannte Kennung (Tippfehler) bricht hier ab
+    [ "$SKY_STATUS" != gesperrt ] || die "Das Konto ist gesperrt – zuerst entsperren: ghostnode sky konto entsperren $alt – nichts geändert."
     # Ziel: eigener Name (NAME oder NAME.sky.<domain>) oder ein fremder Handle
     case "$neu" in *".$host") kurz=${neu%".$host"} ;; *.*) ;; *) kurz=$neu ;; esac
     if [ -n "$kurz" ]; then
@@ -700,18 +703,18 @@ sky_konto_handle() {   # ghostnode sky konto name KENNUNG NEUER-HANDLE
         kurz=$(sky_name "$kurz" "$res") || exit 1
         handle=$kurz.$host
     else
-        [[ "$neu" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$ ]] && [ ${#neu} -le 253 ] && [ "$neu" != "$host" ] \
-            || die "Ungültiger Handle – nichts geändert."
-        read -r _ zdid _ <<<"$(sky_konto_line "$neu")"
-        [ -z "${zdid:-}" ] || [ "$zdid" = "$SKY_DID" ] || die "Den Handle „$neu“ führt schon ein anderes Konto – nichts geändert."
+        sky_handle_ok "$neu" && [ "$neu" != "$host" ] || die "Ungültiger Handle – nichts geändert."
+        read -r _ zdid zst <<<"$(sky_konto_line "$neu")"
+        [ -z "${zdid:-}" ] || [ "$zdid" = "$SKY_DID" ] || [ "${zst:-}" = war ] || die "Den Handle „$neu“ führt schon ein anderes Konto – nichts geändert."
         handle=$neu; kurz=''
     fi
     local neuken=${kurz:-$handle}
-    ist=$(sky_account_handle "$SKY_DID") || die "Der Dienst nennt den Handle dieses Kontos nicht ($(sky_fehler)) – nichts geändert."
+    sky_account_handle "$SKY_DID"; ist=$SKY_IST
+    [ -n "$ist" ] || die "Der Dienst nennt den Handle dieses Kontos nicht ($(sky_fehler)) – nichts geändert."
     if [ "$ist" != "$handle" ]; then
         if [ -n "$kurz" ]; then
             sky_has_cert "$host" || die "Noch kein Zertifikat für $host – ghostnode sky update"
-            dns_ok "$handle" || die "DNS fehlt: $handle zeigt nicht auf diesen Server (A-Eintrag *.$host) – nichts geändert."
+            dns_ok "$handle" || die "DNS fehlt: $handle zeigt nicht auf diesen Server (A-Eintrag *.$host; hat der Name schon Einträge wie TXT, braucht er einen eigenen A-Eintrag) – nichts geändert."
         else sky_handle_beweis "$handle" "$SKY_DID"; fi
         echo "  Handle ändern: @$ist → @$handle"
         echo "  Follower und Beiträge bleiben. Alte Profil-Links mit dem alten Namen gehen danach nicht mehr."
@@ -719,21 +722,44 @@ sky_konto_handle() {   # ghostnode sky konto name KENNUNG NEUER-HANDLE
             [ -t 0 ] || die "Bitte im Terminal bestätigen oder „--ja“."
             read -r -p "  Ändern? (ja): " ans; [ "$ans" = ja ] || die "Abgebrochen – nichts geändert."
         fi
-        [ -z "$kurz" ] || sky_cert "$handle" || die "Ohne Zertifikat für $handle kein Wechsel – nichts geändert."
+        if [ -n "$kurz" ]; then   # eigener Name: Zertifikat und Nachweis (nginx → Dienst) stehen, BEVOR das Verzeichnis geändert wird
+            sky_has_cert "$handle" || neucert=1
+            sky_cert "$handle" || die "Ohne Zertifikat für $handle kein Wechsel – nichts geändert."
+            SKY_NEU=$kurz
+            sky_nginx an || die "nginx nicht aktualisiert – Handle unverändert."
+        fi
         sky_api POST com.atproto.admin.updateAccountHandle admin < <(printf '{"did":"%s","handle":"%s"}' "$SKY_DID" "$handle")
         if [ "$SKY_CODE" != 200 ]; then   # verlorene Antwort: beim Dienst nachsehen, nie raten
             fehler=$(sky_fehler)
-            if ! ist=$(sky_account_handle "$SKY_DID"); then die "Ausgang unklar ($fehler) – Liste unverändert. Denselben Befehl erneut ausführen."; fi
-            [ "$ist" = "$handle" ] || die "Handle nicht geändert ($fehler)."
+            case "$SKY_CODE" in
+                000|5??)   # der Dienst kann noch arbeiten: mehrmals nachsehen, nie „nicht geändert“ behaupten
+                    for i in 1 2 3 4 5; do
+                        sky_account_handle "$SKY_DID"; [ "$SKY_IST" != "$handle" ] || break
+                        sleep 3
+                    done
+                    [ "$SKY_IST" = "$handle" ] || die "Ausgang unklar ($fehler) – Liste unverändert. Denselben Befehl noch einmal ausführen." ;;
+                *)
+                    sky_account_handle "$SKY_DID"
+                    [ -n "$SKY_IST" ] || die "Ausgang unklar ($fehler) – Liste unverändert. Denselben Befehl noch einmal ausführen."
+                    if [ "$SKY_IST" != "$handle" ]; then
+                        if [ -n "$kurz" ]; then   # Nachweis wieder zurücknehmen
+                            SKY_NEU=''; sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update"
+                            [ "$neucert" = 0 ] || sky_cert_remove "$handle"
+                        fi
+                        die "Handle nicht geändert ($fehler)."
+                    fi ;;
+            esac
         fi
     else
         echo "  Der Dienst führt das Konto schon als @$handle – gleiche Liste, Zertifikat und nginx an."
         [ -z "$kurz" ] || sky_cert "$handle" || warn "Zertifikat für $handle fehlt noch – später erneut ausführen."
     fi
+    SKY_NEU=''
     sky_konto_umtragen "$alt" "$neuken" "$SKY_DID" "$SKY_STATUS" || die "Kontenliste nicht geschrieben – denselben Befehl erneut ausführen."
     sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update"
     case "$alt" in "$neuken"|*.*) ;; *) sky_cert_remove "$alt.$host" ;; esac
     ok "Konto heißt jetzt @$handle"
+    echo "  Anmeldung ab jetzt mit dem NEUEN Handle (@$handle) – Apps und Programme, die den alten nutzen, dort anpassen."
 }
 sky_takedown() {   # sky_takedown KENNUNG true|false – SKY_DID ist gesetzt
     local ref=''

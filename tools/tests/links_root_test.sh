@@ -35,7 +35,7 @@ step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() {
 die() { echo "DIE $*" >> "$OUT"; exit 1; }
 chown() { :; }; svc() { echo "svc $*" >> "$LOG"; }
 NGINX_OK=1; nginx() { echo "nginx $*" >> "$LOG"; [ "$NGINX_OK" = 1 ]; }
-certbot() { echo "certbot $*" >> "$LOG"; [ "$1" != delete ] || return 0; [ "${CERT_OK:-0}" = 1 ] || return 1; local h=''; while [ $# -gt 0 ]; do [ "$1" = --cert-name ] && h=$2; shift; done; mkdir -p "$LNK_LE_LIVE/$h"; echo x > "$LNK_LE_LIVE/$h/fullchain.pem"; echo x > "$LNK_LE_LIVE/$h/privkey.pem"; }
+certbot() { echo "certbot $*" >> "$LOG"; if [ "$1" = delete ]; then while [ $# -gt 0 ]; do [ "$1" = --cert-name ] && rm -rf "${LNK_LE_LIVE:?}/${2:?}"; shift; done; return 0; fi; [ "${CERT_OK:-0}" = 1 ] || return 1; local h=''; while [ $# -gt 0 ]; do [ "$1" = --cert-name ] && h=$2; shift; done; mkdir -p "$LNK_LE_LIVE/$h"; echo x > "$LNK_LE_LIVE/$h/fullchain.pem"; echo x > "$LNK_LE_LIVE/$h/privkey.pem"; }
 openssl() { echo "DNS:kurz.test, DNS:www.kurz.test"; }
 DNS=0; dns_ok() { [ "$DNS" = 1 ]; }; public_ip() { echo 203.0.113.7; }
 php_ver() { echo 8.3; }; nginx_h2_listen() { :; }; nginx_h2_on() { :; }; nginx_ver() { echo 1.24.0; }
@@ -76,7 +76,7 @@ NGINX_OK=0; : > "$OUT"; ( lnk_update ) >/dev/null 2>&1; NGINX_OK=1; cmp -s "$NG"
 mkdir -p "$LNK_NGINX_DIR/sites-enabled"; printf 'server { listen 80; server_name kurz.test; }\n' > "$LNK_NGINX_DIR/sites-enabled/fremd.conf"; : > "$OUT"
 ( lnk_update ) >/dev/null 2>&1; has "$OUT" 'wird schon von .*fremd\.conf bedient'; t $(( $? == 0 )) "belegter Name: nichts geändert"; rm "$LNK_NGINX_DIR/sites-enabled/fremd.conf"
 ( ARGS=(entfernen --domain=andere.test); cmd_links ) >/dev/null 2>&1; t $(( $? != 0 )) "entfernen mit fremder Domain abgelehnt"
-( ARGS=(entfernen); cmd_links ) >/dev/null 2>&1
+( ARGS=(entfernen --ja); cmd_links ) >/dev/null 2>&1
 [ ! -e "$NG" ] && ! has "$LNK_POOL" 'GN_LINKS' && ! has "$CONF_DIR/web.env" 'GN_LINKS' && has "$CONF_DIR/web.env" "GN_DB='x'"; t $(( $? == 0 )) "entfernen: Block und Werte weg, Rest bleibt"
 : > "$LOG"; ( ARGS=(); lnk_auto ) >/dev/null 2>&1; [ ! -e "$NG" ]; t $(( $? == 0 )) "update richtet Entferntes nicht wieder ein"
 
@@ -145,7 +145,7 @@ cp "$NN" "$T/nn.good"; : > "$LOG"; nm setzen alice "--ziel=https://example.net/@
 nm liste; t $(( $? == 0 )) "liste läuft"
 NGINX_OK=0; nm setzen bob --ziel=https://example.net/b; rc=$?; NGINX_OK=1; [ $rc != 0 ] && cmp -s "$NN" "$T/nn.good" && [ "$(wc -l < "$L" | tr -d ' ')" = 1 ] && ! grep -q '^bob ' "$L" && has "$OUT" 'zurückgenommen'; t $(( $? == 0 )) "nginx-Fehler: Rückbau, Liste wie vorher"
 DNS=0; : > "$LOG"; nm setzen bob --ziel=https://example.net/b; t $(( $? == 0 )) "ohne DNS: gespeichert"
-! has "$LOG" 'certbot certonly' && has "$OUT" 'WARN .*bob\.kurz\.test zeigt' && awk '/server_name bob/{b=1} b && /return 503/{ok=1} END{exit !ok}' "$NN" && [ "$(grep -c 'server_name bob' "$NN")" = 1 ]; t $(( $? == 0 )) "… nur Meldung, kein Zertifikat, nur 503"
+! has "$LOG" 'certbot certonly' && has "$OUT" 'WARN .*bob\.kurz\.test zeigt.*eigener A-Eintrag „bob“.*_atproto\.bob' && awk '/server_name bob/{b=1} b && /return 503/{ok=1} END{exit !ok}' "$NN" && [ "$(grep -c 'server_name bob' "$NN")" = 1 ]; t $(( $? == 0 )) "… nur Meldung, kein Zertifikat, nur 503"
 DNS=1; : > "$LOG"; ( ARGS=(); lnk_auto ) >/dev/null 2>&1; has "$LOG" '[-]-cert-name bob\.kurz\.test' && [ "$(grep -c 'server_name bob' "$NN")" = 2 ]; t $(( $? == 0 )) "update holt das Zertifikat nach"
 # fremder Block bleibt
 mkdir -p "$LNK_NGINX_DIR/sites-enabled"; printf 'server { listen 80; server_name carl.kurz.test; }\n' > "$LNK_NGINX_DIR/sites-enabled/fremd.conf"; cp "$LNK_NGINX_DIR/sites-enabled/fremd.conf" "$T/fremd"
@@ -169,9 +169,55 @@ nm setzen alice --ziel=https://example.net/neu "--did=$DID"
 nm entfernen nobody; t $(( $? != 0 )) "unbekannten Namen entfernen"
 : > "$LOG"; nm entfernen alice; is "$?" "0" "Name entfernen"
 ! has "$NN" 'alice' && ! grep -q '^alice ' "$L" && has "$NN" 'server_name bob' && has "$LOG" 'certbot delete .*--cert-name alice\.kurz\.test'; t $(( $? == 0 )) "… Block, Zeile, Zertifikat weg; der andere bleibt"
-: > "$LOG"; ( ARGS=(entfernen); cmd_links ) >/dev/null 2>&1; [ ! -e "$NN" ] && [ ! -e "$NG" ] && has "$LOG" 'certbot delete .*--cert-name bob\.kurz\.test' && grep -q '^bob ' "$L"; t $(( $? == 0 )) "links entfernen: Namen-Blöcke und Zertifikate weg, Liste bleibt"
+# überzählige Wörter: nie still übergehen
+cp "$NN" "$T/nn.vor"; cp "$NG" "$T/ng.vor"; cp "$L" "$T/l.vor"
+gleich() { cmp -s "$NN" "$T/nn.vor" && cmp -s "$NG" "$T/ng.vor" && cmp -s "$L" "$T/l.vor" && ! has "$LOG" 'certbot (delete|certonly)' && has "$LNK_ENV" "LINKS_AUS='0'"; }
+for w in 'entfernen bob' 'remove bob --ja' 'aus bob' 'entfernen bob --ja' 'status x' 'update x' 'einrichten x' 'name liste x' 'name entfernen bob x' 'name setzen bob x --ziel=https://example.net/'; do
+    : > "$OUT"; : > "$LOG"; ( ARGS=($w); cmd_links ) >/dev/null 2>&1 </dev/null; rc=$?; [ $rc != 0 ] && gleich; t $(( $? == 0 )) "überzählige Angabe abgelehnt, nichts geändert: $w"
+done
+: > "$OUT"; ( ARGS=(entfernen bob); cmd_links ) >/dev/null 2>&1; has "$OUT" 'Meintest du: ghostnode links name entfernen bob'; t $(( $? == 0 )) "… mit Hinweis auf den richtigen Befehl"
+: > "$OUT"; : > "$LOG"; ( ARGS=(entfernen); cmd_links ) >/dev/null 2>&1 </dev/null; rc=$?; [ $rc != 0 ] && gleich && has "$OUT" '[-][-]ja'; t $(( $? == 0 )) "entfernen ohne Terminal und ohne --ja: Abbruch"
+: > "$LOG"; ( ARGS=(entfernen --ja); cmd_links ) >/dev/null 2>&1; [ ! -e "$NN" ] && [ ! -e "$NG" ] && has "$LOG" 'certbot delete .*--cert-name bob\.kurz\.test' && grep -q '^bob ' "$L"; t $(( $? == 0 )) "links entfernen: Namen-Blöcke und Zertifikate weg, Liste bleibt"
 ( ARGS=(einrichten --domain=kurz.test); cmd_links ) >/dev/null 2>&1; has "$NN" 'server_name bob\.kurz\.test;'; t $(( $? == 0 )) "einrichten bringt die Namen wieder"
 nm entfernen bob; [ ! -e "$NN" ] && [ ! -L "$LNK_NGINX_DIR/sites-enabled/ghostnode-links-namen.conf" ]; t $(( $? == 0 )) "letzter Name weg: eigene Datei weg"
+# Namensregeln
+for n in ns ns1 ns2-x autoconfig mta-sts www mail; do ( lnk_name_ok "$n" ); t $(( $? != 0 )) "gesperrt: $n"; done
+for n in nsfw ns-team nina; do ( lnk_name_ok "$n" ); t $(( $? == 0 )) "erlaubt: $n"; done
+# zu lang für nginx
+is "$(lnk_name_max)" "46" "Vorgabe: höchstens 46 Zeichen"
+printf 'http {\n\t# server_names_hash_bucket_size 128;\n\tserver_names_hash_bucket_size 32;\n}\n' > "$LNK_NGINX_DIR/nginx.conf"
+nm setzen abcdefghij --ziel=https://example.net/; rc=$?; [ $rc != 0 ] && has "$OUT" 'zu lang .*höchstens 14' && ! grep -q '^abcdefghij ' "$L"; t $(( $? == 0 )) "zu langer Name: klare Meldung, nichts geändert"
+printf 'http { server_names_hash_bucket_size 128; }\n' > "$LNK_NGINX_DIR/nginx.conf"; printf '    server_names_hash_bucket_size 128;\n' > "$LNK_NGINX_DIR/nginx.conf"
+is "$(lnk_name_max)" "110" "größere Einstellung zählt"; rm "$LNK_NGINX_DIR/nginx.conf"
+# Handle in Benutzung: Nachweis weder entfernen noch ändern
+nm setzen alice --ziel=https://example.net/a "--did=$DID"
+printf 'alice.kurz.test %s ok\nalice %s alt\n' "$DID" "$DID" > "$SKY_KONTEN"; cp "$L" "$T/l.vor"; cp "$NN" "$T/nn.vor"
+for w in "entfernen alice" "setzen alice --ziel=https://example.net/a --did=aus" "setzen alice --ziel=https://example.net/a --did=$DID2"; do
+    : > "$OUT"; ( ARGS=(name $w); cmd_links ) >/dev/null 2>&1; rc=$?
+    [ $rc != 0 ] && cmp -s "$L" "$T/l.vor" && cmp -s "$NN" "$T/nn.vor" && has "$OUT" 'ghostnode sky konto name alice\.kurz\.test alice'; t $(( $? == 0 )) "Handle benutzt: abgelehnt mit Rückweg ($w)"
+done
+sed -i 's/ ok$/ gesperrt/' "$SKY_KONTEN"; nm entfernen alice; t $(( $? != 0 )) "auch bei gesperrtem Konto"
+nm setzen alice --ziel=https://example.net/neu; t $(( $? == 0 )) "Ziel ändern bleibt möglich"
+printf 'alice %s ok\n' "$DID" > "$SKY_KONTEN"; nm entfernen alice; t $(( $? == 0 )) "nach dem Zurückstellen entfernbar"; rm -f "$SKY_KONTEN"
+# letzte Zeile ohne Zeilenende
+printf 'eins https://example.net/1 -\nzwei https://example.net/2 -' > "$L"; is "$(lnk_namen_liste | wc -l | tr -d ' ')" "2" "letzte Zeile ohne Zeilenende zählt"
+( lnk_update ) >/dev/null 2>&1; has "$NN" 'server_name zwei\.kurz\.test;'; t $(( $? == 0 )) "… und wird bedient"
+# nginx übernimmt still nicht
+: > "$OUT"; ( svc() { [ "$1 $2" != "reload nginx" ] || NGINX_RELOAD_OK=0; }; ARGS=(name setzen drei --ziel=https://example.net/3); cmd_links ) >/dev/null 2>&1; rc=$?
+[ $rc != 0 ] && ! grep -q '^drei ' "$L" && has "$OUT" 'nicht übernommen'; t $(( $? == 0 )) "Neuladen still gescheitert: Fehler, Liste zurück"
+( lnk_update ) >/dev/null 2>&1
+# Rückbau auch bei „update“ (nur die Namen-Datei ist kaputt)
+cp "$NN" "$T/nn.vor"; printf '\nvier https://example.net/4 -\n' >> "$L"; : > "$OUT"
+( nginx() { ! grep -q 'server_name vier' "$NN"; }; lnk_update ) >/dev/null 2>&1; cmp -s "$NN" "$T/nn.vor" && has "$OUT" 'Namen fehlerhaft – zurückgenommen'; t $(( $? == 0 )) "update: kaputte Namen-Konfiguration wird zurückgenommen"
+sed -i '/^vier /d;/^$/d' "$L"
+# Adresse der Webseite wird nie von einem Namen übernommen
+( DOMAIN=zwei.kurz.test; lnk_update ) >/dev/null 2>&1; ! has "$NN" 'server_name zwei\.kurz' && has "$NN" 'server_name eins\.kurz'; t $(( $? == 0 )) "update: Name = Adresse der Webseite ausgelassen"
+( DOMAIN=zwei.kurz.test; lnk_namen_frei zwei.kurz.test ); t $(( $? != 0 )) "… auch ohne nginx-Block der Webseite"
+# Zertifikate: nur selbst geholte löschen
+mkdir -p "$LNK_LE_LIVE/fremdz.kurz.test"; echo x > "$LNK_LE_LIVE/fremdz.kurz.test/fullchain.pem"; echo x > "$LNK_LE_LIVE/fremdz.kurz.test/privkey.pem"
+nm setzen fremdz --ziel=https://example.net/f; : > "$LOG"; nm entfernen fremdz; rc=$?; [ $rc = 0 ] && ! has "$LOG" 'certbot delete' && [ -e "$LNK_LE_LIVE/fremdz.kurz.test/fullchain.pem" ] && has "$OUT" 'nicht von GhostLinks'; t $(( $? == 0 )) "fremdes Zertifikat bleibt beim Entfernen"
+: > "$LOG"; nm entfernen eins; has "$LOG" 'certbot delete .*[-]-cert-name eins\.kurz\.test' && ! grep -qx 'eins\.kurz\.test' "$CONF_DIR/links.certs"; t $(( $? == 0 )) "eigenes Zertifikat gelöscht und ausgetragen"
+nm entfernen zwei
 CMD=links; eval "$(root_func gn_lock_readonly)"; ARGS=(name liste); gn_lock_readonly; a=$?; ARGS=(name setzen x); gn_lock_readonly; b=$?; [ "$a" = 0 ] && [ "$b" != 0 ]; t $(( $? == 0 )) "name liste liest nur, name setzen nimmt die Sperre"
 LNK_LE_LIVE=$T/le; ARGS=()
 
