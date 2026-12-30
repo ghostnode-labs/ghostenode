@@ -165,7 +165,7 @@
         if (busy) { if (!more) again = true; return; }   // neue Suche während einer laufenden: danach nachholen
         busy = true;
         const box = $('#results');
-        if (!more) { page = 1; posts = []; cursor = ''; box.innerHTML = '<div class="ns-empty">Suche …</div>'; } else page++;
+        if (!more) { page = 1; posts = []; cursor = ''; if (window.mdReihe) window.mdReihe.clear(); box._list = null; box.innerHTML = '<div class="ns-empty">Suche …</div>'; } else page++;
         const q = more && current ? Object.assign({}, current, { page })   // weiterblättern: laufende Suche, nicht das inzwischen geänderte Formular
             : { provider: prov.value, q: form.q.value.trim(), rating: form.rating.value, order: form.order.value, page };
         if (!more && window.mdBox && isBox(prov.value)) q.folder = window.mdBox.folder();
@@ -245,13 +245,19 @@
         if (p.provider === 'pixiv' && p.tags.includes('ugoira')) b += (b ? ' · ' : '') + '▶ Ugoira';
         return b ? '<b>' + esc(b) + '</b>' : '';
     }
+    // Vorschaubild der Kachel; private Quellen lädt die Warteschlange (assets/js/medien-player.js)
+    const thumb = p => p.priv && /^medien\.php\?/.test(p.v_preview) ? '<img data-q="' + esc(p.v_preview) + '" alt="" referrerpolicy="no-referrer">'
+        : media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"');
     function renderGrid(box, list) {
-        box.innerHTML = list.map((p, i) => '<button type="button" class="ns-item r-' + esc(p.rating) + '" data-i="' + i + '" title="' + esc(p.title || p.tags.slice(0, 12).join(' ')) + '">'
-            + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"' + (p.priv ? ' data-wait="0"' : ''))
+        const old = box._list, keep = old && old.length && list.length >= old.length && list[0].priv && box.children.length === old.length && old.every((p, i) => p.key === list[i].key) ? old.length : 0;   // private Quellen: nur Neues anhängen
+        const html = list.slice(keep).map((p, k) => { const i = keep + k; return '<button type="button" class="ns-item r-' + esc(p.rating) + '" data-i="' + i + '" title="' + esc(p.title || p.tags.slice(0, 12).join(' ')) + '">'
+            + thumb(p)
             + '<span class="ns-badges"><b class="ns-rt">' + (isStrip(p.provider) || isBox(p.provider) ? '18+' : RT[p.rating][0]) + '</b>' + (p.provider === 'reddit' && p.tags[0] ? '<b>r/' + esc(p.tags[0]) + '</b>' : '') + ((p.provider === 'x' || isStrip(p.provider)) && p.acct ? '<b>@' + esc(p.acct) + '</b>' : '')
             + (isSocial(p.provider) || isStrip(p.provider) ? socialBadge(p) : p.provider === 'iwara' ? '<b>▶ Video' + (p.duration ? ' ' + dur(p.duration) : '') + '</b>' : p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b class="fav">' + gnUi('stern') + '</b>' : '') + '</span>'
-            + (p.score ? '<span class="ns-score">' + gnUi('hochladen') + ' ' + p.score + '</span>' : '') + '</button>').join('');
+            + (p.score ? '<span class="ns-score">' + gnUi('hochladen') + ' ' + p.score + '</span>' : '') + '</button>'; }).join('');
+        if (keep) box.insertAdjacentHTML('beforeend', html); else box.innerHTML = html;
         box._list = list;
+        if (window.mdReihe) window.mdReihe.add(box);
     }
     ['#results', '#favBox'].forEach(s => $(s).addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) openLb(e.currentTarget._list, +b.dataset.i, b); }));
 

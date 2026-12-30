@@ -1,4 +1,70 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/* Warteschlange für Kacheln von Quellen, deren Server nur wenige Abrufe gleichzeitig zulässt (<img data-q="Adresse"> ohne src): höchstens 4
+ * gleichzeitig, sichtbare zuerst, die nächste erst nach load/error; bei Fehlern später noch einmal (mit etwas Zufall, ohne Platz zu belegen),
+ * am Ende ein Platzhalter. */
+(() => {
+    'use strict';
+    const MAX = 4, PAUSE = [800, 1500, 3000, 5000, 8000, 12000], NONE = 'assets/img/box-none.svg';
+    const waiting = new Set(), running = new Map();
+    let timer = 0, run = 0, seen = null;
+    const tileOf = img => img.closest('[data-i]') || img;
+    function watch() {
+        if (!seen && 'IntersectionObserver' in window) seen = new IntersectionObserver(all => all.forEach(e => { e.target.dataset.sicht = e.isIntersecting ? '1' : ''; }), { rootMargin: '200px' });
+        return seen;
+    }
+    const soon = () => { if (!timer) timer = setTimeout(pump, 60); };   // kurz warten, bis der Beobachter die sichtbaren Kacheln kennt
+    function finish(img) { delete img.dataset.q; if (seen) seen.unobserve(tileOf(img)); }
+    function pump() {
+        clearTimeout(timer); timer = 0;
+        running.forEach((off, img) => { if (!img.isConnected) { off(); img.removeAttribute('src'); running.delete(img); } });
+        waiting.forEach(img => { if (!img.isConnected) waiting.delete(img); });
+        while (running.size < MAX && waiting.size) {
+            let next = null;
+            for (const img of waiting) if (tileOf(img).dataset.sicht) { next = img; break; }
+            if (!next) next = waiting.values().next().value;
+            waiting.delete(next);
+            start(next);
+        }
+    }
+    function start(img) {
+        const n = +img.dataset.n || 0;
+        const off = () => { img.removeEventListener('load', ok); img.removeEventListener('error', bad); };
+        const ok = () => { off(); running.delete(img); finish(img); pump(); };
+        const bad = () => {
+            off(); running.delete(img); img.removeAttribute('src');
+            if (n >= PAUSE.length) { finish(img); img.src = NONE; }
+            else {
+                const mine = run;
+                img.dataset.n = n + 1;
+                setTimeout(() => { if (mine === run && img.isConnected) { waiting.add(img); pump(); } }, PAUSE[n] * (0.6 + Math.random() * 0.8));
+            }
+            pump();
+        };
+        running.set(img, off);
+        img.addEventListener('load', ok);
+        img.addEventListener('error', bad);
+        img.src = img.dataset.q + (n ? '&r=' + n : '');
+    }
+    window.mdReihe = {
+        /** alle noch nicht geladenen Kacheln in diesem Raster anstellen */
+        add(box) {
+            box.querySelectorAll('img[data-q]').forEach(img => {
+                if (img.dataset.da) return;
+                img.dataset.da = '1';
+                if (watch()) seen.observe(tileOf(img));
+                waiting.add(img);
+            });
+            if (waiting.size) soon();
+        },
+        /** neue Suche oder andere Quelle: alles abbrechen */
+        clear() {
+            run++;
+            running.forEach((off, img) => { off(); img.removeAttribute('src'); });
+            running.clear(); waiting.clear();
+            if (seen) seen.disconnect();
+        },
+    };
+})();
 /* GhostMedia-Player: eigene Bedienung für jedes <video> im Rahmen .gp-box einer Großansicht (.gp-dlg). Eigene Umsetzung mit den Bordmitteln des Browsers (HTMLMediaElement, Vollbild, Bild-in-Bild) – keine Bibliothek.
  * Tasten, sobald der Player angeklickt/fokussiert ist: Leertaste/K, ← → 5 s, J/L 10 s, ↑ ↓ Lautstärke, M, N nächstes, F Vollbild, 0–9. Sonst blättern ← →. */
 (() => {

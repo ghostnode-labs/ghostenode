@@ -103,7 +103,7 @@
         if (busy) { if (!more) again = true; return; }   // neue Suche während einer laufenden: danach nachholen
         busy = true;
         const box = $('#mdResults');
-        if (!more) { page = 1; posts = []; cursor = ''; box.innerHTML = '<p class="muted">Suche …</p>'; } else page++;
+        if (!more) { page = 1; posts = []; cursor = ''; if (window.mdReihe) window.mdReihe.clear(); box._list = null; box.innerHTML = '<p class="muted">Suche …</p>'; } else page++;
         // „Mehr laden“: die laufende Suche weiterblättern, nicht das inzwischen geänderte Formular
         const q = more && current ? Object.assign({}, current, { page }) : { provider: prov.value, q: form.q.value.trim(), order: form.order.value, page };
         if (!more && SRC[q.provider] && SRC[q.provider].lists) q.folder = listSel.value;
@@ -146,11 +146,17 @@
         if (fb.length) { el.dataset.fb = JSON.stringify(fb.slice(1)); el.src = fb[0]; return; }
         const it = el.closest('.md-item'); if (it) it.classList.add('broken');
     }, true);
+    // Vorschaubild der Kachel; private Quellen lädt die Warteschlange (assets/js/medien-player.js)
+    const thumb = p => p.priv && /^medien\.php\?/.test(p.v_preview) ? '<img data-q="' + esc(p.v_preview) + '" alt="" referrerpolicy="no-referrer">'
+        : media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"');
     function renderGrid(box, list) {
-        box.innerHTML = list.map((p, i) => '<button type="button" class="md-item" data-i="' + i + '" aria-label="' + esc((SRC[p.provider] || { name: p.provider }).name + ' #' + p.id) + '">'
-            + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"' + (p.priv ? ' data-wait="0"' : ''))
-            + '<span class="md-badges">' + (p.provider === 'twitch' ? '<b>● Live</b>' : p.provider === 'youtube' ? '<b>▶ Video</b>' : '') + (p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b>' + gnUi('stern') + '</b>' : '') + '</span>' + (window.mdYt ? window.mdYt.badge(p) : '') + '</button>').join('');
+        const old = box._list, keep = old && old.length && list.length >= old.length && list[0].priv && box.children.length === old.length && old.every((p, i) => p.key === list[i].key) ? old.length : 0;   // private Quellen: nur Neues anhängen
+        const html = list.slice(keep).map((p, k) => { const i = keep + k; return '<button type="button" class="md-item" data-i="' + i + '" aria-label="' + esc((SRC[p.provider] || { name: p.provider }).name + ' #' + p.id) + '">'
+            + thumb(p)
+            + '<span class="md-badges">' + (p.provider === 'twitch' ? '<b>● Live</b>' : p.provider === 'youtube' ? '<b>▶ Video</b>' : '') + (p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b>' + gnUi('stern') + '</b>' : '') + '</span>' + (window.mdYt ? window.mdYt.badge(p) : '') + '</button>'; }).join('');
+        if (keep) box.insertAdjacentHTML('beforeend', html); else box.innerHTML = html;
         box._list = list;
+        if (window.mdReihe) window.mdReihe.add(box);
     }
     const GRIDS = ['#mdResults', '#mdFavs', '#mdSubs', '#mdHist'];
     GRIDS.forEach(s => { const b = $(s); if (b) b.addEventListener('click', e => { const it = e.target.closest('[data-i]'); if (it) openLb(e.currentTarget._list, +it.dataset.i, it); }); });
