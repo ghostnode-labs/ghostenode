@@ -201,7 +201,13 @@ function ma_issue_tg(string $ref, string $mime, bool $adult, string $mode, int $
     if ($ext === '') return null;
     $pl = ['b' => $uid, 'z' => time(), 'm' => $adult || $mode === 'nsfw' ? 'nsfw' : 'sfw', 'q' => 'tg', 'i' => $ref, 'n' => 1, 'u' => 'tg:' . $ref, 'e' => $ext,
         'r' => $adult ? 'e' : 's', 't' => '', 'g' => []];
-    return ['t' => ma_sign($pl), 'n' => ma_name('tg', $ref, $ext)];
+    return ['t' => ma_sign($pl), 'n' => ma_tg_name($ref, $ext)];
+}
+
+/** Neutraler Dateiname ohne Quelle und Kanalnummer, je Beitrag immer derselbe (Doppelte werden erkannt) */
+function ma_tg_name(string $ref, string $ext): string {
+    return (in_array($ext, ['mp4', 'webm', 'mov'], true) ? 'video_' : 'bild_') . substr(hash_hmac('sha256', 'medien-ablage-kanal|' . $ref, nsfw_proxy_secret()), 0, 16)
+        . '.' . (in_array($ext, MA_EXT, true) ? $ext : 'bin');
 }
 
 /** Einreihen: darf die Kanal-Quelle JETZT für diese Seite? („18“ nur mit vollem Tor; der Kanal selbst wird beim Lauf frisch geprüft) */
@@ -290,7 +296,7 @@ function ma_add(array $u, array $G, array $tokens, string $folder = ''): array {
             $res['schon']++; continue;
         }
         if ($open >= MA_MAX_OPEN) throw new NsfwError('Die Warteschlange ist voll (' . MA_MAX_OPEN . ' offene Aufträge) – bitte warten.');
-        $ins->execute([$uid, $pl['m'], mb_substr($pl['q'], 0, 30), mb_substr($pl['i'], 0, 80), $pl['u'], ma_name($pl['q'], $pl['i'], $pl['e'], $pl['n']), $t, $folder, time()]);
+        $ins->execute([$uid, $pl['m'], mb_substr($pl['q'], 0, 30), mb_substr($pl['i'], 0, 80), $pl['u'], $pl['q'] === 'tg' ? ma_tg_name($pl['i'], $pl['e']) : ma_name($pl['q'], $pl['i'], $pl['e'], $pl['n']), $t, $folder, time()]);
         $open++; $res['neu']++;
     }
     return $res;
@@ -596,12 +602,12 @@ function ma_run(int $budget = 540): string {
                 continue;
             }
         } elseif (!ma_url_ok($pl['u'], $pl['m'], $pl['q']) || !ma_minor_ok($pl, $uid)) { $set('fehler', 'Gesperrt (Filter).'); $fail++; continue; }
-        // '' = weiter; sonst Grund, warum jetzt nicht (mehr)
-        $still = function () use ($uid, $pl, $c, $tg): string {
+        // '' = weiter; sonst Grund, warum jetzt nicht (mehr). $frisch = letzte Prüfung vor dem Umbenennen (Beitrag neu bei Telegram nachsehen)
+        $still = function (bool $frisch = false) use ($uid, $pl, $c, $tg): string {
             if (($no = ma_open($uid, $pl['m'], $c)) !== '' || !$tg) return $no;
-            try { mtg_current($uid, $pl['m'] === 'nsfw', $pl['i']); }
-            catch (MtgSkip $e) { return $e->spaeter ? 'spaeter' : 'weg:' . $e->getMessage(); }
-            return '';
+            try { mtg_current($uid, $pl['m'] === 'nsfw', $pl['i'], $frisch, $frisch ? 65 : 0); }
+            catch (MtgSkip $e) { return !$e->spaeter ? 'weg:' . $e->getMessage() : ($e->getMessage() === MA_WAIT_TOR ? 'tor' : 'spaeter:' . $e->getMessage()); }
+            return ma_open($uid, $pl['m'], $c);   // Konto, Tor, Zugang bleiben die letzte Prüfung
         };
         // Unterordner: vorhandenen nehmen (Groß-/Kleinschreibung egal, wie unter Windows), sonst anlegen
         $dir = '';
@@ -637,24 +643,25 @@ function ma_run(int $budget = 540): string {
                 : ma_fetch($pl['u'], $pl['m'], $pl['q'], $fh, $tick);
             fstat($fh); clearstatcache();
             $size = (int)fstat($fh)['size'];
-            $name = ma_name($pl['q'], $pl['i'], $ext, $pl['n']);
+            $name = $tg ? ma_tg_name($pl['i'], $ext) : ma_name($pl['q'], $pl['i'], $ext, $pl['n']);
             if (isset($have[mb_strtolower($name)])) { $set('da', '', 0, 0, $name); $done++; continue; }
             if ($free !== null && $free < $size + MA_MARGIN) { $set('neu'); $wait = 'Der Speicher ist voll – die Aufträge warten.'; break; }
             // Laden und Übertragen dauern: vor jedem Schritt noch einmal prüfen, ob es noch erlaubt ist (Not-Aus, Privat, Konto, Zugang)
             if (($open = $still()) !== '') {
                 if (str_starts_with($open, 'weg:')) { $set('fehler', substr($open, 4)); $fail++; continue; }
+                // Bremse nach dem Laden zählt als Versuch, sonst würde dieselbe Datei endlos neu geladen
+                if (str_starts_with($open, 'spaeter:')) { $again($wait = $tgPause = substr($open, 8)); $fail++; continue; }
                 $set('neu');
                 if ($open === 'tor') { $wait = MA_WAIT_TOR; continue; }
-                if ($open === 'spaeter') continue;
                 break;
             }
             $path = stream_get_meta_data($fh)['uri'];
             ma_progress($id, 'ablegen', 0, $size, true);
             $put = ma_box_put($login, $path, $size, $teil, $dir . $name,
                 function (int $pid) use ($id, $path, $size) { if (($pos = ma_read_pos($pid, $path)) !== null) ma_progress($id, 'ablegen', $pos, $size); },
-                $still);
+                fn() => $still(true));
             if (str_starts_with($put, 'weg:')) { $set('fehler', substr($put, 4)); $fail++; continue; }
-            if ($put === 'spaeter') { $set('neu'); continue; }
+            if (str_starts_with($put, 'spaeter:')) { $again($wait = $tgPause = substr($put, 8)); $fail++; continue; }
             if ($put === 'tor') { $set('neu'); $wait = MA_WAIT_TOR; continue; }
             if ($put !== 'fertig' && $put !== 'da') { $set('neu'); break; }
             $have[mb_strtolower($name)] = true;

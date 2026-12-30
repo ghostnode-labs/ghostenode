@@ -257,14 +257,15 @@ function mtg_receipts(array $p, array $b, array $k, array $u, string $mode, arra
 
 /** Fassung eines Beitrags (zwischen Bestätigen und Senden unverändert?) */
 function mtg_version(array $info): string {
-    return substr(hash('sha256', (string)json_encode([$info['size'] ?? 0, $info['mime'] ?? '', $info['w'] ?? 0, $info['h'] ?? 0, $info['zeit'] ?? 0, $info['name'] ?? '', $info['text'] ?? ''], JSON_PARTIAL_OUTPUT_ON_ERROR)), 0, 32);
+    return substr(hash('sha256', (string)json_encode([$info['medium'] ?? '', $info['stand'] ?? 0, $info['size'] ?? 0, $info['mime'] ?? '', $info['w'] ?? 0, $info['h'] ?? 0, $info['zeit'] ?? 0, $info['name'] ?? '', $info['text'] ?? ''], JSON_PARTIAL_OUTPUT_ON_ERROR)), 0, 32);
 }
 
 /**
  * Alles frisch prüfen, bevor etwas das Haus verlässt: Konto, Recht, Tor, Not-Aus, Kanal samt Stufe (beim Dienst abgefragt, nie aus dem Beleg),
  * Beitrag, Minderjährigenschutz. $adult = false: nur, solange der Kanal „sfw“ ist. → ['titel', 'info'] · wirft MtgSkip
+ * $frisch: der Dienst sieht den Beitrag neu bei Telegram nach (letzte Prüfung); bei dessen Drosselung höchstens $geduld Sekunden warten.
  */
-function mtg_current(int $uid, bool $adult, string $ref): array {
+function mtg_current(int $uid, bool $adult, string $ref, bool $frisch = false, int $geduld = 0): array {
     require_once __DIR__ . '/medien_ablage.php';
     [$cid, $nr] = mtg_ref($ref) ?? throw new MtgSkip(MTG_WEG);
     ma_refresh();
@@ -276,15 +277,23 @@ function mtg_current(int $uid, bool $adult, string $ref): array {
     if ($scope === '' || ($adult && $scope !== 'all')) throw new MtgSkip(MA_WAIT_TOR, true);
     if (!mtg_available()) throw new MtgSkip(mtg_message('netz', 0), true);
     $umfang = $adult ? 'all' : 'sfw';
-    $platz = mtg_ticket('holen', MTG_HOLEN_WARTEN) ?? throw new MtgSkip('Gerade laufen schon andere Abrufe.', true);
-    try {
-        $channel = null;
-        foreach (mtg_channels($umfang) as $x) if ($x['id'] === $cid) $channel = $x;
-        if ($channel === null) throw new MtgSkip(MTG_KANAL_WEG);
-        $info = mtg_json('/v1/kanaele/' . $cid . '/beitrag/' . $nr . '?umfang=' . $umfang);
-    } catch (NsfwError $e) {
-        throw $e->getMessage() === mtg_message('nichts', 0) ? new MtgSkip(MTG_WEG) : new MtgSkip($e->getMessage(), true);
-    } finally { fclose($platz); }
+    while (true) {
+        $platz = mtg_ticket('holen', MTG_HOLEN_WARTEN) ?? throw new MtgSkip('Gerade laufen schon andere Abrufe.', true);
+        try {
+            $channel = null;
+            foreach (mtg_channels($umfang) as $x) if ($x['id'] === $cid) $channel = $x;
+            if ($channel === null) throw new MtgSkip(MTG_KANAL_WEG);
+            $info = mtg_json('/v1/kanaele/' . $cid . '/beitrag/' . $nr . '?umfang=' . $umfang . ($frisch ? '&frisch=1' : ''));
+            break;
+        } catch (NsfwError $e) {
+            if ($e->getMessage() === mtg_message('nichts', 0)) throw new MtgSkip(MTG_WEG);
+            if ($geduld < 5 || !str_starts_with($e->getMessage(), 'Zu viele Abrufe')) throw new MtgSkip($e->getMessage(), true);
+        } finally { fclose($platz); }
+        ($GLOBALS['__mtg_sleep'] ?? 'sleep')(5);
+        $geduld -= 5;
+    }
+    // ein älterer Dienst kennt „frisch“ nicht und gäbe Gemerktes zurück: nie so weiter
+    if ($frisch && empty($info['frisch'])) throw new MtgSkip('Der Telegram-Dienst ist veraltet – auf dem Server: ghostnode update', true);
     if (!in_array($info['mime'] ?? '', MTG_MIME, true)) throw new MtgSkip(MTG_WEG);
     if (mtg_post_blocked($info, $channel['titel']) || mtg_blocked((string)($info['titel'] ?? ''))) throw new MtgSkip('Gesperrt (Filter).');
     return ['titel' => $channel['titel'], 'info' => $info];
@@ -303,7 +312,7 @@ function mtg_fetch(bool $adult, string $ref, array $info, $fh, int $max, ?callab
     $platz = mtg_ticket('holen', MTG_HOLEN_WARTEN) ?? throw new MtgSkip('Gerade laufen schon andere Abrufe.', true);
     $sock = null;
     try {
-        $r = mtg_open('GET', '/v1/kanaele/' . $cid . '/datei/' . $nr . '?umfang=' . ($adult ? 'all' : 'sfw'), '', MTG_STROM_WARTEN);
+        $r = mtg_open('GET', '/v1/kanaele/' . $cid . '/datei/' . $nr . '?umfang=' . ($adult ? 'all' : 'sfw') . '&holen=1', '', MTG_STROM_WARTEN);
         if ($r === null) throw new MtgSkip(mtg_message('netz', 0), true);
         [$status, $head, $sock] = $r;
         if ($status === 404) throw new MtgSkip(MTG_WEG);

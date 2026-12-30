@@ -301,19 +301,26 @@ $control('neu'); mtg_json('/v1/status');
 uperm_grant($u($oid), $F, MWH_PERM, null, '', $web);
 $AUS = ['c5' => ['hash' => 1, 'titel' => 'Fuchsbau', 'stufe' => 'sfw'], 'c6' => ['hash' => 2, 'titel' => 'Nachtkanal', 'stufe' => '18'], 'g8' => ['hash' => 0, 'titel' => 'Kleine Gruppe', 'stufe' => 'sfw']];
 $auswahl = function (array $aendern = [], array $weg = []) use ($ctl, $AUS) { file_put_contents($ctl . '.auswahl', json_encode(array_diff_key(array_replace_recursive($AUS, $aendern), array_flip($weg)))); };
-$aenderung = function (array $a = []) use ($ctl, $control) { file_put_contents($ctl . '.aenderung', json_encode($a ?: new stdClass())); $control('neu'); mtg_json('/v1/status'); };
+// Änderung bei Telegram: gilt dort sofort, der Zwischenspeicher des Dienstes bleibt; $neubau = frischer Dienst (leerer Speicher)
+$aenderung = function (array $a = []) use ($ctl) { file_put_contents($ctl . '.aenderung', json_encode($a ?: new stdClass())); };
+$neubau = function () use ($control) { $control('neu'); mtg_json('/v1/status'); };
 $jpeg = (function () { $i = imagecreatetruecolor(64, 48); imagefill($i, 0, 0, imagecolorallocate($i, 200, 90, 30)); ob_start(); imagejpeg($i, null, 90); $j = (string)ob_get_clean(); $exif = "Exif\0\0GPSORTSMARKER"; return str_pad(substr($j, 0, 2) . "\xff\xe1" . pack('n', strlen($exif) + 2) . $exif . substr($j, 2), 90000, "\0"); })();
 $mp4 = str_pad("\0\0\0\x18ftypisom\0\0\x02\0isomiso2", 700000, "\x07");
 $inhalt = function (string $bild, string $video) use ($ctl) { file_put_contents($ctl . '.bild', $bild); file_put_contents($ctl . '.video', $video); };
-$auswahl(); $aenderung(); $inhalt($jpeg, $mp4);
+$auswahl(); $aenderung(); $neubau(); $inhalt($jpeg, $mp4);
+/** heiler Stand, Beiträge im Zwischenspeicher des Dienstes */
+$warm = function () use ($aenderung, $neubau) { $aenderung(); $neubau(); foreach (['c5', 'c6'] as $c) mtg_json('/v1/kanaele/' . $c . '/beitraege?umfang=all&anzahl=40'); };
 
 $holen = function (string $folder, string $m) use ($mode, $oid, $search): array { $mode($oid, $m); return array_column($search($oid, ['folder' => $folder])['posts'], null, 'id'); };
 $s5 = $holen('c5', 'sfw'); $n5 = $holen('c5', 'nsfw'); $n6 = $holen('c6', 'nsfw');
 $pl = fn(string $t) => ma_verify($t, $oid);
 $T = fn(array $p) => $p['dl']['f'][0]['t'];
 $a = $pl($T($s5['c5_1']));
-t($a !== null && $a['q'] === 'tg' && $a['u'] === 'tg:c5_1' && $a['t'] === '' && $a['g'] === [] && $a['m'] === 'sfw' && $a['r'] === 's' && $s5['c5_1']['dl']['f'][0]['n'] === 'tg_c5_1.jpg' && $s5['c5_9']['dl']['f'][0]['n'] === 'tg_c5_9.mp4' && $s5['c5_1']['dl']['s'] === false,
-    'Besitzerin: Speicher-Beleg nur mit Verweis, Konto, Zeit, Stufe; Name aus Kanal und Nummer');
+t($a !== null && $a['q'] === 'tg' && $a['u'] === 'tg:c5_1' && $a['t'] === '' && $a['g'] === [] && $a['m'] === 'sfw' && $a['r'] === 's' && $s5['c5_1']['dl']['f'][0]['n'] === ma_tg_name('c5_1', 'jpg') && $s5['c5_1']['dl']['s'] === false,
+    'Besitzerin: Speicher-Beleg nur mit Verweis, Konto, Zeit, Stufe');
+$B1 = ma_tg_name('c5_1', 'jpg'); $V9 = ma_tg_name('c5_9', 'mp4');
+t(preg_match('/^bild_[0-9a-f]{16}\.jpg$/D', $B1) === 1 && preg_match('/^video_[0-9a-f]{16}\.mp4$/D', $V9) === 1 && $B1 !== ma_tg_name('c6_1', 'jpg') && $B1 === ma_tg_name('c5_1', 'jpg') && !preg_match('/tg|c5_/', $B1 . $V9)
+    && $s5['c5_9']['dl']['f'][0]['n'] === $V9, 'Dateiname neutral (ohne Quelle und Kanalnummer) und stabil');
 t($pl($T($n5['c5_1']))['m'] === 'nsfw' && $pl($T($n6['c6_21']))['m'] === 'nsfw' && $pl($T($n6['c6_21']))['r'] === 'e', 'NSFW-Seite bzw. 18er-Kanal: 18+-Teil');
 t(isset($s5['c5_1']['wh']) && $s5['c5_1']['whs'] === 1 && !isset($s5['c5_9']['wh']) && $n6['c6_21']['whs'] === 0 && !isset($s5['c5_1']['whx']), 'Webhook-Beleg nur für Bilder; Stufe 18 nie SFW');
 $mode($F, 'nsfw');
@@ -365,14 +372,14 @@ $files = fn() => array_values(array_diff(scandir($box), ['.', '..']));
 t($rein($T($n6['c6_21']), 'sfw')['abgelehnt'] === 1, '18er-Beleg auf der SFW-Seite: nicht eingereiht');
 t($rein($T($s5['c5_9']), 'sfw')['neu'] === 1 && $last()['url'] === 'tg:c5_9' && $last()['quelle'] === 'tg', 'eingereiht: nur der Verweis');
 ma_run();
-t($last()['status'] === 'fertig' && file_get_contents($box . '/tg_c5_9.mp4') === $mp4 && $files() === ['tg_c5_9.mp4'], 'Video ganz über den Dienst geholt und abgelegt');
+t($last()['status'] === 'fertig' && $last()['name'] === $V9 && file_get_contents($box . '/' . $V9) === $mp4 && $files() === [$V9], 'Video ganz über den Dienst geholt und abgelegt');
 $mode($oid, 'sfw');
 t($holen('c5', 'sfw')['c5_9']['dl']['s'] === true && ma_add($u($oid), $Go('sfw'), [$T($s5['c5_9'])])['schon'] === 1, '„schon gespeichert“ und doppelt erkannt');
 t(ma_log($oid, true, 'alle', 0)['liste'][0]['quelle'] === 'Telegram' && !str_contains(json_encode(ma_export($oid)), 'Fuchs'), 'Verlauf/Export: nur Verweis und Name, keine Inhalte');
-$rein($T($s5['c5_1'])); file_put_contents($box . '/tg_c5_1.jpg', 'alt'); ma_run();
-t($last()['status'] === 'da' && file_get_contents($box . '/tg_c5_1.jpg') === 'alt', 'vorhandene Datei: nie überschrieben');
+$rein($T($s5['c5_1'])); file_put_contents($box . '/' . $B1, 'alt'); ma_run();
+t($last()['status'] === 'da' && file_get_contents($box . '/' . $B1) === 'alt', 'vorhandene Datei: nie überschrieben');
 $rein($T($n6['c6_21'])); ma_run();
-t($last()['status'] === 'fertig' && $last()['modus'] === 'nsfw' && $last()['name'] === 'tg_c6_21.jpg', '18er-Bild im 18+-Teil');
+t($last()['status'] === 'fertig' && $last()['modus'] === 'nsfw' && $last()['name'] === ma_tg_name('c6_21', 'jpg'), '18er-Bild im 18+-Teil');
 
 $fehl = function (string $token, string $reason, string $name, string $m = 'nsfw') use ($rein, $last, $files) {
     $rein($token, $m); $GLOBALS['__vorher'](); ma_run(); $r = $last();
@@ -387,13 +394,25 @@ t($last()['status'] === 'fertig' && $last()['modus'] === 'nsfw', 'umgestuft, abe
 $GLOBALS['__vorher'] = function () use ($auswahl) { $auswahl([], ['c5']); };
 $fehl($T($s5['c5_1']), 'nicht mehr ausgewählt', 'Kanal abgewählt');
 $auswahl();
-$GLOBALS['__vorher'] = function () use ($aenderung) { $aenderung(['weg' => [1]]); };
+$GLOBALS['__vorher'] = function () use ($warm, $aenderung) { $warm(); $aenderung(['weg' => [1]]); };
 $fehl($T($s5['c5_1']), 'nicht (mehr) verfügbar', 'Beitrag gelöscht');
 foreach (['Mia ist 15', 'she will be 15', 'kleine lоli'] as $txt) {
-    $GLOBALS['__vorher'] = function () use ($aenderung, $txt) { $aenderung(['text' => ['1' => $txt]]); };
+    $GLOBALS['__vorher'] = function () use ($warm, $aenderung, $txt) { $warm(); $aenderung(['text' => ['1' => $txt]]); };
     $fehl($T($s5['c5_1']), 'Gesperrt', 'Minderjährigen-Muster beim Ausführen (' . $txt . '), auch für die Besitzerin');
 }
-$aenderung();
+$aenderung(); $neubau();
+// Drosselung bei der letzten Prüfung: warten, dann später – nie ungeprüft, nie endlos neu laden
+$geschlafen = 0; $GLOBALS['__mtg_sleep'] = function (int $s) use (&$geschlafen) { $geschlafen += $s; };
+$rein($T($s5['c5_1'])); $warm(); $onPut = fn() => $control('drossel'); ma_run();
+t($last()['status'] === 'neu' && (int)$last()['versuche'] === 1 && $files() === [] && $geschlafen === 65 && str_contains(ma_cfg()['wait'], 'Zu viele'), 'Drosselung: gewartet, nichts abgelegt, zählt als Versuch (' . $last()['status'] . ' ' . $geschlafen . ')');
+$control(''); ma_run(); ma_run();
+t($last()['status'] === 'fehler' && $files() === [], '… nach 3 Versuchen Schluss');
+$rein($T($s5['c5_1'])); $GLOBALS['__mtg_sleep'] = function () use ($control) { $control(''); }; ma_run(); $onPut = null;
+t($last()['status'] === 'fertig' && $files() === [$B1], 'Drosselung vorbei während des Wartens: abgelegt');
+$control(''); unset($GLOBALS['__mtg_sleep']); $leeren();
+$rein($T($s5['c5_1']), 'sfw'); $inhalt($jpeg, $mp4); file_put_contents($ctl . '.beim_holen', json_encode(array_replace_recursive($AUS, ['c5' => ['stufe' => '18']]))); ma_run();
+t($last()['status'] === 'fehler' && $files() === [], 'Umstufung während des Holens: nicht in den SFW-Teil');
+$auswahl(); $neubau();
 $rein($T($s5['c5_1'])); $inhalt(str_pad('<html>', 90000, 'x'), $mp4); ma_run();
 t($last()['status'] !== 'fertig' && str_contains($last()['fehler'], 'Keine Bild') && $files() === [], 'falscher Inhalt (MIME): nichts abgelegt');
 $rein($T($s5['c5_1'])); $inhalt(substr($jpeg, 0, 5000), $mp4); ma_run();
@@ -463,15 +482,25 @@ $auswahl(); $neu(); $r = $send([$W1], $hS); $ok($r); $auswahl(['c5' => ['stufe' 
 t($sent === [] && str_contains($grund(), 'eingestuft'), 'Umstufen zwischen Bestätigen und Senden: nichts an SFW');
 $auswahl(); $neu(); $r = $send([$W1], $hS); $ok($r); $auswahl([], ['c5']); mwh_run($oid);
 t($sent === [] && str_contains($grund(), 'nicht mehr ausgewählt'), 'abgewählt: übersprungen mit Grund');
-$auswahl(); $neu(); $r = $send([$W1], $hS); $ok($r); $aenderung(['weg' => [1]]); mwh_run($oid);
+$auswahl(); $warm(); $neu(); $r = $send([$W1], $hS); $ok($r); $aenderung(['weg' => [1]]); mwh_run($oid);
 t($sent === [] && str_contains($grund(), 'verfügbar'), 'Beitrag weg: übersprungen');
-$aenderung(); $neu(); $r = $send([$W1], $hS); $ok($r); $aenderung(['text' => ['1' => 'anderer Text']]); mwh_run($oid);
+$warm(); $neu(); $r = $send([$W1], $hS); $ok($r); $aenderung(['text' => ['1' => 'anderer Text']]); mwh_run($oid);
 t($sent === [] && str_contains($grund(), 'geändert'), 'Beitrag nach der Bestätigung geändert: nichts');
-$aenderung(['text' => ['1' => 'Mia ist 15']]); $neu();
+$aenderung(['text' => ['1' => 'Mia ist 15']]); $neubau(); $neu();
 t(err(fn() => $send([$W1], $hS)) !== '' && (int)$db->query('SELECT COUNT(*) FROM mwh_items')->fetchColumn() === 0, 'Minderjährigen-Muster: nicht einmal eingereiht');
-$aenderung(); $neu(); $r = $send([$W1], $hS); $ok($r); $aenderung(['text' => ['1' => 'she will be 15']]); mwh_run($oid);
-t($sent === [], '… und beim Senden gesperrt');
-$aenderung(); $neu(); $r = $send([$W1], $hS); $ok($r); $inhalt(substr($jpeg, 0, 5000), $mp4); mwh_run($oid);
+$warm(); $neu(); $r = $send([$W1], $hS); $ok($r); $aenderung(['text' => ['1' => 'she will be 15']]); mwh_run($oid);
+t($sent === [] && str_contains($grund(), 'Gesperrt'), '… und beim Senden gesperrt, auch wenn der Dienst noch den alten Stand gemerkt hat');
+// Umstufung, während das Bild geholt wird: erst die letzte Prüfung direkt vor dem Senden sieht sie
+$warm(); $neu(); $r = $send([$W1], $hS); $ok($r); file_put_contents($ctl . '.beim_holen', json_encode(array_replace_recursive($AUS, ['c5' => ['stufe' => '18']]))); mwh_run($oid);
+t($sent === [] && !is_file($ctl . '.beim_holen') && str_contains($grund(), 'eingestuft'), 'Umstufung während des Holens: nichts an SFW');
+$auswahl();
+// nur der strenge Filter (mwh_kanal_ok) sperrt diesen Text – nicht der allgemeine der Quelle
+$aenderung(['text' => ['1' => 'Hallo 7th grade']]); $neubau(); $mode($oid, 'sfw');
+$p = $holen('c5', 'sfw')['c5_1'] ?? [];
+t(!mtg_blocked('Hallo 7th grade') && !mwh_text_ok('Hallo 7th grade') && isset($p['dl']) && !isset($p['wh']), 'strenger Filter: kein Webhook-Beleg');
+$neu();
+t(err(fn() => $send([$W1], $hS)) === MWH_GONE && (int)$db->query('SELECT COUNT(*) FROM mwh_items')->fetchColumn() === 0, '… und kein Einreihen mit altem Beleg');
+$aenderung(); $neubau(); $neu(); $r = $send([$W1], $hS); $ok($r); $inhalt(substr($jpeg, 0, 5000), $mp4); mwh_run($oid);
 t($sent === [] && str_contains($grund(), 'unvollständig'), 'abgebrochene Übertragung: nichts gesendet');
 $inhalt(str_pad('<html>', 90000, 'x'), $mp4); $neu(); $r = $send([$W1], $hS); $ok($r); mwh_run($oid);
 t($sent === [] && str_contains($grund(), 'Keine Bild'), 'falscher MIME: nichts gesendet');
@@ -483,8 +512,34 @@ mwh_run($oid);
 t($sent === [], 'Not-Aus: Wartendes wird nicht gesendet');
 set_setting('discord_nsfw_off', '');
 
+// doppelte Sicherungen, jede für sich
+$mode($oid, 'sfw');
+$cur = mtg_current($oid, false, 'c5_1');
+$why = ''; try { mwh_prepare(['q' => 'tg', 'i' => 'c5_1', 's' => 1, 'v' => mtg_version($cur['info'])], $u($oid), false, false); } catch (MwhSkip $e) { $why = $e->getMessage(); }
+t($why === 'Ohne Bestätigung nicht gesendet.', 'Vorbereiten ohne Bestätigung: abgelehnt');
+$neu();
+t(err(fn() => mwh_enqueue($u($F), ['tokens' => json_encode([mwh_issue_tg('c5_1', true, $F)['wh']]), 'hooks' => json_encode([$hS])], true)) !== '', 'fremder Haken für andere: abgelehnt');
+mwh_save($u($F), ['name' => 'F', 'url' => "https://discord.com/api/webhooks/333333333333333333/$tok", 'bereich' => 'sfw', 'aktiv' => 1], true);
+$hF = (int)mwh_rows($F)[0]['id'];
+t(err(fn() => mwh_enqueue($u($F), ['tokens' => json_encode([mwh_issue_tg('c5_1', true, $F)['wh']]), 'hooks' => json_encode([$hF])], true)) === 'Unbekannte Aktion.', 'Einreihen durch andere: wie eine unbekannte Aktion');
+$why = ''; try { mtg_current($F, false, 'c5_1'); } catch (MtgSkip $e) { $why = $e->getMessage(); }
+t($why === 'Nur das Konto der Besitzerin.', 'Prüfung beim Ausführen: nur die Besitzerin');
+$v = mtg_version(['medium' => '1', 'stand' => 5] + $cur['info']);
+t($v !== mtg_version(['medium' => '2', 'stand' => 5] + $cur['info']) && $v !== mtg_version(['medium' => '1', 'stand' => 6] + $cur['info']) && isset($cur['info']['medium'], $cur['info']['stand']), 'Fassung: auch Medien-Kennung und Bearbeitungszeit');
+t(!empty(mtg_current($oid, false, 'c5_1', true)['info']['frisch']), 'frische Prüfung: vom Dienst bestätigt');
+
+// neue Texte stehen nur im Datenblock der Besitzerin
+$texte = [MWH_CONFIRM_KANAL, MWH_CONFIRM_KANAL18, MWH_CONFIRM_MIX, MTG_KANAL_WEG, MTG_WEG];
+$jF2 = $login($F);
+foreach (['sfw', 'nsfw'] as $m) {
+    $mode($F, $m); $mode($oid, $m); $jO = $login($oid);
+    $hf = req('/medien.php', $jF2)['body']; $ho = req('/medien.php', $jO)['body'];
+    $da = fn(string $h) => array_values(array_filter($texte, fn($x) => str_contains($h, $x)));
+    t(str_contains($hf, 'mwhData') && $da($hf) === [] && count($da($ho)) === ($m === 'nsfw' ? 5 : 3), "Texte zur Kanal-Weitergabe nur für die Besitzerin ($m)");
+}
+
 // über die Seite: Besitzerin mit Belegen
-$jO = $login($oid); $mode($oid, 'sfw'); $aenderung();
+$jO = $login($oid); $mode($oid, 'sfw'); $aenderung(); $neubau();
 $p = json_decode(req('/medien.php', $jO, ['act' => 'search', 'provider' => 'tg', 'folder' => 'c5'])['body'], true);
 t(!empty($p['posts'][0]['dl']['f']) && !empty($p['posts'][1]['wh']), 'Aktion (Besitzerin): Beiträge mit Belegen');
 $mode($oid, 'nsfw');

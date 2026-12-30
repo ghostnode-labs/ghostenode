@@ -388,6 +388,48 @@ def http(dienst, zeile, kopf=()):
     return asyncio.run(m())
 
 
+class Weitergabe(unittest.TestCase):
+    """Speichern/Senden durch die Webseite: frisch nachsehen, eigene Datengrenze."""
+
+    def setUp(self):
+        self.daten = bytes(gntg.CHUNK * 12)
+        self.c, self.d, self.a = neu([dokument(3, "video/mp4", [], "alt", groesse=len(self.daten)), foto(4, "harmlos")], self.daten,
+                                     grenzen=gntg.Grenzen({"api": 30, "datei": 5, "holen": 100000}))
+
+    def test_frisch(self):
+        lauf(self.d.seite("c5", "sfw"))
+        self.c.nachrichten[0].message = "neu"
+        weg = "GET /v1/kanaele/c5/beitrag/3?umfang=sfw"
+        self.assertEqual(json.loads(http(self.d, weg + " HTTP/1.1")[2])["text"], "alt", "ohne frisch: gemerkt")
+        j = json.loads(http(self.d, weg + "&frisch=1 HTTP/1.1")[2])
+        self.assertEqual((j["text"], j["frisch"], j["medium"], j["stand"]), ("neu", True, "2003", 0))
+        self.c.nachrichten[0].edit_date = datetime.datetime(2026, 2, 1, tzinfo=datetime.timezone.utc)
+        self.assertGreater(json.loads(http(self.d, weg + "&frisch=1 HTTP/1.1")[2])["stand"], 0)
+        del self.c.nachrichten[0]
+        self.assertEqual(http(self.d, weg + "&frisch=1 HTTP/1.1")[0], 404)
+        self.assertIsNone(self.d.gemerkt("c5", 3), "gelöscht: auch nicht mehr aus dem Speicher")
+
+    def test_frisch_gedrosselt(self):
+        lauf(self.d.seite("c5", "sfw"))
+        self.d.grenzen.je_minute["api"] = 1
+        status, _k, rumpf = http(self.d, "GET /v1/kanaele/c5/beitrag/3?umfang=sfw&frisch=1 HTTP/1.1")
+        self.assertEqual((status, json.loads(rumpf)["fehler"]), (429, "zuviel"), "nie Gemerktes als frisch ausgeben")
+
+    def test_holen_eigene_grenze(self):
+        weg = "GET /v1/kanaele/c5/datei/3?umfang=sfw"
+        self.assertLess(len(http(self.d, weg + " HTTP/1.1")[2]), len(self.daten), "Anzeige: Grenze 5 bricht ab")
+        self.d.grenzen.marken.clear()
+        self.assertEqual(http(self.d, weg + "&holen=1 HTTP/1.1")[2], self.daten)
+        self.assertEqual(len(self.d.grenzen.marken["datei"]), 0, "die Anzeige merkt nichts davon")
+
+    def test_holen_wartet(self):
+        self.d.grenzen.je_minute["holen"] = 1200   # alle ~0,05 s ein Stück
+        ab = time.monotonic()
+        self.assertEqual(http(self.d, "GET /v1/kanaele/c5/datei/3?umfang=sfw&holen=1 HTTP/1.1")[2], self.daten)
+        self.assertGreater(time.monotonic() - ab, 0.5)
+        self.assertEqual(gntg.Grenzen().je_minute["holen"], 360)
+
+
 class Schnittstelle(unittest.TestCase):
     def setUp(self):
         self.daten = bytes(range(256)) * 5000   # 1,28 MB

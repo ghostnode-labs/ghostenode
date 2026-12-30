@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // GhostMedia-Webhooks – Übersetzungen NUR für freigeschaltete Konten (nie im öffentlichen assets/js/site-dict.js). Liegt unter inc/ und wird nur
 // im Datenblock der Seite ausgegeben (inc/modules/medien_webhook.php: mwh_i18n). Format: Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch.
-// Alles nach der Zeile „//18+“ nur bei offenem 18+-Tor.
+// Alles nach der Zeile „//18+“ nur bei offenem 18+-Tor, alles nach „//besitzerin“ nur für die Besitzerin (darin wieder „//18+“).
 Liste verwalten	Manage list	Gérer la liste	リストを管理
 Meine Webhooks	My webhooks	Mes webhooks	自分のWebhook
 Discord ist ein US-Anbieter: Nach dem US CLOUD Act und FISA können US-Behörden auf Daten dieser Firma zugreifen. Bilder gehen nur dorthin, wenn du sie selbst sendest.	Discord is a US provider: under the US CLOUD Act and FISA, US authorities can access this company's data. Images only go there when you send them yourself.	Discord est un fournisseur américain : en vertu du CLOUD Act et de la FISA, les autorités américaines peuvent accéder aux données de cette entreprise. Les images n’y partent que lorsque vous les envoyez vous-même.	Discordは米国の事業者です。米国のCLOUD法とFISAにより、米国当局がこの企業のデータにアクセスできます。画像は自分で送信した場合にのみ送られます。
@@ -83,9 +83,6 @@ Die Vorschau ist nicht mehr vorhanden – bitte neu auswählen.	The preview is n
 Nicht alle Vorschaubilder ließen sich laden – es wird nichts gesendet.	Not all previews could be loaded – nothing will be sent.	Tous les aperçus n’ont pas pu être chargés – rien ne sera envoyé.	一部のプレビューを読み込めませんでした。何も送信されません。
 Neuere	Newer	Plus récents	新しい
 Ältere	Older	Plus anciens	古い
-Ich bestätige: Ich darf diese Bilder weitergeben und bin dafür verantwortlich.	I confirm: I am allowed to share these images and I am responsible for it.	Je confirme : j’ai le droit de partager ces images et j’en suis responsable.	確認します：これらの画像を共有する権利があり、その責任を負います。
-Der Kanal ist nicht mehr ausgewählt oder inzwischen anders eingestuft.	The channel is no longer selected or has been rated differently in the meantime.	Le salon n’est plus sélectionné ou a entre-temps été classé différemment.	チャンネルは選択されていないか、区分が変更されました。
-Der Beitrag ist nicht (mehr) verfügbar.	The post is not available (any more).	La publication n’est pas (ou plus) disponible.	投稿は利用できません。
 //18+
 Der Kanal ist altersbeschränkt und nur geprüfte Erwachsene haben Zugriff.	The channel is age-restricted and only verified adults have access.	Le salon est soumis à une limite d’âge et seuls des adultes vérifiés y ont accès.	このチャンネルは年齢制限があり、確認済みの成人のみがアクセスできます。
 Der Kanal ist nicht altersbeschränkt – nicht gesendet.	The channel is not age-restricted – not sent.	Le salon n’est pas soumis à une limite d’âge – rien n’a été envoyé.	チャンネルに年齢制限がないため、送信しませんでした。
@@ -96,5 +93,10 @@ Der Kanal dieses Webhooks hat sich geändert – bitte den Webhook bearbeiten un
 Der Kanal ist nicht altersbeschränkt.	The channel is not age-restricted.	Le salon n’est pas soumis à une limite d’âge.	このチャンネルには年齢制限がありません。
 Discord nennt den Kanal gerade nicht – bitte später noch einmal speichern.	Discord does not name the channel right now – please save again later.	Discord n’indique pas le salon pour le moment – réenregistrez plus tard.	現在Discordがチャンネルを返しません。後でもう一度保存してください。
 Ich bestätige: Alle abgebildeten Personen sind erwachsen, sie sind mit der Weitergabe einverstanden und es sind keine heimlichen Aufnahmen.	I confirm: all people shown are adults, they agree to it being shared and these are not covert recordings.	Je confirme : toutes les personnes visibles sont adultes, elles acceptent le partage et il ne s’agit pas de prises de vue clandestines.	確認します：写っている全員が成人で、共有に同意しており、隠し撮りではありません。
+//besitzerin
+Ich bestätige: Ich darf diese Bilder weitergeben und bin dafür verantwortlich.	I confirm: I am allowed to share these images and I am responsible for it.	Je confirme : j’ai le droit de partager ces images et j’en suis responsable.	確認します：これらの画像を共有する権利があり、その責任を負います。
+Der Kanal ist nicht mehr ausgewählt oder inzwischen anders eingestuft.	The channel is no longer selected or has been rated differently in the meantime.	Le salon n’est plus sélectionné ou a entre-temps été classé différemment.	チャンネルは選択されていないか、区分が変更されました。
+Der Beitrag ist nicht (mehr) verfügbar.	The post is not available (any more).	La publication n’est pas (ou plus) disponible.	投稿は利用できません。
+//18+
 Ich bestätige: Ich darf diese Bilder weitergeben, bin dafür verantwortlich, und darauf sind ausschließlich Erwachsene zu sehen.	I confirm: I am allowed to share these images, I am responsible for it, and only adults are shown.	Je confirme : j’ai le droit de partager ces images, j’en suis responsable et seuls des adultes y figurent.	確認します：これらの画像を共有する権利があり、その責任を負い、写っているのは成人のみです。
 Ich bestätige: Ich darf diese Bilder weitergeben und bin dafür verantwortlich. Alle abgebildeten Personen sind erwachsen, sie sind mit der Weitergabe einverstanden und es sind keine heimlichen Aufnahmen.	I confirm: I am allowed to share these images and I am responsible for it. All people shown are adults, they agree to it being shared and these are not covert recordings.	Je confirme : j’ai le droit de partager ces images et j’en suis responsable. Toutes les personnes visibles sont adultes, elles acceptent le partage et il ne s’agit pas de prises de vue clandestines.	確認します：これらの画像を共有する権利があり、その責任を負います。写っている全員が成人で、共有に同意しており、隠し撮りではありません。

@@ -337,9 +337,9 @@ function mwh_kanal_ok(array $b, string $titel): bool {
     return $ok;
 }
 /** Kanal-Bild JETZT prüfen (Konto, Tor, Kanalstufe, Beitrag, Filter, unveränderte Fassung) → Angaben · wirft MtgSkip bzw. MwhChanged */
-function mwh_kanal_check(int $uid, bool $adult, array $pl): array {
+function mwh_kanal_check(int $uid, bool $adult, array $pl, bool $frisch = false): array {
     require_once __DIR__ . '/medien_tg.php';
-    $cur = mtg_current($uid, $adult, (string)($pl['i'] ?? ''));
+    $cur = mtg_current($uid, $adult, (string)($pl['i'] ?? ''), $frisch);
     if (!str_starts_with((string)$cur['info']['mime'], 'image/')) throw new MtgSkip('Keine Bilddatei – nur Bilder, GIF und WebP.');
     if (!mwh_kanal_ok($cur['info'], $cur['titel'])) throw new MtgSkip(MWH_GONE);
     if (isset($pl['v']) && $pl['v'] !== mtg_version($cur['info'])) throw new MwhChanged(MWH_FILE_CHANGED);
@@ -915,6 +915,17 @@ function mwh_step(int $job, int $hookId, int $uid): void {
         if ($p['source'] !== '') $sources[] = $p['source'];
     }
     if (!$files) return;
+    // Kanal-Bilder: Stufe, Auswahl und Beitrag direkt vor dem Senden noch einmal und frisch bei Telegram
+    foreach ($used as $i => $row) {
+        $pl = json_decode((string)$row['daten'], true);
+        if (!is_array($pl) || ($pl['q'] ?? '') !== 'tg') continue;
+        try { mwh_kanal_check($uid, $target18, $pl, true); continue; }
+        catch (MtgSkip $e) { if ($e->spaeter) $later($row, $e->getMessage(), 30, MWH_TRIES); else $set((int)$row['id'], 'fehler', $e->getMessage()); }
+        catch (MwhChanged $e) { mwh_cancel_items('job_id = ? AND user_id = ?', [$job, $uid], $e->getMessage()); return; }
+        unset($used[$i], $files[$i]);
+    }
+    if (!$files) return;
+    $used = array_values($used); $files = array_values($files);
     // Holen dauert: direkt vor dem Senden alles noch einmal frisch
     if (($x = mwh_still($uid, $hookId, $job)) === null) return;
     ['u' => $u, 'h' => $h] = $x;
@@ -922,17 +933,6 @@ function mwh_step(int $job, int $hookId, int $uid): void {
     if ($z === null) return;
     foreach ($used as $row) if (!mwh_same($row, $h, $z)) { mwh_cancel_items('hook_id = ? AND user_id = ?', [$hookId, $uid], MWH_CHANGED); return; }
     if ($target18 && !mwh_gate18($u)) return;
-    // Kanal-Bilder: Stufe, Auswahl und Beitrag direkt vor dem Senden noch einmal
-    foreach ($used as $i => $row) {
-        $pl = json_decode((string)$row['daten'], true);
-        if (!is_array($pl) || ($pl['q'] ?? '') !== 'tg') continue;
-        try { mwh_kanal_check($uid, $target18, $pl); continue; }
-        catch (MtgSkip $e) { if ($e->spaeter) $later($row, $e->getMessage(), 30, MWH_TRIES); else $set((int)$row['id'], 'fehler', $e->getMessage()); }
-        catch (MwhChanged $e) { mwh_cancel_items('job_id = ? AND user_id = ?', [$job, $uid], $e->getMessage()); return; }
-        unset($used[$i], $files[$i]);
-    }
-    if (!$files) return;
-    $used = array_values($used); $files = array_values($files);
     if (!mwh_text_ok((string)$h['absender'])) { $fail(MWH_BAD_SENDER); return; }
     $q = $db->prepare('SELECT * FROM mwh_jobs WHERE id = ?');
     $q->execute([$job]);
@@ -1115,7 +1115,9 @@ function mwh_api(array $u, string $act, array $in, bool $open): array {
             if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
             if (!preg_match('/^[a-f0-9]{32}$/D', (string)($in['einmal'] ?? ''))) throw new NsfwError('Bitte die Seite neu laden.');
             return mwh_enqueue($u, $in, $open) + ['jobs' => mwh_jobs($uid, $open)];   // nur einreihen – gesendet wird beim Fortschritts-Abruf bzw. von der Aufgabe
-        case 'wh_confirm': return mwh_confirm($u, (int)($in['job'] ?? 0), (string)($in['code'] ?? ''), ($in['ok'] ?? '') === '1', $open) + ['jobs' => mwh_jobs($uid, $open)];
+        case 'wh_confirm':
+            if (session_status() === PHP_SESSION_ACTIVE) session_write_close();   // die Kanal-Prüfung kann dauern
+            return mwh_confirm($u, (int)($in['job'] ?? 0), (string)($in['code'] ?? ''), ($in['ok'] ?? '') === '1', $open) + ['jobs' => mwh_jobs($uid, $open)];
         case 'wh_retry': return mwh_retry($uid, (int)($in['job'] ?? 0), $open) + ['jobs' => mwh_jobs($uid, $open)];
         case 'wh_audit':
             if (!ma_allowed($u)) throw new NsfwError('Unbekannte Aktion.');
@@ -1158,12 +1160,14 @@ function mwh_export(int $uid): array {
 
 // ---------------------------------------------------------------- Oberfläche (nur ausgeben, wenn mwh_may())
 
-/** Übersetzungen (inc/data/medien_webhook.tsv) – nur im Datenblock freigeschalteter Konten; alles nach „//18+“ nur bei offenem Tor */
-function mwh_i18n(bool $open): array {
+/** Übersetzungen (inc/data/medien_webhook.tsv) – nur im Datenblock freigeschalteter Konten; nach „//18+“ nur bei offenem Tor, nach „//besitzerin“ nur für sie */
+function mwh_i18n(bool $open, bool $owner = false): array {
     $out = ['en' => [], 'fr' => [], 'ja' => []];
+    $only18 = false; $onlyOwner = false;
     foreach (@file(APP_ROOT . '/inc/data/medien_webhook.tsv', FILE_IGNORE_NEW_LINES) ?: [] as $line) {
-        if ($line === '//18+' && !$open) break;
-        if ($line === '' || str_starts_with($line, '//')) continue;
+        if ($line === '//18+') $only18 = true;
+        if ($line === '//besitzerin') { $onlyOwner = true; $only18 = false; }
+        if ($line === '' || str_starts_with($line, '//') || ($only18 && !$open) || ($onlyOwner && !$owner)) continue;
         $c = array_map('trim', explode("\t", $line));
         if (count($c) === 4) { $out['en'][$c[0]] = $c[1]; $out['fr'][$c[0]] = $c[2]; $out['ja'][$c[0]] = $c[3]; }
     }
@@ -1202,7 +1206,7 @@ function mwh_card_html(string $class, bool $open, bool $owner = false): string {
 
 function mwh_assets_html(array $u, bool $open): string {
     $uid = (int)$u['id'];
-    $data = ['hooks' => mwh_list($uid, $open), 'jobs' => mwh_jobs($uid, $open), 'open' => $open, 'textMax' => MWH_TEXT, 'selMax' => MWH_SELECT, 'i18n' => mwh_i18n($open)] + ($open ? ['tag' => 'NSFW'] : []);
+    $data = ['hooks' => mwh_list($uid, $open), 'jobs' => mwh_jobs($uid, $open), 'open' => $open, 'textMax' => MWH_TEXT, 'selMax' => MWH_SELECT, 'i18n' => mwh_i18n($open, ma_allowed($u))] + ($open ? ['tag' => 'NSFW'] : []);
     return '<link rel="stylesheet" href="assets/css/medien-webhook.css"><script type="application/json" id="mwhData">'
         . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script><script src="assets/js/medien-webhook.js"></script>';
 }
