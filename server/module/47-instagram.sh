@@ -148,7 +148,7 @@ ig_zugang() {   # Zugang eintragen (Eingaben unsichtbar, nie auf dem Bildschirm 
     ok "Gespeichert: $IG_ENV_FILE (0640, root:$APP_USER) – im Admin steht nur „Token gültig bis …“."
 }
 # Bluesky: eigener Befehl („ghostnode instagram bluesky“). Nur ein APP-PASSWORT – nie das Kontopasswort; Eingabe unsichtbar, nie als Argument.
-ig_bs_handle_ok() { [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ || "$1" =~ ^did:plc:[a-z2-7]{24}$ ]]; }
+ig_bs_handle_ok() { [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ || "$1" =~ ^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]{4,190})$ ]]; }   # wie bs_handle_ok/bs_did_ok im Modul
 ig_bs_password_ok() { [[ "$1" =~ ^[a-z0-9]{4}(-[a-z0-9]{4}){3}$ ]]; }
 ig_bs_pds_ok() {   # nur https://rechnername (Port 443), keine IP, kein interner Name, nie eine 18+-Instanz
     local h
@@ -167,9 +167,16 @@ ig_bs_save() {
     install -d -m 0750 "$CONF_DIR"
     save_kv "$IG_ENV_FILE" "${IG_ENV_VARS[@]}"; chown root:"$APP_USER" "$IG_ENV_FILE" 2>/dev/null || true; chmod 640 "$IG_ENV_FILE"
 }
+ig_bs_modul_ok() { grep -q BLUESKY_APP_PASSWORD "$(ig_web_dir)/src/config.php" 2>/dev/null; }   # ein älteres Modul würde die Zeilen beim Token-Erneuern verlieren
+ig_bs_reset() {   # Sitzung, Sperrzeit und gemerktes Ratenlimit im Modul vergessen
+    local dst out; dst=$(ig_web_dir)
+    [ -f "$dst/bin/bluesky-check.php" ] || return 0
+    out=$(runuser -u "$APP_USER" -- php "$dst/bin/bluesky-check.php" --web="$WEB_DIR" --reset 2>&1) || warn "Bluesky-Sitzung nicht zurückgesetzt: $out"
+}
 ig_bs_einrichten() {
     local nv st
     [ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
+    ig_bs_modul_ok || die "Das eingespielte Social-Bot-Modul kennt Bluesky noch nicht – zuerst: ghostnode instagram update"
     ig_bs_load
     echo "Bluesky (US-Anbieter, CLOUD Act): Bot-Konto mit APP-PASSWORT – in Bluesky unter Einstellungen → Datenschutz und Sicherheit → App-Passwörter anlegen."
     echo "Im Profil des Bot-Kontos die Kennzeichnung als automatisiert setzen. Enter = Wert behalten."
@@ -188,6 +195,7 @@ ig_bs_einrichten() {
     if [ "$nv" = - ]; then BLUESKY_PDS=""
     elif [ -n "$nv" ]; then if ig_bs_pds_ok "$nv"; then BLUESKY_PDS=${nv%/}; else warn "Dienst: nur https://rechnername (Port 443) – alter Wert bleibt."; fi; fi
     ig_bs_save
+    ig_bs_reset
     ok "Gespeichert: $IG_ENV_FILE (0640, root:$APP_USER). Prüfen: ghostnode instagram bluesky pruefen – danach das Ziel im Social-Bot je Quelle wählen."
 }
 ig_bs_pruefen() {
@@ -205,6 +213,7 @@ ig_bs_entfernen() {
     ig_bs_load
     BLUESKY_HANDLE=""; BLUESKY_APP_PASSWORD=""; BLUESKY_PDS=""
     ig_bs_save
+    ig_bs_reset
     ok "Bluesky-Zugang entfernt – das Ziel ist damit aus. Das App-Passwort zusätzlich in Bluesky widerrufen (Einstellungen → App-Passwörter)."
 }
 ig_bluesky() {

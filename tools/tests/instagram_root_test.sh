@@ -136,6 +136,12 @@ t $(( $? == 0 )) "„zugang“: Geheimnisse unsichtbar, Datei 0640 root:Web-Benu
 
 # ---- Bluesky: nur App-Passwort, unsichtbar, andere Zugänge bleiben
 ig_bs_handle_ok name.bsky.social && ig_bs_handle_ok did:plc:ewvi7nxzyoun6zhxrhs64oiz && ! ig_bs_handle_ok "name" && ! ig_bs_handle_ok "a b.social" && ! ig_bs_handle_ok "x.social';id"; t $(( $? == 0 )) "Bluesky: Handle/DID geprüft"
+ig_bs_handle_ok did:web:sky.example.org && ! ig_bs_handle_ok 'did:web:a/b' && ! ig_bs_handle_ok did:key:z6Mk; t $(( $? == 0 )) "Bluesky: did:web wie im Modul"
+declare -f ig_bs_einrichten | grep -q 'ig_bs_modul_ok || die' && declare -f ig_bs_einrichten | grep -q 'ig_bs_reset'; t $(( $? == 0 )) "Bluesky: einrichten nur mit passendem Modul, danach Sitzung zurücksetzen"
+( WEB_DIR=$T/leer; ig_bs_modul_ok ); t $(( $? != 0 )) "Bluesky: ohne Modul nicht einrichtbar"
+mkdir -p "$T/alt/ext/instagram/src" "$T/neu/ext/instagram/src" "$T/neu/ext/instagram/bin"; echo "const IG_CONF_KEYS = ['IG_TOKEN'];" > "$T/alt/ext/instagram/src/config.php"
+echo "'BLUESKY_APP_PASSWORD'" > "$T/neu/ext/instagram/src/config.php"; : > "$T/neu/ext/instagram/bin/bluesky-check.php"
+( WEB_DIR=$T/alt; ig_bs_modul_ok ); a=$?; ( WEB_DIR=$T/neu; ig_bs_modul_ok ); [ "$a" != 0 ] && [ $? = 0 ]; t $(( $? == 0 )) "Bluesky: älteres Modul wird erkannt"
 ig_bs_password_ok abcd-efgh-ijkl-mn23 && ! ig_bs_password_ok 'MeinKontoPasswort1!' && ! ig_bs_password_ok abcd-efgh-ijkl && ! ig_bs_password_ok ABCD-efgh-ijkl-mn23; t $(( $? == 0 )) "Bluesky: nur App-Passwort-Form, Kontopasswort abgelehnt"
 ig_bs_pds_ok https://bsky.social && ig_bs_pds_ok https://sky.example.org:443/ && for b in http://bsky.social https://127.0.0.1 https://localhost https://pds.local https://darkroom.example.org https://a.example.org:8080 https://a.example.org/x "https://a.example.org';id"; do ! ig_bs_pds_ok "$b" || exit 1; done; t $(( $? == 0 )) "Bluesky: Dienst nur https/443, keine IP, kein interner Name, keine 18+-Instanz"
 ( ig_bluesky einrichten </dev/null ) >/dev/null 2>&1; t $(( $? != 0 )) "Bluesky: einrichten nur im Terminal"
@@ -144,7 +150,8 @@ conf_source_ok() { return 0; }; APP_USER=$(id -un)
 printf "IG_API_HOST='graph.facebook.com'\nMASTODON_BOT_TOKEN='mdBleibt0123456789abcdefgh'\nBLUESKY_HANDLE='name.bsky.social'\nBLUESKY_APP_PASSWORD='abcd-efgh-ijkl-mn23'\nBLUESKY_PDS=''\n" > "$IG_ENV_FILE"
 : > "$OUT"; ig_status >/dev/null 2>&1; grep -q "OK Bluesky: Zugang gesetzt" "$OUT" && ! grep -q "abcd-efgh" "$OUT"; t $(( $? == 0 )) "Bluesky: Status ohne Passwort"
 : > "$OUT"; ig_bs_pruefen >/dev/null 2>&1; rc=$?; [ "$rc" != 0 ] && grep -q "Handle: name.bsky.social" "$OUT" && ! grep -q "abcd-efgh" "$OUT"; t $(( $? == 0 )) "Bluesky: prüfen ohne eingespieltes Modul → Hinweis, nie das Passwort"
-: > "$OUT"; ig_bs_entfernen >/dev/null 2>&1
+: > "$OUT"; : > "$T/runuser.log"; ( WEB_DIR=$T/neu; runuser() { echo "$*" >> "$T/runuser.log"; }; ig_bs_entfernen ) >/dev/null 2>&1
+grep -q -- "-- php $T/neu/ext/instagram/bin/bluesky-check.php --web=$T/neu --reset" "$T/runuser.log"; t $(( $? == 0 )) "Bluesky: entfernen setzt die Sitzung im Modul zurück"
 grep -q "^BLUESKY_APP_PASSWORD=''$" "$IG_ENV_FILE" && grep -q "^BLUESKY_HANDLE=''$" "$IG_ENV_FILE" && grep -q "^MASTODON_BOT_TOKEN='mdBleibt0123456789abcdefgh'$" "$IG_ENV_FILE" && [ "$(stat -c %a "$IG_ENV_FILE")" = 640 ]; t $(( $? == 0 )) "Bluesky: entfernen leert nur Bluesky, andere Zugänge bleiben, 0640"
 
 # ---- aus: nur aus der Webseite nehmen
