@@ -347,8 +347,9 @@ ${b}Einstellungen${z}
   loona domain <domain> an|aus|status
                     persönliche Seite zusätzlich unter einer eigenen Domain (nur Lesen, eigenes Zertifikat, sonst 404, kein Zugriffsprotokoll);
                     die Domain muss eine eigene sein (nicht Webseite, Unterdomain oder Mailserver); „ghostnode update“ pflegt sie weiter
-  instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
+  instagram [status|schluessel|update|zugang|bluesky|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
+                    „bluesky [einrichten|pruefen|entfernen]“ – Bluesky-Zugang (US-Anbieter): Handle + App-Passwort (unsichtbar), Dienst
   socialapi [status|install|update|restart|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  🌐 GhostSocial API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X, RedGIFs
                     (nur 127.0.0.1:18094, Schlüssel je Aufrufer; Grauzonen-Wege nur für die Besitzerin) – docs/social-api.md
                     „reddit <subreddit> [neu|hot|top] [--nsfw]“ zeigt die ersten 10 Beiträge (Titel, Autorin, Punkte, Link); --nsfw nur mit Absicht
@@ -680,7 +681,9 @@ _ghostnode() {
     elif [ "$prev" = mail ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status an aus init dns check test-ausgang relay virenscan sperrlisten programme webmail" -- "$cur"))
     elif [ "$prev" = instagram ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status schluessel update zugang aus" -- "$cur"))
+        COMPREPLY=($(compgen -W "status schluessel update zugang bluesky aus" -- "$cur"))
+    elif [ "$prev" = instagram ] && [ "${COMP_WORDS[2]:-}" = bluesky ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "einrichten pruefen entfernen" -- "$cur"))
     elif { [ "$prev" = socialapi ] || [ "$prev" = webcache ]; } && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update restart zugang remove reddit @SA_QUELLEN@" -- "$cur"))
     elif [ "$COMP_CWORD" -eq 4 ] && [ "${COMP_WORDS[2]}" = reddit ] && { [ "${COMP_WORDS[1]}" = socialapi ] || [ "${COMP_WORDS[1]}" = webcache ]; }; then
@@ -811,7 +814,7 @@ for a in "$@"; do
            case "$CMD" in nextcloud|nc) continue ;; esac   # status|install --domain=|update|remove --daten-loeschen|occ … (Optionen gehen an occ)|sso an|aus|speicher an --host= --user= --port= --stdin   # status|install --domain= --sandbox=|admin add KEY|quota MB --upload=|supporter status|sync|office an --lizenz-ok|sso nur|offen
            case "$CMD" in waechter|watchdog) continue ;; esac   # einrichten --ziel= --ip= --standard|pruefen --leise|check add NAME TYP ZIEL|entfernen --ja …   # status|install|domain add D|eintrag add D NAME TYP WERT|… --ns1= --ttl= --datei= --namen= --aktivieren
            [ "$CMD" = mail ] && continue       # 9.7: an|aus|dns|check [--leise]|relay an|aus|auto …
-           [ "$CMD" = instagram ] && continue   # status|schluessel|update|zugang|aus
+           [ "$CMD" = instagram ] && continue   # status|schluessel|update|zugang|bluesky [einrichten|pruefen|entfernen]|aus
            [ "$CMD" = fdroid ] && continue   # status|init|update|aus
            case "$CMD" in gamehub|spiele) continue ;; esac   # status|import [--limit=N] [--force]|news|an|aus
            case "$CMD" in movie|film) continue ;; esac   # status|zugang [--stdin]|zugang entfernen|test|aufraeumen|an|aus

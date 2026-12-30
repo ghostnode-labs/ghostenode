@@ -1590,6 +1590,16 @@ ghostnode movie aus | an               # Zeitplan entfernen / wieder einrichten 
 | 18+ | in P1 fest gesperrt (Konstante `MV_ADULT_ENABLED = false`), keine Tabellen, keine Routen, kein Schalter. |
 | Tests | `tools/tests/movie_test.php` (SQLite und MySQL, nur Attrappen – nie ein echter Schlüssel), `tools/tests/movie_root_test.sh`. |
 
+## Social-Bot: Bluesky (Teil der Instagram-Brücke, optional)
+
+Bluesky ist ein **US-Anbieter (CLOUD Act)** und standardmäßig aus: das Ziel wirkt erst, wenn der Zugang gesetzt **und** das Ziel im Social-Bot je Beitrag bzw. Quelle gewählt ist. Anmeldung nur mit einem **App-Passwort** (`xxxx-xxxx-xxxx-xxxx`, in Bluesky anlegen) – nie mit dem Kontopasswort. Die Werte stehen in `/etc/ghostnode/instagram.env` (`BLUESKY_HANDLE`, `BLUESKY_APP_PASSWORD`, `BLUESKY_PDS`; leer = `https://bsky.social`, später der eigene Server, dann ohne US-Hinweis).
+
+| Im Terminal | Wirkung |
+|---|---|
+| `ghostnode instagram bluesky` (oder `… einrichten`) | Handle, App-Passwort (unsichtbar, nie als Argument) und Dienst eintragen |
+| `ghostnode instagram bluesky pruefen` | Verbindung prüfen (postet nichts; Hinweis, wenn im Profil die Bot-Kennzeichnung fehlt) |
+| `ghostnode instagram bluesky entfernen` | Zugang aus der Datei löschen (App-Passwort zusätzlich in Bluesky widerrufen) |
+
 ## GhostSocial API (🌐 optional)
 
 Ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube und X: Webseite (Nexus Pulse) und später der Discord-Bot fragen nur noch ihn, nicht mehr jede Plattform einzeln. Konzept, Rechtsprüfung je Plattform, Endpunkte und Modelle: [`docs/social-api.md`](../docs/social-api.md). Ohne den Befehl ändert sich auf dem Server nichts.

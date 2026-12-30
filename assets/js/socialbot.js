@@ -11,14 +11,19 @@
     });
 
     // Text auf die Höchstlänge kürzen (wie sc_fit im Modul: an Zeilen-/Wortgrenze, mit „…“)
-    function fit(text, max) {
-        var t = String(text || '').replace(/\r/g, '').trim(), a = Array.from(t);
+    // Bluesky zählt Grapheme (data-sb-graphemes): ein zusammengesetztes Emoji ist ein Zeichen
+    function split(s, graphemes) {
+        if (graphemes && window.Intl && Intl.Segmenter) return Array.from(new Intl.Segmenter().segment(s), function (x) { return x.segment; });
+        return Array.from(s);
+    }
+    function fit(text, max, graphemes) {
+        var t = String(text || '').replace(/\r/g, '').trim(), a = split(t, graphemes);
         if (a.length <= max) return t;
         var cut = a.slice(0, max - 1).join(''), p = Math.max(cut.lastIndexOf('\n'), cut.lastIndexOf(' '));
         if (p > max * 0.6) cut = cut.slice(0, p);
         return cut.replace(/\s+$/, '') + '…';
     }
-    function len(s) { return Array.from(String(s || '').replace(/\r/g, '')).length; }
+    function len(s, graphemes) { return split(String(s || '').replace(/\r/g, ''), graphemes).length; }
 
     // Raster ohne Lücken: das Mauerwerk der Webseite (assets/js/masonry.js) legt die Karten; danach wird jede Karte bis zur nächsten Karte
     // darunter (bzw. bis zum Rasterende) verlängert, damit keine Lücken bleiben. Die Höhe passt genau auf ihre Fläche (span × 4 px) –
@@ -73,12 +78,13 @@
         var update = function () {
             $$('[data-sb-target]', form).forEach(function (ta) {
                 var t = ta.getAttribute('data-sb-target'), max = parseInt(ta.getAttribute('data-sb-max'), 10) || 0;
-                var own = ta.value.trim() !== '', txt = own ? ta.value : (shared ? shared.value : ''), n = len(txt.trim());
+                var gr = ta.hasAttribute('data-sb-graphemes');
+                var own = ta.value.trim() !== '', txt = own ? ta.value : (shared ? shared.value : ''), n = len(txt.trim(), gr);
                 $$('[data-sb-counter="' + t + '"]').forEach(function (c) {
                     c.textContent = n + ' / ' + max + (own ? '' : ' (gemeinsamer Text)') + (n > max ? (own ? ' – zu lang' : ' – wird gekürzt') : '');
                     c.classList.toggle('sb-over', n > max);
                 });
-                $$('[data-sb-pv-text="' + t + '"]').forEach(function (p) { p.textContent = fit(txt, max) || '…'; });
+                $$('[data-sb-pv-text="' + t + '"]').forEach(function (p) { p.textContent = fit(txt, max, gr) || '…'; });
             });
         };
         form.addEventListener('input', update);

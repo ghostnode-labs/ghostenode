@@ -220,8 +220,9 @@ Einstellungen
   loona domain <domain> an|aus|status
                     persönliche Seite zusätzlich unter einer eigenen Domain (nur Lesen, eigenes Zertifikat, sonst 404, kein Zugriffsprotokoll);
                     die Domain muss eine eigene sein (nicht Webseite, Unterdomain oder Mailserver); „ghostnode update“ pflegt sie weiter
-  instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
+  instagram [status|schluessel|update|zugang|bluesky|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
+                    „bluesky [einrichten|pruefen|entfernen]“ – Bluesky-Zugang (US-Anbieter): Handle + App-Passwort (unsichtbar), Dienst
   socialapi [status|install|update|restart|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  🌐 GhostSocial API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X, RedGIFs
                     (nur 127.0.0.1:18094, Schlüssel je Aufrufer; Grauzonen-Wege nur für die Besitzerin) – docs/social-api.md
                     „reddit <subreddit> [neu|hot|top] [--nsfw]“ zeigt die ersten 10 Beiträge (Titel, Autorin, Punkte, Link); --nsfw nur mit Absicht

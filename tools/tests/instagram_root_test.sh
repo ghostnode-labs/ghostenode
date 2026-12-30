@@ -127,12 +127,25 @@ printf "MASTODON_BOT_TOKEN='mdGeheimNICHTzeigen0123456789abc'\nPIXELFED_BOT_TOKE
 : > "$OUT"; ig_status >/dev/null 2>&1
 grep -q "OK Mastodon: Token gesetzt" "$OUT" && grep -q "OK Telegram: Token gesetzt" "$OUT" && grep -q "OK Telegram: Ziel gesetzt" "$OUT" && grep -q "OK GhostPictures (Pixelfed): Token gesetzt" "$OUT" && ! grep -q "GeheimNICHTzeigen\|ghostnode_news" "$OUT"
 t $(( $? == 0 )) "Status: „Mastodon: Token gesetzt“ / Telegram gesetzt – nie die Werte"
-is "${IG_ENV_VARS[*]}" "IG_API_HOST IG_USER_ID IG_TOKEN IG_TOKEN_KIND IG_TOKEN_EXPIRES IG_TOKEN_UPDATED IG_APP_ID IG_APP_SECRET MASTODON_BOT_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID PIXELFED_BOT_TOKEN" "Zugangsdatei: auch MASTODON_BOT_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, PIXELFED_BOT_TOKEN (save_kv schreibt alle)"
+is "${IG_ENV_VARS[*]}" "IG_API_HOST IG_USER_ID IG_TOKEN IG_TOKEN_KIND IG_TOKEN_EXPIRES IG_TOKEN_UPDATED IG_APP_ID IG_APP_SECRET MASTODON_BOT_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID PIXELFED_BOT_TOKEN BLUESKY_HANDLE BLUESKY_APP_PASSWORD BLUESKY_PDS" "Zugangsdatei: auch MASTODON_BOT_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, PIXELFED_BOT_TOKEN (save_kv schreibt alle)"
 root_grep -q 'if \[ "\$v" = IG_APP_SECRET \] || \[ "\$v" = IG_TOKEN \] || \[ "\$v" = MASTODON_BOT_TOKEN \] || \[ "\$v" = PIXELFED_BOT_TOKEN \] || \[ "\$v" = TELEGRAM_BOT_TOKEN \]; then read -r -s -p'
 t $(( $? == 0 )) "„zugang“: Mastodon- und Telegram-Token unsichtbar (read -s), nie als Argument"
 ( ig_zugang </dev/null ) >/dev/null 2>&1; t $(( $? != 0 )) "„zugang“ nur im Terminal (Eingabe unsichtbar)"
 root_grep -q 'read -r -s -p "  $lbl ($st, unsichtbar): " nv' && grep -q 'save_kv "$IG_ENV_FILE" "${IG_ENV_VARS\[@\]}"; chown root:"$APP_USER" "$IG_ENV_FILE" 2>/dev/null || true; chmod 640 "$IG_ENV_FILE"' "$RSRC"
 t $(( $? == 0 )) "„zugang“: Geheimnisse unsichtbar, Datei 0640 root:Web-Benutzer"
+
+# ---- Bluesky: nur App-Passwort, unsichtbar, andere Zugänge bleiben
+ig_bs_handle_ok name.bsky.social && ig_bs_handle_ok did:plc:ewvi7nxzyoun6zhxrhs64oiz && ! ig_bs_handle_ok "name" && ! ig_bs_handle_ok "a b.social" && ! ig_bs_handle_ok "x.social';id"; t $(( $? == 0 )) "Bluesky: Handle/DID geprüft"
+ig_bs_password_ok abcd-efgh-ijkl-mn23 && ! ig_bs_password_ok 'MeinKontoPasswort1!' && ! ig_bs_password_ok abcd-efgh-ijkl && ! ig_bs_password_ok ABCD-efgh-ijkl-mn23; t $(( $? == 0 )) "Bluesky: nur App-Passwort-Form, Kontopasswort abgelehnt"
+ig_bs_pds_ok https://bsky.social && ig_bs_pds_ok https://sky.example.org:443/ && for b in http://bsky.social https://127.0.0.1 https://localhost https://pds.local https://darkroom.example.org https://a.example.org:8080 https://a.example.org/x "https://a.example.org';id"; do ! ig_bs_pds_ok "$b" || exit 1; done; t $(( $? == 0 )) "Bluesky: Dienst nur https/443, keine IP, kein interner Name, keine 18+-Instanz"
+( ig_bluesky einrichten </dev/null ) >/dev/null 2>&1; t $(( $? != 0 )) "Bluesky: einrichten nur im Terminal"
+declare -f ig_bs_einrichten | grep -q 'read -r -s -p'; t $(( $? == 0 )) "Bluesky: App-Passwort unsichtbar (read -s)"
+conf_source_ok() { return 0; }; APP_USER=$(id -un)
+printf "IG_API_HOST='graph.facebook.com'\nMASTODON_BOT_TOKEN='mdBleibt0123456789abcdefgh'\nBLUESKY_HANDLE='name.bsky.social'\nBLUESKY_APP_PASSWORD='abcd-efgh-ijkl-mn23'\nBLUESKY_PDS=''\n" > "$IG_ENV_FILE"
+: > "$OUT"; ig_status >/dev/null 2>&1; grep -q "OK Bluesky: Zugang gesetzt" "$OUT" && ! grep -q "abcd-efgh" "$OUT"; t $(( $? == 0 )) "Bluesky: Status ohne Passwort"
+: > "$OUT"; ig_bs_pruefen >/dev/null 2>&1; rc=$?; [ "$rc" != 0 ] && grep -q "Handle: name.bsky.social" "$OUT" && ! grep -q "abcd-efgh" "$OUT"; t $(( $? == 0 )) "Bluesky: prüfen ohne eingespieltes Modul → Hinweis, nie das Passwort"
+: > "$OUT"; ig_bs_entfernen >/dev/null 2>&1
+grep -q "^BLUESKY_APP_PASSWORD=''$" "$IG_ENV_FILE" && grep -q "^BLUESKY_HANDLE=''$" "$IG_ENV_FILE" && grep -q "^MASTODON_BOT_TOKEN='mdBleibt0123456789abcdefgh'$" "$IG_ENV_FILE" && [ "$(stat -c %a "$IG_ENV_FILE")" = 640 ]; t $(( $? == 0 )) "Bluesky: entfernen leert nur Bluesky, andere Zugänge bleiben, 0640"
 
 # ---- aus: nur aus der Webseite nehmen
 : > "$OUT"; ig_off
@@ -142,7 +155,7 @@ t $(( $? == 0 )) "„zugang“: Geheimnisse unsichtbar, Datei 0640 root:Web-Benu
 # ---- Verdrahtung im Script
 grep -q '    instagram|insta) \[ -f "\$CONF" \]' "$RSRC" && grep -q 'want web && ig_configured && { ig_update ||' "$RSRC" && grep -q '\[ "\$CMD" = instagram \] && continue' "$RSRC"
 t $(( $? == 0 )) "Befehl „ghostnode instagram“, Aufruf aus „ghostnode update“ (nur wenn eingerichtet), Unterbefehle erlaubt"
-grep -q 'instagram \[status|schluessel|update|zugang|aus\]' "$RSRC" && root_grep -q 'compgen -W "status schluessel update zugang aus"'; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -q 'instagram \[status|schluessel|update|zugang|bluesky|aus\]' "$RSRC" && root_grep -q 'compgen -W "status schluessel update zugang bluesky aus"'; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
 grep -qF 'DirectoryMatch "^$WEB_DIR/(\.git|data|inc|tools|server|ext|docs)(/|$)"' "$RSRC"; t $(( $? == 0 )) "Apache: ext/ nie direkt ausliefern"
 
 echo "instagram_root_test: $PASS ok, $FAILN Fehler"

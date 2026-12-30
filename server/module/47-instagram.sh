@@ -14,7 +14,7 @@ IG_KNOWN_HOSTS=${IG_KNOWN_HOSTS:-$IG_DEPLOY_DIR/github_known_hosts}
 IG_SRC=${IG_SRC:-/opt/ghostnode/src/instagramm-bridge}
 IG_ENV_FILE=${IG_ENV_FILE:-$CONF_DIR/instagram.env}
 IG_CRON_FILE=${IG_CRON_FILE:-/etc/cron.d/ghostnode-instagram}
-IG_ENV_VARS=(IG_API_HOST IG_USER_ID IG_TOKEN IG_TOKEN_KIND IG_TOKEN_EXPIRES IG_TOKEN_UPDATED IG_APP_ID IG_APP_SECRET MASTODON_BOT_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID PIXELFED_BOT_TOKEN)
+IG_ENV_VARS=(IG_API_HOST IG_USER_ID IG_TOKEN IG_TOKEN_KIND IG_TOKEN_EXPIRES IG_TOKEN_UPDATED IG_APP_ID IG_APP_SECRET MASTODON_BOT_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID PIXELFED_BOT_TOKEN BLUESKY_HANDLE BLUESKY_APP_PASSWORD BLUESKY_PDS)
 # (Modul 1.1: der Social-Bot postet auch auf Mastodon und Telegram – deren Zugänge stehen in derselben Datei, nie in Datenbank/Git/Protokoll)
 # GitHubs veröffentlichte SSH-Host-Schlüssel (docs.github.com → „GitHub's SSH key fingerprints“, Stand 2026-11-30), Fingerabdrücke:
 #   Ed25519 SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU · ECDSA SHA256:p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM · RSA SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s
@@ -147,6 +147,74 @@ ig_zugang() {   # Zugang eintragen (Eingaben unsichtbar, nie auf dem Bildschirm 
     save_kv "$IG_ENV_FILE" "${IG_ENV_VARS[@]}"; chown root:"$APP_USER" "$IG_ENV_FILE" 2>/dev/null || true; chmod 640 "$IG_ENV_FILE"
     ok "Gespeichert: $IG_ENV_FILE (0640, root:$APP_USER) – im Admin steht nur „Token gültig bis …“."
 }
+# Bluesky: eigener Befehl („ghostnode instagram bluesky“). Nur ein APP-PASSWORT – nie das Kontopasswort; Eingabe unsichtbar, nie als Argument.
+ig_bs_handle_ok() { [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ || "$1" =~ ^did:plc:[a-z2-7]{24}$ ]]; }
+ig_bs_password_ok() { [[ "$1" =~ ^[a-z0-9]{4}(-[a-z0-9]{4}){3}$ ]]; }
+ig_bs_pds_ok() {   # nur https://rechnername (Port 443), keine IP, kein interner Name, nie eine 18+-Instanz
+    local h
+    [[ "$1" =~ ^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(:443)?/?$ ]] || return 1
+    h=${1#https://}; h=${h%/}; h=${h%:443}
+    [[ "$h" =~ (^|\.)(localhost|local|internal|lan|home|arpa|invalid|onion)$ ]] && return 1
+    [[ "$h" =~ (^|[.-])(darkroom|ghoststrip|strip|nsfw|adult|porn|18plus)([.-]|$) ]] && return 1
+    return 0
+}
+ig_bs_load() {   # vorhandene Werte aller Ziele laden (save_kv schreibt immer alle zurück)
+    local v
+    for v in "${IG_ENV_VARS[@]}"; do printf -v "$v" '%s' ""; done
+    if [ -f "$IG_ENV_FILE" ] && conf_source_ok "$IG_ENV_FILE"; then . "$IG_ENV_FILE"; fi
+}
+ig_bs_save() {
+    install -d -m 0750 "$CONF_DIR"
+    save_kv "$IG_ENV_FILE" "${IG_ENV_VARS[@]}"; chown root:"$APP_USER" "$IG_ENV_FILE" 2>/dev/null || true; chmod 640 "$IG_ENV_FILE"
+}
+ig_bs_einrichten() {
+    local nv st
+    [ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
+    ig_bs_load
+    echo "Bluesky (US-Anbieter, CLOUD Act): Bot-Konto mit APP-PASSWORT – in Bluesky unter Einstellungen → Datenschutz und Sicherheit → App-Passwörter anlegen."
+    echo "Im Profil des Bot-Kontos die Kennzeichnung als automatisiert setzen. Enter = Wert behalten."
+    read -r -p "  Handle (z. B. name.bsky.social) (${BLUESKY_HANDLE:-leer}): " nv
+    nv=$(printf '%s' "$nv" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]'); nv=${nv#@}
+    if [ -n "$nv" ]; then if ig_bs_handle_ok "$nv"; then BLUESKY_HANDLE=$nv; else warn "Das ist kein Handle – alter Wert bleibt."; fi; fi
+    [ -n "${BLUESKY_APP_PASSWORD:-}" ] && st="gesetzt" || st="leer"
+    read -r -s -p "  App-Passwort xxxx-xxxx-xxxx-xxxx ($st, unsichtbar): " nv; echo
+    nv=$(printf '%s' "$nv" | tr -d '[:space:]')
+    if [ -n "$nv" ]; then
+        if ig_bs_password_ok "$nv"; then BLUESKY_APP_PASSWORD=$nv
+        else warn "Das ist kein App-Passwort (Form xxxx-xxxx-xxxx-xxxx). Das normale Kontopasswort wird nicht angenommen und nicht gespeichert – alter Wert bleibt."; fi
+    fi
+    read -r -p "  Dienst (PDS), - = Standard https://bsky.social (${BLUESKY_PDS:-Standard}): " nv
+    nv=$(printf '%s' "$nv" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+    if [ "$nv" = - ]; then BLUESKY_PDS=""
+    elif [ -n "$nv" ]; then if ig_bs_pds_ok "$nv"; then BLUESKY_PDS=${nv%/}; else warn "Dienst: nur https://rechnername (Port 443) – alter Wert bleibt."; fi; fi
+    ig_bs_save
+    ok "Gespeichert: $IG_ENV_FILE (0640, root:$APP_USER). Prüfen: ghostnode instagram bluesky pruefen – danach das Ziel im Social-Bot je Quelle wählen."
+}
+ig_bs_pruefen() {
+    local dst; dst=$(ig_web_dir)
+    step "Bluesky"
+    ig_bs_load
+    if ig_bs_handle_ok "${BLUESKY_HANDLE:-}"; then ok "Handle: $BLUESKY_HANDLE"; else warn "Handle fehlt – ghostnode instagram bluesky"; return 1; fi
+    if ig_bs_password_ok "${BLUESKY_APP_PASSWORD:-}"; then ok "App-Passwort: gesetzt"; else warn "App-Passwort fehlt oder ist keins – ghostnode instagram bluesky"; return 1; fi
+    ok "Dienst: ${BLUESKY_PDS:-https://bsky.social}"
+    [ -f "$dst/bin/bluesky-check.php" ] || { warn "Modul nicht eingespielt – zuerst: ghostnode instagram update"; return 1; }
+    local out
+    if out=$(runuser -u "$APP_USER" -- php "$dst/bin/bluesky-check.php" --web="$WEB_DIR" 2>&1); then ok "$out"; else warn "$out"; return 1; fi
+}
+ig_bs_entfernen() {
+    ig_bs_load
+    BLUESKY_HANDLE=""; BLUESKY_APP_PASSWORD=""; BLUESKY_PDS=""
+    ig_bs_save
+    ok "Bluesky-Zugang entfernt – das Ziel ist damit aus. Das App-Passwort zusätzlich in Bluesky widerrufen (Einstellungen → App-Passwörter)."
+}
+ig_bluesky() {
+    case "${1:-einrichten}" in
+        einrichten|zugang) ig_bs_einrichten ;;
+        pruefen|prüfen|test) ig_bs_pruefen ;;
+        entfernen|remove) ig_bs_entfernen ;;
+        *) die "Aufruf: ghostnode instagram bluesky [einrichten|pruefen|entfernen]" ;;
+    esac
+}
 ig_status() {
     local dst env_mode exp
     dst=$(ig_web_dir)
@@ -163,6 +231,7 @@ ig_status() {
     if [ -f "$IG_ENV_FILE" ] && grep -q "^PIXELFED_BOT_TOKEN='[^']\{1,\}'$" "$IG_ENV_FILE"; then ok "GhostPictures (Pixelfed): Token gesetzt"; else warn "GhostPictures (Pixelfed): Token fehlt (optional – ghostnode instagram zugang)"; fi
     if [ -f "$IG_ENV_FILE" ] && grep -q "^TELEGRAM_BOT_TOKEN='[^']\{1,\}'$" "$IG_ENV_FILE"; then ok "Telegram: Token gesetzt"; else warn "Telegram: Token fehlt (optional – ghostnode instagram zugang)"; fi
     if [ -f "$IG_ENV_FILE" ] && grep -q "^TELEGRAM_CHAT_ID='[^']\{1,\}'$" "$IG_ENV_FILE"; then ok "Telegram: Ziel gesetzt"; else warn "Telegram: Ziel (TELEGRAM_CHAT_ID) fehlt"; fi
+    if [ -f "$IG_ENV_FILE" ] && grep -q "^BLUESKY_HANDLE='[^']\{1,\}'$" "$IG_ENV_FILE" && grep -q "^BLUESKY_APP_PASSWORD='[^']\{1,\}'$" "$IG_ENV_FILE"; then ok "Bluesky: Zugang gesetzt (prüfen: ghostnode instagram bluesky pruefen)"; else warn "Bluesky: Zugang fehlt (optional – ghostnode instagram bluesky)"; fi
     [ -f "$IG_CRON_FILE" ] && ok "Token-Erneuerung: täglich ($IG_CRON_FILE)" || warn "Token-Erneuerung nicht geplant"
 }
 ig_off() {   # „aus“: nur den Modul-Ordner der Webseite + Cron entfernen; Daten, Zugang, Quelle und Deploy-Key bleiben
@@ -171,7 +240,7 @@ ig_off() {   # „aus“: nur den Modul-Ordner der Webseite + Cron entfernen; Da
     rm -rf "${dst:?}" "$dst.old" "$WEB_DIR/ext/.instagram.new"; rm -f "$IG_CRON_FILE"
     ok "Instagram-Modul aus der Webseite entfernt (Admin zeigt „Modul nicht installiert“). Daten, Zugang ($IG_ENV_FILE) und Deploy-Key bleiben – wieder an: ghostnode instagram update"
 }
-cmd_instagram() {   # ghostnode instagram [status|schluessel|update|zugang|aus]
+cmd_instagram() {   # ghostnode instagram [status|schluessel|update|zugang|bluesky|aus]
     local pos=() a rc=0
     for a in "${ARGS[@]}"; do case "$a" in -*) ;; *) pos+=("$a") ;; esac; done
     case "${pos[0]:-status}" in
@@ -179,8 +248,9 @@ cmd_instagram() {   # ghostnode instagram [status|schluessel|update|zugang|aus]
         schluessel|schlüssel|key) ig_key ;;
         update) ig_update || rc=$?; [ "$rc" = 0 ] || exit "$rc" ;;
         zugang|token) ig_zugang ;;
+        bluesky|bsky) ig_bluesky "${pos[1]:-}" || exit 1 ;;
         aus|off|remove) ig_off ;;
-        *) die "Aufruf: ghostnode instagram [status|schluessel|update|zugang|aus]" ;;
+        *) die "Aufruf: ghostnode instagram [status|schluessel|update|zugang|bluesky|aus]" ;;
     esac
 }
 # <<< gn-instagram
