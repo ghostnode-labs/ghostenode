@@ -114,7 +114,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . '$p = (string)parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . 'if (str_starts_with((string)($_SERVER["HTTP_HOST"] ?? ""), "gnlabs-kurz.de")) {'   // wie der nginx-Block: nur diese Wege
     . '  $_SERVER["GN_LINKS_SHORT"] = "1"; $_SERVER["SCRIPT_NAME"] = "/l.php"; $_SERVER["GN_LINKS_VIEW"] = $p === "/_melden" ? "melden" : ""; $_SERVER["GN_LINKS_CODE"] = ""; $_SERVER["GN_LINKS_PLUS"] = "";'
-    . '  if (preg_match("#^/([A-Za-z0-9][A-Za-z0-9_-]{2,39})(\\+?)/?$#", $p, $m)) { $_SERVER["GN_LINKS_CODE"] = $m[1]; $_SERVER["GN_LINKS_PLUS"] = $m[2]; } elseif ($p !== "/" && $p !== "/_melden") { http_response_code(404); exit; }'
+    . '  if (preg_match("#^/([A-Za-z0-9][A-Za-z0-9_-]{2,39})(\\+?)/?$#", $p, $m)) { $_SERVER["GN_LINKS_CODE"] = $m[1]; $_SERVER["GN_LINKS_PLUS"] = $m[2]; } elseif (preg_match("#^/([A-Za-z0-9]{2,30})\\.php$#", $p, $m)) { $_SERVER["GN_LINKS_VIEW"] = "seite"; $_SERVER["GN_LINKS_CODE"] = $m[1]; } elseif ($p !== "/" && $p !== "/_melden") { http_response_code(404); exit; }'
     . '  require "l.php"; exit; }'
     . 'if (!in_array($p, ["/l.php", "/links.php", "/login"], true)) { http_response_code(404); exit; }'
     . '$_SERVER["SCRIPT_NAME"] = $p === "/login" ? "/admin.php" : $p;'
@@ -146,9 +146,17 @@ $db->exec("UPDATE gl_links SET approved = 1 WHERE code = 'mein-link_1'");
 [$c, $h, $b] = $get('/mein-link_1', $short);
 t($c === 302 && $h['location'] === 'https://example.org/neu' && $h['referrer-policy'] === 'no-referrer' && str_contains($h['x-robots-tag'], 'noindex') && str_contains($h['cache-control'], 'no-store') && !isset($h['set-cookie']), 'Kurz-Domain: 302 mit Schutz-Kopfzeilen, kein Cookie');
 t($get('/MEIN-LINK_1', $short)[0] === 302 && $get('/l.php?c=mein-link_1')[0] === 302, 'Großschreibung und Hauptdomain (l.php?c=)');
-foreach (['/admin.php', '/links.php', '/index.php', '/datenschutz.php', '/inc/core/site.php', '/data/', '/.git/config'] as $p) t($get($p, $short)[0] === 404, 'Kurz-Domain liefert nichts anderes: ' . $p);
-[$c, , $b] = $get('/', $short);
-t($c === 200 && str_contains($b, 'ein Dienst von GhostNode') && str_contains($b, 'impressum.php') && str_contains($b, 'datenschutz.php') && str_contains($b, '/_melden') && !str_contains($b, 'gn-nav') && !str_contains($b, '<script'), 'Startseite der Kurz-Domain schlicht, ohne Menü und Skripte');
+$loc = fn(string $p) => (function (array $r) { return $r[0] . ' ' . ($r[1]['location'] ?? '') . (isset($r[1]['set-cookie']) ? ' COOKIE' : ''); })($get($p, $short));
+foreach (['/' => 'links.php', '/index.php' => '', '/home' => '', '/HOME' => '', '/home+' => '', '/downloads' => 'downloads.php', '/Roadmap.php' => 'Roadmap.php', '/datenschutz.php' => 'datenschutz.php', '/links.php' => 'links.php'] as $p => $z)
+    t($loc($p) === '302 https://site-test.de/' . $z, 'Kurz-Domain: ' . $p . ' → Webseite /' . $z . ' (' . $loc($p) . ')');
+foreach (GL_SEITEN as $w => $z) if ($z !== '' && (!is_file($root . '/' . strtok($z, '?')) || in_array($z, GL_ADULT_PAGES, true))) t(false, 'Feste Seite fehlt oder ist geschützt: ' . $w);
+t(gl_code_reserved('home') && gl_code_reserved('h0me') && gl_seite('mein-link_1') === null, 'feste Wörter sind für andere reserviert');
+$db->exec("UPDATE gl_links SET code = 'home' WHERE code = 'mein-link_1'");
+t($loc('/home') === '302 https://example.org/neu' && $loc('/home.php') === '302 https://site-test.de/', 'ein eigener Kurzlink gleichen Namens geht vor, /home.php bleibt die Webseite');
+$db->exec("UPDATE gl_links SET code = 'mein-link_1' WHERE code = 'home'");
+foreach (['/admin.php', '/l.php', '/g18.php', '/mein.php', '/inc/core/site.php', '/data/', '/.git/config'] as $p) t($get($p, $short)[0] === 404, 'Kurz-Domain liefert nichts anderes: ' . $p);
+[$c, , $b] = $get('/_melden', $short);
+t($c === 200 && str_contains($b, 'Link melden') && str_contains($b, 'impressum.php') && str_contains($b, 'datenschutz.php') && str_contains($b, '/_melden') && !str_contains($b, 'gn-nav') && !str_contains($b, '<script'), 'Meldeseite der Kurz-Domain schlicht, ohne Menü und Skripte');
 [$c, $h, $b] = $get('/gibtsnicht', $short);
 t($c === 404 && str_contains($b, 'nicht verfügbar') && !isset($h['location']), 'unbekannt: 404 neutral');
 [$c, , $b] = $get('/mein-link_1+', $short);

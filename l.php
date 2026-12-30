@@ -3,7 +3,7 @@
 /**
  * 🔗 GhostLinks – Aufruf eines Kurzlinks (inc/modules/ghostlinks.php). Eigene Umsetzung.
  *
- *   Kurz-Domain (vhost aus „ghostnode links einrichten“):  /kürzel   /kürzel+ (Vorschau)   /_melden   / (Startseite)
+ *   Kurz-Domain (vhost aus „ghostnode links einrichten“):  /kürzel   /kürzel+ (Vorschau)   /_melden   / (→ links.php)   /home, /index.php … (GL_SEITEN → Webseite)
  *   Hauptdomain:  l/kürzel · l.php?c=kürzel[&p=1]   und  l.php?w=kürzel – nur hier das Tor für Links mit Altersprüfung.
  *
  * Kurz-Domain: keine Sitzung, keine Cookies, keine anderen Seiten. Antworten immer noindex, no-store, ohne Referrer.
@@ -77,6 +77,13 @@ if ($view === 'melden') {
         . '<fieldset><legend>Grund</legend>' . $opts . '</fieldset><label>Was ist das Problem? (freiwillig)<textarea name="note" rows="4" maxlength="500"></textarea></label>'
         . '<label class="hp" aria-hidden="true">Webseite (leer lassen)<input type="text" name="website" tabindex="-1" autocomplete="off"></label><button type="submit">Meldung senden</button></form>');
 }
+// Kurz-Domain: „/“ → GhostLinks; feste Wörter → Webseite. „/wort.php“ meint immer die Seite, „/wort“ nur ohne eigenen Kurzlink
+if ($short && ($code === '' || $view === 'seite')) {
+    $to = $code === '' ? $site . '/links.php' : gl_seite($code);
+    if ($to === null) $none('unknown');
+    header('Location: ' . $to, true, 302);
+    exit;
+}
 if ($code === '') {
     $page(200, 'GhostLinks', '<h1>GhostLinks</h1><p>Kurzlinks mit QR-Code – ein Dienst von GhostNode.</p><p>Für den Inhalt der verlinkten Seiten sind deren Betreiber verantwortlich, nicht GhostNode (ausgenommen Links, die GhostNode selbst setzt). Rechtswidrige Ziele bitte melden, wir sperren sie.</p><p><a class="btn" href="' . $h($site) . '/links.php">Zur Webseite</a> <a href="' . $h($short ? '/_melden' : $self . '?melden=1') . '">Link melden</a></p>');
 }
@@ -84,6 +91,7 @@ if ($code === '') {
 // ---------- Kurzlink ----------
 $mark = preg_match('/^[a-z0-9_-]{1,20}$/', $q('q')) ? $q('q') : '';
 $r = gl_find($code);
+if ($short && !$r && ($to = gl_seite($code)) !== null) { header('Location: ' . $to, true, 302); exit; }
 $state = gl_state($r);
 if ($state === 'unknown' && !$r && gl_held($code)) $state = 'gone';
 if ($state !== '') $none($state);

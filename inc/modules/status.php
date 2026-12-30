@@ -139,9 +139,9 @@ function st_public_services(): array {
         require_once APP_ROOT . '/inc/modules/ghostsky.php';
         if ($sky = gsky_conf()) $out['sky'] = ['🌤', 'GhostSky', 'http', $sky['SKY_URL'] . '/xrpc/_health', '2xx'];
     }
-    // 🔗 GhostLinks (Block gn-links): Startseite der Kurz-Domain
+    // 🔗 GhostLinks (Block gn-links): Meldeseite der Kurz-Domain („/“ leitet auf die Webseite weiter)
     $gl = strtolower((string)($_SERVER['GN_LINKS_HOST'] ?? getenv('GN_LINKS_HOST')));
-    if (preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $gl)) $out['ghostlinks'] = ['🔗', 'GhostLinks', 'http', 'https://' . $gl . '/', '2xx'];
+    if (preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $gl)) $out['ghostlinks'] = ['🔗', 'GhostLinks', 'http', 'https://' . $gl . '/_melden', '2xx'];
     if (st_agent_unit($ag, 'mumble-server') !== null && $host !== '') $out['mumble'] = ['🎙', 'GhostVoice (Mumble)', 'tcp', $host, 64738];
     if (function_exists('fd_info') || is_file(APP_ROOT . '/inc/modules/fdroid.php')) {
         require_once APP_ROOT . '/inc/modules/fdroid.php';

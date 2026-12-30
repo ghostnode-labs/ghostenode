@@ -65,7 +65,7 @@ has "$LNK_POOL" '^env\[GN_LINKS_HOST\] = "kurz\.test"$' && has "$LNK_POOL" '^env
 has "$NG" 'add_header Strict-Transport-Security "max-age=31536000" always;' && ! has "$NG" 'includeSubDomains'; t $(( $? == 0 )) "HSTS ohne includeSubDomains"
 has "$NG" 'server_name \*\.kurz\.test;' && has "$NG" 'return 444;' && has "$NG" 'ssl_reject_handshake on;'; t $(( $? == 0 )) "Unterdomains: 444 bzw. kein TLS"
 ! has "$NG" 'proxy_pass|try_files|^ *root [^$]*web' && has "$NG" 'location / \{ return 404; \}'; t $(( $? == 0 )) "kein Proxy, keine Ordnerfreigabe, sonst 404"
-is "$(grep -c 'fastcgi_param SCRIPT_FILENAME' "$NG")" "3" "drei Wege, alle nach l.php"
+is "$(grep -c 'fastcgi_param SCRIPT_FILENAME' "$NG")" "4" "vier Wege, alle nach l.php"
 is "$(grep 'SCRIPT_FILENAME' "$NG" | sort -u | grep -c "/l\.php;")" "1" "immer l.php"
 ! grep -q 'access_log /' "$NG" && [ "$(grep -c 'access_log off;' "$NG")" -ge 3 ]; t $(( $? == 0 )) "kein Zugriffsprotokoll"
 cp "$NG" "$T/ng.good"; cp "$NG" "$T/ng.live"; ( lnk_update ) >/dev/null 2>&1; cmp -s "$NG" "$T/ng.good" && is "$(grep -c GN_LINKS_HOST "$LNK_POOL")" "1" "update wiederholbar"
@@ -167,11 +167,14 @@ EOS
     is "$(g "$u/gl.css")" "200" "nginx: Stil"; is "$(cat "$T/b")" "body{}" "nginx: Stildatei"
     is "$(g "$u/robots.txt")" "200" "nginx: robots.txt"
     bad=''
-    for p in /admin.php /index.php /links.php /l.php /inc/modules/ghostlinks.php /assets/css/ghostlinks-short.css /data/x /.git/config /ab /a.b /abc/def /abc.php /../admin.php /%2e%2e/admin.php /favicon.ico /_x /datenschutz.php; do
+    for p in /inc/modules/ghostlinks.php /assets/css/ghostlinks-short.css /data/x /.git/config /ab /a.b /abc/def /inc/abc.php /abc.php/x /l.php /favicon.ico /_x; do
         c=$(g "$u$p"); case "$c" in 404|400) ;; *) bad="$bad $p=$c" ;; esac
         grep -q 'geheim\|<?php' "$T/b" && bad="$bad $p=Inhalt"
     done
     is "$bad" "" "nginx: alles andere 404"
+    bad=''
+    for p in admin index links datenschutz abc; do g "$u/$p.php" >/dev/null; [ "$(cat "$T/b")" = "$WEB_DIR/l.php|1|seite|$p|||cookie=" ] || bad="$bad $p"; done
+    is "$bad" "" "nginx: /name.php landet immer bei l.php (Ansicht „seite“), nie bei der Datei selbst"
     is "$(g -X DELETE "$u/abc")" "403" "nginx: nur GET/POST"
     command curl --noproxy '*' -sk --resolve "www.kurz.test:$P:127.0.0.1" -D "$T/h" -o /dev/null "https://www.kurz.test:$P/abc"; has "$T/h" '^Location: https://kurz\.test/abc.?$'; t $(( $? == 0 )) "nginx: www → ohne www"
     command curl --noproxy '*' -sk --resolve "x.kurz.test:$P:127.0.0.1" -o /dev/null "https://x.kurz.test:$P/abc" 2>/dev/null; t $(( $? != 0 )) "nginx: Unterdomain ohne TLS"

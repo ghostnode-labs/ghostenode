@@ -526,6 +526,8 @@ Die Brücke `server/voiceweb/` (Node.js, nur eingebaute Module) läuft als eigen
 
 Kurzlinks mit QR-Code (links.php). Ohne eigene Kurz-Domain laufen sie unter `https://<domain>/l/<kürzel>`. Mit Kurz-Domain liefert ein
 eigener nginx-Block **nur** die Links (`l.php`), `gl.css` und `robots.txt`; alles andere ist 404, Unterdomains werden nicht bedient,
+`/` leitet auf GhostLinks (`links.php`) weiter, feste Wörter wie `/home`, `/index.php`, `/downloads`, `/status` auf die Seite der Webseite
+(Liste `GL_SEITEN` in `inc/modules/ghostlinks.php`; ein eigener Kurzlink gleichen Namens geht vor),
 kein Zugriffsprotokoll, keine Cookies, HSTS ohne `includeSubDomains`.
 
 1. **DNS:** A-Einträge `@` und `www` der Kurz-Domain → dieser Server.

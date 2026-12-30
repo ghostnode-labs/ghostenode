@@ -25,6 +25,13 @@ const GL_DEFAULTS = ['ghostlinks_day' => '30', 'ghostlinks_max' => '500', 'ghost
 const GL_RESERVED = ['admin', 'administrator', 'api', 'www', 'mail', 'login', 'logout', 'anmelden', 'register', 'konto', 'passwort', 'password', 'support', 'security',
     'sicherheit', 'help', 'hilfe', 'status', 'impressum', 'datenschutz', 'privacy', 'melden', 'report', 'abuse', 'ghost', 'ghostnode', 'ghostlinks', 'ghostid', 'gnlabs',
     'root', 'system', 'assets', 'static', 'robots', 'favicon', 'sitemap', 'well-known', 'index', 'qr', 'paypal', 'bank', 'verify', 'verifizieren'];
+/** feste Wörter der Kurz-Domain → Seite der Webseite (gnlabs.de/home, auch mit .php). Ein eigener Kurzlink gleichen Namens geht vor. */
+const GL_SEITEN = ['index' => '', 'home' => '', 'start' => '', 'startseite' => '', 'ghostnode' => '', 'links' => 'links.php', 'ghostlinks' => 'links.php', 'qr' => 'links.php',
+    'login' => 'admin.php', 'anmelden' => 'admin.php', 'dashboard' => 'dashboard.php', 'downloads' => 'downloads.php', 'download' => 'downloads.php', 'changelog' => 'changelog.php',
+    'roadmap' => 'Roadmap.php', 'status' => 'status.php', 'community' => 'community.php', 'events' => 'events.php', 'kalender' => 'calendar.php', 'calendar' => 'calendar.php',
+    'wiki' => 'wiki.php', 'hilfe' => 'hilfe.php', 'help' => 'hilfe.php', 'medien' => 'medien.php', 'media' => 'medien.php', 'ghostmedia' => 'medien.php', 'ghostbot' => 'ghostbot.php',
+    'market' => 'market.php', 'marktplatz' => 'market.php', 'linkcheck' => 'linkcheck.php', 'melden' => 'l.php?melden=1', 'regeln' => 'regeln.php', 'impressum' => 'impressum.php', 'datenschutz' => 'datenschutz.php',
+    'privacy' => 'datenschutz.php', 'transparenz' => 'transparenz.php', 'infrastruktur' => 'infrastruktur.php', 'lizenzen' => 'lizenzen.php'];
 /** bewusst nur ein kleiner Kern – Meldungen und Moderation fangen den Rest */
 const GL_BADWORDS = ['nazi', 'hitler', 'heil', 'nigger', 'nigga', 'faggot', 'hurensohn', 'fotze', 'kinderporn', 'childporn', 'loli', 'shota', 'cub-porn'];
 /** andere Kurzlink-Dienste (Ketten verschleiern das Ziel) – Unterdomains zählen mit */
@@ -55,6 +62,9 @@ function gl_site(): string {
 function gl_site_host(): string { return strtolower((string)parse_url(gl_site(), PHP_URL_HOST)); }
 function gl_short_url(string $code): string { $h = gl_host(); return $h !== '' ? 'https://' . $h . '/' . $code : gl_site() . '/l/' . $code; }
 
+/** festes Wort → volle Adresse auf der Webseite, null = keins */
+function gl_seite(string $wort): ?string { $w = strtolower($wort); return isset(GL_SEITEN[$w]) ? gl_site() . '/' . GL_SEITEN[$w] : null; }
+
 // ---------------------------------------------------------------- Kürzel
 
 /** Verwechslungen: Trennzeichen weg, Ziffern wie Buchstaben */
@@ -62,7 +72,7 @@ function gl_skeleton(string $c): string { return str_replace('l', 'i', strtr(str
 function gl_code_format(string $c): bool { return (bool)preg_match('/^[a-z0-9][a-z0-9_-]{2,39}$/D', $c); }
 function gl_code_reserved(string $c): bool {
     $s = gl_skeleton($c);
-    foreach (GL_RESERVED as $w) if ($s === gl_skeleton($w)) return true;
+    foreach ([...GL_RESERVED, ...array_keys(GL_SEITEN)] as $w) if ($s === gl_skeleton($w)) return true;
     foreach (GL_BADWORDS as $w) if (str_contains($s, gl_skeleton($w))) return true;
     return false;
 }

@@ -4,8 +4,8 @@
 
 # >>> gn-links (🔗 GhostLinks: eigene Kurz-Domain für Kurzlinks – Tests: tools/tests/links_root_test.sh)
 # Eigene Umsetzung. Gelesen, nichts übernommen: nginx-Doku „server_name“ (Wildcard), „ngx_http_ssl_module“ (ssl_reject_handshake), „return“.
-#   Wozu    Kurze Adressen für QR-Codes und Aushänge. Die Kurz-Domain liefert NUR die Links (l.php), ihre Stilvorlage und robots.txt –
-#           keine andere Seite der Webseite, keine Sitzung, keine Cookies, kein Zugriffsprotokoll. Unterdomains: 444 bzw. kein TLS.
+#   Wozu    Kurze Adressen für QR-Codes und Aushänge. Die Kurz-Domain liefert NUR die Links (l.php), ihre Stilvorlage und robots.txt; „/“ leitet
+#           auf links.php der Webseite, feste Wörter wie /home oder /index.php auf ihre Seite (GL_SEITEN in ghostlinks.php) – keine andere Seite der Webseite, keine Sitzung, keine Cookies, kein Zugriffsprotokoll. Unterdomains: 444 bzw. kein TLS.
 #   DNS     A-Eintrag für die Domain (und wahlweise www) → dieser Server. Fehlt er: nur eine Meldung, „ghostnode update“ läuft weiter.
 #   Befehl  ghostnode links [status|einrichten|update|entfernen] [--domain=NAME]   (ohne --domain= gilt die gespeicherte)
 LNK_ENV=${LNK_ENV:-$CONF_DIR/links.env}
@@ -179,6 +179,7 @@ lnk_nginx_conf() {   # lnk_nginx_conf HOST TLS(0|1) WWW(0|1) → vhost; ohne Zer
     lnk_nginx_php "= /" "$host" "" "" ""
     lnk_nginx_php "= /_melden" "$host" melden "" ""
     lnk_nginx_php '~ "^/([A-Za-z0-9][A-Za-z0-9_-]{2,39})(\+?)/?$"' "$host" "" '$1' '$2'
+    lnk_nginx_php '~ "^/([A-Za-z0-9]{2,30})\.php$"' "$host" seite '$1' ""   # nur feste Wörter (GL_SEITEN) → Webseite, sonst 404 aus l.php
     echo "    location = /gl.css {"
     echo "        limit_except GET { deny all; }"
     echo "        alias $WEB_DIR/assets/css/ghostlinks-short.css;"
