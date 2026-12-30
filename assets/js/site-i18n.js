@@ -95,7 +95,7 @@
             if (acc) { box.classList.add('in-nav'); acc.prepend(box); }
             else if (user) { box.classList.add('in-nav'); user.before(box); }
             else document.body.append(box);
-            box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.l) { set(b.dataset.l); return; } box.classList.toggle('open'); });
+            box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.l) { set(b.dataset.l); return; } box.classList.toggle('open'); if (box.classList.contains('open')) box.querySelector('.gn-lang-menu').scrollIntoView({ block: 'nearest' }); });
             document.addEventListener('click', e => { if (box && !box.contains(e.target)) box.classList.remove('open'); });
         }
         box.innerHTML = '<button type="button" class="gn-lang-btn" aria-haspopup="true" title="Sprache / Language" aria-label="Sprache / Language: ' + LANGS[lang][0] + '">' + LANGS[lang][2] + '</button><div class="gn-lang-menu" role="menu">'
@@ -110,9 +110,10 @@
         if (X && window.SiteDict) for (const l of Object.keys(X)) window.SiteDict[l] = Object.assign({}, window.SiteDict[l] || {}, plain(X[l]));
         const css = document.createElement('style');
         css.textContent = '.gn-lang{position:fixed;left:12px;bottom:12px;z-index:9000;font-size:.82rem}.gn-lang-btn{background:var(--panel-bg,#0b121b);color:var(--text-main,#e2e8f0);border:1px solid var(--border-color,#2a3a4a);padding:5px 9px;border-radius:16px;cursor:pointer}'
-            + '.gn-lang.in-nav{position:relative;left:auto;bottom:auto;z-index:60;display:inline-flex;align-items:center;flex:0 0 auto;margin:0 6px}.gn-lang .gn-lang-btn{white-space:nowrap}.gn-nav:has(.gn-lang) .gn-search input{width:150px}.gn-lang.in-nav .gn-lang-btn{border-radius:4px;padding:4px 9px;font-size:.78rem}.gn-lang.in-nav .gn-lang-menu{bottom:auto;top:calc(100% + 6px);left:auto;right:0}'
+            + '.gn-lang.in-nav{position:relative;left:auto;bottom:auto;z-index:60;display:inline-flex;align-items:center;flex:0 0 auto;margin:0 6px}.gn-lang .gn-lang-btn{white-space:nowrap}@media(min-width:901px){.gn-nav:has(.gn-lang) .gn-search input{width:150px}}.gn-lang.in-nav .gn-lang-btn{border-radius:4px;padding:4px 9px;font-size:.78rem}.gn-lang.in-nav .gn-lang-menu{bottom:auto;top:calc(100% + 6px);left:auto;right:0}'
             + '.gn-lang-menu{display:none;position:absolute;bottom:34px;left:0;background:var(--panel-bg,#0b121b);border:1px solid var(--border-color,#2a3a4a);min-width:140px}.gn-lang.open .gn-lang-menu{display:block}'
-            + '.gn-lang-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text-main,#e2e8f0);padding:7px 10px;cursor:pointer}.gn-lang-menu button.on,.gn-lang-menu button:hover{background:rgba(56,213,230,.12)}';
+            + '@media(max-width:900px){.gn-menu .gn-lang{display:block;align-self:flex-start}.gn-menu .gn-lang .gn-lang-menu{position:static;margin-top:4px}}'
+            + '.gn-lang-menu button{display:flex;align-items:center;gap:.4em;width:100%;text-align:left;background:none;border:0;color:var(--text-main,#e2e8f0);padding:7px 10px;cursor:pointer}.gn-lang-menu button.on,.gn-lang-menu button:hover{background:rgba(56,213,230,.12)}';
         document.head.append(css);
         document.documentElement.lang = lang;
         doTitle();

@@ -24,6 +24,8 @@ body.ld { padding: 0; display: block; background: radial-gradient(1200px 600px a
 }
 @media (max-width: 980px) { .ld-nav { order: 3; flex: 1 1 100%; } }
 @media (max-width: 560px) { .ld-nav a { font-size: .75rem; letter-spacing: .5px; } }
+/* Handy: die umbrochene Kopfleiste ist hoch – sie rollt mit der Seite weg, statt ein Drittel des Schirms zu verdecken */
+@media (max-width: 560px) { .ld-top { position: relative; } }
 @media (min-width: 981px) and (max-width: 1439px) {
     .ld-right .gn-theme .gi { display: inline !important; margin: 0; }
     .ld-right .gn-theme .gt, .ld-acc .ld-bt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

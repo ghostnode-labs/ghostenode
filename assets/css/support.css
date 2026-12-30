@@ -17,6 +17,8 @@
 .gn-sfoot p { margin: 0 0 4px; line-height: 1.5; }
 .gn-sfoot a { color: var(--accent-cyan, #38d5e6); text-decoration: underline; text-underline-offset: 3px; display: inline-block; padding: 4px 2px; }
 .gn-sfoot-s { font-size: .75rem; }
+/* Handy: offenes Menü / Sprachmenü nicht vom Spendenknopf verdecken */
+@media (max-width: 900px) { body:has(.gn-nav.open) .gn-tip, body:has(.gn-lang.open) .gn-tip { display: none; } }
 @media (pointer: coarse) { .gn-tip-main, .gn-tip-more { min-height: 44px; } .gn-tip-menu a { min-height: 44px; } }
 /* schmal: nur das Symbol (Name bleibt für Screenreader) */
 @media (max-width: 640px) {

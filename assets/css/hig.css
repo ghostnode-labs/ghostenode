@@ -39,6 +39,12 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-width: 
     :is(.tile-pin, .wg-min, .ql-x, .bd-iconbtn, .bd-collapse, .cat-toggle, .mini-switch, .wg-more) { min-width: 44px; min-height: 44px; }
     input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px; }   /* verhindert Zoom beim Antippen */
 }
+/* Touch: auch Eingabefelder, Ankreuz-Zeilen, „Zum Inhalt springen“ und allein stehende Links in Fuß- und Anmeldebereich mindestens 44px (Links im Satz bleiben) */
+@media (pointer: coarse) {
+    input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), select, textarea { min-height: var(--gn-hit-touch, 44px); }
+    label.check { min-height: var(--gn-hit-touch, 44px); }
+    .gn-skip, .gate-foot a, .gn-sfoot a, .dl-foot a, footer nav a { display: inline-flex; align-items: center; min-height: var(--gn-hit-touch, 44px); box-sizing: border-box; }
+}
 /* deaktivierte Elemente klar als solche erkennbar */
 :is(button, .btn, input, select, textarea):disabled, .btn.disabled, [aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 
