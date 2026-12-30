@@ -68,6 +68,15 @@ try {
     [$code, $body] = $get('linkcheck.php');
     t($code === 200 && str_contains($body, 'pflicht-offen.example') && str_contains($body, 'Gemeinsam pflicht-offen'), 'Link-Check: Links offener Hubs sichtbar');
     foreach (['pflicht-rolle', 'pflicht-versteckt', 'Geheimer Hub', 'Versteckter Hub'] as $x) t(!str_contains($body, $x), "Link-Check: für Gäste nichts aus „{$x}“");
+    // mit gespeicherten Prüfergebnissen (der Normalfall auf dem Server) – jede Zustandsart einmal
+    require_once $root . '/inc/modules/linkcheck.php';
+    $lr = fn(int $c, string $f = '') => ['code' => $c, 'status' => classify_status($c), 'final_url' => $f, 'error' => $c ? '' : 'nicht erreichbar', 'ms' => 5];
+    foreach ([[200, 'https://www.pflicht-offen.example/x', 'data-state="ok"'], [200, 'https://neu.beispiel.example/', 'data-state="moved"'], [404, '', 'data-state="broken"'], [0, '', 'data-state="dead"'], [403, '', 'data-state="blocked"']] as [$c, $f, $want]) {
+        save_json(LINKCHECK_CACHE, ['checked_at' => time(), 'results' => ['https://pflicht-offen.example/' => $lr($c, $f)]]);
+        [$code, $body] = $get('linkcheck.php');
+        t($code === 200 && str_contains($body, $want), "Link-Check mit Ergebnissen: $want ($code)");
+    }
+    @unlink(LINKCHECK_CACHE);
     $db->exec('UPDATE page_categories SET members_only = 1');
     t(!str_contains($get('linkcheck.php')[1], 'pflicht-offen'), 'Link-Check: Hub in Mitglieder-Kategorie bleibt für Gäste verborgen');
     t(!str_contains($get('index.php')[1], 'pflicht-offen'), 'Menü: Seiten aus Mitglieder-Kategorien stehen für Gäste nicht drin');

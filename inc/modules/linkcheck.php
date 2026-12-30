@@ -113,6 +113,12 @@ function check_urls(array $urls, int $parallel = 16, int $timeout = 12): array {
     return $results;
 }
 
+/** Hat die Weiterleitung auf eine andere Domain geführt? (Hinweis: Link evtl. aktualisieren) – nur die Hauptdomain zählt (de.x.com = x.com) */
+function moved_to_other_host(string $url, string $final): bool {
+    $base = fn(string $u): string => implode('.', array_slice(explode('.', strtolower((string)parse_url($u, PHP_URL_HOST))), -2));
+    return $final !== '' && $base($url) !== $base($final);
+}
+
 const LINKCHECK_JOB = DATA_DIR . '/cache/linkcheck_job.json';
 const LINKCHECK_BATCH = 12;        // Links pro Anfrage (hält jede Anfrage deutlich unter üblichen 30-Sekunden-Limits)
 const LINKCHECK_RETRY_BATCH = 4;   // zweiter Versuch: weniger auf einmal, mehr Geduld
