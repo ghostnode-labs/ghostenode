@@ -53,6 +53,8 @@ mkbackup() {   # mkbackup R WANT_WEB DB_ENGINE → $R/backup.sh (Platzhalter wie
         tpl=${tpl//"@${pair%%=*}@"/"${pair#*=}"}
     done
     tpl=${tpl//"D=/var/backups/ghostnode"/"D=$R/bk"}; tpl=${tpl//"/run/ghostnode-backup.lock"/"$R/backup.lock"}; tpl=${tpl//"-C / etc/ghostnode"/"-C $R etc/ghostnode"}
+    tpl=${tpl//"/var/lib/ghostnode/backup-groesse.status"/"$R/var/backup-groesse.status"}; tpl=${tpl//"/usr/local/sbin/ghostnode-cloud-upload"/"$R/fehlt-uploader"}
+    tpl=${tpl//"/usr/local/bin/ghostnode"/"$R/fehlt-ghostnode"}
     tpl=${tpl//"/var/lib/mumble-server"/"$R/fehlt-mumble"}; tpl=${tpl//"/opt/ghostnode/discord-bot/data"/"$R/fehlt-bot"}
     printf '%s' "$tpl" > "$R/backup.sh"; chmod 0700 "$R/backup.sh"
 }
@@ -355,6 +357,20 @@ dr OHNE_SD=1; t $(( rc == 3 && n == 0 )) "Drosselung: ohne systemd läuft das Ba
 dr DRD=/tmp/x; t $(( rc == 3 && n == 0 )) "Drosselung: nur im echten Backup-Ordner (Tests legen nie echte Bereiche an)"
 [ "$(grep -n '^if command -v sync >/dev/null && ! sync "\$GN_TMP"' "$B" | cut -d: -f1)" -lt "$(grep -n '^mv -f "\$GN_TMP" "\$GN_ZIEL"' "$B" | cut -d: -f1)" ]; t $(( $? == 0 )) "Archiv liegt auf der Platte, bevor es als Backup gilt"
 rm -rf "${DR:?}"
+
+# ======================================================================== Tage-Grenze bei „Archive nur in der Cloud“ und scheiterndem Upload
+# Die Grenze (find -mtime) läuft nur nach einem geschriebenen Archiv – das letzte gute Archiv verschwindet so nie ohne Nachfolger.
+R=$(newroot); mkbackup "$R" 1 sqlite
+printf "BACKUP_KEEP_DAYS='3'\nBACKUP_LOCAL_NEWEST='1'\n" > "$R/etc/ghostnode/backup.conf"; chmod 0640 "$R/etc/ghostnode/backup.conf"
+ALT=$R/bk/ghostnode-2026-01-01_0317.tar; echo gut > "$ALT"; touch -d '40 days ago' "$ALT"
+printf '#!/bin/sh\necho "$@" > "%s/up.args"\nexit 1\n' "$T" > "$CLOUD_UPLOADER"   # Upload scheitert dauerhaft
+rc=$(MOCK_DF_KB=10 runbk "$R"); t $(( rc == 5 )) "Tage-Grenze: kein Platz → Code 5 (ist $rc)"; [ -f "$ALT" ]; t $(( $? == 0 )) "… altes Archiv bleibt, obwohl älter als die Grenze"
+mkbackup "$R" 1 sqlite; printf '#!/bin/sh\nexit 7\n' > "$R/etc/ghostnode/backup.d/kaputt.sh"; chmod 0640 "$R/etc/ghostnode/backup.d/kaputt.sh"
+rc=$(runbk "$R"); t $(( rc != 0 )) "Tage-Grenze: Backup bricht ab (ist $rc)"; [ -f "$ALT" ]; t $(( $? == 0 )) "… altes Archiv bleibt"
+rm "$R/etc/ghostnode/backup.d/kaputt.sh"
+rc=$(runbk "$R"); t $(( rc == 0 )) "Tage-Grenze: Backup ok, Upload scheitert → Code 0 (ist $rc)"
+[ ! -f "$ALT" ] && [ "$(find "$R/bk" -maxdepth 1 -name 'ghostnode-*.tar' | wc -l)" = 1 ]; t $(( $? == 0 )) "… das neue Archiv bleibt, nur das abgelaufene geht"
+printf '#!/bin/sh\necho "$@" > "%s/up.args"\n' "$T" > "$CLOUD_UPLOADER"
 
 echo "backupsqlite_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

@@ -76,7 +76,7 @@ setup_cron() {
     else
         warn "Aufgabenplaner der Seite noch nicht umgestellt – nach dem ersten Login: Admin → System → Aufgaben → Modus „Cron“."
     fi
-    ok "Backup täglich $(bk_conf_load; echo "$BACKUP_TIME") nach /var/backups/ghostnode ($(bk_conf_load; echo "$BACKUP_KEEP_DAYS") Tage)$(_cl=$(cloud_enabled_names 2>/dev/null | tr '\n' ' '); [ -n "$_cl" ] && echo " + Cloud-Kopie (Ziele: ${_cl% })")"
+    ok "Backup täglich $(bk_conf_load; echo "$BACKUP_TIME") nach /var/backups/ghostnode ($(bk_conf_load; if [ "$BACKUP_LOCAL_NEWEST" = 1 ]; then echo "lokal nur das neueste"; else echo "$BACKUP_KEEP_DAYS Tage"; fi))$(_cl=$(cloud_enabled_names 2>/dev/null | tr '\n' ' '); [ -n "$_cl" ] && echo " + Cloud-Kopie (Ziele: ${_cl% })")"
     ok "Wächter alle 5 min (Neustart nach 2 Fehlschlägen)$([ "${AUTO_UPDATE:-1}" = 1 ] && signing_configured && echo ", Auto-Update (nur signierte Versionen) täglich 04:41")"
     signing_configured || warn "Auto-Update ist aus, bis Signaturschlüssel eingerichtet sind ($UPDATE_SIGNERS) – Anleitung: server/SECURITY.md. Bis dahin: ghostnode update von Hand."
     [ -s "$BACKUP_RECIPIENTS" ] || warn "Backups sind noch unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen (Anleitung: server/SECURITY.md)."

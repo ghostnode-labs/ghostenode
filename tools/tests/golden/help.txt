@@ -29,12 +29,14 @@ Täglich
   cloud [ziele|status|einrichten|test|jetzt|liste|an|aus|entfernen] [NAME]   Kopie der verschlüsselten Backups in eine oder
                     mehrere Clouds (Google Drive, OneDrive, Dropbox, S3/B2, Hetzner Storage Box …) über rclone – optional; ohne NAME
                     alle Ziele; aus --zugang-loeschen löscht auch den Zugang
-  cloud neu NAME --typ=sftp --host=H --benutzer=U [--port=23] | --typ=s3 --endpoint=E [--region=R] [--lock=TAGE]  [--dir=…] [--keep=N]
+  cloud neu NAME --typ=sftp --host=H --benutzer=U [--port=23] | --typ=s3 --endpoint=E [--region=R] [--lock=TAGE]  [--dir=…] [--keep=TAGE]
                     [--bwlimit=10M]   Ziel ohne Browser-Anmeldung anlegen (Storage Box: eigener SSH-Schlüssel; S3: Zugang verdeckt
-                    oder --zugang-stdin) · cloud aendern NAME [--dir=…] [--keep=N] [--bwlimit=…|-] [--lock=N] [--an|--aus]
+                    oder --zugang-stdin) · cloud aendern NAME [--dir=…] [--keep=TAGE] [--bwlimit=…|-] [--lock=N] [--an|--aus]
                     · cloud entfernen NAME [--zugang-loeschen]   (alles auch in der Zentrale → 💾 Backup)
   backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]   Aufbewahrung (3–365 Tage) und Uhrzeit des täglichen Backups;
                     neuestes Archiv prüfen (age-Kopf/Größe, nie entschlüsseln)
+  backup einstellen --nur-cloud=an|aus   Archive nur im Cloud-Ziel (S3, Storage Box …): lokal bleibt das neueste, ältere gehen, sobald ihre
+                    Kopie im Ziel nachgewiesen ist · backup aufraeumen [--ja]: dasselbe von Hand (zeigt erst Liste und Platz)
   backup test [DATEI|status]   Rückspiel-Test ohne Eingriff in den Betrieb: Teile, Datenbank-Dump in eine Wegwerf-Datenbank, SQLite,
                     Stichprobe (auch monatlich beim Backup) · backup nachloeschen: nach jeder Rückspielung gelöschte Konten erneut löschen
   speicher [status|einrichten --host=H --user=U [--port=23]|test|an|aus|bereich liste|bereich an|aus NAME|alle [--ja] [--vordergrund]|wiederherstellen|entfernen]

@@ -18,6 +18,7 @@ CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"
 eval "$(sed -n '/^RCLONE_VERSION=/p; /^RCLONE_SHA256_AMD64=/p; /^RCLONE_SHA256_ARM64=/p; /^save_kv() {/,/^}/p' "$RSRC")"
 eval "$(root_block cloud)"
 eval "$(root_block backupcfg)"
+BACKUP_SIZE_STATE=$T/var/lib/ghostnode/backup-groesse.status
 declare -F cloud_upload cloud_prune cloud_setup cloud_status cloud_check cloud_rclone_install cloud_uploader_script cloud_backup_hook cmd_cloud >/dev/null; t $(( $? == 0 )) "gn-cloud-Block gefunden"
 OUT=$T/out.log; : > "$OUT"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
@@ -256,7 +257,7 @@ printf 'x' > "$CLOUD_CONF_D/kaputt name.conf"; printf 'x' > "$CLOUD_CONF_D/s3.co
 is "$(cloud_names | tr '\n' ' ')" "1 drive2 s3 " "… ungültige Namen und umbenannte Dateien zählen nicht"; rm -f "$CLOUD_CONF_D/kaputt name.conf"
 SR=$MOCK_ROOT/s3box/bucket/gn; mkdir -p "$SR"
 for d in 2026-09-01 2026-09-02 2026-09-03; do printf 'alt' > "$SR/ghostnode-${d}_0317.tar.age"; touch -d "$d 03:17" "$SR/ghostnode-${d}_0317.tar.age"; done
-for h in 30 50; do f="$SR/ghostnode-jung-$h.tar.age"; printf 'jung' > "$f"; touch -d "@$(( $(date +%s) - h * 3600 ))" "$f"; done
+for h in 30 50; do f="$SR/ghostnode-2026-08-${h}_0317.tar.age"; printf 'jung' > "$f"; touch -d "@$(( $(date +%s) - h * 3600 ))" "$f"; done
 mkbk ghostnode-2026-12-04_0317.tar.age "" "@$(( $(date +%s) - 60 ))"
 
 # jedes Ziel für sich: Fehler bei „1“ hält die anderen nicht auf, Gesamtcode = höchster
@@ -270,13 +271,13 @@ grep -q '── Ziel „s3“' "$T/o" && grep -q '── Ziel „drive2“' "$T/
 
 # Object Lock: nie jünger als Sperrtage + 1 löschen
 ls "$SR" > "$T/s3ls"
-grep -q 'ghostnode-jung-30' "$T/s3ls" && grep -q 'ghostnode-jung-50' "$T/s3ls"; t $(( $? == 0 )) "Object Lock: über CLOUD_KEEP=2 hinaus bleiben junge Backups (< 31 Tage)"
-! grep -q 'ghostnode-2026-09-0' "$T/s3ls"; t $(( $? == 0 )) "… ältere als 31 Tage werden gelöscht"
-(cloud_use s3; cloud_last; [ "$CL_COUNT" = 3 ]); t $(( $? == 0 )) "… Anzahl zählt die gesperrten mit"
-for d in 2026-09-01 2026-09-02; do printf 'alt' > "$SR/ghostnode-${d}_0317.tar.age"; touch -d "$d 03:17" "$SR/ghostnode-${d}_0317.tar.age"; done
+grep -q 'ghostnode-2026-08-30' "$T/s3ls" && grep -q 'ghostnode-2026-08-50' "$T/s3ls"; t $(( $? == 0 )) "Object Lock: über die Tage-Regel hinaus bleiben junge Backups (< 31 Tage)"
+! grep -q 'ghostnode-2026-09-01' "$T/s3ls" && grep -q 'ghostnode-2026-09-02' "$T/s3ls"; t $(( $? == 0 )) "… ältere als 31 Tage werden gelöscht"
+(cloud_use s3; cloud_last; [ "$CL_COUNT" = 5 ]); t $(( $? == 0 )) "… Anzahl zählt die gesperrten mit (3 neueste + 2 gesperrte)"
+for d in 2026-09-01; do printf 'alt' > "$SR/ghostnode-${d}_0317.tar.age"; touch -d "$d 03:17" "$SR/ghostnode-${d}_0317.tar.age"; done
 : > "$MOCK_LOG"; ( cloud_use s3; MOCK_BADTIME=1 cloud_upload ) >/dev/null 2>&1
 is "$(calls deletefile)" "0" "Object Lock: Alter unbekannt → nichts gelöscht"
-( cloud_use s3; cloud_load; CLOUD_LOCK_DAYS=0; cloud_save; cloud_upload ) >/dev/null 2>&1; is "$(ls "$SR" | grep -c '\.tar\.age$')" "2" "ohne Object Lock → nur CLOUD_KEEP=2 bleiben"
+( cloud_use s3; cloud_load; CLOUD_LOCK_DAYS=0; cloud_save; cloud_upload ) >/dev/null 2>&1; is "$(ls "$SR" | grep -c '\.tar\.age$')" "3" "ohne Object Lock → nur die 3 neuesten (CLOUD_KEEP=2 Tage)"
 ( cloud_use s3; cloud_load; CLOUD_LOCK_DAYS=30; cloud_save )
 
 # Google Drive mit Standard-client_id → Warnung (ohne den Wert), eigener Client → keine
@@ -628,7 +629,7 @@ assert "PRIVAT" not in sys.argv[1]' "$J" 2>"$T/tgterr"; t $(( $? == 0 )) "Agent:
 J=$(sed -n 's/^BKI //p' "$T/agent_new.log")
 python3 -c '
 import json,sys; b=json.loads(sys.argv[1])
-assert b["keep_days"]==30 and b["schedule"]=="5 2 * * *" and b["verify"]["rc"]==0 and b["verify"]["file"]=="ghostnode-2026-12-04_0317.tar.age"
+assert b["local_newest"] is False and b["keep_days"]==30 and b["schedule"]=="5 2 * * *" and b["verify"]["rc"]==0 and b["verify"]["file"]=="ghostnode-2026-12-04_0317.tar.age"
 assert b["recipient_keys"]==["age1k3yaj2yf…vsau93"] and b["disk"]["total"]>0 and b["sqlite_copy"] is True and "mirror" not in b' "$J" 2>"$T/bkierr"; t $(( $? == 0 )) "Agent: Plan aus backup.conf, letzte Prüfung, Empfänger (öffentlich, gekürzt), freier Platz, SQLite-Kopie statt Spiegel $(head -c 300 "$T/bkierr")"
 ! grep -q 'AGE-SECRET-KEY' <<<"$J"; t $(( $? == 0 )) "Agent: ein privater age-Schlüssel in der Empfängerliste wird nie gemeldet"
 grep -q "^PUB True 0o600 True$" "$T/agent_new.log"; t $(( $? == 0 )) "Umschlag: Schlüssel 0600 erzeugt, nur öffentlicher Teil gemeldet"

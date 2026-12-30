@@ -502,7 +502,7 @@ wng_backup_setup() {
     } > /etc/cron.d/ghostnode.tmp && chmod 644 /etc/cron.d/ghostnode.tmp && mv -f /etc/cron.d/ghostnode.tmp /etc/cron.d/ghostnode
     printf '/var/log/ghostnode-cron.log {\n    weekly\n    rotate 8\n    compress\n    missingok\n    notifempty\n}\n' > /etc/logrotate.d/ghostnode-cron
     svc enable cron
-    ok "Backup täglich $(bk_conf_load; echo "$BACKUP_TIME") nach /var/backups/ghostnode ($(bk_conf_load; echo "$BACKUP_KEEP_DAYS") Tage): /etc/ghostnode + /etc/pelican (Konfiguration)"
+    ok "Backup täglich $(bk_conf_load; echo "$BACKUP_TIME") nach /var/backups/ghostnode ($(bk_conf_load; if [ "$BACKUP_LOCAL_NEWEST" = 1 ]; then echo "lokal nur das neueste"; else echo "$BACKUP_KEEP_DAYS Tage"; fi)): /etc/ghostnode + /etc/pelican (Konfiguration)"
     ok "Spielserver-Backups: Wings lokal in $WNG_BACKUP_DIR (Panel → Server → Backups, Grenze je Server dort setzen) – nicht im Server-Backup"
 }
 

@@ -1598,6 +1598,10 @@ Letztes Server-Backup	Last server backup	Dernière sauvegarde du serveur	最新�
 Nächster Lauf	Next run	Prochaine exécution	次回の実行
 Aufbewahrung Server	Server retention	Conservation serveur	サーバーの保存期間
 Aufbewahrung Webseite	Website retention	Conservation site	サイトの保存数
+Archive nur in der Cloud	Archives in the cloud only	Archives uniquement dans le cloud	アーカイブはクラウドのみ
+lokal nur das neueste	only the newest kept locally	seule la plus récente en local	ローカルは最新のみ
+nur das neueste · # warten auf ihre Kopie	only the newest · # waiting for their copy	seule la plus récente · # en attente de leur copie	最新のみ · #件がコピー待ち
+„Archive nur in der Cloud“ ist an, aber kein Ziel eingeschaltet – lokal wird nichts aufgeräumt	“Archives in the cloud only” is on, but no target is enabled – nothing is cleaned up locally	« Archives uniquement dans le cloud » est activé, mais aucune cible ne l’est – rien n’est nettoyé en local	「アーカイブはクラウドのみ」はオンですが、有効な保存先がありません。ローカルは整理されません
 Cloud-Kopie	Cloud copy	Copie cloud	クラウドコピー
 Letztes Webseiten-Backup	Last website backup	Dernière sauvegarde du site	最新のサイトバックアップ
 nur auf dem GhostNode-Root-Server	only on the GhostNode root server	uniquement sur le serveur root GhostNode	GhostNode ルートサーバーのみ
@@ -1653,7 +1657,7 @@ Hier siehst du die Backups der Webseite. Fragen zu Server-Backups bitte an die A
 Webseiten-Backup aktuell	Website backup is current	Sauvegarde du site à jour	サイトのバックアップは最新です
 ＋ Cloud-Ziel hinzufügen	＋ Add cloud destination	＋ Ajouter une destination cloud	＋ クラウド保存先を追加
 Name des Ziels	Destination name	Nom de la destination	保存先の名前
-Behalten (Anzahl)	Keep (count)	Conserver (nombre)	保持数
+Behalten (Tage)	Keep (days)	Conserver (jours)	保持日数
 Bandbreite (leer = unbegrenzt)	Bandwidth (empty = unlimited)	Bande passante (vide = illimitée)	帯域幅（空欄 = 無制限）
 Object Lock (Tage, 0 = aus)	Object Lock (days, 0 = off)	Object Lock (jours, 0 = désactivé)	オブジェクトロック（日数、0 = オフ）
 Endpoint (https)	Endpoint (https)	Point de terminaison (https)	エンドポイント（https）
