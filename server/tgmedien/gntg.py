@@ -230,6 +230,14 @@ def stand(msg):
     return (x["obj"].id if x else None, str(getattr(msg, "message", "") or ""), getattr(msg, "edit_date", None), getattr(msg, "grouped_id", None))
 
 
+def _bearbeitet(m):
+    """Bearbeitungszeit als Zahl, nur sichtbare Bearbeitungen (Reaktionen setzen sie mit edit_hide)."""
+    d = getattr(m, "edit_date", None)
+    if not d or getattr(m, "edit_hide", False):
+        return 0
+    return int(d.timestamp()) if hasattr(d, "timestamp") else int(d)
+
+
 def beitraege(nachrichten, umfeld, schluessel):
     """Medien der Seite als Ausgabe; „text“ = Beschriftung des ganzen Albums, „pruef“ = alles, was der Jugendschutz-Filter sehen muss."""
     alben = collections.defaultdict(list)
@@ -261,7 +269,8 @@ def beitraege(nachrichten, umfeld, schluessel):
         aus.append({"id": m.id, "art": x["art"], "ext": x["ext"], "mime": x["mime"], "size": x["size"], "w": x["w"], "h": x["h"],
                     "dauer": x["dauer"], "name": x["name"], "vorschau": bool(x["vorschau"]), "text": text,
                     "pruef": texte + pruef, "kanal": sauber(getattr(getattr(m, "chat", None), "title", "")),
-                    "zeit": int(datum.timestamp()) if datum else 0})
+                    "zeit": int(datum.timestamp()) if datum else 0, "medium": str(x["obj"].id),
+                    "stand": _bearbeitet(m)})
     return aus
 
 
@@ -282,7 +291,8 @@ class Grenzen:
     """Obergrenzen je Minute und die von Telegram verlangte Wartezeit."""
 
     def __init__(self, je_minute=None, uhr=time.monotonic):
-        self.je_minute = dict(je_minute or {"api": 30, "datei": 600})
+        # „holen“ (Speichern/Senden durch die Webseite): eigene Grenze, damit die Anzeige („datei“) nichts davon merkt
+        self.je_minute = {"holen": 360, **dict(je_minute or {"api": 30, "datei": 600})}
         self.uhr = uhr
         self.marken = collections.defaultdict(collections.deque)
         self.warten_bis = 0.0
@@ -339,6 +349,8 @@ class Dienst:
         self.vorschauen = collections.OrderedDict()
         self.meta = collections.OrderedDict()   # (Kanal, Nummer) → (Zeit, Angaben, Medium)
         self.frisch_sperre = asyncio.Lock()
+        self.holen_sperre = asyncio.Lock()
+        self.holen_naechst = 0.0
         self.verbunden_geprueft = False
 
     # ---- Telegram (jeder Aufruf läuft hier durch)
@@ -383,6 +395,14 @@ class Dienst:
                 if isinstance(e, (asyncio.TimeoutError, TimeoutError, OSError)) or name in _NETZ:   # ValueError: Telethon nach allen Versuchen
                     self.grenzen.ausfall()
                 raise Fehler(503, "netz")
+
+    async def _holen_takt(self):
+        """Holen zum Speichern/Senden: gleichmäßig höchstens „holen“ Stücke je Minute – warten statt abbrechen."""
+        async with self.holen_sperre:
+            rest = self.holen_naechst - time.monotonic()
+            if rest > 0:
+                await asyncio.sleep(rest)
+            self.holen_naechst = time.monotonic() + 61.0 / self.grenzen.je_minute["holen"]
 
     async def leerlauf(self, nach=300):
         """Ohne Aufruf keine Verbindung."""
@@ -468,6 +488,7 @@ class Dienst:
         r = await self._nach_nummern(peer, [nr])
         msg = next((m for m in r if m.id == nr and gehoert_zu(m, schluessel)), None)
         if msg is None or medium(msg) is None:
+            self.meta.pop((schluessel, nr), None)   # weg oder gesperrt: auch nicht mehr aus dem Speicher zeigen
             raise Fehler(404, "nichts")
         umfeld = await self._nach_nummern(peer, [i for i in range(nr - 9, nr + 10) if i != nr]) if getattr(msg, "grouped_id", None) else []
         self.kanal(schluessel, umfang)
@@ -541,14 +562,16 @@ class Dienst:
                 raise Fehler(404, "nichts")
         return bytes(daten)
 
-    async def _teile(self, ort, dc, ab, groesse):
+    async def _teile(self, ort, dc, ab, groesse, holen=False):
         """Datei in Stücken von CHUNK ab „ab“ (Vielfaches von CHUNK); jedes Stück einzeln durch Sperre und Grenzen."""
         it = self.client.iter_download(ort, offset=ab, request_size=CHUNK, chunk_size=CHUNK, dc_id=dc, file_size=groesse)
         lauf = it.__aiter__()
         try:
             while True:
+                if holen:
+                    await self._holen_takt()
                 try:
-                    teil = await self.ruf("datei", lauf.__anext__)
+                    teil = await self.ruf("holen" if holen else "datei", lauf.__anext__)
                 except StopAsyncIteration:
                     return
                 yield bytes(teil)
@@ -562,11 +585,11 @@ class Dienst:
                 except Exception:
                     pass
 
-    async def stuecke(self, x, von, laenge):
+    async def stuecke(self, x, von, laenge, holen=False):
         ab = von - von % CHUNK
         weg, rest = von - ab, laenge
         ort = self.bauer.ort(x["obj"], x["typ"], x["foto"])
-        async for teil in self._teile(ort, x["dc"], ab, x["size"]):
+        async for teil in self._teile(ort, x["dc"], ab, x["size"], holen):
             teil = teil[weg:weg + rest]
             weg = 0
             if teil:
@@ -678,7 +701,7 @@ class Server:
         if not m or m.group(3) is None:
             return False
         da = self.dienst.gemerkt(m.group(1), int(m.group(3)))
-        if not da:
+        if not da or parse_qs(u.query).get("frisch") == ["1"]:
             return False
         return m.group(2) == "beitrag" or (m.group(2) == "vorschau" and (m.group(1), int(m.group(3)), da[2]["obj"].id) in self.dienst.vorschauen)
 
@@ -706,17 +729,18 @@ class Server:
             anzahl = int(anzahl) if re.match(r"^[0-9]{1,3}$", anzahl) else 40
             return self._json(w, 200, await d.seite(schluessel, umfang, vor, anzahl), nur_kopf)
         if was == "beitrag":
-            info, _x = await d.eins(schluessel, umfang, nr)
-            return self._json(w, 200, info, nur_kopf)
+            frisch = q.get("frisch") == "1"   # bei Telegram neu nachsehen (vor dem Speichern/Senden); die Antwort bestätigt es
+            info, _x = await d.eins(schluessel, umfang, nr, frisch=frisch)
+            return self._json(w, 200, dict(info, frisch=True) if frisch else info, nur_kopf)
         if was == "vorschau":
             daten = await d.vorschau(schluessel, umfang, nr)
             self._kopf(w, 200, {"Content-Type": "image/jpeg"}, len(daten))
             if not nur_kopf:
                 w.write(daten)
             return
-        await self._datei(w, schluessel, umfang, nr, kopf, nur_kopf, gesendet)
+        await self._datei(w, schluessel, umfang, nr, kopf, nur_kopf, gesendet, q.get("holen") == "1")
 
-    async def _datei(self, w, schluessel, umfang, nr, kopf, nur_kopf, gesendet):
+    async def _datei(self, w, schluessel, umfang, nr, kopf, nur_kopf, gesendet, holen=False):
         d = self.dienst
         _info, x = await d.eins(schluessel, umfang, nr)
         b = bereich(kopf.get("range"), x["size"])
@@ -731,7 +755,7 @@ class Server:
         if nur_kopf:
             self._kopf(w, 206 if teil else 200, h, laenge)
             return
-        strom = d.stuecke(x, von, laenge)
+        strom = d.stuecke(x, von, laenge, holen)
         try:
             try:
                 erstes = await strom.__anext__()
@@ -740,7 +764,7 @@ class Server:
                     raise
                 await strom.aclose()   # Datei-Verweis abgelaufen: Nachricht neu holen, einmal wiederholen
                 x = await d.auffrischen(schluessel, umfang, nr, x)
-                strom = d.stuecke(x, von, laenge)
+                strom = d.stuecke(x, von, laenge, holen)
                 erstes = await strom.__anext__()
             except StopAsyncIteration:
                 raise Fehler(503, "netz")

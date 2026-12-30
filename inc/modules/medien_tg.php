@@ -8,7 +8,10 @@
  *
  * Sichtbar nur mit dem Einzelrecht medien.telegram (Besitzerin automatisch, andere nur einzeln durch sie, nie Rolle, nie „Ansicht als Rolle“).
  * „18“-Kanäle nur im NSFW-Modus hinter dem vollen Tor. Minderjährigenschutz (mbx_blocked) auf Kanalname, Beschriftung, Hashtags, Dateiname – immer.
- * Nichts wird gespeichert; kein Teil davon gehört in Suche, Feeds, Webhooks, Export, APIs, Connector oder Apps.
+ * Das Ansehen speichert nichts; kein Teil davon gehört in Suche, Feeds, APIs, Connector oder Apps.
+ * Weitergabe NUR durch das echte Konto der Besitzerin (ma_allowed) bei offenem Tor: einzelne Medien in ihren eigenen Speicher (medien_ablage.php,
+ * Bilder und Videos) oder an ihre Webhooks (medien_webhook.php, nur Bilder, mit Bestätigung je Auftrag). Die Belege nennen nur Kanal_Nummer,
+ * Konto, Zeit und Stufe – nie eine Adresse; beim Ausführen wird alles frisch geprüft (mtg_current) und nur über den eigenen Dienst geholt.
  * Test-Haken: $GLOBALS['__mtg_socket'] (wie die Haken der anderen Quellen; aus einer Anfrage nicht setzbar).
  */
 require_once __DIR__ . '/medien.php';
@@ -23,7 +26,11 @@ const MTG_SOCKET = '/run/ghostnode-tgmedien/api.sock';
 const MTG_WARTEN = 15;                      // Sekunden je Anfrage an den Dienst (Listen, Angaben, Vorschaubilder)
 const MTG_STROM_WARTEN = 20;                // Dateien: so lange ohne neue Daten (der Dienst bricht nach 12 s ab)
 /** so viele Abrufe gleichzeitig je Webseite (jeder hält einen PHP-Prozess, Pool 24): kurz = Listen/Vorschauen, lang = Dateien */
-const MTG_PLAETZE = ['kurz' => 6, 'lang' => 3];
+const MTG_PLAETZE = ['kurz' => 6, 'lang' => 3, 'holen' => 2];   // „holen“ = Speichern/Senden, nimmt der Anzeige keinen Platz
+const MTG_HOLEN_WARTEN = 20;                // so lange auf einen solchen Platz warten, dann später
+const MTG_HOLEN_ZEIT = 480;                 // höchstens so lange je Datei
+const MTG_KANAL_WEG = 'Der Kanal ist nicht mehr ausgewählt oder inzwischen anders eingestuft.';
+const MTG_WEG = 'Der Beitrag ist nicht (mehr) verfügbar.';
 const MTG_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'];
 
 // ---------------------------------------------------------------- Tor
@@ -206,6 +213,9 @@ function mtg_search_api(?array $u, array $G, array $in): ?array {
     $j = mtg_json('/v1/kanaele/' . $k['id'] . '/beitraege?umfang=' . $scope . '&anzahl=40' . (preg_match('/^[1-9][0-9]{0,9}$/D', $cursor) ? '&vor=' . $cursor : ''));
     $words = array_slice(preg_split('/\s+/u', mbx_lower(mb_substr(trim((string)($in['q'] ?? '')), 0, 200))) ?: [], 0, 8);
     $own = ($G['mode'] ?? '') === 'nsfw' ? nsfw_user_blacklist_active() : [];
+    require_once __DIR__ . '/medien_ablage.php';
+    $weiter = ma_allowed($u);   // Belege zum Speichern/Senden: nur die Besitzerin
+    $saved = $weiter ? ma_saved_map((int)$u['id']) : [];
     foreach ((array)($j['beitraege'] ?? []) as $b) {
         if (!is_array($b)) continue;
         $text = (string)($b['text'] ?? ''); $name = (string)($b['name'] ?? '');
@@ -215,12 +225,121 @@ function mtg_search_api(?array $u, array $G, array $in): ?array {
             $neg = strlen($w) > 1 && $w[0] === '-';
             if ($w !== '' && str_contains($hay, $neg ? substr($w, 1) : $w) === $neg) continue 2;
         }
-        if ($p = mtg_gallery_post($b, $k['id'], $k['titel'], $k['stufe'])) $out['posts'][] = $p;
+        if ($p = mtg_gallery_post($b, $k['id'], $k['titel'], $k['stufe'])) $out['posts'][] = $weiter ? mtg_receipts($p, $b, $k, $u, (string)($G['mode'] ?? ''), $saved) : $p;
     }
     $next = (int)($j['weiter'] ?? 0);
     $out['more'] = $next > 0;
     $out['cursor'] = $next > 0 ? (string)$next : '';
     return $out;
+}
+
+// ---------------------------------------------------------------- Weitergabe (nur das Konto der Besitzerin)
+
+/** Fehler beim Speichern/Senden: $spaeter = liegt gerade nicht am Beitrag, $zaehlt = trotzdem als Versuch zählen */
+final class MtgSkip extends RuntimeException {
+    public function __construct(string $msg, public bool $spaeter = false, public bool $zaehlt = false) { parent::__construct($msg); }
+}
+
+/** „Kanal_Nummer“ → [Kanal, Nummer] oder null */
+function mtg_ref(string $ref): ?array {
+    return preg_match('/^([cg][0-9]{1,19})_([1-9][0-9]{0,9})$/D', $ref, $m) ? [$m[1], (int)$m[2]] : null;
+}
+
+/** Belege an einen gerade selbst gefilterten Beitrag hängen: „dl“ (Speichern) und bei Bildern „wh“ (Webhook) */
+function mtg_receipts(array $p, array $b, array $k, array $u, string $mode, array $saved): array {
+    require_once __DIR__ . '/medien_webhook.php';
+    $uid = (int)$u['id']; $ref = (string)$p['id']; $mime = (string)$b['mime']; $adult = $k['stufe'] === '18';
+    $size = (int)($b['size'] ?? 0);
+    if ($size <= MA_MAX_BYTES && ($f = ma_issue_tg($ref, $mime, $adult, $mode, $uid))) $p['dl'] = ['f' => [$f], 's' => isset($saved[MTG_ID . ':' . $ref])];
+    if (str_starts_with($mime, 'image/') && $size <= MWH_SOURCE_MAX && mwh_may($u) && mwh_kanal_ok($b, $k['titel'])) $p += mwh_issue_tg($ref, !$adult, $uid);
+    return $p;
+}
+
+/** Fassung eines Beitrags (zwischen Bestätigen und Senden unverändert?) */
+function mtg_version(array $info): string {
+    return substr(hash('sha256', (string)json_encode([$info['medium'] ?? '', $info['stand'] ?? 0, $info['size'] ?? 0, $info['mime'] ?? '', $info['w'] ?? 0, $info['h'] ?? 0, $info['zeit'] ?? 0, $info['name'] ?? '', $info['text'] ?? ''], JSON_PARTIAL_OUTPUT_ON_ERROR)), 0, 32);
+}
+
+/**
+ * Alles frisch prüfen, bevor etwas das Haus verlässt: Konto, Recht, Tor, Not-Aus, Kanal samt Stufe (beim Dienst abgefragt, nie aus dem Beleg),
+ * Beitrag, Minderjährigenschutz. $adult = false: nur, solange der Kanal „sfw“ ist. → ['titel', 'info'] · wirft MtgSkip
+ * $frisch: der Dienst sieht den Beitrag neu bei Telegram nach (letzte Prüfung); bei dessen Drosselung höchstens $geduld Sekunden warten.
+ */
+function mtg_current(int $uid, bool $adult, string $ref, bool $frisch = false, int $geduld = 0): array {
+    require_once __DIR__ . '/medien_ablage.php';
+    [$cid, $nr] = mtg_ref($ref) ?? throw new MtgSkip(MTG_WEG);
+    ma_refresh();
+    $u = user_load($uid);
+    if ($u === null || empty($u['active']) || !ma_allowed($u)) throw new MtgSkip('Nur das Konto der Besitzerin.');
+    $G = medien_gate($u);
+    $G['mode'] = $adult && !empty($G['nsfw_ok']) && !empty($G['age']) ? 'nsfw' : 'sfw';
+    $scope = mtg_scope($u, $G);
+    if ($scope === '' || ($adult && $scope !== 'all')) throw new MtgSkip(MA_WAIT_TOR, true);
+    if (!mtg_available()) throw new MtgSkip(mtg_message('netz', 0), true);
+    $umfang = $adult ? 'all' : 'sfw';
+    while (true) {
+        $platz = mtg_ticket('holen', MTG_HOLEN_WARTEN) ?? throw new MtgSkip('Gerade laufen schon andere Abrufe.', true);
+        try {
+            $channel = null;
+            foreach (mtg_channels($umfang) as $x) if ($x['id'] === $cid) $channel = $x;
+            if ($channel === null) throw new MtgSkip(MTG_KANAL_WEG);
+            $info = mtg_json('/v1/kanaele/' . $cid . '/beitrag/' . $nr . '?umfang=' . $umfang . ($frisch ? '&frisch=1' : ''));
+            break;
+        } catch (NsfwError $e) {
+            if ($e->getMessage() === mtg_message('nichts', 0)) throw new MtgSkip(MTG_WEG);
+            if ($geduld < 5 || !str_starts_with($e->getMessage(), 'Zu viele Abrufe')) throw new MtgSkip($e->getMessage(), true);
+        } finally { fclose($platz); }
+        ($GLOBALS['__mtg_sleep'] ?? 'sleep')(5);
+        $geduld -= 5;
+    }
+    // ein älterer Dienst kennt „frisch“ nicht und gäbe Gemerktes zurück: nie so weiter
+    if ($frisch && empty($info['frisch'])) throw new MtgSkip('Der Telegram-Dienst ist veraltet – auf dem Server: ghostnode update', true);
+    if (!in_array($info['mime'] ?? '', MTG_MIME, true)) throw new MtgSkip(MTG_WEG);
+    if (mtg_post_blocked($info, $channel['titel']) || mtg_blocked((string)($info['titel'] ?? ''))) throw new MtgSkip('Gesperrt (Filter).');
+    return ['titel' => $channel['titel'], 'info' => $info];
+}
+
+/**
+ * Datei über den eigenen Dienst in die offene Datei $fh holen – ganz oder gar nicht. $info stammt aus mtg_current. $tick(Bytes, Gesamt).
+ * → MIME nach dem Inhalt · wirft MtgSkip
+ */
+function mtg_fetch(bool $adult, string $ref, array $info, $fh, int $max, ?callable $tick = null): string {
+    [$cid, $nr] = mtg_ref($ref) ?? throw new MtgSkip(MTG_WEG);
+    $size = (int)($info['size'] ?? 0);
+    $big = 'Datei größer als ' . ($max >> 20) . ' MB.';
+    if ($size > $max) throw new MtgSkip($big);
+    if ($size < 1) throw new MtgSkip(MTG_WEG);
+    $platz = mtg_ticket('holen', MTG_HOLEN_WARTEN) ?? throw new MtgSkip('Gerade laufen schon andere Abrufe.', true);
+    $sock = null;
+    try {
+        $r = mtg_open('GET', '/v1/kanaele/' . $cid . '/datei/' . $nr . '?umfang=' . ($adult ? 'all' : 'sfw') . '&holen=1', '', MTG_STROM_WARTEN);
+        if ($r === null) throw new MtgSkip(mtg_message('netz', 0), true);
+        [$status, $head, $sock] = $r;
+        if ($status === 404) throw new MtgSkip(MTG_WEG);
+        if ($status !== 200) throw new MtgSkip(mtg_message($status === 429 ? 'zuviel' : 'netz', 60), true);
+        $declared = (string)($head['content-type'] ?? '');
+        if (!in_array($declared, MTG_MIME, true)) throw new MtgSkip('Keine Bild-, GIF- oder Videodatei.');
+        $len = (int)($head['content-length'] ?? 0);
+        if ($len > $max) throw new MtgSkip($big);
+        $n = 0; $end = microtime(true) + MTG_HOLEN_ZEIT;
+        while ($n < $len && microtime(true) < $end) {
+            $d = fread($sock, (int)min(262144, $len - $n));
+            if ($d === false || $d === '') break;
+            if (fwrite($fh, $d) !== strlen($d)) throw new MtgSkip('Auf dem Server ist gerade zu wenig Platz.', true);
+            $n += strlen($d);
+            if ($tick) $tick($n, $len);
+        }
+        if ($len < 1 || $n !== $len || $len !== $size) throw new MtgSkip('Datei unvollständig geladen.', true, true);
+    } finally {
+        if (is_resource($sock)) fclose($sock);
+        fclose($platz);
+    }
+    fflush($fh);
+    rewind($fh);
+    $mime = class_exists('finfo') ? (string)(new finfo(FILEINFO_MIME_TYPE))->buffer((string)fread($fh, 65536)) : '';
+    rewind($fh);
+    if (!isset(MA_MIME[$mime]) || str_starts_with($mime, 'image/') !== str_starts_with($declared, 'image/')) throw new MtgSkip('Keine Bild-, GIF- oder Videodatei.');
+    return $mime;
 }
 
 // ---------------------------------------------------------------- Ausliefern (medien.php?tg=…)

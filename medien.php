@@ -135,7 +135,7 @@ if ($method === 'POST') {
         if ($G['mode'] === 'nsfw') {
             require_once __DIR__ . '/inc/modules/medien_nsfw.php';
             $r = medien_nsfw_api($G, $act, $in);
-            // Kanal-Medien werden nie weitergegeben: weder „In meinen Speicher“ noch Webhooks
+            // „priv“ (Kanal- und eigene Medien): keine allgemeinen Belege – was weitergegeben werden darf, setzt die Quelle selbst
             if (isset($r['posts'][0]['priv'])) $send(200, $r);
             if ($own && in_array($act, ['search', 'favs'], true) && isset($r['posts'])) $r['posts'] = ma_annotate($r['posts'], 'nsfw', $uid, $act === 'search');
             elseif (isset($r['posts'])) $r['posts'] = ma_strip($r['posts']);
