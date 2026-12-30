@@ -166,6 +166,7 @@ $extra
     <FilesMatch "^sozapi\.php$">
         SetHandler "proxy:unix:/run/php/ghostnode-sozapi.sock|fcgi://sozapi"
     </FilesMatch>
+$(web_php_fehlt_lines)
     LimitRequestBody 73400320
     ErrorLog \${APACHE_LOG_DIR}/ghostnode-error.log
     CustomLog \${APACHE_LOG_DIR}/ghostnode-access.log combined
@@ -223,6 +224,26 @@ web_sozapi_migrate() {   # eigener Pool + Apache-Zeile für sozapi.php bei „up
     cat "$site.tmp" > "$site"; rm -f "$site.tmp"
     if grep -q 'ghostnode-sozapi\.sock' "$site" && apachectl configtest >/dev/null 2>&1; then rm -f "$snap"; svc reload apache2 >/dev/null 2>&1 || true; ok "Apache: Server-Schnittstelle über den eigenen Pool"
     else cat "$snap" > "$site"; rm -f "$snap"; warn "Apache: eigener Pool für die Server-Schnittstelle nicht eingetragen (alter Stand bleibt)."; return 1; fi
+}
+web_php_fehlt_lines() {   # fehlende .php-Dateien nicht an PHP-FPM geben („File not found.“): 404 über ErrorDocument wie jede fehlende Adresse
+    # <If> wirkt nach <FilesMatch>; es greift nur, wenn es die Datei nicht gibt – vorhandene (auch mit PATH_INFO) laufen unverändert über PHP.
+    # Gelesen: Apache-Doku „<If>“ und „Expressions“ (-f, REQUEST_FILENAME).
+    cat <<'EOF'
+    <If "%{REQUEST_FILENAME} =~ /\.php$/ && ! -f %{REQUEST_FILENAME}">
+        SetHandler default-handler
+    </If>
+EOF
+}
+web_php_fehlt_migrate() {   # vorhandene Apache-Datei bei „update“ nachziehen: idempotent, configtest + Rückbau
+    local site=${SOZAPI_SITE:-/etc/apache2/sites-available/ghostnode.conf} snap
+    [ -f "$site" ] && grep -q 'ghostnode\.sock' "$site" || return 0   # keine von uns eingerichtete Webseite
+    ! grep -qF -- '! -f %{REQUEST_FILENAME}' "$site" || return 0
+    snap=$(mktemp) && cp -a "$site" "$snap" || return 1
+    GN_NEU=$(web_php_fehlt_lines) awk '/^<\/VirtualHost>/ && !fertig { print ENVIRON["GN_NEU"]; fertig = 1 } { print }' "$snap" > "$site.tmp" && cat "$site.tmp" > "$site"
+    rm -f "$site.tmp"
+    if grep -qF -- '! -f %{REQUEST_FILENAME}' "$site" && apachectl configtest >/dev/null 2>&1; then
+        rm -f "$snap"; svc reload apache2 >/dev/null 2>&1 || true; ok "Apache: fehlende PHP-Dateien zeigen die normale Fehlerseite"
+    else cat "$snap" > "$site"; rm -f "$snap"; warn "Apache: Regel für fehlende PHP-Dateien nicht eingetragen (alter Stand bleibt)."; return 1; fi
 }
 setup_beweis_key() {   # Schlüsselpaar zum Versiegeln: öffentlich für die Webseite, privat nur root (tools/beweis-oeffnen.php); der private wird nie ersetzt
     local priv=$CONF_DIR/beweis.key pub=$CONF_DIR/beweis.pub
@@ -384,20 +405,54 @@ nginx_front_migrate() {   # vorhandene, von uns erzeugte Blöcke: Nachweis in je
     fi
     rm -rf "$snap"
 }
+# Standard-Blöcke: was zu keinem Namen passt (IP-Adresse, fremder Host), darf nie der erste Server-Block beantworten – sonst verriete die
+# Antwort (Weiterleitung, Zertifikat) eine Domain, die nur dort steht. Eigene Blöcke nur, solange kein anderer default_server da ist
+# (z. B. Pterodactyl-Panel); schlägt „nginx -t“ fehl, werden sie wieder entfernt.
+#   443: Handshake ablehnen; altes nginx (< 1.19.4) kennt das nicht → eigenes, namenloses Zertifikat und 444.
+#   80:  444 (ACME bleibt bedient) – nur mit Hauptzertifikat: ohne HTTPS ist die Webseite auch über die IP-Adresse erreichbar.
+nginx_default_da() {   # nginx_default_da PORT → 0 = für *:PORT gibt es schon einen default_server (Blöcke einzelner IPs zählen nicht)
+    local ng=${MS_NGINX_DIR:-/etc/nginx}
+    { grep -Rhs '^[[:space:]]*listen' "$ng/sites-enabled/" "$ng/conf.d/" || true; } \
+        | grep -qE "^[[:space:]]*listen[[:space:]]+(0\.0\.0\.0:|\*:|\[::\]:)?$1[[:space:]][^;]*default_server"
+}
+nginx_default_block() {   # nginx_default_block NAME (Inhalt auf stdin) → 0 = geschrieben und gültig
+    local ng=${MS_NGINX_DIR:-/etc/nginx} f
+    f="$ng/sites-available/$1.conf"
+    cat > "$f" && ln -sf "$f" "$ng/sites-enabled/$1.conf" || return 1
+    nginx -t >/dev/null 2>&1 || { rm -f "$ng/sites-enabled/$1.conf" "$f"; return 1; }
+}
+nginx_standard_bloecke() {
+    local ng=${MS_NGINX_DIR:-/etc/nginx} v6='' main=${GN_MAIN_CERT:-/etc/letsencrypt/live/ghostnode} dir=${CONF_DIR:-/etc/ghostnode} kopf='# erzeugt von ghostnode-root.sh – unbekannte Namen'
+    [ -s /proc/net/if_inet6 ] && v6=1
+    install -d -m 0755 "$ng/sites-available" "$ng/sites-enabled" 2>/dev/null || true
+    if [ ! -f "$ng/sites-available/00-ghostnode-default-tls.conf" ] && ! nginx_default_da 443; then
+        { echo "$kopf auf HTTPS ablehnen"; echo "server {"; echo "    listen 443 ssl default_server;"
+          [ -n "$v6" ] && echo "    listen [::]:443 ssl default_server;"; echo "    server_name _;"; echo "    ssl_reject_handshake on;"; echo "}"; } \
+            | nginx_default_block 00-ghostnode-default-tls || {
+            if { [ -s "$dir/nginx-leer.pem" ] && [ -s "$dir/nginx-leer.key" ]; } || { install -d -m 0750 "$dir" && ( umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+                    -subj /CN=invalid -keyout "$dir/nginx-leer.key" -out "$dir/nginx-leer.pem" >/dev/null 2>&1 ); }; then
+                { echo "$kopf auf HTTPS abweisen"; echo "server {"; echo "    listen 443 ssl default_server;"
+                  [ -n "$v6" ] && echo "    listen [::]:443 ssl default_server;"; echo "    server_name _;"
+                  echo "    ssl_certificate $dir/nginx-leer.pem;"; echo "    ssl_certificate_key $dir/nginx-leer.key;"; echo "    return 444;"; echo "}"; } \
+                    | nginx_default_block 00-ghostnode-default-tls || true
+            fi; }
+    fi
+    if [ ! -s "$main/fullchain.pem" ] || [ ! -s "$main/privkey.pem" ]; then
+        rm -f "$ng/sites-enabled/00-ghostnode-default-http.conf" "$ng/sites-available/00-ghostnode-default-http.conf"
+    elif [ ! -f "$ng/sites-available/00-ghostnode-default-http.conf" ] && ! nginx_default_da 80; then
+        { echo "$kopf auf HTTP abweisen"; echo "server {"; echo "    listen 80 default_server;"
+          [ -n "$v6" ] && echo "    listen [::]:80 default_server;"; echo "    server_name _;"
+          echo "    location /.well-known/acme-challenge/ { root ${MS_ACME:-/var/www/letsencrypt}; }"; echo "    location / { return 444; }"; echo "}"; } \
+            | nginx_default_block 00-ghostnode-default-http || true
+    fi
+}
+
 # nginx als Reverse Proxy vorne: ein Server-Block je Name, Ziel = interner Port (Apache, Bot, HypeRate, Panel-Zuweisung)
 nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static|upload – schreibt HTTP + (mit Zertifikat) HTTPS selbst (static: PORT = Ordner)
     local name=$1 hosts=$2 port=$3 kind=$4 f=/etc/nginx/sites-available/$1.conf up
     up=$port; [[ "$up" == *:* ]] || up="127.0.0.1:$up"
     command -v nginx >/dev/null || { apt-get install -y -qq nginx >/dev/null; rm -f /etc/nginx/sites-enabled/default; }
-    # HTTPS-Standard: unbekannte Namen ablehnen – sonst beantwortet der erste Block mit Zertifikat alles (z. B. die turn/voice-
-    # Umleitung → Weiterleitungs-Schleife). Nur, wenn noch kein anderer default_server auf 443 existiert (z. B. Pterodactyl-Panel).
-    local dflt=/etc/nginx/sites-available/00-ghostnode-default-tls.conf
-    if [ ! -f "$dflt" ] && ! grep -rqs 'listen[^;]*443[^;]*default_server' /etc/nginx/sites-enabled/ /etc/nginx/conf.d/; then
-        { echo "# erzeugt von ghostnode-root.sh – unbekannte Namen auf HTTPS ablehnen"; echo "server {"; echo "    listen 443 ssl default_server;"
-          [ -s /proc/net/if_inet6 ] && echo "    listen [::]:443 ssl default_server;"; echo "    server_name _;"; echo "    ssl_reject_handshake on;"; echo "}"; } > "$dflt"
-        ln -sf "$dflt" /etc/nginx/sites-enabled/00-ghostnode-default-tls.conf
-        nginx -t >/dev/null 2>&1 || rm -f /etc/nginx/sites-enabled/00-ghostnode-default-tls.conf "$dflt"   # zu altes nginx → weglassen
-    fi
+    nginx_standard_bloecke
     # merken, damit „certs“ alle Blöcke mit HTTPS neu schreiben kann
     install -d -m 0750 "$CONF_DIR"; touch "$CONF_DIR/nginx-sites"
     grep -v "^$name|" "$CONF_DIR/nginx-sites" > "$CONF_DIR/nginx-sites.tmp" || true

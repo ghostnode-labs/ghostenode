@@ -90,6 +90,7 @@ function dom_hit(string $from): void {
 function dom_guard(): void {
     if (PHP_SAPI === 'cli' || empty($_SERVER['HTTP_HOST'])) return;
     if (($_SERVER['GN_LINKS_SHORT'] ?? '') === '1') return;   // 🔗 Kurz-Domain von GhostLinks (setzt nur nginx)
+    if (($_SERVER['GN_LOONA_DOMAIN'] ?? '') !== '') return;   // persönliche Seite unter eigener Domain (setzt nur nginx)
     try {
         $c = dom_cfg();
         if ($c['main'] === '' || !$c['domains']) return;

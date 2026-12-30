@@ -15,8 +15,10 @@ MS_LE_LIVE=${MS_LE_LIVE:-/etc/letsencrypt/live}
 MS_SOCK=${MS_SOCK:-/run/php/ghostnode.sock}        # PHP-Pool der Webseite (gn-web)
 MS_ACME=${MS_ACME:-/var/www/letsencrypt}
 MS_MARK="# erzeugt von ghostnode-root.sh – ✉️ GhostMail-Startseite"
-ms_name() { printf 'ghostnode-mailseite-%s' "$1"; }
-ms_cert_name() { printf 'gn-mailseite-%s' "$1"; }   # eigener Zertifikatsname: nie das Zertifikat eines anderen Dienstes anfassen
+# Modul 91 (persönliche Seite unter eigener Domain) nutzt diese Funktionen mit: es setzt MS_ART, MS_STATE, MS_MARK und die Texte als
+# lokale Variablen (MS_WAS, MS_WIEDER, MS_CONF_FN, MS_OKTEXT, MS_NACH) – ohne sie gilt die Mail-Startseite.
+ms_name() { printf 'ghostnode-%s-%s' "${MS_ART:-mailseite}" "$1"; }
+ms_cert_name() { printf 'gn-%s-%s' "${MS_ART:-mailseite}" "$1"; }   # eigener Zertifikatsname: nie das Zertifikat eines anderen Dienstes anfassen
 ms_valid() {   # Name, der in nginx-Block, certbot-Aufruf und Dateinamen landen darf
     [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{2,59})$ ]] && [ "${#1}" -le 200 ] && [[ "$1" != www.* ]]
 }
@@ -53,7 +55,7 @@ ms_cert() {   # eigenes Zertifikat (Webroot); ohne DNS nur eine Meldung → 0 da
     command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
     if dns_ok "www.$host"; then args+=(-d "www.$host"); fi
     out=$(certbot certonly --webroot -w "$MS_ACME" --non-interactive --agree-tos -m "$LE_EMAIL" --keep-until-expiring --expand --cert-name "$(ms_cert_name "$host")" "${args[@]}" 2>&1) \
-        || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $host nicht erhalten – Port 80 offen, A/AAAA-Eintrag richtig? Später: ghostnode mailcow domain seite $host an"; return 1; }
+        || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $host nicht erhalten – Port 80 offen, A/AAAA-Eintrag richtig? Später: ${MS_WIEDER:-ghostnode mailcow domain seite} $host an"; return 1; }
     ok "Zertifikat für $host (Verlängerung automatisch)"
 }
 ms_nginx_conf() {   # ms_nginx_conf DOMAIN TLS(0|1) WWW-DNS(0|1) WWW-IM-ZERTIFIKAT(0|1) → vhost; ohne Zertifikat nur ACME + 503
@@ -131,27 +133,32 @@ ms_nginx_conf() {   # ms_nginx_conf DOMAIN TLS(0|1) WWW-DNS(0|1) WWW-IM-ZERTIFIK
 ms_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen → 0 ok, 1 Fehler
     local host=$1 f l bak='' tls=0 wd=0 wc=0 was=0 why
     f="$MS_NGINX_DIR/sites-available/$(ms_name "$host").conf"; l="$MS_NGINX_DIR/sites-enabled/$(ms_name "$host").conf"
-    command -v nginx >/dev/null || { warn "Mail-Startseite: nginx fehlt – zuerst: ghostnode install"; return 1; }
+    command -v nginx >/dev/null || { warn "${MS_WAS:-Mail-Startseite}: nginx fehlt – zuerst: ghostnode install"; return 1; }
     if ms_has_cert "$host"; then tls=1; ms_cert_www "$host" && wc=1; fi
     dns_ok "www.$host" && wd=1
     install -d -m 0755 "$MS_NGINX_DIR/sites-available" "$MS_NGINX_DIR/sites-enabled" "$MS_ACME" 2>/dev/null || true
     [ -f "$f" ] && { bak="$f.bak"; cp -p "$f" "$bak"; }
     [ -e "$l" ] && was=1
-    ms_nginx_conf "$host" "$tls" "$wd" "$wc" > "$f"; ln -sf "$f" "$l"
+    "${MS_CONF_FN:-ms_nginx_conf}" "$host" "$tls" "$wd" "$wc" > "$f"; ln -sf "$f" "$l"
     if ! nginx -t >/dev/null 2>&1; then
         why=$(nginx -t 2>&1 | tail -2 || true)
         if [ -n "$bak" ]; then mv "$bak" "$f"; [ "$was" = 1 ] || rm -f "$l"; else rm -f "$l" "$f"; fi
-        warn "Mail-Startseite: nginx-Konfiguration für $host fehlerhaft – zurückgenommen (nginx läuft unverändert weiter): $why"; return 1
+        warn "${MS_WAS:-Mail-Startseite}: nginx-Konfiguration für $host fehlerhaft – zurückgenommen (nginx läuft unverändert weiter): $why"; return 1
+    fi
+    if ! svc reload nginx 2>/dev/null && ! svc restart nginx 2>/dev/null; then
+        # nichts Halbes liegen lassen: alter Block zurück bzw. neuen wieder weg
+        if [ -n "$bak" ]; then mv "$bak" "$f"; [ "$was" = 1 ] || rm -f "$l"; else rm -f "$l" "$f"; fi
+        svc restart nginx 2>/dev/null || true   # der gescheiterte Neustart kann nginx beendet haben: mit dem alten Stand wieder an
+        warn "${MS_WAS:-Mail-Startseite}: nginx ließ sich nicht neu laden – Änderung für $host zurückgenommen."; return 1
     fi
     rm -f "$bak"
-    svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null || { warn "Mail-Startseite: nginx ließ sich nicht neu laden."; return 1; }
-    if [ "$tls" = 1 ]; then ok "nginx: https://$host/ → nur die Startseite (sonst 404)"; else warn "nginx: $host noch ohne Zertifikat – nur 503"; fi
+    if [ "$tls" = 1 ]; then ok "nginx: https://$host/ → ${MS_OKTEXT:-nur die Startseite (sonst 404)}"; else warn "nginx: $host noch ohne Zertifikat – nur 503"; fi
 }
 ms_apply() {   # gemeinsamer Teil von „an“ und „update“: Kollision, Zertifikat, nginx – wiederholbar
     local host=$1 other
-    if other=$(ms_collision "$host"); then warn "Mail-Startseite: $host wird schon von $other bedient (nicht von dieser Funktion) – nichts geändert. Diesen Block zuerst selbst entfernen oder umbenennen."; return 1; fi
+    if other=$(ms_collision "$host"); then warn "${MS_WAS:-Mail-Startseite}: $host wird schon von $other bedient (nicht von dieser Funktion) – nichts geändert. Diesen Block zuerst selbst entfernen oder umbenennen."; return 1; fi
     if dns_ok "$host"; then ms_cert "$host" || true
-    elif ! ms_has_cert "$host"; then warn "Mail-Startseite: $host zeigt (noch) nicht auf diesen Server – $(ms_dns_hint "$host"). Danach: ghostnode mailcow domain seite $host an"; fi
+    elif ! ms_has_cert "$host"; then warn "${MS_WAS:-Mail-Startseite}: $host zeigt (noch) nicht auf diesen Server – $(ms_dns_hint "$host"). Danach: ${MS_WIEDER:-ghostnode mailcow domain seite} $host an"; fi
     ms_nginx "$host"
 }
 ms_in_mailcow() {   # ms_in_mailcow DOMAIN → 0 da, 1 nicht in Mailcow, 2 Mailcow nicht abfragbar
@@ -183,12 +190,12 @@ ms_on() {
 ms_off() {
     local host=$1 f l pem used
     f="$MS_NGINX_DIR/sites-available/$(ms_name "$host").conf"; l="$MS_NGINX_DIR/sites-enabled/$(ms_name "$host").conf"
-    if ! ms_has "$host" && ! ms_ours "$f"; then ok "Für $host ist keine Mail-Startseite eingeschaltet – nichts geändert."; return 0; fi
-    step "✉️ Mail-Startseite aus – $host"
+    if ! ms_has "$host" && ! ms_ours "$f"; then ok "Für $host ist keine ${MS_WAS:-Mail-Startseite} eingeschaltet – nichts geändert."; return 0; fi
+    step "${MS_ZEICHEN:-✉️} ${MS_WAS:-Mail-Startseite} aus – $host"
     if ms_ours "$f"; then
         rm -f "$l" "$f"
         if nginx -t >/dev/null 2>&1; then svc reload nginx 2>/dev/null || true
-        else warn "nginx meldet einen Fehler in einer anderen Einstellung – nicht neu geladen, die Startseite läuft bis dahin weiter. Prüfen: nginx -t"; fi
+        else warn "nginx meldet einen Fehler in einer anderen Einstellung – nicht neu geladen, die Seite läuft bis dahin weiter. Prüfen: nginx -t"; fi
     elif [ -e "$f" ]; then warn "$f stammt nicht von dieser Funktion – bleibt."; fi
     pem="$MS_LE_LIVE/$(ms_cert_name "$host")/fullchain.pem"
     if [ -e "$pem" ]; then
@@ -197,7 +204,7 @@ ms_off() {
         else warn "Zertifikat $(ms_cert_name "$host") bleibt – bei Bedarf: certbot delete --cert-name $(ms_cert_name "$host")"; fi
     fi
     ms_state del "$host" || return 1
-    ok "Mail-Startseite für $host aus – Mail (MX, Postfächer) ist davon nicht betroffen."
+    ok "${MS_WAS:-Mail-Startseite} für $host aus – ${MS_NACH:-Mail (MX, Postfächer) ist davon nicht betroffen.}"
 }
 ms_code() { curl -s -o /dev/null -m 8 -w '%{http_code}' --resolve "$1:443:127.0.0.1" "https://$1/$2" 2>/dev/null || true; }
 ms_status() {

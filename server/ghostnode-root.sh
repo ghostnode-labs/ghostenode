@@ -342,6 +342,9 @@ ${b}Einstellungen${z}
   mailcow domain [list|add DOMAIN|seite DOMAIN an|aus|status|fueralle DOMAIN an|aus]
                     seite = ✉️ Startseite https://DOMAIN/ für eine zweite Mail-Domain (Webmail, Konto/Postfach anlegen; eigenes Zertifikat,
                     sonst 404; MX/SPF/DKIM und Mailcow bleiben unberührt) · fueralle = jedes Konto hat dort zusätzlich name@DOMAIN
+  loona domain <domain> an|aus|status
+                    persönliche Seite zusätzlich unter einer eigenen Domain (nur Lesen, eigenes Zertifikat, sonst 404, kein Zugriffsprotokoll);
+                    die Domain muss eine eigene sein (nicht Webseite, Unterdomain oder Mailserver); „ghostnode update“ pflegt sie weiter
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
   socialapi [status|install|update|restart|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  🌐 GhostSocial API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X, RedGIFs
@@ -480,12 +483,16 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push sky code links tempo tts search check bann konto-dienste bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box medien-telegram video-dl admindl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push sky code links tempo tts search check bann konto-dienste bericht loona crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box medien-telegram video-dl admindl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "${COMP_WORDS[2]:-}" = domain ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "list add seite fueralle" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "${COMP_WORDS[2]:-}" = domain ] && { [ "${COMP_WORDS[3]:-}" = seite ] || [ "${COMP_WORDS[3]:-}" = fueralle ]; } && [ "$COMP_CWORD" -eq 5 ]; then
+        COMPREPLY=($(compgen -W "an aus status" -- "$cur"))
+    elif [ "$prev" = loona ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "domain" -- "$cur"))
+    elif [ "$prev" = loona ] && [ "${COMP_WORDS[2]:-}" = domain ] && [ "$COMP_CWORD" -eq 4 ]; then
         COMPREPLY=($(compgen -W "an aus status" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
@@ -784,6 +791,7 @@ for a in "$@"; do
            [ "$CMD" = mastodon ] && continue   # Unterbefehl, @name, E-Mail, --daten-loeschen, --host=
            [ "$CMD" = postfach ] && continue   # status|test ID|an|aus
            [ "$CMD" = mailcow ] && continue    # status|install|update|sync|import|umschalten|domain list|add D|zurueck|logs|remove
+           [ "$CMD" = loona ] && continue      # domain <name> an|aus|status (Block „gn-loona“)
            case "$CMD" in sylvan|sylvanclub|woltlab|forum|zugang|zugaenge|notzugang) continue ;; esac   # status|install|import|zugang|remove, --domain=, --dateien=, --datenbank=
            case "$CMD" in dns|nameserver) continue ;; esac
            case "$CMD" in docs|dokumente|cryptpad) continue ;; esac
@@ -972,6 +980,7 @@ gn_modul_ok 87-admindl.sh && . "$GN_MOD_DIR/87-admindl.sh"   # gn-admindl (⬇ g
 gn_modul_ok 87-tts.sh && . "$GN_MOD_DIR/87-tts.sh"   # gn-tts (🔊 GhostTTS: piper-tts nur 127.0.0.1, für den Vorlese-Übersetzer des Bots)
 gn_modul_ok 89-mailseite.sh && . "$GN_MOD_DIR/89-mailseite.sh"   # gn-mailseite (✉️ Startseite einer zweiten Mail-Domain: ghostnode mailcow domain seite)
 gn_modul_ok 90-sky.sh && . "$GN_MOD_DIR/90-sky.sh"   # gn-sky (🌤 GhostSky: eigener Bluesky-Server unter sky.<domain>)
+gn_modul_ok 91-loona.sh && . "$GN_MOD_DIR/91-loona.sh"   # gn-loona (persönliche Seite unter eigener Domain: ghostnode loona domain)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -1015,6 +1024,7 @@ case "$CMD" in
         want web && [ "$RUN_MODE" = systemd ] && { gch_auto || true; }   # 💬 Browser-Chat (dm.<domain>): nur, wenn der DNS passt; sonst ein Hinweis – bricht nie ab
         want web && [ "$RUN_MODE" = systemd ] && { lnk_auto || true; }   # 🔗 GhostLinks: nur wenn eingerichtet
         want web && [ "$RUN_MODE" = systemd ] && { ms_auto || true; }   # ✉️ Mail-Startseiten nachziehen (nur eingeschaltete)
+        want web && [ "$RUN_MODE" = systemd ] && { lo_auto || true; }   # eigene Domain der persönlichen Seite nachziehen (nur eingeschaltet)
         want fw   && setup_firewall
         weblog_rotation || true   # nginx-Protokolle mit IP-Adressen: 14 Tage (Block „gn-weblogs“)
         { want web && want postfach; } && { setup_postbox || warn "Postfach nicht eingerichtet – erneut: $0 postfach an"; }   # 9.6: internes Postfach (Postfix, nur lokal)
@@ -1080,6 +1090,7 @@ case "$CMD" in
         want web && [ "$RUN_MODE" = systemd ] && { gch_auto || true; }   # 💬 Browser-Chat: nginx-Block und Dateiliste nachziehen (ohne DNS nur ein Hinweis) – bricht nie ab
         want web && [ "$RUN_MODE" = systemd ] && { lnk_auto || true; }   # 🔗 GhostLinks: Kurz-Domain nachziehen (nur wenn eingerichtet) – bricht nie ab
         want web && [ "$RUN_MODE" = systemd ] && { ms_auto || true; }   # ✉️ Mail-Startseiten nachziehen (nur eingeschaltete)
+        want web && [ "$RUN_MODE" = systemd ] && { lo_auto || true; }   # eigene Domain der persönlichen Seite nachziehen (nur eingeschaltet)
         want cron && setup_cron   # Wächter/Backup/Auto-Update mit dem neuesten Stand
         [ -f "$SP_CONF" ] && { ( sp_refresh ) || warn "Zusatzspeicher: Dienst-Dateien nicht aktualisiert – Details: $0 speicher status"; }   # 🗄 nur wenn eingerichtet
         want fw   && setup_firewall   # nur hinzufügen, nie zurücksetzen; fail2ban mit passender Protokollquelle
@@ -1238,6 +1249,7 @@ case "$CMD" in
     versionen|versions) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_versionen ;;   # Block „gn-versionen“
     postfach|mailbox) cmd_postfach ;;
     mailcow) cmd_mailcow ;;
+    loona) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite ist auf diesem Server abgewählt (--skip=web / Rolle)."; cmd_loona ;;   # Block „gn-loona“
     sylvan|sylvanclub|woltlab|forum) cmd_sylvan ;;
     zugang|zugaenge|notzugang) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_zugang ;;   # Notzugang (Block „gn-zugang“): nur SSH-Schlüssel-Sitzung   # Sylvan Club: WoltLab-Forum auf der alten Projekt-Domain (Block „gn-sylvan“)
     mail|mailserver) cmd_mail ;;

@@ -1,8 +1,6 @@
 <?php if (!defined('LOONA_URL')) { http_response_code(404); exit; } ?>
 <?php
-$heute = date('Y-m-d');
-$monate = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-$tag = static function (string $d) use ($monate): string { [$j, $m, $t] = array_map('intval', explode('-', $d)); return $t . '. ' . $monate[$m] . ' ' . $j; };
+$heute = loona_jetzt()->format('Y-m-d');
 $formular = static function (array $t, string $knopf): void { ?>
     <form method="post" action="<?php echo e(loona_href('conventions')); ?>" class="lo-formular">
         <?php echo csrf_field(); ?><input type="hidden" name="aktion" value="termin"><input type="hidden" name="id" value="<?php echo e($t['id'] ?? ''); ?>">
@@ -21,6 +19,10 @@ $alle = loona_termine();
 $zeigen = array_values(array_filter($alle, static fn($t) => $ich || ($t['von'] ?? '') === '' || (($t['bis'] ?? '') ?: $t['von']) >= $heute));
 ?>
 <p class="lo-einleitung">Hier steht, wo ich hin will oder voraussichtlich bin. Versprochen ist damit nichts: Züge, Geld und das Leben reden mit.</p>
+<div class="lo-text lo-abstand">
+    <p>Am meisten freue ich mich auf die Freunde, die ich sonst nur mit Headset sehe, und auf Leute, die ich noch gar nicht kenne. Zur Eurofurence möchte ich am liebsten jedes Jahr.</p>
+    <p>Wenn du mich irgendwo entdeckst, sprich mich gern an. Vor dem Umarmen bitte kurz fragen, mehr dazu steht bei <?php echo loona_a('grenzen', 'meinen Grenzen'); ?>.</p>
+</div>
 <ul class="lo-marken lo-arten" aria-label="Arten von Veranstaltungen"><?php foreach (LOONA_KATEGORIEN as $n) echo '<li>' . e($n) . '</li>'; ?></ul>
 <?php if (!$zeigen): ?><p class="lo-zettel">Gerade steht nichts an. Neue Termine folgen.</p><?php endif; ?>
 <ol class="lo-zeit">
@@ -30,10 +32,10 @@ $zeigen = array_values(array_filter($alle, static fn($t) => $ich || ($t['von'] ?
     <li class="<?php echo !empty($t['wichtig']) ? 'lo-wichtig' : ''; ?><?php echo $vorbei ? ' lo-vorbei' : ''; ?>">
         <p class="lo-wann"><?php
             if ($von === '') echo 'Datum folgt';
-            else { echo '<time datetime="' . e($von) . '">' . e($tag($von)) . '</time>'; if ($bis !== '' && $bis !== $von) echo ' bis <time datetime="' . e($bis) . '">' . e($tag($bis)) . '</time>'; }
+            else { echo '<time datetime="' . e($von) . '">' . e(loona_datum($von)) . '</time>'; if ($bis !== '' && $bis !== $von) echo ' bis <time datetime="' . e($bis) . '">' . e(loona_datum($bis)) . '</time>'; }
         ?></p>
         <h2><?php echo e($t['titel']); ?></h2>
-        <p class="lo-etiketten"><span><?php echo e(LOONA_KATEGORIEN[$t['kat'] ?? ''] ?? 'Sonstiges Treffen'); ?></span><span class="lo-status"><?php echo e(LOONA_STATUS[$t['status'] ?? ''] ?? 'geplant'); ?></span><?php if ($vorbei): ?><span>vorbei, siehst nur du</span><?php endif; ?></p>
+        <p class="lo-etiketten"><span><?php echo e(LOONA_KATEGORIEN[$t['kat'] ?? ''] ?? 'Sonstiges Treffen'); ?></span><span class="lo-status"><?php echo e(LOONA_STATUS[$t['status'] ?? ''] ?? 'geplant'); ?></span><?php if (($noch = loona_noch($von, $bis)) !== ''): ?><span class="lo-noch"><?php echo e($noch); ?></span><?php endif; ?><?php if ($vorbei): ?><span>vorbei, siehst nur du</span><?php endif; ?></p>
         <?php if (($t['ort'] ?? '') !== ''): ?><p><?php echo e($t['ort']); ?></p><?php endif; ?>
         <?php if (($t['notiz'] ?? '') !== ''): ?><p><?php echo e($t['notiz']); ?></p><?php endif; ?>
         <?php if ($ich): ?>

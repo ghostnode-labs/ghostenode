@@ -139,6 +139,7 @@ upd_run_webseite() {   # Code der Webseite holen (Pin nur nach Passkey-Freigabe)
     if declare -F lnk_apache_migrate >/dev/null; then lnk_apache_migrate || true; fi   # 🔗 GhostLinks-Scanner: Kamera nur für links.php
     setup_beweis_key   # Schlüsselpaar zum Versiegeln (idempotent, der private wird nie ersetzt)
     web_sozapi_migrate || true   # eigener Pool + Apache-Zeile für sozapi.php (nach voice_web_env: der Pool übernimmt dessen Umgebung)
+    web_php_fehlt_migrate || true   # fehlende .php → normale Fehlerseite statt „File not found.“
     [ "${FRONT:-nginx}" = nginx ] && { nginx_front_migrate || warn "nginx: Nachweis „über nginx“ nicht nachgezogen – GhostVPN zählt bis dahin nicht (normale Anmeldung mit 2FA geht weiter)."; }   # 🛡 Geheimnis + alle Wege zur Webseite (idempotent)
     return 0
 }

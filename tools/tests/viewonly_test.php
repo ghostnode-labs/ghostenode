@@ -627,11 +627,13 @@ t($c < 400 && in_array($c2, [302, 403], true), 'Abmelden geht in der Vorschau');
 
 // ---------------------------------------------------------------- 4. übrige Mitglieder-Seiten: jede PHP-Eingangsdatei mit POST-Verarbeitung
 // web = Web-Sitzung, Sperre greift in current_user() · offen = VO_EXEMPT · ohne = keine Web-Sitzung (Token, Signatur, E-Mail-Link)
+// unsichtbar = gibt es für alle außer der Besitzerin nicht (auch in der Vorschau): Antwort wie eine fehlende Adresse, nichts geschrieben
 $klass = [
     'web' => $words('1linkseite 2VRchat Roadmap alter18 antrag api assets auszeit18 auth-telegram avatar avatarbasen botdash budget calendar chat18
         bahn chatadmin-gate gchat-gate collab community contests countdown creator creatorboard d2nexus darkroom-gate dashboard daten18 dev discord event feed
-        feedback furhub g18 g18api gamehub ghostmovie ghostsearch l linkcheck links live loona mailconfig market mcpconn me medien moderation newsletter nexus nexusacct nexuswarn
+        feedback furhub g18 g18api gamehub ghostmovie ghostsearch l linkcheck links live mailconfig market mcpconn me medien moderation newsletter nexus nexusacct nexuswarn
         nsfw oauth page pcbau planer pma poster postfach showcase socialbot spaces strip themes tutorials u uebersetzen uebersetzer upload webauthn widgets'),
+    'unsichtbar' => $words('loona'),
     'offen' => $words('admin preview session sperre konto-zurueck passwort-neu'),
     'ohne' => $words('adminapi ap bann client d2auth d2chat fed freigabe-ablage g18live gchatapi ghostext kofi mailauth nexusalbum nexuschat nexusclubs nexuscomm
         nexuslic nexuspulse nexuswiki p toyrelay twitchext'),
@@ -657,6 +659,8 @@ $html = []; // wie ein Formular im Browser (ohne JSON): Hinweisseite, kein Abstu
 foreach ($klass['web'] as $p) { [$c] = $http("/$p.php", ['zzz' => '1', '_csrf' => ''], 'jB', false); if ($c >= 500 || $c === 0) $html[] = "$p($c)"; }
 t(!$html, 'Formular-POST auf jeder Web-Seite ohne Serverfehler' . ($html ? ' – ' . implode(' ', $html) : ''));
 t(!$passed, 'jede Web-Seite weist den POST ab (vor jedem Seitencode)' . ($passed ? ' – durch: ' . json_encode($passed) : ''));
+$da = array_filter($klass['unsichtbar'], fn($p) => $http("/$p.php", ['aktion' => 'sichtbar', 'wert' => '1'], 'jB', false)[0] !== 404);
+t(!$da, 'unsichtbare Seiten: POST in der Vorschau wie bei einer fehlenden Adresse' . ($da ? ' – ' . implode(' ', $da) : ''));
 $d = $diff($before, $snap());
 t(!$d, 'dabei ändert sich nichts in der Datenbank' . ($d ? ' – ' . implode(', ', $d) : ''));
 

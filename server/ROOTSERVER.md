@@ -1378,6 +1378,22 @@ und die Domain dort eingetragen ist. Keine Eingaben, keine Cookies, kein JavaScr
 Gibt es für die Domain schon einen nginx-Block, der nicht von diesem Befehl stammt (z. B. Zweit-Domain der Webseite), bleibt er unverändert und der
 Befehl meldet die Datei.
 
+**Persönliche Seite unter eigener Domain (`ghostnode loona domain <domain> an|aus|status`, Modul `91-loona.sh`):** `https://<domain>/` und
+`/<unterseite>` zeigen `loona.php` als reine Leseansicht (Gast, keine Sitzung, keine Cookies, kein Zugriffsprotokoll, strenge CSP); alles andere ist
+eine neutrale 404. Solange die Seite nicht „öffentlich“ geschaltet ist, steht dort nur „Hier ist noch nichts.“. `/loona.php` der Webseite zeigt die
+Seite nur der Besitzerin (zum Ansehen und Bearbeiten); alle anderen bekommen dort dieselbe 404 wie bei einer Adresse, die es nicht gibt – ohne
+Weiterleitung oder Hinweis auf die eigene Domain. „Öffentlich“ wirkt also nur unter der eigenen Domain.
+
+1. DNS: `@ A <IP dieses Servers>`, wahlweise `www A …` (leitet um). Die Domain darf weder Webseite, Unterdomain noch Mailserver sein und keinen
+   anderen nginx-Block haben (auch keine Mail-Startseite).
+2. `ghostnode loona domain <domain> an` – eigenes Zertifikat `gn-loona-<domain>`, eigener Block `ghostnode-loona-<domain>.conf`. Die Domain steht nur
+   in `/etc/ghostnode/loona.domains` und `loona.public`.
+3. `… status` prüft, `ghostnode update` zieht nach (auch neue Unterseiten), `… aus` entfernt Block, Zertifikat und Einträge.
+
+Hinweis: Beide Adressen liegen auf demselben Server (gleiche IP). Aufrufe über die IP-Adresse oder fremde Namen beantwortet nginx nicht
+(Standard-Blöcke `00-ghostnode-default-*.conf`: HTTPS lehnt den Handshake ab, HTTP schließt die Verbindung, ACME bleibt bedient; der Port-80-Block
+entsteht nur mit Hauptzertifikat, sonst bliebe die Webseite nicht über die IP erreichbar).
+
 **Zweite Adresse für alle (`ghostnode mailcow domain fueralle <domain> an|aus` bzw. Zentrale → „✉️ GhostMail-Anträge“ → „Zusätzliche Domains für alle
 Konten“):** Jedes Konto mit Postfach bekommt zusätzlich `name@<domain>` als Alias auf dasselbe Postfach (gemeinsames Login, Speicher, Sende-Grenzen; als
 Absender in SOGo und im Postfach der Webseite wählbar). Neue Konten spätestens nach dem nächsten Abgleich (Aufgabe alle 5 Minuten). Von Hand angelegte
