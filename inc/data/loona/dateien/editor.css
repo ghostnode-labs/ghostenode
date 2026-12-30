@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Persönliche Seite: Texte bearbeiten und Vorschau (nur Hauptadresse, nur Besitzerin) */
+.lo-hilfe { max-width: 90ch; margin-bottom: 20px; font-size: .93rem; color: var(--leise); }
+.lo .lo-hilfe p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.lo-hinweis { margin-bottom: 16px !important; font-weight: 700; }
+.lo-editor .lo-raster { grid-auto-flow: row; align-items: start; }
+.lo-editor .lo-feld { display: flex; flex-direction: column; gap: 6px; align-self: stretch; padding: 14px 16px; }
+.lo-geaendert { border-color: var(--tuerkis); }
+.lo .lo-feldkopf { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 0; }
+.lo-feldkopf label { font-weight: 700; color: var(--eis); }
+.lo-marke-neu { padding: 0 10px; font-size: .82rem; border: 1px solid var(--tuerkis); color: var(--tuerkis); border-radius: 20px; }
+.lo-feld textarea { display: block; width: 100%; min-height: 44px; padding: 10px 12px; font: inherit; line-height: 1.5; color: var(--text); background: var(--nacht); border: 1px solid #4f86a8; border-radius: 8px; resize: vertical; field-sizing: content; }
+.lo .lo-feldhilfe { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0; font-size: .82rem; color: var(--leise); }
+.lo-zaehler.lo-zuviel { color: #ffc3ca; font-weight: 700; }
+.lo .lo-zurueck { margin: 0; }
+.lo-leiste { position: sticky; bottom: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; padding: 12px; background: rgba(8, 23, 38, .92); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--kante); border-radius: 12px; }
+.lo-ruecknahme { margin-top: 18px; }
+.lo-vorschau { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; position: sticky; top: 0; z-index: 10; margin-top: 12px; padding: 12px 16px; border: 1px dashed var(--tuerkis); border-radius: 12px; background: #0f1b26; }
+.lo .lo-vorschau p { margin: 0; flex: 1 1 220px; }
+.lo-vorschau form { display: flex; flex-wrap: wrap; gap: 10px; }
+.lo main :is(textarea, button, a) { scroll-margin-bottom: 90px; }
+@media (max-width: 960px) { .lo-vorschau { position: static; } }
+@media (max-width: 640px) { .lo-leiste { flex-wrap: nowrap; gap: 8px; padding: 8px; } .lo-leiste .lo-btn { flex: 1 1 auto; min-width: 0; padding-inline: 6px; font-size: .93rem; } }
+@media (prefers-reduced-transparency: reduce) { .lo-leiste { background: #081726; -webkit-backdrop-filter: none; backdrop-filter: none; } }

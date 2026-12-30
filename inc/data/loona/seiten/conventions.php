@@ -15,16 +15,20 @@ $formular = static function (array $t, string $knopf): void { ?>
         <p class="lo-ganz"><button type="submit" class="lo-btn lo-btn-voll"><?php echo e($knopf); ?></button></p>
     </form>
 <?php };
+$einleitung = loona_absatz('conventions.einleitung', 'Hier steht, wo ich hin will oder voraussichtlich bin. Versprochen ist damit nichts: Züge, Geld und das Leben reden mit.', 'lo-einleitung');
+$text = loona_absatz('conventions.text', "Am meisten freue ich mich auf die Freunde, die ich sonst nur mit Headset sehe, und auf Leute, die ich noch gar nicht kenne. Zur Eurofurence möchte ich am liebsten jedes Jahr.\n\nWenn du mich irgendwo entdeckst, sprich mich gern an. Vor dem Umarmen bitte kurz fragen, mehr dazu steht bei [meinen Grenzen](grenzen).");
+$leer = loona_text('conventions.leer', 'Gerade steht nichts an. Neue Termine folgen.');
 $alle = loona_termine();
 $zeigen = array_values(array_filter($alle, static fn($t) => $ich || ($t['von'] ?? '') === '' || (($t['bis'] ?? '') ?: $t['von']) >= $heute));
 ?>
-<p class="lo-einleitung">Hier steht, wo ich hin will oder voraussichtlich bin. Versprochen ist damit nichts: Züge, Geld und das Leben reden mit.</p>
-<div class="lo-text lo-abstand">
-    <p>Am meisten freue ich mich auf die Freunde, die ich sonst nur mit Headset sehe, und auf Leute, die ich noch gar nicht kenne. Zur Eurofurence möchte ich am liebsten jedes Jahr.</p>
-    <p>Wenn du mich irgendwo entdeckst, sprich mich gern an. Vor dem Umarmen bitte kurz fragen, mehr dazu steht bei <?php echo loona_a('grenzen', 'meinen Grenzen'); ?>.</p>
+<?php echo $einleitung !== '' ? $einleitung . "\n" : ''; ?>
+<?php if ($text !== ''): ?><div class="lo-text lo-abstand">
+    <?php echo $text; ?>
+
 </div>
+<?php endif; ?>
 <ul class="lo-marken lo-arten" aria-label="Arten von Veranstaltungen"><?php foreach (LOONA_KATEGORIEN as $n) echo '<li>' . e($n) . '</li>'; ?></ul>
-<?php if (!$zeigen): ?><p class="lo-zettel">Gerade steht nichts an. Neue Termine folgen.</p><?php endif; ?>
+<?php if (!$zeigen && $leer !== ''): ?><p class="lo-zettel"><?php echo $leer; ?></p><?php endif; ?>
 <ol class="lo-zeit">
 <?php foreach ($zeigen as $t):
     $von = (string)($t['von'] ?? ''); $bis = (string)($t['bis'] ?? '');

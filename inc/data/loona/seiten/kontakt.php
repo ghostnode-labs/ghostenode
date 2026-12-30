@@ -1,8 +1,9 @@
 <?php if (!defined('LOONA_URL')) { http_response_code(404); exit; } ?>
-<?php $links = loona_links(); ?>
+<?php $links = loona_links();
+$haupt = loona_absatz('kontakt.haupt', "Schreib mir gern.\n\nFang einfach mit „Hi Sylvie“ an und sag kurz, woher du mich kennst oder worum es geht, dann finde ich mich schneller zurecht. Wenn ich nicht gleich antworte, liegt es selten an dir. Meistens schlafe ich, oder ein Server hat gerade andere Pläne mit mir. Wo noch „folgt“ steht, habe ich den Link noch nicht eingetragen.", 'lo-gross'); ?>
 <div class="lo-raster lo-kontaktkopf">
-    <div class="lo-text sz-l lo-mitte"><p class="lo-gross">Schreib mir gern.</p>
-        <p>Fang einfach mit „Hi Sylvie“ an und sag kurz, woher du mich kennst oder worum es geht, dann finde ich mich schneller zurecht. Wenn ich nicht gleich antworte, liegt es selten an dir. Meistens schlafe ich, oder ein Server hat gerade andere Pläne mit mir. Wo noch „folgt“ steht, habe ich den Link noch nicht eingetragen.</p></div>
+<?php if ($haupt !== ''): ?>    <div class="lo-text sz-l lo-mitte"><?php echo $haupt; ?></div>
+<?php endif; ?>
     <?php echo loona_bild('schuechtern', 'lo-sticker sz-s', true); ?>
 </div>
 <ul class="lo-kontakte">

@@ -2,15 +2,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Persönliche Seite (loona.php): Sichtbarkeit, Rechte, Speichern von Terminen und Kontakt-Links, Seitenrahmen.
- * Gespeichert wird in der Tabelle settings (SQLite und MySQL, im Datenbank-Backup): loona_public, loona_termine, loona_links.
+ * Gespeichert wird in der Tabelle settings (SQLite und MySQL, im Datenbank-Backup): loona_public, loona_termine, loona_links,
+ * loona_texte, loona_texte_alt (änderbare Texte, texte.php).
  */
 require_once __DIR__ . '/zeichen.php';
+require_once __DIR__ . '/texte.php';
 
 const LOONA_URL = 'https://ghostnode-labs.dev/loona.php';
 /** Stil, Skript und Bilder liegen beim Rest der Seite in inc/ (per Webserver gesperrt), ausgeliefert werden sie nur über PHP */
 const LOONA_DATEI_ORDNER = __DIR__ . '/dateien';
 /** loona.php?datei=<Name> (nur Besitzerin); Bilder über b-<name> aus LOONA_BILDER */
-const LOONA_HAUPT_DATEIEN = ['stil' => ['loona.css', 'text/css; charset=utf-8'], 'skript' => ['loona.js', 'text/javascript; charset=utf-8']];
+const LOONA_HAUPT_DATEIEN = ['stil' => ['loona.css', 'text/css; charset=utf-8'], 'skript' => ['loona.js', 'text/javascript; charset=utf-8'],
+    'editorstil' => ['editor.css', 'text/css; charset=utf-8'], 'editor' => ['editor.js', 'text/javascript; charset=utf-8']];
 const LOONA_UNTERTITEL = 'Wichtige Infos über mich, meine Interessen und Projekte sowie Hinweise für den Umgang mit mir in VRChat und im echten Leben.';
 /** Name => [Menütext, Titel, Kurzbeschreibung für „Was gibt's hier?“] */
 const LOONA_SEITEN = [
@@ -49,6 +52,11 @@ const LOONA_MELDUNGEN = [
     'voll'   => 'Mehr als 40 Termine passen nicht. Lösch erst einen alten.',
     'weg'    => 'Diesen Termin gibt es nicht mehr.',
     'link'   => 'Nur https-Adressen, ohne Leerzeichen und höchstens 200 Zeichen. Gespeichert wurde nichts.',
+    'texte'        => 'Texte gespeichert.',
+    'texte_gleich' => 'Es gab nichts zu speichern.',
+    'texte_zurueck' => 'Letzte Änderung zurückgenommen.',
+    'texte_nichts' => 'Es gibt nichts zum Zurücknehmen.',
+    'texte_voll'   => 'Zusammen sind es mehr als 60.000 Zeichen. Gespeichert wurde nichts.',
 ];
 
 // ---------- Eigene Domain (inc/data/loona/domain.php, server/module/91-loona.sh) ----------
@@ -276,12 +284,27 @@ function loona_run(?array $u): void {
 
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         guard_post();   // angemeldet, eigene Herkunft, CSRF, 2FA-Hebel
-        $m = loona_speichern($_POST);
-        header('Location: ' . loona_href($seite) . (strpos(loona_href($seite), '?') !== false ? '&' : '?') . 'm=' . $m, true, 303);
-        exit;
+        $aktion = loona_feld($_POST, 'aktion', 30);
+        if ($aktion === 'texte' || $aktion === 'texte_zurueck') {
+            require_once __DIR__ . '/editor.php';
+            loona_editor_post($seite, $aktion, $_POST);
+            return;
+        }
+        loona_weiter($seite, loona_speichern($_POST));
     }
     header('Cache-Control: private, no-store'); header('X-Robots-Tag: noindex, nofollow');
+    if (($_GET['bearbeiten'] ?? '') === '1') {
+        require_once __DIR__ . '/editor.php';
+        loona_editor($seite);
+        return;
+    }
     loona_rahmen($seite, true);
+}
+
+/** Nach dem Speichern zurück zur Seite, mit Meldung */
+function loona_weiter(string $seite, string $m): never {
+    header('Location: ' . loona_href($seite) . (strpos(loona_href($seite), '?') !== false ? '&' : '?') . 'm=' . $m, true, 303);
+    exit;
 }
 
 /** ?datei=stil|skript|b-<bild> – nur für die Besitzerin (vorher geprüft), nur feste Namen aus LOONA_HAUPT_DATEIEN und LOONA_BILDER */
@@ -307,10 +330,21 @@ function loona_a(string $seite, string $text, string $klasse = ''): string {
     return '<a' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . ' href="' . e(loona_href($seite)) . '">' . e($text) . '</a>';
 }
 
-function loona_rahmen(string $seite, bool $ich): void {
-    [$menue, $titel] = LOONA_SEITEN[$seite];
-    $seitentitel = $seite === 'start' ? 'Sylvie / Loona' : $titel . ' · Sylvie / Loona';
-    $beschreibung = $seite === 'start' ? LOONA_UNTERTITEL : $titel . ' – von Sylvie / Loona. Furry • VRChat • Gaming • Technik';
+/** Überschrift der Unterseite (änderbar, nie leer) */
+function loona_titel(string $seite): string { return loona_wert("$seite.titel", LOONA_SEITEN[$seite][1]); }
+
+/** Inhalt einer Unterseite ausgeben */
+function loona_inhalt(string $seite, bool $ich): void {
+    (static function (string $lo_datei, bool $ich): void { require $lo_datei; })(__DIR__ . '/seiten/' . $seite . '.php', $ich);
+}
+
+/** $modus: '' = Seite, 'editor' = Formular statt Seite, 'vorschau' = Seite mit ungespeicherten Texten; $oben = fertiges HTML dafür */
+function loona_rahmen(string $seite, bool $ich, string $modus = '', string $oben = ''): void {
+    $titel = $seite === 'start' ? LOONA_SEITEN[$seite][1] : loona_titel($seite);
+    // für <title> und Vorschaubild ohne Auszeichnung
+    $rein = static fn(string $t): string => html_entity_decode(strip_tags(loona_zeile($t)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $seitentitel = $seite === 'start' ? 'Sylvie / Loona' : $rein($titel) . ' · Sylvie / Loona';
+    $beschreibung = $seite === 'start' ? ($rein(loona_wert('start.untertitel', LOONA_UNTERTITEL)) ?: 'Sylvie / Loona') : $rein($titel) . ' – von Sylvie / Loona. Furry • VRChat • Gaming • Technik';
     $dm = loona_dm();
     $url = $dm !== '' ? loona_domain_url($dm, $seite) : LOONA_URL . ($seite === 'start' ? '' : '?seite=' . $seite);
     $oeffentlich = $ich ? loona_adresse() : '';
@@ -346,6 +380,10 @@ function loona_rahmen(string $seite, bool $ich): void {
 <link rel="stylesheet" href="loona.php?datei=stil&amp;v=<?php echo $v('inc/data/loona/dateien/loona.css'); ?>">
 <script src="loona.php?datei=skript&amp;v=<?php echo $v('inc/data/loona/dateien/loona.js'); ?>" defer></script>
 <?php endif; ?>
+<?php if ($modus !== ''): // nur Hauptadresse, nur Besitzerin ?>
+<link rel="stylesheet" href="loona.php?datei=editorstil&amp;v=<?php echo $v('inc/data/loona/dateien/editor.css'); ?>">
+<script src="loona.php?datei=editor&amp;v=<?php echo $v('inc/data/loona/dateien/editor.js'); ?>" defer></script>
+<?php endif; ?>
 </head>
 <body class="lo lo-<?php echo e($seite); ?>" <?php echo $dm === '' ? ' data-no-sitenav' : ''; ?>>
 <a class="lo-skip" href="#inhalt">Zum Inhalt springen</a>
@@ -363,7 +401,8 @@ function loona_rahmen(string $seite, bool $ich): void {
     </nav>
 </header>
 <div class="lo-buehne">
-<?php if ($ich): ?>
+<?php if ($modus !== ''): echo $modus === 'vorschau' ? $oben : ''; ?>
+<?php elseif ($ich): ?>
 <aside class="lo-chefin" aria-label="Nur für dich sichtbar">
 <?php if ($frei && $oeffentlich !== ''): ?>
     <p><strong>Öffentlich unter <a href="<?php echo e(loona_domain_url($oeffentlich, $seite)); ?>"><?php echo e($oeffentlich); ?></a></strong></p>
@@ -376,20 +415,23 @@ function loona_rahmen(string $seite, bool $ich): void {
         <?php echo csrf_field(); ?><input type="hidden" name="aktion" value="sichtbar"><input type="hidden" name="wert" value="<?php echo $frei ? '0' : '1'; ?>">
         <button type="submit" class="lo-btn"><?php echo $frei ? 'Wieder verstecken' : 'Öffentlich schalten'; ?></button>
     </form>
+    <a class="lo-btn" href="loona.php?seite=<?php echo e($seite); ?>&amp;bearbeiten=1">Texte bearbeiten</a>
 <?php if ($m !== ''): ?><p class="lo-meldung" role="status"><?php echo e($m); ?></p><?php endif; ?>
 </aside>
 <?php endif; ?>
 <main id="inhalt" tabindex="-1">
+<?php if ($modus === 'editor'): echo $oben; else: ?>
 <?php if ($seite !== 'start'): ?>
-<div class="lo-kopf"><?php echo loona_kralle(); ?><h1><?php echo e($titel); ?></h1></div>
+<div class="lo-kopf"><?php echo loona_kralle(); ?><h1><?php echo loona_zeile($titel); ?></h1></div>
 <?php endif; ?>
-<?php (static function (string $lo_datei, bool $ich): void { require $lo_datei; })(__DIR__ . '/seiten/' . $seite . '.php', $ich); ?>
-<?php if ($seite !== 'start'): [$vor, $nach] = loona_blaettern($seite); ?>
+<?php loona_inhalt($seite, $ich && $modus === ''); ?>
+<?php if ($seite !== 'start' && $modus === ''): [$vor, $nach] = loona_blaettern($seite); ?>
 <nav class="lo-blaettern" aria-label="Weiterlesen">
 <?php if ($vor): ?>    <a href="<?php echo e(loona_href($vor)); ?>" rel="prev"><small>Zurück</small><?php echo e(LOONA_SEITEN[$vor][0]); ?></a>
 <?php endif; if ($nach): ?>    <a class="lo-nach" href="<?php echo e(loona_href($nach)); ?>" rel="next"><small>Weiter</small><?php echo e(LOONA_SEITEN[$nach][0]); ?></a>
 <?php endif; ?>
 </nav>
+<?php endif; ?>
 <?php endif; ?>
 </main>
 <footer class="lo-fuss">
