@@ -487,7 +487,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
             <div><label class="field">Kategorie</label>
                 <select name="category_id"><option value="0">– ohne Kategorie –</option><?php foreach ($categories as $c): ?><option value="<?php echo (int)$c['id']; ?>"><?php echo e($c['name']); ?></option><?php endforeach; ?></select></div>
             <div><label class="field">Zugriff</label>
-                <select name="access" id="accessSel"><?php foreach (PAGE_ACCESS as $k => $l): ?><option value="<?php echo $k; ?>"><?php echo $l; ?></option><?php endforeach; ?></select></div>
+                <select name="access" id="accessSel"><?php foreach (PAGE_ACCESS as $k => $l): ?><option value="<?php echo $k; ?>"><?php echo $l; ?></option><?php endforeach; ?></select><small class="muted">Impressum, Datenschutz, Regeln, Transparenz, Infrastruktur und Lizenzen bleiben immer öffentlich.</small></div>
         </div>
         <div id="rolesRow" class="roles-pick" hidden>
             <label class="field">Erlaubte Rollen (Administratoren immer)</label>

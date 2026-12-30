@@ -1,0 +1,66 @@
+<?php
+/**
+ * Pflicht- und Infoseiten bleiben für Gäste offen, egal was in der Seitenverwaltung steht (Vorfall 30.12.2026: Kategorie „Nur für Angemeldete“
+ * sperrte Impressum und Datenschutz). Echte Aufrufe ohne Anmeldung über den eingebauten PHP-Server, nur Testdaten.
+ *   php tools/tests/pflichtseiten_test.php            (SQLite) · php my.php tools/tests/pflichtseiten_test.php (Test-MySQL)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnpflicht-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$cfg = $GLOBALS['__db_cfg'] ?? null;
+$root = realpath(__DIR__ . '/../..');
+require $root . '/inc/core/pages.php';
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? 'ok   ' : 'FAIL ') . $name . "\n"; if (!$ok) $fails++; }
+function rmrf(string $d): void { foreach (glob($d . '/{,.}[!.,!..]*', GLOB_BRACE) ?: [] as $f) is_dir($f) && !is_link($f) ? rmrf($f) : @unlink($f); @rmdir($d); }
+
+$db = site_db();
+page_cat_schema();
+pages_sync();
+if (!auth_configured()) auth_create('pflicht' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', (int)$db->query('SELECT id FROM roles WHERE is_system = 1 ORDER BY id')->fetchColumn(), 'Test');
+$rows = $db->query('SELECT slug, access, allowed_roles, category_id FROM pages')->fetchAll(PDO::FETCH_ASSOC);
+$cats = $db->query('SELECT id, members_only FROM page_categories')->fetchAll(PDO::FETCH_ASSOC);
+
+file_put_contents($tmp . '/cfg.json', json_encode($cfg));
+file_put_contents($tmp . '/router.php', '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c;'
+    . ' chdir(' . var_export($root, true) . '); $f = basename(parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH)); if (!preg_match("/^[A-Za-z0-9]+\.php$/D", $f) || !is_file($f)) { http_response_code(404); exit; }'
+    . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $tmp . '/router.php'], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes);
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
+$get = function (string $f) use ($port): array {
+    $ch = curl_init('http://127.0.0.1:' . $port . '/' . $f);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30]);
+    $b = (string)curl_exec($ch); $r = [(int)curl_getinfo($ch, CURLINFO_HTTP_CODE), $b, (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL)]; curl_close($ch);
+    return $r;
+};
+try {
+    foreach (['impressum.php', 'datenschutz.php', 'transparenz.php', 'regeln.php'] as $f) t(in_array($f, PAGE_ALWAYS_PUBLIC, true), "Liste enthält $f");
+    foreach (['moderation.php', 'admin.php', 'dashboard.php', 'budget.php', 'regeln18.php', 'daten18.php', 'loona.php'] as $f) t(!in_array($f, PAGE_ALWAYS_PUBLIC, true), "Liste enthält nie $f");
+    foreach (['Kategorie nur für Angemeldete' => ['public', 1], 'Zugriff „nur angemeldet“' => ['users', 0], 'Zugriff „roles“ + Kategorie' => ['roles', 1]] as $name => [$access, $mo]) {
+        $db->exec("UPDATE pages SET access = '$access', allowed_roles = ''");
+        $db->exec('UPDATE page_categories SET members_only = ' . $mo);
+        $db->prepare('UPDATE pages SET category_id = ? WHERE category_id IS NULL')->execute([(int)$cats[0]['id']]);
+        foreach (PAGE_ALWAYS_PUBLIC as $f) {
+            [$code, $body, $to] = $get($f);
+            t($code === 200 && $to === '' && str_contains($body, '</html>'), "$name: Gast sieht $f ($code $to)");
+        }
+        [$code, , $to] = $get('feedback.php');
+        t($code === 302 && str_contains($to, 'admin.php?next=feedback.php'), "$name: andere Seiten bleiben gesperrt ($code)");
+        [$code, , $to] = $get('moderation.php');
+        t($code === 302 && str_contains($to, 'admin.php?next=moderation.php'), "$name: eigene Moderations-Hinweise bleiben privat ($code)");
+    }
+    t(!page_always_public(['kind' => 'custom', 'slug' => 'impressum.php']), 'gilt nur für Dateiseiten, nicht für selbst angelegte');
+    [$code, $body] = $get('index.php');
+    foreach (['impressum.php', 'datenschutz.php', 'regeln.php', 'transparenz.php'] as $f) t($code === 200 && str_contains($body, 'href="' . $f . '"'), "Startseite verlinkt $f für Gäste");
+} finally {
+    proc_terminate($proc); proc_close($proc);
+    $u = $db->prepare('UPDATE pages SET access = ?, allowed_roles = ?, category_id = ? WHERE slug = ?');   // MySQL-Testdatenbank bleibt bestehen
+    foreach ($rows as $r) $u->execute([$r['access'], $r['allowed_roles'], $r['category_id'], $r['slug']]);
+    foreach ($cats as $c) $db->prepare('UPDATE page_categories SET members_only = ? WHERE id = ?')->execute([(int)$c['members_only'], (int)$c['id']]);
+    rmrf($tmp);
+}
+echo "\n" . ($n - $fails) . "/$n ok\n";
+exit($fails ? 1 : 0);

@@ -692,8 +692,19 @@ function auth_require_setup(): void {
     if ($script !== 'index.php' && $script !== 'page.php') require_page_access($script);
 }
 
+/**
+ * Pflicht- und Infoseiten: immer ohne Anmeldung erreichbar (§ 5 DDG, Art. 13 DSGVO; Regeln, Lizenzen und Offenlegung sollen alle lesen können).
+ * Zugriffsstufe und Kategorie („Nur für Angemeldete“) in der Seitenverwaltung bestimmen hier nur noch, was im Menü steht. Nur jugendfreie Seiten
+ * ohne persönliche Daten eintragen – moderation.php (eigene Entscheidungen) gehört nicht hierher.
+ */
+const PAGE_ALWAYS_PUBLIC = ['impressum.php', 'datenschutz.php', 'regeln.php', 'transparenz.php', 'infrastruktur.php', 'lizenzen.php'];
+function page_always_public(array $p): bool {
+    return ($p['kind'] ?? '') === 'file' && in_array($p['slug'] ?? '', PAGE_ALWAYS_PUBLIC, true);
+}
+
 /** Zugriffsstufe einer registrierten Seite prüfen */
 function page_access_ok(array $page): bool {
+    if (page_always_public($page)) return true;   // Impressum, Datenschutz, Regeln …: nie sperrbar
     if ($page['access'] === 'public') return true;
     $u = current_user();
     if (!$u) return false;
