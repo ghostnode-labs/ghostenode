@@ -412,6 +412,10 @@ t($last()['status'] === 'fertig' && $files() === [$B1], 'Drosselung vorbei währ
 $control(''); unset($GLOBALS['__mtg_sleep']); $leeren();
 $rein($T($s5['c5_1']), 'sfw'); $inhalt($jpeg, $mp4); file_put_contents($ctl . '.beim_holen', json_encode(array_replace_recursive($AUS, ['c5' => ['stufe' => '18']]))); ma_run();
 t($last()['status'] === 'fehler' && $files() === [], 'Umstufung während des Holens: nicht in den SFW-Teil');
+$auswahl(); $warm();
+// Bremse direkt nach dem Laden (Dienst plötzlich weg): zählt als Versuch, sonst würde endlos neu geladen
+$rein($T($s5['c5_1']), 'sfw'); file_put_contents($ctl . '.socket_weg', ''); ma_run(); $weg = is_file($ctl . '.socket_weg'); rename($sock . '.weg', $sock);
+t(!$weg && $last()['status'] === 'neu' && (int)$last()['versuche'] === 1 && $files() === [] && ma_cfg()['wait'] !== '', 'Bremse nach dem Laden zählt als Versuch (' . $last()['status'] . ' ' . $last()['versuche'] . ')');
 $auswahl(); $neubau();
 $rein($T($s5['c5_1'])); $inhalt(str_pad('<html>', 90000, 'x'), $mp4); ma_run();
 t($last()['status'] !== 'fertig' && str_contains($last()['fehler'], 'Keine Bild') && $files() === [], 'falscher Inhalt (MIME): nichts abgelegt');
@@ -511,6 +515,16 @@ t(err(fn() => $send([$W1], $hS)) !== '', 'Not-Aus: kein Einreihen');
 mwh_run($oid);
 t($sent === [], 'Not-Aus: Wartendes wird nicht gesendet');
 set_setting('discord_nsfw_off', '');
+
+// Webhook wird während der letzten Prüfung ausgeschaltet: mwh_still danach ist die letzte Sicherung
+$aus = $tmp . '/aus.php';
+file_put_contents($aus, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $_SERVER["REMOTE_ADDR"] = "127.0.0.1";'
+    . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
+    . ' require "inc/core/pages.php"; site_db()->exec("UPDATE mwh_hooks SET aktiv = 0 WHERE id = ' . $hS . '");');
+$sent = []; $mode($oid, 'sfw'); $warm(); $neu(); $r = $send([$W1], $hS); $ok($r);
+file_put_contents($ctl . '.beim_nachsehen', json_encode([PHP_BINARY, $aus])); mwh_run($oid);
+t($sent === [] && !is_file($ctl . '.beim_nachsehen') && $grund() === 'Webhook ausgeschaltet.', 'während der letzten Prüfung ausgeschaltet: nichts gesendet (' . $grund() . ')');
+$db->exec('UPDATE mwh_hooks SET aktiv = 1 WHERE id = ' . $hS);
 
 // doppelte Sicherungen, jede für sich
 $mode($oid, 'sfw');
