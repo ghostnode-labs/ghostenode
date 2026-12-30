@@ -25,7 +25,7 @@ const GL_ART_MISSING = 86400;
 const GL_ART_SEARCH_TTL = 86400;
 const GL_ART_CACHE_MAX = 4000;
 /** Aufbau der gespeicherten Angaben – ältere Einträge werden neu geholt */
-const GL_ART_VER = 2;
+const GL_ART_VER = 3;
 const GL_ART_TERM_MIN = 3;
 const GL_ART_TERM_MAX = 80;
 /** Abrufe je Minute (feste Fenster): je Konto/IP und gesamt – gesamt bleibt auch über die Fenstergrenze unter den Grenzen der Anbieter */
@@ -165,6 +165,10 @@ function gl_art_off_search(array $query, int $max): ?array {
     $j = (int)$r['code'] === 200 ? json_decode((string)$r['body'], true) : null;
     return is_array($j) ? gl_art_parse_hits($j, $max) : null;
 }
+function gl_art_dnb_search(string $cql): ?array {
+    $r = gl_art_get('dnb', gl_art_dnb_url($cql, 60), 3145728);
+    return (int)$r['code'] === 200 ? gl_art_parse_dnb_list((string)$r['body']) : null;
+}
 /** Suche nach Name (Produkt) bzw. Titel/Autor (Buch), höchstens 20 Treffer; der Begriff wird weder protokolliert noch gespeichert */
 function gl_art_search(string $kind, string $term, ?array $me, string $ip, ?int $now = null): array {
     $now = $now ?? time();
@@ -182,15 +186,19 @@ function gl_art_search(string $kind, string $term, ?array $me, string $ip, ?int 
     if (($c = gl_art_cache_get($ck, $key, $now)) !== null) return ['ok' => true, 'hits' => (array)($c['data'] ?? [])];
     if (gl_art_search_over($kind === 'book' ? 'dnb' : 'off', $who)) return gl_art_busy();
     if ($kind === 'book') {
-        $r = gl_art_get('dnb', gl_art_dnb_url($cql, 40), 3145728);
-        $books = (int)$r['code'] === 200 ? gl_art_parse_dnb_list((string)$r['body']) : null;
+        // erst nur deutschsprachige („spr“ = Sprachencode, im Explain der Schnittstelle dokumentiert); sind es wenige, alle Sprachen dazu
+        $books = gl_art_dnb_search($cql . ' and spr=ger');
+        if ($books === null || count(gl_art_book_hits($books)) < 10) {
+            $more = gl_art_search_over('dnb', $who) ? null : gl_art_dnb_search($cql);
+            if ($more !== null) $books = array_merge($books ?? [], $more);
+        }
         $hits = $books === null ? null : gl_art_book_hits($books);
     } else $hits = gl_art_off_search(['search_terms' => $term, 'search_simple' => 1], 20);
     if ($hits === null) return gl_art_down();
     gl_art_cache_put($ck, $key, ['found' => $hits !== [], 'data' => $hits, 'ttl' => GL_ART_SEARCH_TTL], $now);
     return ['ok' => true, 'hits' => $hits];
 }
-/** Produkte derselben genauesten Kategorie mit besserem Nutri-Score (nur zu einem schon nachgeschlagenen Produkt) */
+/** In Deutschland verkaufte Produkte derselben Vergleichskategorie mit besserem Nutri-Score (nur zu einem schon nachgeschlagenen Produkt) */
 function gl_art_similar(string $number, ?array $me, string $ip, ?int $now = null): array {
     $now = $now ?? time();
     if (!gl_art_valid('product', $number)) return ['ok' => false, 'error' => 'Diese Nummer kann nicht nachgeschlagen werden.', 'status' => 400];
@@ -201,17 +209,18 @@ function gl_art_similar(string $number, ?array $me, string $ip, ?int $now = null
     $cat = is_string($d['category'] ?? null) ? $d['category'] : ''; $grade = is_string($d['nutriscore'] ?? null) ? $d['nutriscore'] : '';
     if ($cat === '' || !in_array($grade, ['b', 'c', 'd', 'e'], true)) return ['ok' => false, 'error' => 'Dafür fehlen Kategorie oder Nutri-Score – bitte erst nachschlagen.', 'status' => 400];
     $better = array_slice(['a', 'b', 'c', 'd'], 0, ord($grade) - ord('a'));
-    $key = gl_art_key('similar|' . $cat . '|' . $grade);
+    $key = gl_art_key('similar-de|' . $cat . '|' . $grade);
     $hits = gl_art_cache_get('qsim', $key, $now)['data'] ?? null;
     if ($hits === null) {
         if (gl_art_search_over('off', $who)) return gl_art_busy();
-        $r = gl_art_get('off', 'https://world.openfoodfacts.org/api/v2/search?' . http_build_query(['categories_tags' => $cat, 'nutrition_grades_tags' => implode('|', $better),
+        $r = gl_art_get('off', 'https://world.openfoodfacts.org/api/v2/search?' . http_build_query(['categories_tags' => $cat, 'nutrition_grades_tags' => implode('|', $better), 'countries_tags' => 'en:germany',
             'sort_by' => 'unique_scans_n', 'page_size' => 25, 'lc' => 'de', 'fields' => 'code,product_name,product_name_de,brands,quantity,nutriscore_grade'], '', '&', PHP_QUERY_RFC3986), 2097152);
         $j = (int)$r['code'] === 200 ? json_decode((string)$r['body'], true) : null;
         $hits = is_array($j) ? gl_art_parse_hits($j, 25) : null;
         if ($hits === null) {   // zweiter Weg zählt wie eine eigene Suche
             if (gl_art_search_over('off', $who)) return gl_art_busy();
-            $hits = gl_art_off_search(['tagtype_0' => 'categories', 'tag_contains_0' => 'contains', 'tag_0' => $cat, 'sort_by' => 'unique_scans_n'], 100);
+            $hits = gl_art_off_search(['tagtype_0' => 'categories', 'tag_contains_0' => 'contains', 'tag_0' => $cat,
+                'tagtype_1' => 'countries', 'tag_contains_1' => 'contains', 'tag_1' => 'en:germany', 'sort_by' => 'unique_scans_n'], 100);
         }
         if ($hits === null) return gl_art_down();
         $hits = array_values(array_filter($hits, fn($x) => in_array($x['nutriscore'], $better, true)));

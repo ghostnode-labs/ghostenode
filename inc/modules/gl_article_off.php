@@ -6,8 +6,9 @@
  * Massen in Gramm normiert (Energie kJ bzw. kcal, Alkohol % vol); „…_prepared_…“ gilt für das zubereitete Produkt.
  */
 
+const GL_ART_TAG = '/^[a-z]{2}:[\p{L}\p{N}-]{2,100}$/uD';
 /** abgefragte Felder (Bildadressen bleiben serverseitig, siehe gl_article_img.php) */
-const GL_ART_OFF_FIELDS = 'code,product_type,product_name,product_name_de,generic_name,generic_name_de,brands,quantity,categories_tags,categories_tags_de,'
+const GL_ART_OFF_FIELDS = 'code,product_type,product_name,product_name_de,generic_name,generic_name_de,brands,quantity,categories_tags,categories_tags_de,compared_to_category,'
     . 'ingredients_text,ingredients_text_de,ingredients_n,unknown_ingredients_n,ingredients_analysis_tags,ingredients_sweeteners_n,ingredients_non_nutritive_sweeteners_n,'
     . 'allergens_tags,allergens_tags_de,traces_tags,traces_tags_de,additives_tags,additives_tags_de,labels_tags,labels_tags_de,nutriscore_grade,nova_group,ecoscore_grade,nutrient_levels,'
     . 'nutrition_data_per,serving_size,nutriments,origins,origins_tags_de,manufacturing_places,packaging_tags_de,packaging_text,packaging_text_de,packaging_recycling_tags_de,'
@@ -37,6 +38,41 @@ const GL_ART_NUTRIENTS = [
     'fruits-vegetables-nuts' => ['Obst, Gemüse, Nüsse', '%', 0], 'fruits-vegetables-legumes' => ['Obst, Gemüse, Hülsenfrüchte', '%', 0],
 ];
 
+/** übliche Verpackungsformen, Materialien und Entsorgungswege (OFF liefert sie oft englisch) → Deutsch */
+const GL_ART_PACK = [
+    'bag' => 'Beutel', 'bottle' => 'Flasche', 'box' => 'Schachtel', 'can' => 'Dose', 'canister' => 'Dose', 'cap' => 'Verschluss', 'bottle cap' => 'Flaschenverschluss', 'capsule' => 'Kapsel', 'card' => 'Karte',
+    'container' => 'Behälter', 'cup' => 'Becher', 'film' => 'Folie', 'jar' => 'Glasgefäß', 'label' => 'Etikett', 'lid' => 'Deckel', 'net' => 'Netz', 'pot' => 'Topf', 'pouch' => 'Standbeutel', 'seal' => 'Siegelfolie',
+    'sleeve' => 'Banderole', 'tray' => 'Schale', 'tube' => 'Tube', 'wrapper' => 'Umhüllung', 'packet' => 'Päckchen', 'sachet' => 'Portionsbeutel', 'straw' => 'Trinkhalm', 'cork' => 'Korken', 'spoon' => 'Löffel', 'backing' => 'Trägerfolie',
+    'brick' => 'Getränkekarton', 'tetra pak' => 'Getränkekarton',
+    'glass' => 'Glas', 'clear glass' => 'Weißglas', 'green glass' => 'Grünglas', 'brown glass' => 'Braunglas', 'coloured glass' => 'Buntglas', 'colored glass' => 'Buntglas',
+    'plastic' => 'Kunststoff', 'pet 1 polyethylene terephthalate' => 'PET', 'pet polyethylene terephthalate' => 'PET', 'hdpe 2 high density polyethylene' => 'HDPE', 'ldpe 4 low density polyethylene' => 'LDPE', 'pp 5 polypropylene' => 'PP', 'ps 6 polystyrene' => 'Polystyrol',
+    'paper' => 'Papier', 'cardboard' => 'Karton', 'paperboard' => 'Karton', 'corrugated cardboard' => 'Wellpappe', 'non corrugated cardboard' => 'Vollpappe', 'paper or cardboard' => 'Papier oder Karton',
+    'metal' => 'Metall', 'aluminium' => 'Aluminium', 'aluminum' => 'Aluminium', 'heavy aluminium' => 'Aluminium', 'light aluminium' => 'dünnes Aluminium', 'steel' => 'Stahl', 'tinplate' => 'Weißblech', 'wood' => 'Holz', 'composite material' => 'Verbundmaterial', 'cork material' => 'Kork',
+    'recycle' => 'recyceln', 'recycle in glass bin' => 'in den Altglascontainer', 'recycle in sorting bin' => 'in die Wertstofftonne', 'discard' => 'in den Restmüll', 'discard in trash bin' => 'in den Restmüll', 'throw away' => 'in den Restmüll',
+    'reuse' => 'wiederverwenden', 'return to store' => 'im Laden zurückgeben', 'return to the store' => 'im Laden zurückgeben', 'deposit' => 'Pfand', 'compost' => 'kompostieren', 'recycle in paper bin' => 'ins Altpapier',
+];
+/** ein Teil einer Verpackungsangabe → [Text, bekannt] */
+function gl_art_pack_word(string $s): array {
+    $k = trim(mb_strtolower(str_replace(['-', '_'], ' ', (string)preg_replace('/^\s*[a-z]{2}:/', '', $s))));
+    return isset(GL_ART_PACK[$k]) ? [GL_ART_PACK[$k], true] : [trim($s), false];
+}
+/** „jar: clear glass (recycle in glass bin)“ → Form, Material, Entsorgung; gleiche Form+Material nur einmal */
+function gl_art_packaging(array $tags): array {
+    $out = [];
+    foreach ($tags as $t) {
+        $t = trim((string)preg_replace('/^\s*[a-z]{2}:/', '', $t));
+        $form = $t; $material = ''; $way = '';
+        if (preg_match('/^([^:()]+?)\s*(?::\s*([^()]*?))?\s*(?:\(([^()]*)\))?$/uD', $t, $m)) [$form, $material, $way] = [$m[1], $m[2] ?? '', $m[3] ?? ''];
+        $f = gl_art_pack_word($form);
+        $mat = $material !== '' ? gl_art_pack_word($material) : null;
+        $key = mb_strtolower($f[0] . '|' . ($mat[0] ?? ''));
+        $out[$key] ??= ['f' => $f, 'm' => $mat, 'w' => []];
+        if ($way !== '') { $w = gl_art_pack_word($way); if (!in_array($w, $out[$key]['w'], true)) $out[$key]['w'][] = $w; }
+    }
+    // „recyceln“ neben einem genauen Weg ist überflüssig
+    foreach ($out as &$e) if (count($e['w']) > 1) $e['w'] = array_values(array_filter($e['w'], fn($w) => $w[0] !== 'recyceln'));
+    return array_values($out);
+}
 /** Zahl im erlaubten Bereich oder null */
 function gl_art_num($v, float $max = 100000): ?float {
     return (is_int($v) || is_float($v) || (is_string($v) && is_numeric($v))) && (float)$v >= 0 && (float)$v < $max ? (float)$v : null;
@@ -99,7 +135,12 @@ function gl_art_parse_off(array $j): ?array {
     $levels = [];
     $nl = is_array($p['nutrient_levels'] ?? null) ? $p['nutrient_levels'] : [];
     foreach (['fat', 'saturated-fat', 'sugars', 'salt'] as $k) if (in_array($nl[$k] ?? null, ['low', 'moderate', 'high'], true)) $levels[] = [$k, $nl[$k]];
-    $cats = is_array($p['categories_tags'] ?? null) ? array_values(array_filter($p['categories_tags'], fn($c) => is_string($c) && preg_match('/^[a-z]{2}:[\p{L}\p{N}-]{2,100}$/uD', $c))) : [];
+    $cats = is_array($p['categories_tags'] ?? null) ? array_values(array_filter($p['categories_tags'], fn($c) => is_string($c) && preg_match(GL_ART_TAG, $c))) : [];
+    $compared = $p['compared_to_category'] ?? null;
+    $category = is_string($compared) && preg_match(GL_ART_TAG, $compared) ? $compared : ($cats ? $cats[count($cats) - 1] : '');
+    $packaging = gl_art_tags($p, 'packaging_tags_de', '', 15);
+    $recycling = $first(800, 'packaging_text_de') ?: ($packaging ? '' : $first(800, 'packaging_text'));
+    if ($recycling === '' && !$packaging) $recycling = implode(', ', array_map(fn($t) => gl_art_pack_word($t)[0], gl_art_tags($p, 'packaging_recycling_tags_de', '', 10)));
     $pao = preg_match('/(\d{1,3})\s*(?:-\s*)?m\b/i', $first(30, 'periods_after_opening'), $m) ? (int)$m[1] : 0;
     $done = gl_art_num($p['completeness'] ?? null, 1.11);
     $mod = (int)(gl_art_num($p['last_modified_t'] ?? null, 9999999999) ?? 0);
@@ -113,7 +154,7 @@ function gl_art_parse_off(array $j): ?array {
         'brand' => $first(200, 'brands'),
         'quantity' => $first(80, 'quantity'),
         'categories' => array_slice(gl_art_list($p['categories_tags_de'] ?? [], 40), -4),
-        'category' => $cats ? $cats[count($cats) - 1] : '',
+        'category' => $category,
         'ingredients' => $first(3000, 'ingredients_text_de', 'ingredients_text'),
         'unreadable' => $bad,
         'allergens' => gl_art_tags($p, 'allergens_tags_de', 'allergens_tags'),
@@ -131,8 +172,8 @@ function gl_art_parse_off(array $j): ?array {
         'nutrition' => gl_art_nutrition(is_array($p['nutriments'] ?? null) ? $p['nutriments'] : []),
         'origins' => $first(300, 'origins') ?: implode(', ', gl_art_tags($p, 'origins_tags_de')),
         'made_in' => $first(300, 'manufacturing_places'),
-        'packaging' => gl_art_tags($p, 'packaging_tags_de', '', 15),
-        'recycling' => $first(800, 'packaging_text_de', 'packaging_text') ?: implode(', ', gl_art_tags($p, 'packaging_recycling_tags_de', '', 10)),
+        'packaging' => gl_art_packaging($packaging),
+        'recycling' => $recycling,
         'countries' => gl_art_tags($p, 'countries_tags_de', '', 30),
         'stores' => implode(', ', array_slice($stores, 0, 15)),
         'pao' => $pao,
@@ -151,6 +192,7 @@ function gl_art_parse_hits(array $j, int $max = 20): ?array {
         if (preg_match('/^\d{12}$/D', $code)) $code = '0' . $code;
         if (!gl_art_valid('product', $code) || isset($out[$code])) continue;
         $name = gl_art_text($p['product_name_de'] ?? '') ?: gl_art_text($p['product_name'] ?? '');
+        if ($name === '') continue;
         $score = strtolower(gl_art_text($p['nutriscore_grade'] ?? '', 20));
         $out[$code] = ['number' => $code, 'name' => $name, 'brand' => gl_art_text($p['brands'] ?? '', 80), 'quantity' => gl_art_text($p['quantity'] ?? '', 40),
             'nutriscore' => preg_match('/^[a-e]$/D', $score) ? $score : ''];

@@ -12,7 +12,7 @@ function gl_art_fake_off(string $number): array {
         'nutrient_levels' => ['fat' => 'high', 'sugars' => 'high', 'salt' => 'low'], 'nutrition_data_per' => '100g', 'serving_size' => '15 g',
         'nutriments' => ['energy-kj_100g' => 2252, 'energy-kcal_100g' => 539, 'energy-kcal_serving' => 81, 'fat_100g' => 30.9, 'saturated-fat_100g' => 10.6, 'carbohydrates_100g' => 57.5, 'sugars_100g' => 56.3,
             'proteins_100g' => 6.3, 'salt_100g' => 0.107, 'calcium_100g' => 0.12, 'vitamin-d_100g' => 0.0000025, 'caffeine_100g' => 0.032, 'alcohol_100g' => 1.2, 'sugars_prepared_100g' => 5],
-        'origins' => 'EU und Nicht-EU', 'manufacturing_places' => 'Deutschland', 'packaging_tags_de' => ['Glas', 'Deckel'], 'packaging_text_de' => 'Glas in den Altglascontainer.',
+        'origins' => 'EU und Nicht-EU', 'manufacturing_places' => 'Deutschland', 'packaging_tags_de' => ['en:jar: clear glass (recycle in glass bin)', 'en:jar: clear glass (recycle)', 'en:lid: plastic (recycle in sorting bin)', 'en:zz-thing: unobtainium'], 'compared_to_category' => 'en:cocoa-spreads', 'packaging_text_de' => 'Glas in den Altglascontainer.',
         'countries_tags_de' => ['Deutschland', 'Österreich'], 'stores' => 'Testmarkt,Beispielladen', 'completeness' => 0.675, 'last_modified_t' => 1780758133,
         'image_front_url' => $img . 'front_de.1.400.jpg', 'image_ingredients_url' => $img . 'ingredients_de.2.400.jpg', 'image_nutrition_url' => $img . 'nutrition_de.3.400.jpg']];
 }
@@ -22,7 +22,7 @@ function gl_art_fake_unreadable(string $number): array {
         'ingredients_text' => 'More DE: Durchschliche Kepro &quot;Une syrup', 'ingredients_n' => 8, 'unknown_ingredients_n' => 8, 'ingredients_analysis_tags' => ['en:palm-oil-free', 'en:vegan', 'en:vegetarian'],
         'additives_tags' => ['en:e330'], 'nova_group' => 4, 'ingredients_sweeteners_n' => 2, 'allergens_tags_de' => [], 'labels_tags_de' => ['Vegan']]];
 }
-function gl_art_fake_marc(string $title, string $isbn, string $idn, bool $online = false): string {
+function gl_art_fake_marc(string $title, string $isbn, string $idn, bool $online = false, string $lang = 'ger', string $year = '2016'): string {
     $df = function (string $tag, array $subs, string $i1 = ' ', string $i2 = ' '): string {
         $x = '<datafield tag="' . $tag . '" ind1="' . $i1 . '" ind2="' . $i2 . '">';
         foreach ($subs as [$c, $v]) $x .= '<subfield code="' . $c . '">' . htmlspecialchars($v, ENT_XML1) . '</subfield>';
@@ -30,9 +30,9 @@ function gl_art_fake_marc(string $title, string $isbn, string $idn, bool $online
     };
     return '<record><recordSchema>MARC21-xml</recordSchema><recordData><record xmlns="http://www.loc.gov/MARC21/slim" type="Bibliographic"><leader>00000nam a2200000uc 4500</leader>'
         . '<controlfield tag="001">' . $idn . '</controlfield><controlfield tag="007">' . ($online ? 'cr||||||||||||' : 'tu') . '</controlfield><controlfield tag="008">160723s2016    gw |||||o|||| 00||||ger  </controlfield>'
-        . $df('020', [['a', $isbn]]) . $df('041', [['a', 'ger'], ['h', 'fre']]) . $df('082', [['a', '830'], ['a', 'B']], '7', '4')
+        . $df('020', [['a', $isbn]]) . $df('041', [['a', $lang], ['h', 'fre']]) . $df('082', [['a', '830'], ['a', 'B']], '7', '4')
         . $df('100', [['a', 'Schenk, Sylvie'], ['4', 'aut']], '1') . $df('245', [['a', $title], ['b', 'Roman']], '1', '0') . $df('250', [['a', '1. Auflage']])
-        . $df('264', [['a', 'München'], ['b', 'Hanser, Carl'], ['c', '2016']], ' ', '1') . $df('300', [['a', '160 Seiten']]) . $df('490', [['a', 'Testreihe'], ['v', '7']], '0')
+        . $df('264', [['a', 'München'], ['b', 'Hanser, Carl'], ['c', $year]], ' ', '1') . $df('300', [['a', '160 Seiten']]) . $df('490', [['a', 'Testreihe'], ['v', '7']], '0')
         . $df('520', [['a', 'Ein Buch &amp; seine Geschichte.']]) . $df('653', [['a', '(VLB-WN)1111']]) . $df('689', [['a', 'Frankreich']], '0', '0') . $df('700', [['a', 'Muster, Erika'], ['e', 'Übersetzer'], ['4', 'trl']], '1')
         . $df('776', [['z', '9783446254206']], '0', '8') . $df('856', [['3', 'Inhaltstext'], ['u', 'http://deposit.dnb.de/cgi-bin/dokserv?id=abc&prov=M']], '4', '2') . $df('856', [['3', 'Inhaltstext'], ['u', 'https://evil.example/x']], '4', '2')
         . '</record></recordData></record>';

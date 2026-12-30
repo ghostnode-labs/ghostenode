@@ -342,7 +342,10 @@
         const nutrition = list(d.nutrition), main = nutrition.filter(r => r.m), more = nutrition.filter(r => !r.m);
 
         const pao = d.pao ? h('span', {}, fixed('span', {}, d.pao + ' '), h('span', {}, 'Monate')) : null;
-        const origin = rows([['Herkunft', d.origins], ['Herstellungsort', d.made_in], ['Verpackung', list(d.packaging).join(', ')], ['Recycling-Hinweis', d.recycling],
+        const word = w => w ? h('span', w[1] ? {} : { 'data-no-i18n': true }, w[0]) : null;
+        const packs = list(d.packaging).filter(x => x && x.f);
+        const packaging = packs.length ? h('ul', { class: 'gl-packs' }, packs.map(x => h('li', {}, word(x.f), x.m ? [': ', word(x.m)] : null, list(x.w).length ? ' – ' : null, list(x.w).flatMap((w, i) => [i ? ', ' : null, word(w)])))) : null;
+        const origin = rows([['Herkunft', d.origins], ['Herstellungsort', d.made_in], ['Verpackung', packaging], ['Recycling-Hinweis', d.recycling],
             ['Verkauft in', list(d.countries).join(', ')], ['Läden', d.stores]]);
 
         const similar = h('div', { class: 'gl-body', 'aria-live': 'polite' });
@@ -353,7 +356,7 @@
             simBtn.disabled = false;
             if (!j || !j.ok) { similar.replaceChildren(failed(j)); return; }
             simBtn.hidden = true;
-            similar.replaceChildren(h('h4', {}, 'Ähnliche mit besserem Nutri-Score'), list(j.hits).length ? hitList(j.hits, x => openProduct(x.number)) : h('p', { class: 'gl-note' }, 'Nichts Besseres in dieser Kategorie gefunden.'));
+            similar.replaceChildren(h('h4', {}, 'Ähnliche mit besserem Nutri-Score'), list(j.hits).length ? hitList(j.hits, x => openProduct(x.number)) : h('p', { class: 'gl-note' }, 'Nichts Passendes gefunden.'));
         } }, 'Ähnliche mit besserem Nutri-Score') : null;
 
         const done = typeof d.completeness === 'number' ? d.completeness + ' %' : '';

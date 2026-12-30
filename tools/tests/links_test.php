@@ -414,6 +414,15 @@ t(count($b['links']) === 1 && str_starts_with($b['links'][0]['url'], 'https://de
 t(gl_art_marc_text("\u{0098}Die\u{009c} Verwandlung") === 'Die Verwandlung', 'Nichtsortierzeichen entfernt');
 t(gl_art_parse_dnb('<?xml version="1.0" encoding="UTF-8"?><searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/"><diagnostics/></searchRetrieveResponse>') === null, 'DNB: Fehlerdiagnose = Fehler');
 
+// Verpackung, Sprachen, Sortierung
+$pk = gl_art_packaging(['en:jar: clear glass (recycle in glass bin)', 'en:jar: clear glass (recycle)', 'en:lid: plastic (recycle in sorting bin)', 'en:zz thing: unobtainium', 'Glas']);
+t(count($pk) === 4 && $pk[0] === ['f' => ['Glasgefäß', true], 'm' => ['Weißglas', true], 'w' => [['in den Altglascontainer', true]]] && $pk[1]['w'] === [['in die Wertstofftonne', true]] && $pk[2]['f'] === ['zz thing', false] && $pk[2]['m'] === ['unobtainium', false] && $pk[3]['f'] === ['Glas', false], 'Verpackung: deutsch, zusammengefasst, Unbekanntes unverändert');
+$marc = fn(string $lang, bool $online = false, string $year = '2016', string $idn = '100000001') => gl_art_fake_marc('Momo', '9783446254190', $idn, $online, $lang, $year);
+$parse = fn(string ...$r) => gl_art_parse_dnb_list('<?xml version="1.0" encoding="UTF-8"?><searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/"><numberOfRecords>1</numberOfRecords><records>' . implode('', $r) . '</records></searchRetrieveResponse>');
+t($parse($marc('lav'))[0]['language'] === 'Lettisch' && $parse($marc('qqq'))[0]['language'] === '', 'Sprache: lav bekannt, Unbekanntes weggelassen');
+$h = gl_art_book_hits($parse($marc('ukr', false, '2024'), $marc('ger', true, '2025'), $marc('ger', false, '2001'), $marc('cze', false, '2023'), $marc('ger', false, '2020')));
+t(array_map(fn($b) => ($b['german'] ? 'de' : $b['language']) . ($b['online'] ? ' online ' : ' ') . $b['year'], $h) === ['de 2020', 'de 2001', 'de online 2025', 'Ukrainisch 2024', 'Tschechisch 2023'], 'Buchsuche: deutsch zuerst, gedruckt vor online, neueste zuerst');
+
 // CQL-Maskierung
 t(gl_art_cql('Kafka Verwandlung') === '(tit="Kafka" or per="Kafka") and (tit="Verwandlung" or per="Verwandlung") and mat=books', 'CQL: je Wort Titel oder Person');
 $evil = gl_art_cql('x" or num=1 and tit="* ? ^ \\ ( ) = <> sortby');
@@ -433,7 +442,8 @@ t(gl_art_cache_get('qproduct', $sk, time()) !== null && gl_art_cache_get('qprodu
 foreach (['ab', '  a  ', str_repeat('x', 81), "\xff\xfe\xfd"] as $q) t(!gl_art_search('product', $q, null, '198.51.100.42')['ok'], 'Suchbegriff abgelehnt (' . strlen($q) . ' Byte)');
 t(!gl_art_search('x', 'abcdef', null, '198.51.100.42')['ok'] && !gl_art_search('book', '"""***', null, '198.51.100.42')['ok'], 'falsche Art bzw. nur Sonderzeichen');
 $r = gl_art_search('book', 'Schenk Leben', null, '198.51.100.43');
-t($r['ok'] && count($r['hits']) === 1 && $r['hits'][0]['isbn'] === '9783446254190' && $r['hits'][0]['id'] === '1100000001' && str_contains(rawurldecode(end($GLOBALS['__gl_art_calls'])), '(tit="Schenk" or per="Schenk")'), 'Buchsuche: je Ausgabe einmal');
+t($r['ok'] && count($r['hits']) === 1 && $r['hits'][0]['isbn'] === '9783446254190' && $r['hits'][0]['id'] === '1100000001' && str_contains(rawurldecode($GLOBALS['__gl_art_calls'][count($GLOBALS['__gl_art_calls']) - 2]), '(tit="Schenk" or per="Schenk") and (tit="Leben" or per="Leben") and mat=books and spr=ger&'), 'Buchsuche: je Ausgabe einmal, zuerst deutschsprachig gefragt');
+t(!str_contains(rawurldecode(end($GLOBALS['__gl_art_calls'])), 'spr='), 'Buchsuche: wenige deutsche Treffer, dann alle Sprachen dazu');
 $rates(); $fake(); $st = [];
 for ($i = 0; $i < 12; $i++) $st[] = gl_art_search('product', 'begriff ' . $i, null, '198.51.100.' . (50 + $i))['ok'];
 t(in_array(false, $st, true) && count($GLOBALS['__gl_art_calls']) <= 2 * GL_ART_SEARCH_ALL && 2 * GL_ART_SEARCH_ALL < 10, 'Suchbremse gesamt unter der Grenze des Anbieters');
@@ -447,11 +457,19 @@ t(!gl_art_similar('4006381333931', null, '198.51.100.80')['ok'] && !$GLOBALS['__
 gl_art_lookup('product', '4006381333931', null, '198.51.100.80'); $fake();
 $r = gl_art_similar('4006381333931', null, '198.51.100.80');
 $q = rawurldecode($GLOBALS['__gl_art_calls'][0] ?? '');
-t($r['ok'] && array_column($r['hits'], 'number') === ['96385074'] && str_contains($q, '/api/v2/search?categories_tags=en:hazelnut-spreads&nutrition_grades_tags=a|b|c|d&'), 'Ähnliche: genaueste Kategorie, nur besser, ohne sich selbst');
+t($r['ok'] && array_column($r['hits'], 'number') === ['96385074'] && str_contains($q, '/api/v2/search?categories_tags=en:cocoa-spreads&nutrition_grades_tags=a|b|c|d&countries_tags=en:germany&'), 'Ähnliche: Vergleichskategorie, in Deutschland verkauft, nur besser, ohne sich selbst');
 $rates(); $fake(); array_map('unlink', glob(gl_art_cache_dir() . '/q*') ?: []);
 $GLOBALS['__net_http'] = function ($m, $url) use ($keep) { if (str_contains($url, '/api/v2/search')) { $GLOBALS['__gl_art_calls'][] = $url; return ['code' => 503, 'headers' => [], 'body' => '<html>']; } return $keep($m, $url, '', [], ''); };
 $r = gl_art_similar('4006381333931', null, '198.51.100.81');
-t($r['ok'] && count($r['hits']) === 1 && count($GLOBALS['__gl_art_calls']) === 2 && str_contains($GLOBALS['__gl_art_calls'][1], '/cgi/search.pl?tagtype_0=categories'), 'Ähnliche: Ausweichweg, wenn die v2-Suche abweist');
+t($r['ok'] && count($r['hits']) === 1 && count($GLOBALS['__gl_art_calls']) === 2 && str_contains($GLOBALS['__gl_art_calls'][1], '/cgi/search.pl?tagtype_0=categories') && str_contains(rawurldecode($GLOBALS['__gl_art_calls'][1]), 'tagtype_1=countries&tag_contains_1=contains&tag_1=en:germany'), 'Ähnliche: Ausweichweg, wenn die v2-Suche abweist');
+$rates(); $fake(); array_map('unlink', glob(gl_art_cache_dir() . '/q*') ?: []);
+$GLOBALS['__net_http'] = function ($m, $url) { $GLOBALS['__gl_art_calls'][] = $url; return ['code' => 200, 'headers' => [], 'body' => '{"count":0,"products":[]}']; };
+$r = gl_art_similar('4006381333931', null, '198.51.100.82');
+t($r['ok'] && $r['hits'] === [] && count($GLOBALS['__gl_art_calls']) === 1, 'Ähnliche: ohne Treffer kein weiterer Abruf');
+$GLOBALS['__net_http'] = $keep;
+t(gl_art_parse_hits(['products' => [['code' => '96385074', 'product_name' => ' ']]]) === [], 'Treffer ohne Namen werden nicht gezeigt');
+$cat = fn($c) => gl_art_parse_off(['status' => 1, 'product' => ['categories_tags' => ['en:a-b', 'en:c-d'], 'compared_to_category' => $c]])['category'];
+t($cat('en:x-y') === 'en:x-y' && $cat('x" &') === 'en:c-d' && $cat(['en:x-y']) === 'en:c-d' && $cat(null) === 'en:c-d', 'Kategorie: Vergleichskategorie nur als gültiger Tag');
 $GLOBALS['__net_http'] = $keep;
 
 // Bilder

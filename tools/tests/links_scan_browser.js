@@ -111,6 +111,8 @@ const noNative = () => { delete window.BarcodeDetector; };
         t(body.includes('Zucker, Palmöl') && body.includes('Schalenfrüchte') && body.includes('Nutri-Score E') && body.includes('539 kcal') && body.includes('30,9 g') && body.includes('bitte auf der Packung prüfen') && body.includes('Open Database License'), 'Zutaten, Allergene, Nährwerte, Hinweis, Lizenz');
         t(body.includes('Green-Score D') && body.includes('E322 – Lecithine') && body.includes('Stark verarbeitetes') && body.includes('Glutenfrei') && body.includes('mit Palmöl') && body.includes('68 %') && body.includes('Nuss-Nougat-Creme "Test"') && !body.includes('&quot;') && body.includes('2,5 µg') && body.includes('120 mg'), 'neue Angaben, Einheiten, keine HTML-Kodierung: ' + body.slice(0, 200));
         t(await result(page).locator('.gl-levels li').count() === 3 && (await result(page).locator('.gl-levels').textContent()).includes('viel'), 'Ampel mit Text');
+        const packs = await result(page).locator('.gl-packs li').allTextContents();
+        t(packs.join('|') === 'Glasgefäß: Weißglas – in den Altglascontainer|Deckel: Kunststoff – in die Wertstofftonne|zz-thing: unobtainium', 'Verpackung deutsch und zusammengefasst: ' + packs.join('|'));
         // Bilder: vorne sofort, die anderen erst auf Klick, nie von fremden Servern
         const imgPosts = () => requests.filter(r => r.body.includes('article_img'));
         await page.waitForFunction(() => { const i = document.querySelector('.gl-thumb img'); return i && i.complete && i.naturalWidth > 0; });
