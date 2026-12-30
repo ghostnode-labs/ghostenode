@@ -168,11 +168,12 @@
         const my = ++shown;
         const art = g.GLCode.classify(format, text), data = g.GLCode.payload(text), info = g.GLTools.inspect(text);
         const nodes = [h('p', { class: 'gl-note' }, format ? fixed('span', {}, NAMES[format] || format) : 'Eingetippt oder mit Handscanner gelesen')];
-        const actions = [copyBtn(text)];
+        const plain = copyBtn(text);
+        const actions = [plain];
         if (art) {
             nodes.push(h('h3', {}, 'Artikelnummer'), rows([['Art', art.type], ['Nummer', art.number], art.upca ? ['UPC-A', art.upca] : null, art.issn ? ['ISSN', art.issn] : null]));
             if (!art.valid) nodes.push(warn('Die Prüfziffer stimmt nicht – vermutlich falsch gelesen oder vertippt.'));
-            if (art.lookup) nodes.push(lookupBlock(art, my));
+            if (art.lookup) nodes.push(lookupBlock(art, my, plain));
         } else if (data.kind === 'wifi') {
             const pw = h('span', { 'data-no-i18n': true }, '••••••••');
             nodes.push(h('h3', {}, 'WLAN'), rows([['Netzwerkname (SSID)', data.ssid], ['Verschlüsselung', data.security || 'keine'], ['Versteckt', data.hidden ? 'ja' : ''], data.password ? ['Passwort', pw] : null]));
@@ -251,7 +252,7 @@
         return box;
     }
 
-    function lookupBlock(art, my) {
+    function lookupBlock(art, my, plain) {
         const number = art.gtin13 || art.number, kind = art.lookup;
         const res = h('div', { class: 'gl-body', 'aria-live': 'polite' });
         const btn = h('button', { type: 'button', class: 'btn btn-gold', onclick: () => go() }, 'Artikel nachschlagen');
@@ -264,6 +265,7 @@
             if (!j || !j.ok) { res.replaceChildren(failed(j)); return; }
             btn.hidden = true;
             res.replaceChildren(...view(kind, number, j));
+            if (j.found) plain.hidden = true;   // „Kopieren“ steht jetzt oben beim Ergebnis, mit den Grundangaben
         }
         const note = h('p', { class: 'gl-note' }, 'Beim Nachschlagen geht nur die Nummer an unseren Server, der sie beim Anbieter abfragt.');
         const always = A.checkbox('Immer nachschlagen (merken)', store.get('glAlwaysLookup', false) === true, on => { store.set('glAlwaysLookup', on); if (on && !btn.hidden && !btn.disabled) go(); });
@@ -357,7 +359,7 @@
         const done = typeof d.completeness === 'number' ? d.completeness + ' %' : '';
         const changed = d.modified ? new Date(d.modified * 1000).toLocaleDateString('de-DE') : '';
         return [head,
-            h('div', { class: 'gl-row' }, copyBtn(basics(number, d), 'Angaben kopieren'), compareBtn(number, d), simBtn),
+            h('div', { class: 'gl-row' }, copyBtn(basics(number, d)), compareBtn(number, d), simBtn),
             similar,
             part(beauty ? 'Inhaltsstoffe' : 'Zutaten und Allergene', ingredients, has('ingredients') ? imageButton(number, 'ingredients', 'Zutatenbild anzeigen', 'Foto der Zutatenliste') : null,
                 list(d.allergens).length || list(d.traces).length ? allergy : null, badAllergens, noAllergens),
@@ -399,7 +401,7 @@
             editions.replaceChildren(h('h4', {}, 'Andere Ausgaben'), others.length ? hitList(others, x => openHit(async () => book(x))) : h('p', { class: 'gl-note' }, 'Keine weiteren Ausgaben gefunden.'));
         } }, 'Andere Ausgaben suchen');
         return [h('div', { class: 'gl-prodtext' }, d.title ? fixed('h3', {}, d.title) : h('h3', {}, 'Buch'), d.author ? fixed('p', {}, d.author) : null),
-            h('div', { class: 'gl-row' }, copyBtn(basic, 'Angaben kopieren'), d.title ? edBtn : null, ext(d.id ? 'https://d-nb.info/' + d.id : dnbSearch(isbn), 'Im Katalog der DNB ansehen')),
+            h('div', { class: 'gl-row' }, copyBtn(basic), d.title ? edBtn : null, ext(d.id ? 'https://d-nb.info/' + d.id : dnbSearch(isbn), 'Im Katalog der DNB ansehen')),
             editions,
             part('Ausgabe', rows([['Verlag', d.publisher], ['Ort', d.place], ['Jahr', d.year], ['Ausgabe', d.edition], ['Reihe', list(d.series).join('; ')], ['Umfang', d.extent],
                 ['Sprache', d.language], ['Übersetzt aus', d.translated_from], ['Mitwirkende', list(d.contributors).join('; ')], ['ISBN', isbn], ['ISSN', d.issn], ['ISMN', d.ismn]])),

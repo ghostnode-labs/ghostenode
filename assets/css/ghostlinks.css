@@ -111,6 +111,8 @@ details.gl-more > summary, .gl-edit > summary { cursor: pointer; min-height: 32p
 .gl-hits li { padding: 0; border: 0; }
 .gl-search { border-top: 1px solid var(--border-color); padding-top: 12px; }
 @media (max-width: 480px) { .gl-thumb { width: 84px; } }
+/* Handy: Ergebnis vor dem Verlauf */
+@media (max-width: 979px) { .gl-scanleft { display: contents; } .gl-scanleft > .gl-card { grid-column: 1 / -1; } .gl-scanpast { order: 2; } #gl-scan-compare { order: 1; } }
 @media (max-width: 480px) { .gl-dl { grid-template-columns: minmax(0, 1fr); } .gl-dl dd { margin-bottom: 6px; } }
 #gl-printarea { display: none; }
 @media print {

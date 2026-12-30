@@ -176,10 +176,12 @@ $fields = function (array $v, string $p) use ($h, $adult): string {
 
 <section data-gl-panel="batch" class="gl-grid" hidden><div class="gl-card sz-xl"><h2>Stapel: viele Codes auf einmal</h2><div id="gl-batch" class="gl-body"></div></div></section>
 <section data-gl-panel="scan" class="gl-grid" hidden>
-    <div class="gl-card sz-m"><h2>QR- und Strichcode lesen</h2><div id="gl-scan" class="gl-body"><noscript>Der Scanner braucht JavaScript.</noscript></div></div>
+    <div class="gl-controls gl-scanleft sz-m">
+        <div class="gl-card"><h2>QR- und Strichcode lesen</h2><div id="gl-scan" class="gl-body"><noscript>Der Scanner braucht JavaScript.</noscript></div></div>
+        <div class="gl-card gl-scanpast"><h2>Zuletzt gelesen</h2><div id="gl-scan-hist" class="gl-body"></div></div>
+    </div>
     <div class="gl-card sz-m"><h2>Ergebnis</h2><div id="gl-scan-out" class="gl-body gl-result" aria-live="polite"><p class="gl-note">Noch nichts gelesen.</p></div></div>
     <div class="gl-card sz-xl" id="gl-scan-compare" hidden><h2>Vergleich</h2><div id="gl-scan-compare-body" class="gl-body"></div></div>
-    <div class="gl-card sz-xl"><h2>Zuletzt gelesen</h2><div id="gl-scan-hist" class="gl-body"></div></div>
 </section>
 <section data-gl-panel="history" class="gl-grid" hidden><div class="gl-card sz-xl"><h2>Verlauf</h2><div id="gl-history" class="gl-body"></div></div></section>
 </div>
