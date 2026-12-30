@@ -538,6 +538,26 @@ kein Zugriffsprotokoll, keine Cookies, HSTS ohne `includeSubDomains`.
 Entfernen: `ghostnode links entfernen` (nginx-Block und eigenes Zertifikat weg; die Links bleiben und laufen wieder unter der Hauptdomain –
 schon gedruckte Adressen der Kurz-Domain gehen dann nicht mehr).
 
+### Team-Namen unter der Kurz-Domain (`ghostnode links name`)
+
+`https://NAME.<Kurz-Domain>/` leitet per 302 auf ein Ziel weiter und kann zugleich Handle eines AT-Protokoll-Kontos sein
+(`/.well-known/atproto-did` liefert dann nur die DID; ein eigener TXT-Eintrag ist nicht nötig). Beispiel mit der Kurz-Domain `kurz.example`:
+
+1. **DNS:** A-Eintrag `alice` oder einmal `*` (Wildcard) → dieser Server.
+2. **Name setzen** (die DID zeigt `ghostnode sky konto liste`):
+   `ghostnode links name setzen alice --ziel=https://bsky.app/profile/alice.kurz.example --did=did:plc:…`
+3. **Handle umstellen:** `ghostnode sky konto name alice alice.kurz.example` (Rückfrage; ohne Terminal `--ja`).
+4. **Prüfen:** `ghostnode links name liste`, `ghostnode check`.
+
+`ghostnode links name entfernen alice` nimmt Weiterleitung, Nachweis und Zertifikat wieder weg – vorher den Handle zurückstellen:
+`ghostnode sky konto name alice.kurz.example alice`.
+
+- Name: 1–32 Zeichen (a–z, 0–9, Bindestrich), nicht `www`, `mail`, `ns…`, `autodiscover`. Ziel nur `https`, ohne Zugangsdaten und ohne
+  Leerzeichen, `$ " \ ; { } < >` (notfalls %-kodiert). `setzen` ohne `--did=` behält eine vorhandene DID, `--did=aus` entfernt sie.
+- Je Name ein eigenes Zertifikat (Let's Encrypt: derzeit 50 neue je Domain und Woche) und ein eigener nginx-Block ohne Zugriffsprotokoll
+  und Cookies, nur GET/HEAD; unbekannte Unterdomains bleiben unbedient. Adressen anderer Dienste werden nie übernommen.
+- Ohne DNS oder Zertifikat bleibt der Name gespeichert (nur 503); `ghostnode links update` bzw. `ghostnode update` holt es nach.
+
 ## Browser-Chat (💬 `ghostnode gchat`)
 
 Der verschlüsselte Chat im Browser läuft auf einer **eigenen Adresse** (`dm.<domain>`): die Schlüssel liegen im Speicher des Browsers und sind an
@@ -586,6 +606,7 @@ ghostnode sky install                      # Docker, Abbild, Schlüssel, nginx, 
 ghostnode sky konto anlegen ghostnode --reserviert   # Projekt-Konto ghostnode.sky.<domain>
 ghostnode sky konto anlegen NAME [--email-stdin]     # Passwort erscheint genau einmal im Terminal
 ghostnode sky konto liste
+ghostnode sky konto name NAME NEUER-HANDLE [--ja]    # Handle ändern (auch zurück auf NAME)
 ghostnode sky konto passwort|abmelden|sperren|entsperren|loeschen NAME
 ghostnode sky status | check               # check prüft auch die Sperren von außen
 ghostnode sky aus | an                     # aus = nur noch 503, Daten bleiben
@@ -595,6 +616,7 @@ ghostnode sky remove --daten-loeschen      # zusätzlich alles endgültig lösch
 ```
 
 - **Konten nur per Konsole.** Von außen antwortet nginx auf Kontoanlage, Einladungen, Verwaltung (`com.atproto.admin.*`) und Namenswechsel mit 403, auch über die Anmeldeseite; Einladungspflicht ist zusätzlich an. Folge: Nutzende können ihren Handle nicht selbst ändern (auch nicht auf eine eigene Domain). Diese Sperre gilt **nur auf unserem Server** – wer die Schlüssel einer Kennung hat, kann den Handle im Namensverzeichnis trotzdem ändern.
+- **Handle ändern** (`sky konto name`): Follower und Beiträge bleiben, alte Profil-Links mit dem alten Namen gehen danach nicht mehr. Ein fremder Handle (z. B. `alice.kurz.example`) wird nur gesetzt, wenn er nachweislich auf die DID zeigt: DNS-TXT `_atproto.HANDLE` = `did=…` (geht immer vor) oder `https://HANDLE/.well-known/atproto-did` (siehe „Team-Namen“ bei GhostLinks). Der frühere eigene Name bleibt für dieses Konto reserviert (Rückweg `sky konto name alice.kurz.example alice`). Bricht der Wechsel mittendrin ab: denselben Befehl erneut ausführen.
 - **Reservierte Namen** (`ghostnode`, `team`, `support`, `official` …) nur mit `--reserviert`. Namen, die auch der PDS sperrt, werden unter einem Übergangsnamen angelegt und dann über die Verwaltung gesetzt. Gelöschte Namen werden nie neu vergeben.
 - **Relay und AppView:** Voreinstellung `https://bsky.network` und `https://api.bsky.app`; ändern mit `ghostnode sky update --relay=URL[,URL]|aus --appview=URL --appview-did=DID`. Namensverzeichnis: `plc.directory`.
 - **Mail** (Passwort vergessen, Bestätigung) über die SMTP-Angaben der Einrichtung; ein Mailserver auf `localhost` ist aus dem Container nicht erreichbar. Ohne Mail läuft der Dienst trotzdem.

@@ -369,11 +369,13 @@ $(sa_sources_help)
                     „an“/„aus“ schalten Punkte (ohne Angabe alle 6), Einstellungen /etc/ghostnode/tempo.conf, „ghostnode update“ wendet an Punkte erneut an
   mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
                     https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur RootAdmins stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
-  links [status|einrichten|update|entfernen]  🔗 GhostLinks: eigene Kurz-Domain (--domain=NAME) – nginx liefert dort nur die Kurzlinks
+  links [status|einrichten|update|entfernen]  🔗 GhostLinks: eigene Kurz-Domain (--domain=NAME) – nginx liefert dort nur die Kurzlinks;
+                    „links name liste|setzen NAME --ziel=URL [--did=DID]|entfernen NAME“: NAME.<Kurz-Domain> leitet weiter und dient als Handle
   gchat [status|einrichten|update|entfernen]  💬 Browser-Chat auf eigener Adresse (dm.<domain>, --host=NAME): nginx liefert dort nur die Chat-Dateien
                     (sonst 404, kein Zugriffsprotokoll); ohne DNS-Eintrag nur ein Hinweis; Schalter getrennt in der Zentrale (Server, Standard aus)
   sky [status|install|update|check|an|aus|konto …|remove]  🌤 GhostSky: eigener Bluesky-Server (PDS, festes Abbild mit Digest) nur auf
                     127.0.0.1:18180, nginx https://sky.<domain>; Konten nur hier: „sky konto anlegen|liste|passwort|abmelden|sperren|entsperren|loeschen NAME“
+                    und „sky konto name NAME NEUER-HANDLE“ (Handle ändern, mit Nachweis);
                     (NAME.sky.<domain>, DNS: sky und *.sky; eigene Projekt-Namen mit --reserviert); --relay=URL|aus, --appview=URL --appview-did=DID;
                     „remove“ behält die Daten (außer --daten-loeschen); nicht startende Version: „update --erneut“
   push [status|install|update [--neu]|check|test|remove [--ja]]  🔔 GhostPush: eigener Meldedienst (ntfy, fest geprüfte Version) nur auf 127.0.0.1:18140,
@@ -591,8 +593,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status install update check test remove" -- "$cur"))
     elif [ "$prev" = sky ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update check an aus konto remove" -- "$cur"))
-    elif [ "${COMP_WORDS[1]:-}" = sky ] && [ "$prev" = konto ] && [ "$COMP_CWORD" -eq 3 ]; then
-        COMPREPLY=($(compgen -W "anlegen liste passwort abmelden sperren entsperren loeschen" -- "$cur"))
+    elif [ "$prev" = sky ] && [ "${COMP_WORDS[2]:-}" = konto ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "anlegen liste name passwort abmelden sperren entsperren loeschen" -- "$cur"))
     elif [ "$prev" = search ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install check update logs remove" -- "$cur"))
     elif [ "$prev" = code ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -622,7 +624,9 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = tts ] && [ "$prev" = stimmen ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "liste add entfernen" -- "$cur"))
     elif [ "$prev" = links ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status einrichten update entfernen" -- "$cur"))
+        COMPREPLY=($(compgen -W "status einrichten update entfernen name" -- "$cur"))
+    elif [ "$prev" = links ] && [ "${COMP_WORDS[2]:-}" = name ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "liste setzen entfernen" -- "$cur"))
     elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sperre passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -822,7 +826,7 @@ for a in "$@"; do
            [ "$CMD" = tempo ] && continue       # status|check|an [punkt…]|aus [punkt…]|reset
            [ "$CMD" = nitter ] && continue      # status|install|update|konto [liste|entfernen NR] --stdin|entfernen
            [ "$CMD" = mcp ] && continue         # status|install|update|token neu NAME --nur-lesen|token liste|token sperren ID|deploykey|remove
-           case "$CMD" in links|ghostlinks) continue ;; esac      # 🔗 status|einrichten|update|entfernen --domain= (Block „gn-links“)
+           case "$CMD" in links|ghostlinks) continue ;; esac      # 🔗 status|einrichten|update|entfernen --domain=, name … --ziel= --did= (Block „gn-links“)
            [ "$CMD" = gchat ] && continue      # 💬 status|einrichten|update|entfernen --host= (Block „gn-gchat“)
            [ "$CMD" = search ] && continue     # 🔍 status|install|check|update|logs|remove --ja --host= (Block „gn-search“)
            [ "$CMD" = code ] && continue       # 🗃️ status|install|check|update|admin [neu]|logs|mirror …|remove --daten-loeschen --ja --domain= (Block „gn-code“)

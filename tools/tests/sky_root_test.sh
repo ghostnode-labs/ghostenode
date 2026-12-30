@@ -75,6 +75,8 @@ curl() {   # Attrappe für den lokalen PDS: Argumente ins Protokoll, Zugang und 
     [ -z "$cfg" ] || cat "$cfg" >> "$AUTH"
     [ -z "$body" ] || echo "${url##*/} $body" >> "$BODIES"
     case "$url" in
+        https://*/.well-known/atproto-did) h=${url#https://}; h=${h%%/*}
+            if [ -f "$T/wk/$h" ]; then resp=$(cat "$T/wk/$h")$'\n'; else code=404; resp=$'\n'; fi ;;
         https://*) code=${EXT_CODE:-403}; [ -z "${EXT_OPEN:-}" ] || [[ "$url" != *"$EXT_OPEN"* ]] || code=200 ;;
         */com.atproto.identity.resolveHandle\?*) if d=$(awk -v h="${url##*handle=}" '$1==h {print $2}' "$T/resolve" 2>/dev/null) && [ -n "$d" ]; then resp="{\"did\":\"$d\"}"; else code=400; resp='{"error":"HandleNotFound"}'; fi ;;
         */_health) [ "$(cat "$T/health" 2>/dev/null)" = up ] && resp='{"version":"0.4.0"}' ;;
@@ -87,7 +89,11 @@ curl() {   # Attrappe für den lokalen PDS: Argumente ins Protokoll, Zugang und 
                 *'"handle":"voll.'*) code=400; resp='{"error":"HandleNotAvailable","message":"Handle already taken"}' ;;
                 *) resp="{\"handle\":\"x\",\"did\":\"${NEXT_DID:-$DID1}\",\"accessJwt\":\"GEHEIMJWT\"}" ;;
             esac ;;
-        */com.atproto.admin.updateAccountHandle) code=${HANDLE_CODE:-200}; [ "$code" = 200 ] || resp='{"error":"InvalidRequest"}' ;;
+        */com.atproto.admin.updateAccountHandle) code=${HANDLE_CODE:-200}
+            if [ "$code" = 200 ]; then printf '%s\n' "$body" | sed -n 's/.*"did":"\([^"]*\)","handle":"\([^"]*\)".*/\1 \2/p' >> "$T/handles"; else resp='{"error":"InvalidRequest"}'; fi
+            [ -z "${HANDLE_LOST:-}" ] || code=000 ;;
+        */com.atproto.admin.getAccountInfo\?did=*) h=$(awk -v d="${url##*did=}" '$1==d {h=$2} END {print h}' "$T/handles" 2>/dev/null)
+            if [ -n "${INFO_FAIL:-}" ] || [ -z "$h" ]; then code=000; else resp="{\"handle\":\"$h\"}"; fi ;;
         */com.atproto.admin.*) code=${ADMIN_CODE:-200}; [ -z "${FAIL_NSID:-}" ] || [[ "$url" != *"$FAIL_NSID" ]] || code=500 ;;
     esac
     if [ -n "$o" ] && [ "$o" != /dev/null ]; then printf '%s' "$resp" > "$o"; elif [ -z "$o" ]; then printf '%s' "$resp"; fi
@@ -280,6 +286,64 @@ run sky konto loeschen bob --ja; t $(( $? == 0 )) "löschen"
 grep -q '^bob did.* geloescht$' "$CONF_DIR/sky.konten" && ! has "$N" 'bob.sky' && [ ! -e "$SKY_LE_LIVE/bob.sky.example.org" ]; t $(( $? == 0 )) "… Block und Zertifikat weg"
 run sky konto anlegen bob; t $(( $? != 0 )) "gelöschter Name wird nicht neu vergeben"
 
+# ---- 8b. Handle ändern (konto name)
+cp "$CONF_DIR/sky.konten" "$T/konten.vor"
+mkdir -p "$T/txt" "$T/wk"
+dig() { local n=${!#}; [ "${DIG_FAIL:-0}" = 0 ] || return 9; [ ! -f "$T/txt/$n" ] || cat "$T/txt/$n"; }
+K=$CONF_DIR/sky.konten; H1=alice.sky.example.org; NH=alice.kurz.example; D3=did:plc:cccccccccccccccccccccccc
+printf '%s %s\n' "$DID1" "$H1" > "$T/handles"
+neu() { : > "$OUT"; : > "$BODIES"; run sky konto name "$@"; }
+unveraendert() { grep -qxF "alice $DID1 ok" "$K" && ! has "$BODIES" 'updateAccountHandle'; }
+neu alice "$NH" --ja; t $(( $? != 0 )) "Handle ohne Nachweis: Abbruch"
+unveraendert && has "$OUT" "Typ TXT, Name: _atproto\.$NH  Wert: did=$DID1"; t $(( $? == 0 )) "… nichts geändert, nennt TXT-Name und -Wert"
+echo "\"did=$DID2\"" > "$T/txt/_atproto.$NH"; neu alice "$NH" --ja; t $(( $? != 0 )) "falscher TXT: Abbruch"; unveraendert; t $(( $? == 0 )) "… nichts geändert"
+echo "$DID1" > "$T/wk/$NH"; neu alice "$NH" --ja; t $(( $? != 0 )) "falscher TXT gewinnt gegen richtigen .well-known"; unveraendert; t $(( $? == 0 )) "… nichts geändert"
+printf '"did=%s"\n"did=%s"\n' "$DID1" "$DID2" > "$T/txt/_atproto.$NH"; neu alice "$NH" --ja; t $(( $? != 0 )) "widersprüchliche TXT: Abbruch"; unveraendert && has "$OUT" 'widersprüchliche'; t $(( $? == 0 )) "… klar gemeldet"
+rm "$T/txt/_atproto.$NH"; echo "$DID2" > "$T/wk/$NH"; neu alice "$NH" --ja; t $(( $? != 0 )) ".well-known mit anderer DID: Abbruch"; unveraendert; t $(( $? == 0 )) "… nichts geändert"
+rm "$T/wk/$NH"
+for bad in 'a..b' "x\";y.kurz.example" 'a b.kurz.example' 'sky.example.org' 'x.alice.sky.example.org' '-a.kurz.example' 'a.kurz.example/x' $'a.kurz.example\nb'; do
+    neu alice "$bad" --ja; t $(( $? != 0 )) "Handle abgelehnt: $(printf '%q' "$bad")"; unveraendert; t $(( $? == 0 )) "… nichts geändert"
+done
+printf '"did=%s"\n' "$DID1" > "$T/txt/_atproto.$NH"
+neu alice "$NH"; t $(( $? != 0 )) "ohne Terminal und ohne --ja: Abbruch"; unveraendert && has "$T/stdout" "@$H1 → @$NH" && has "$T/stdout" 'gehen danach nicht mehr'; t $(( $? == 0 )) "… zeigt alt und neu, ändert nichts"
+HANDLE_CODE=400 neu alice "$NH" --ja; t $(( $? != 0 )) "Dienst lehnt ab: Abbruch"; grep -qxF "alice $DID1 ok" "$K" && has "$OUT" 'HTTP 400'; t $(( $? == 0 )) "… Liste unverändert"
+INFO_FAIL=1 neu alice "$NH" --ja; t $(( $? != 0 )) "Dienst nennt Handle nicht: Abbruch"; unveraendert; t $(( $? == 0 )) "… nichts geändert"
+# Abbruch in der Mitte: Dienst geändert, Liste nicht
+( sky_konto_umtragen() { return 1; }; ARGS=(konto name alice "$NH" --ja); cmd_sky ) > "$T/stdout" 2>&1; t $(( $? != 0 )) "Liste nicht schreibbar: Fehler"
+grep -qxF "alice $DID1 ok" "$K" && grep -qxF "$DID1 $NH" "$T/handles"; t $(( $? == 0 )) "… Dienst schon neu, Liste alt"
+neu alice "$NH"; t $(( $? == 0 )) "erneuter Aufruf gleicht an ($(tail -n 2 "$OUT" | tr '\n' ' '))"
+grep -qxF "$NH $DID1 ok" "$K" && grep -qxF "alice $DID1 alt" "$K" && ! has "$BODIES" 'updateAccountHandle'; t $(( $? == 0 )) "… Liste umgestellt, alter Name reserviert, keine zweite Änderung"
+! has "$N" "server_name $H1;" && [ ! -e "$SKY_LE_LIVE/$H1" ]; t $(( $? == 0 )) "… eigener nginx-Block und Zertifikat weg"
+! has "$N" "$NH" && [ ! -e "$SKY_LE_LIVE/$NH" ]; t $(( $? == 0 )) "… kein Block/Zertifikat für den fremden Handle"
+neu alice "$NH"; t $(( $? == 0 )) "noch einmal: gefahrlos"; grep -qxF "$NH $DID1 ok" "$K" && ! has "$BODIES" 'updateAccountHandle'; t $(( $? == 0 )) "… unverändert"
+run sky konto liste; has "$T/stdout" 'alice\.kurz\.example +ok' && ! has "$T/stdout" 'alice\.sky'; t $(( $? == 0 )) "Liste zeigt nur den neuen Handle"
+: > "$BODIES"; run sky konto anlegen alice; t $(( $? != 0 )) "alter Name wird nicht an andere vergeben"; ! has "$BODIES" createAccount; t $(( $? == 0 )) "… ohne Anfrage"
+: > "$BODIES"; run sky konto sperren alice; t $(( $? != 0 )) "alter Name: Befehl abgelehnt"; has "$OUT" "jetzt: $NH" && [ ! -s "$BODIES" ]; t $(( $? == 0 )) "… nennt den neuen"
+: > "$BODIES"; run sky konto sperren "$NH"; t $(( $? == 0 )) "sperren mit neuem Handle"; grep -qxF "$NH $DID1 gesperrt" "$K" && grep -qxF "alice $DID1 alt" "$K"; t $(( $? == 0 )) "… Reservierung bleibt"
+run sky konto entsperren "$NH" --ohne-abmelden; t $(( $? == 0 )) "entsperren"
+# anderes Konto darf weder den reservierten Namen noch den geführten Handle bekommen
+echo "carla $D3 ok" >> "$K"; echo "$D3 carla.sky.example.org" >> "$T/handles"
+printf '"did=%s"\n' "$D3" > "$T/txt/_atproto.$NH"
+neu carla alice --ja; t $(( $? != 0 )) "reservierter Name nicht für andere"; neu carla "$NH" --ja; t $(( $? != 0 )) "geführter Handle nicht für andere"
+grep -qxF "carla $D3 ok" "$K" && ! has "$BODIES" updateAccountHandle; t $(( $? == 0 )) "… nichts geändert"
+sed -i '/^carla /d' "$K"
+# Rückweg auf den eigenen Namen
+NODNS="$H1" neu "$NH" alice --ja; t $(( $? != 0 )) "Rückweg ohne DNS: Abbruch"; grep -qxF "$NH $DID1 ok" "$K" && ! has "$BODIES" updateAccountHandle; t $(( $? == 0 )) "… nichts geändert"
+CERT_FAIL=$H1 neu "$NH" alice --ja; t $(( $? != 0 )) "Rückweg ohne Zertifikat: Abbruch"; grep -qxF "$NH $DID1 ok" "$K" && ! has "$BODIES" updateAccountHandle; t $(( $? == 0 )) "… nichts geändert"
+: > "$LOG"; neu "$NH" "$H1" --ja; t $(( $? == 0 )) "Rückweg ($(tail -n 2 "$OUT" | tr '\n' ' '))"
+has "$BODIES" "updateAccountHandle \{\"did\":\"$DID1\",\"handle\":\"$H1\"\}" && grep -qxF "alice $DID1 ok" "$K" && [ "$(grep -c "$DID1" "$K")" = 1 ]; t $(( $? == 0 )) "… Liste wie am Anfang"
+has "$N" "server_name $H1;" && [ -s "$SKY_LE_LIVE/$H1/fullchain.pem" ] && has "$LOG" "certbot certonly .*-d $H1"; t $(( $? == 0 )) "… Zertifikat und nginx-Block wieder da"
+neu "$NH" alice; t $(( $? == 0 )) "Rückweg noch einmal: gefahrlos (alte fremde Kennung)"
+# .well-known-Weg, verlorene Antwort, DNS-Abfrage nicht möglich
+rm "$T/txt/_atproto.$NH"; echo "$DID1" > "$T/wk/$NH"
+HANDLE_LOST=1 neu alice "@$(echo "$NH" | tr a-z A-Z)" --ja; t $(( $? == 0 )) ".well-known genügt; verlorene Antwort wird nachgesehen"
+grep -qxF "$NH $DID1 ok" "$K"; t $(( $? == 0 )) "… umgestellt"
+neu "$NH" alice --ja; t $(( $? == 0 )) "zurück"
+DIG_FAIL=1 neu alice "$NH" --ja; t $(( $? == 0 )) "DNS-Abfrage nicht möglich: .well-known zählt"; has "$OUT" 'ließ sich nicht abfragen'; t $(( $? == 0 )) "… mit Hinweis"
+neu "$NH" alice --ja; rm -f "$T/wk/$NH"
+neu alice; t $(( $? != 0 )) "ohne neuen Handle"; neu nobody "$NH" --ja; t $(( $? != 0 )) "unbekanntes Konto"
+unset -f dig; cp "$T/konten.vor" "$K"; ( sky_nginx an ) >/dev/null 2>&1
+
 # ---- 9. Backup-Haken
 JWT=$(sky_env_val PDS_JWT_SECRET)   # die Abmeldungen oben haben ihn erneuert
 H=$CONF_DIR/backup.d/sky.sh
@@ -448,6 +512,7 @@ has "$RSRC" 'sky_check   # '; t $(( $? == 0 )) "ghostnode check prüft mit"
 has "$RSRC" '\[ "\$CMD" = sky \] && continue'; t $(( $? == 0 )) "eigene Optionen werden an den Befehl durchgereicht"
 has "$RSRC" 'sky\) \( sky_install \) ;;' && has "$RSRC" 'sky\) upd_fn sky_installed'; t $(( $? == 0 )) "ghostnode update sky"
 CMD=sky; eval "$(root_func gn_lock_readonly)"
+ARGS=(konto name a b.kurz.example); ! gn_lock_readonly; t $(( $? == 0 )) "konto name nimmt die Sperre"
 ARGS=(status); gn_lock_readonly && ARGS=(check) && gn_lock_readonly && ARGS=(konto liste) && gn_lock_readonly; t $(( $? == 0 )) "status/check/liste ohne globale Sperre"
 ARGS=(update); ! gn_lock_readonly && ARGS=(konto anlegen x) && ! gn_lock_readonly && ARGS=(remove) && ! gn_lock_readonly; t $(( $? == 0 )) "Änderungen mit globaler Sperre"
 
