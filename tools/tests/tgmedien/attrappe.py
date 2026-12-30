@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Für medien_tg_test.php: der echte Lese-Dienst (gntg.Server) auf einem Unix-Socket, dahinter ein Attrappen-Client – nie Telegram.
 #   python3 attrappe.py SOCKET STEUERDATEI PROTOKOLL [VORSCHAUBILD]   Steuerdatei: ''|flood|sitzung|haengt|neu ; Protokoll: eine Zeile je Abfrage
+# Neben der Steuerdatei (alle freiwillig): .auswahl (JSON, ersetzt die Kanal-Auswahl sofort), .bild/.video (Inhalt für Fotos bzw. Dateien),
+# .aenderung (JSON {"weg": [Nummern], "text": {"Nummer": Beschriftung}}, gilt ab dem nächsten „neu“)
 import asyncio
+import copy
+import json
 import os
 import sys
 
@@ -52,6 +56,13 @@ class Client(tm.Client):
         if ort[2] == "m" and len(sys.argv) > 4:
             with open(sys.argv[4], "rb") as f:
                 return tm.Iter(f.read(), offset, self)
+        if ort[2] != "m":
+            echt = STEUER + (".bild" if ort[3] else ".video")
+            if os.path.exists(echt):
+                with open(echt, "rb") as f:
+                    it = tm.Iter(f.read(), offset, self)
+                it.obj = ort[1]
+                return it
         return super().iter_download(ort, offset, **kw)
 
     async def tick(self):
@@ -67,6 +78,28 @@ class Client(tm.Client):
             self.fehler.append(tm.AuthKeyUnregisteredError())
 
 
+def auswahl():
+    try:
+        with open(STEUER + ".auswahl") as f:
+            return json.load(f)
+    except OSError:
+        return AUSWAHL
+
+
+def nachrichten():
+    liste = [copy.copy(m) for m in NACHRICHTEN]
+    try:
+        with open(STEUER + ".aenderung") as f:
+            a = json.load(f)
+    except OSError:
+        return liste
+    liste = [m for m in liste if m.id not in a.get("weg", [])]
+    for m in liste:
+        if str(m.id) in a.get("text", {}):
+            m.message = a["text"][str(m.id)]
+    return liste
+
+
 async def main():
     client = Client(NACHRICHTEN, DATEN)
     dienst = None
@@ -76,7 +109,8 @@ async def main():
         with open(STEUER) as f:
             was = f.read().strip()
         if dienst is None or was == "neu":
-            dienst = gntg.Dienst(client, tm.Bauer, lambda: AUSWAHL, grenzen=gntg.Grenzen({"api": 100000, "datei": 100000}))
+            client.nachrichten = nachrichten()
+            dienst = gntg.Dienst(client, tm.Bauer, auswahl, grenzen=gntg.Grenzen({"api": 100000, "datei": 100000}))
             if was == "neu":
                 with open(STEUER, "w") as f:
                     f.write("")
