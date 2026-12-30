@@ -3,11 +3,13 @@
 #   python3 attrappe.py SOCKET STEUERDATEI PROTOKOLL [VORSCHAUBILD]   Steuerdatei: ''|flood|sitzung|haengt|neu|drossel ; Protokoll: eine Zeile je Abfrage
 # Neben der Steuerdatei (alle freiwillig): .auswahl (JSON, ersetzt die Kanal-Auswahl sofort), .bild/.video (Inhalt für Fotos bzw. Dateien),
 # .aenderung (JSON {"weg": [Nummern], "text": {"Nummer": Beschriftung}}, gilt bei Telegram sofort – der Zwischenspeicher des Dienstes
-# merkt es erst beim nächsten Nachfragen), .beim_holen (Kanal-Auswahl, die beim nächsten Datei-Abruf in Kraft tritt)
+# merkt es erst beim nächsten Nachfragen), .beim_holen (Kanal-Auswahl, die beim nächsten Datei-Abruf in Kraft tritt), .socket_weg (beim nächsten
+# Datei-Abruf verschwindet der Socket nach SOCKET.weg), .beim_nachsehen (JSON-Befehl, läuft beim nächsten Nachsehen nach Nummern)
 import asyncio
 import copy
 import json
 import os
+import subprocess
 import sys
 
 sys.dont_write_bytecode = True
@@ -59,6 +61,9 @@ class Client(tm.Client):
                 return tm.Iter(f.read(), offset, self)
         if ort[2] != "m" and os.path.exists(STEUER + ".beim_holen"):
             os.replace(STEUER + ".beim_holen", STEUER + ".auswahl")
+        if ort[2] != "m" and os.path.exists(STEUER + ".socket_weg"):
+            os.remove(STEUER + ".socket_weg")
+            os.rename(SOCK, SOCK + ".weg")
         if ort[2] != "m":
             echt = STEUER + (".bild" if ort[3] else ".video")
             if os.path.exists(echt):
@@ -67,6 +72,15 @@ class Client(tm.Client):
                 it.obj = ort[1]
                 return it
         return super().iter_download(ort, offset, **kw)
+
+    async def get_messages(self, peer, limit=None, offset_id=0, ids=None):
+        befehl = STEUER + ".beim_nachsehen"
+        if ids is not None and os.path.exists(befehl):
+            with open(befehl) as f:
+                argv = json.load(f)
+            os.remove(befehl)
+            subprocess.run(argv, check=True, timeout=10, stdout=subprocess.DEVNULL)
+        return await super().get_messages(peer, limit=limit, offset_id=offset_id, ids=ids)
 
     async def tick(self):
         with open(PROTOKOLL, "a") as f:

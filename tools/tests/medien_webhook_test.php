@@ -216,6 +216,18 @@ $send([$T5], [$hN]); mwh_run($F);
 t(count($sent) === 1 && mwh_jobs($F, true)[0]['gesendet'] === 1 && str_contains($sent[0]['url'], '222222222222222222'), '18+-Bild nur an den 18+-Webhook');
 t(count(mwh_jobs($F, false)) === 0 && count(mwh_log_view($F, false)) === 1 && !str_contains(json_encode(mwh_log_view($F, false)), 'Zauberwald') && count(mwh_log_view($F, true)) === 3, 'Verlauf und Aufträge: 18+ nur bei offenem Tor');
 
+// Ziel nachträglich auf 18+ gestellt: sein Name steht nicht in der SFW-Ansicht des alten SFW-Auftrags
+$np();
+mwh_save($uF, ['name' => 'Wechselziel', 'url' => "https://discord.com/api/webhooks/666666666666666666/$tokS", 'bereich' => 'sfw', 'aktiv' => 1], true);
+$hW = (int)$db->query("SELECT id FROM mwh_hooks WHERE name = 'Wechselziel'")->fetchColumn();
+$job = $send([$T1], [$hW])['job'];
+$vorher = str_contains(json_encode(mwh_jobs($F, false)), 'Wechselziel');
+$np();
+mwh_save($uF, ['id' => $hW, 'name' => 'Wechselziel', 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true);
+$J = mwh_jobs($F, false);
+t($vorher && ($J[0]['id'] ?? 0) === $job && !str_contains(json_encode($J), 'Wechselziel') && str_contains(json_encode(mwh_jobs($F, true)), 'Wechselziel'), 'später auf 18+ gestelltes Ziel: Name nicht in der SFW-Ansicht');
+foreach (['mwh_items WHERE job_id' => $job, 'mwh_jobs WHERE id' => $job, 'mwh_hooks WHERE id' => $hW] as $w => $v) $db->exec("DELETE FROM $w = $v");
+
 // ---------- erneute Prüfung beim Senden
 $sent = []; $tick();
 $send([$beleg('e926', 8, $F)], [$hS]); $posts['e926:8']['rating'] = 'e'; mwh_run($F);
