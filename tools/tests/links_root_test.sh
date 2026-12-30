@@ -117,6 +117,64 @@ done
 ( lnk_apache_migrate ) >/dev/null 2>&1; is "$(stat -c %a "$LNK_APACHE_CONF")" "604" "Rechte der Datei bleiben"
 [ -z "$(ls "$LNK_APACHE_CONF".* 2>/dev/null)" ]; t $(( $? == 0 )) "keine Zwischendateien bleiben liegen"
 
+# ---- Team-Namen: NAME.<Kurz-Domain>
+LNK_LE_LIVE=$T/le2; DID=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa; DID2=did:plc:bbbbbbbbbbbbbbbbbbbbbbbb
+NN=$LNK_NGINX_DIR/sites-available/ghostnode-links-namen.conf; L=$CONF_DIR/links.namen; SKY_KONTEN=$T/sky.konten
+openssl() { local a p=''; for a in "$@"; do [[ "$a" == */fullchain.pem ]] && p=${a%/fullchain.pem}; done; p=${p##*/}; [ "$p" = kurz.test ] && echo "DNS:kurz.test, DNS:www.kurz.test" || echo "DNS:$p"; }
+nm() { : > "$OUT"; ( ARGS=(name "$@"); cmd_links ) >/dev/null 2>&1; }
+nm setzen alice --ziel=https://example.net/a; t $(( $? != 0 )) "Namen ohne eingerichtete Kurz-Domain abgelehnt"; [ ! -e "$L" ]; t $(( $? == 0 )) "… nichts geschrieben"
+DNS=1; CERT_OK=1; ( ARGS=(einrichten --domain=kurz.test); cmd_links ) >/dev/null 2>&1; t $(( $? == 0 )) "wieder eingerichtet"
+[ ! -e "$NN" ]; t $(( $? == 0 )) "ohne Namen keine eigene nginx-Datei"
+for bad in www mail ns ns1 autodiscover _x -a a- 'a b' 'a.b' 'a;b' 'a"b' 'a$b' 'abcdefghijklmnopqrstuvwxyz0123456' ''; do
+    nm setzen "$bad" --ziel=https://example.net/; t $(( $? != 0 )) "Name abgelehnt: $(printf '%q' "$bad")"
+done
+for bad in http://example.net https://user:pw@example.net/ https://user@example.net 'https://example.net/a b' $'https://example.net/a\nreturn 200;' $'https://example.net/\ta' 'https://example.net/";return 200 x;#' 'https://example.net/$request_uri' 'https://example.net/${x}' 'https://example.net/a;b' 'https://example.net/a{b' 'https://example.net/a}' 'https://example.net/a\b' 'https://example.net/<x>' 'https://example.net/ü' 'https://localhost/' 'https://' 'javascript:alert(1)' 'https://alice.kurz.test/x'; do
+    nm setzen alice "--ziel=$bad"; t $(( $? != 0 )) "Ziel abgelehnt: $(printf '%q' "$bad")"
+done
+for bad in did:plc:abc 'did:plc:aaaaaaaaaaaaaaaaaaaaaaa1' "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa\";" 'did:web:x";return 200 "' 'did:web:example.net/x' 'did:key:z6Mk' ''; do
+    nm setzen alice --ziel=https://example.net/ "--did=$bad"; t $(( $? != 0 )) "DID abgelehnt: $(printf '%q' "$bad")"
+done
+nm setzen alice; t $(( $? != 0 )) "ohne --ziel abgelehnt"
+[ ! -e "$L" ] && [ ! -e "$NN" ]; t $(( $? == 0 )) "… bei allen Ablehnungen nichts geschrieben"
+: > "$LOG"; nm setzen Alice "--ziel=https://example.net/@alice?a=1&b=%20#x" "--did=$DID"; is "$?" "0" "Name setzen"
+is "$(cat "$L")" "alice https://example.net/@alice?a=1&b=%20#x $DID" "Liste"; is "$(stat -c %a "$L")" "640" "Liste 0640"
+has "$LOG" '^certbot certonly --webroot .*--cert-name alice\.kurz\.test -d alice\.kurz\.test$'; t $(( $? == 0 )) "eigenes Zertifikat je Name"
+has "$NN" 'server_name alice\.kurz\.test;' && grep -qF 'return 302 "https://example.net/@alice?a=1&b=%20#x";' "$NN" && grep -qF "return 200 \"$DID\";" "$NN" && has "$NN" 'default_type text/plain'; t $(( $? == 0 )) "Weiterleitung 302 und Handle-Nachweis"
+[ "$(grep -c 'access_log off;' "$NN")" = 2 ] && [ "$(grep -c 'return 405' "$NN")" = 2 ] && has "$NN" 'return 301 https://alice\.kurz\.test\$request_uri;' && ! has "$NN" 'fastcgi|proxy_pass|Set-Cookie'; t $(( $? == 0 )) "kein Protokoll, nur GET/HEAD, http nur weiter auf https"
+cp "$NN" "$T/nn.good"; : > "$LOG"; nm setzen alice "--ziel=https://example.net/@alice?a=1&b=%20#x"; cmp -s "$NN" "$T/nn.good" && ! has "$LOG" 'certbot certonly'; t $(( $? == 0 )) "erneut ohne --did: DID bleibt, nichts neu"
+nm liste; t $(( $? == 0 )) "liste läuft"
+NGINX_OK=0; nm setzen bob --ziel=https://example.net/b; rc=$?; NGINX_OK=1; [ $rc != 0 ] && cmp -s "$NN" "$T/nn.good" && [ "$(wc -l < "$L" | tr -d ' ')" = 1 ] && ! grep -q '^bob ' "$L" && has "$OUT" 'zurückgenommen'; t $(( $? == 0 )) "nginx-Fehler: Rückbau, Liste wie vorher"
+DNS=0; : > "$LOG"; nm setzen bob --ziel=https://example.net/b; t $(( $? == 0 )) "ohne DNS: gespeichert"
+! has "$LOG" 'certbot certonly' && has "$OUT" 'WARN .*bob\.kurz\.test zeigt' && awk '/server_name bob/{b=1} b && /return 503/{ok=1} END{exit !ok}' "$NN" && [ "$(grep -c 'server_name bob' "$NN")" = 1 ]; t $(( $? == 0 )) "… nur Meldung, kein Zertifikat, nur 503"
+DNS=1; : > "$LOG"; ( ARGS=(); lnk_auto ) >/dev/null 2>&1; has "$LOG" '[-]-cert-name bob\.kurz\.test' && [ "$(grep -c 'server_name bob' "$NN")" = 2 ]; t $(( $? == 0 )) "update holt das Zertifikat nach"
+# fremder Block bleibt
+mkdir -p "$LNK_NGINX_DIR/sites-enabled"; printf 'server { listen 80; server_name carl.kurz.test; }\n' > "$LNK_NGINX_DIR/sites-enabled/fremd.conf"; cp "$LNK_NGINX_DIR/sites-enabled/fremd.conf" "$T/fremd"
+nm setzen carl --ziel=https://example.net/c; t $(( $? != 0 )) "belegter Name abgelehnt"; has "$OUT" 'fremd\.conf' && ! grep -q '^carl ' "$L" && cmp -s "$LNK_NGINX_DIR/sites-enabled/fremd.conf" "$T/fremd"; t $(( $? == 0 )) "… fremder Block unverändert"
+echo "carl https://example.net/c -" >> "$L"; ( lnk_update ) >/dev/null 2>&1; ! has "$NN" 'carl\.kurz' && cmp -s "$LNK_NGINX_DIR/sites-enabled/fremd.conf" "$T/fremd"; t $(( $? == 0 )) "update: belegter Name ausgelassen"
+rm "$LNK_NGINX_DIR/sites-enabled/fremd.conf"; sed -i '/^carl /d' "$L"
+( DOMAIN=dora.kurz.test; ARGS=(name setzen dora --ziel=https://example.net/); cmd_links ) >/dev/null 2>&1; t $(( $? != 0 )) "Adresse der Webseite abgelehnt"
+# von Hand verdorbene Zeilen werden nie in nginx geschrieben
+printf 'evil https://example.net/";return 200 -\nevil2 https://example.net/ %s zuviel\nwww https://example.net/ -\n' "$DID" >> "$L"; ( lnk_update ) >/dev/null 2>&1; ! has "$NN" 'evil|server_name www'; t $(( $? == 0 )) "verdorbene Zeilen ignoriert"
+sed -i '/^evil\|^www /d' "$L"
+# check: nur DIDs, die auf dem eigenen Dienst liegen
+chk() { : > "$OUT"; ( lnk_check ) >/dev/null 2>&1; }
+rm -f "$SKY_KONTEN"; chk; ! has "$OUT" '^(WARN|FAIL) GhostLinks: alice'; t $(( $? == 0 )) "check ohne GhostSky: still"
+echo "x $DID2 ok" > "$SKY_KONTEN"; chk; ! has "$OUT" 'alice\.kurz'; t $(( $? == 0 )) "check: fremde DID → still"
+echo "alice.kurz.test $DID ok" > "$SKY_KONTEN"; chk; ! has "$OUT" 'alice\.kurz'; t $(( $? == 0 )) "check: DID und Handle passen → still"
+echo "alice $DID ok" > "$SKY_KONTEN"; chk; has "$OUT" 'WARN .*alice\.kurz\.test nennt die DID des Kontos'; t $(( $? == 0 )) "check: Konto trägt den Handle (noch) nicht"
+echo "alice.kurz.test $DID2 ok" > "$SKY_KONTEN"; chk; has "$OUT" 'FAIL .*alice\.kurz\.test liefert eine andere DID'; t $(( $? == 0 )) "check: falsche DID"
+rm -f "$SKY_KONTEN"
+nm setzen alice --ziel=https://example.net/neu --did=aus; ! has "$NN" 'atproto-did' && grep -qxF 'alice https://example.net/neu -' "$L"; t $(( $? == 0 )) "--did=aus"
+nm setzen alice --ziel=https://example.net/neu "--did=$DID"
+nm entfernen nobody; t $(( $? != 0 )) "unbekannten Namen entfernen"
+: > "$LOG"; nm entfernen alice; is "$?" "0" "Name entfernen"
+! has "$NN" 'alice' && ! grep -q '^alice ' "$L" && has "$NN" 'server_name bob' && has "$LOG" 'certbot delete .*--cert-name alice\.kurz\.test'; t $(( $? == 0 )) "… Block, Zeile, Zertifikat weg; der andere bleibt"
+: > "$LOG"; ( ARGS=(entfernen); cmd_links ) >/dev/null 2>&1; [ ! -e "$NN" ] && [ ! -e "$NG" ] && has "$LOG" 'certbot delete .*--cert-name bob\.kurz\.test' && grep -q '^bob ' "$L"; t $(( $? == 0 )) "links entfernen: Namen-Blöcke und Zertifikate weg, Liste bleibt"
+( ARGS=(einrichten --domain=kurz.test); cmd_links ) >/dev/null 2>&1; has "$NN" 'server_name bob\.kurz\.test;'; t $(( $? == 0 )) "einrichten bringt die Namen wieder"
+nm entfernen bob; [ ! -e "$NN" ] && [ ! -L "$LNK_NGINX_DIR/sites-enabled/ghostnode-links-namen.conf" ]; t $(( $? == 0 )) "letzter Name weg: eigene Datei weg"
+CMD=links; eval "$(root_func gn_lock_readonly)"; ARGS=(name liste); gn_lock_readonly; a=$?; ARGS=(name setzen x); gn_lock_readonly; b=$?; [ "$a" = 0 ] && [ "$b" != 0 ]; t $(( $? == 0 )) "name liste liest nur, name setzen nimmt die Sperre"
+LNK_LE_LIVE=$T/le; ARGS=()
+
 # ---- 3. echtes nginx (nur 127.0.0.1), PHP durch einen FastCGI-Schein ersetzt
 NGBIN=$(type -P nginx || true)
 if [ -n "$NGBIN" ] && command -v node >/dev/null 2>&1; then
@@ -150,6 +208,11 @@ EOS
     command openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=kurz.test -addext 'subjectAltName=DNS:kurz.test,DNS:www.kurz.test' \
         -keyout "$LNK_LE_LIVE/kurz.test/privkey.pem" -out "$LNK_LE_LIVE/kurz.test/fullchain.pem" >/dev/null 2>&1
     cp /etc/nginx/fastcgi_params "$T/ngx/"
+    command openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=alice.kurz.test -addext 'subjectAltName=DNS:alice.kurz.test,DNS:ohne.kurz.test' \
+        -keyout "$T/n.key" -out "$T/n.pem" >/dev/null 2>&1
+    mkdir -p "$T/le3/alice.kurz.test" "$T/le3/ohne.kurz.test"
+    for h in alice ohne; do cp "$T/n.pem" "$T/le3/$h.kurz.test/fullchain.pem"; cp "$T/n.key" "$T/le3/$h.kurz.test/privkey.pem"; done
+    ( LNK_LE_LIVE=$T/le3; lnk_name_block alice.kurz.test 'https://example.net/@alice?a=1&b=%20#x' did:plc:aaaaaaaaaaaaaaaaaaaaaaaa; lnk_name_block ohne.kurz.test https://example.net/o - ) >> "$T/ng.live"
     sed -e "s/listen 80;/listen 127.0.0.1:$HP;/" -e "s/listen 443 ssl;/listen 127.0.0.1:$P ssl;/" -e '/listen \[::\]/d' -e "s#/var/log/nginx/#$T/ngx/logs/#" "$T/ng.live" > "$T/ngx/site.conf"
     { echo "daemon off; pid $T/ngx/pid; error_log $T/ngx/logs/main.log crit;"; [ "$(id -u)" = 0 ] && echo "user root;"
       echo "events {}"; echo "http { include /etc/nginx/mime.types; client_body_temp_path $T/ngx/tmp; fastcgi_temp_path $T/ngx/tmp; proxy_temp_path $T/ngx/tmp; uwsgi_temp_path $T/ngx/tmp; scgi_temp_path $T/ngx/tmp;"
@@ -181,6 +244,14 @@ EOS
     g "$u/geheimes-kuerzel" >/dev/null; ! grep -rq 'geheimes-kuerzel' "$T/ngx/logs"; t $(( $? == 0 )) "nginx: Kürzel steht in keinem Protokoll"
     command curl --noproxy '*' -sk --resolve "kurz.test:$P:127.0.0.1" -o /dev/null -w '%{http_code}\n' -Z --parallel-max 20 "$u/abc?q=[1-200]" 2>/dev/null | sort | uniq -c > "$T/flut"
     has "$T/flut" ' 429$' && has "$T/flut" ' 200$'; t $(( $? == 0 )) "nginx: viele Aufrufe auf einmal gebremst ($(tr '\n' ' ' < "$T/flut"))"
+    n() { command curl --noproxy '*' -s --cacert "$T/n.pem" --resolve "$1:$P:127.0.0.1" -D "$T/h" -o "$T/b" -w '%{http_code}' -X "${3:-GET}" "https://$1:$P$2"; }
+    is "$(n alice.kurz.test /)" "302" "nginx: Name leitet weiter"
+    has "$T/h" '^Location: https://example\.net/@alice\?a=1&b=%20#x.?$' && ! grep -qi '^Set-Cookie' "$T/h" && has "$T/h" '^Strict-Transport-Security'; t $(( $? == 0 )) "nginx: Ziel unverändert, kein Cookie"
+    is "$(n alice.kurz.test /.well-known/atproto-did)" "200" "nginx: atproto-did"; is "$(cat "$T/b")" "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa" "nginx: nur die DID"
+    has "$T/h" '^Content-Type: text/plain.?$'; t $(( $? == 0 )) "nginx: text/plain"
+    is "$(n alice.kurz.test /x)" "404" "nginx: sonst 404"; is "$(n alice.kurz.test / POST)" "405" "nginx: kein POST"
+    is "$(n ohne.kurz.test /.well-known/atproto-did)" "404" "nginx: ohne DID kein Nachweis"
+    command curl --noproxy '*' -s -D "$T/h" -o /dev/null -H 'Host: alice.kurz.test' "http://127.0.0.1:$HP/y?z=1"; has "$T/h" '^Location: https://alice\.kurz\.test/y\?z=1.?$'; t $(( $? == 0 )) "nginx: http → https"
     kill "$NG_PID" "$FC_PID" 2>/dev/null; wait "$NG_PID" "$FC_PID" 2>/dev/null; NG_PID=''; FC_PID=''
 else
     echo "übersprungen: echter nginx-Lauf (nginx oder node fehlt)"

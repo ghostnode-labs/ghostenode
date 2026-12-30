@@ -32,6 +32,7 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
         lockdown) return 0 ;;   # 🚨 Lockdown: eigene Sperre ($LD_LOCK) – im Notfall nie hinter einem laufenden Update warten
         vpn|ghostvpn) case "$sub:${ARGS[1]:-}" in :*|status:*|peer:list|peer:liste|sync:*|abgleich:*|wand:*|notfallcode:*|schutz:*|modus:*) return 0 ;; esac; return 1 ;;   # 🛡 GhostVPN: lesen; sync hat eine eigene Sperre (/run/ghostnode-vpn.lock); wand/notfallcode/schutz ändern nur die Webseite – der Notweg wartet nie auf ein Update
         voice|ghostvoice) case "$sub:${ARGS[1]:-status}" in web:status) return 0 ;; esac; return 1 ;;   # 🎙 Sprachraum im Browser: Zustand nur lesen
+        links|ghostlinks) case "$sub:${ARGS[1]:-liste}" in name:liste|name:list|namen:liste|namen:list) return 0 ;; esac ;;   # 🔗 Namensliste nur lesen
         gchat) case "$sub" in ''|status) return 0 ;; esac; return 1 ;;   # 💬 Browser-Chat: Zustand nur lesen
         ghostlive) case "$sub:${ARGS[1]:-}" in :*|status:*|check:*|logs:*|stop:*|stopp:*|senden:|senden:aus|schluessel:|schluessel:status|schluessel:loeschen) return 0 ;; esac; return 1 ;;   # 🔴 GhostLive: Zustand nur lesen; Not-Stopp und „senden aus“ warten nie auf die Sperre
         code) case "$sub:${ARGS[1]:-}" in :*|status:*|check:*|logs:*|mirror:status|mirror:) return 0 ;; esac; return 1 ;;   # 🗃️ GhostCode: Zustand/Selbsttest/Protokoll nur lesen
