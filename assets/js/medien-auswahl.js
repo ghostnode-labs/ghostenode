@@ -21,7 +21,7 @@
     const setText = (n, v) => { if (n.textContent !== v) n.textContent = v; };
     const key = p => p.provider + ':' + p.id;
 
-    const sel = new Map();     // provider:id -> Beitrag; bleibt beim Nachladen und bei neuer Suche (Seitenwechsel SFW/NSFW: neu)
+    const sel = new Map();     // provider:id -> Beitrag; bleibt beim Nachladen und bei neuer Suche (Seitenwechsel Seitenwechsel: neu)
     const aktionen = [], verweise = new Map(), quellen = new Map();
     let anker = null, sichtbar = false, meldung = '', meldungTimer = 0;
 
