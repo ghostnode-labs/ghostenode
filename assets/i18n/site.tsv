@@ -827,7 +827,7 @@ Hintergrund (Sidekiq)	Background (Sidekiq)	Arrière-plan (Sidekiq)	バックグ�
 Valkey (Cache)	Valkey (cache)	Valkey (cache)	Valkey（キャッシュ）
 Registrierung	Registrations	Inscriptions	新規登録
 mit Freigabe	with approval	avec validation	承認制
-Anmeldung mit GhostID	Sign in with GhostID	Connexion avec GhostNode	GhostNodeでログイン
+Anmeldung mit GhostID	Sign in with GhostID	Connexion avec GhostID	GhostID でログイン
 eingerichtet (Recht „social.access“)	set up (permission “social.access”)	configurée (droit « social.access »)	設定済み（権限「social.access」）
 Datenbank + Schlüssel + Medien	Database + keys + media	Base de données + clés + médias	データベース + 鍵 + メディア
 Datenbank + Schlüssel (ohne Medien)	Database + keys (without media)	Base de données + clés (sans médias)	データベース + 鍵（メディアなし）
@@ -1388,7 +1388,7 @@ Audit-Log	Audit log	Journal d'audit	監査ログ
 Logs → Discord	Logs → Discord	Journaux → Discord	ログ → Discord
 Banne & Sperren	Bans & suspensions	Bannissements et suspensions	BAN と一時停止
 Logs → Discord senden	Send logs → Discord	Envoyer les journaux → Discord	ログを Discord に送信
-GhostID	GhostID	Compte du site	サイトのアカウント
+GhostID	GhostID	GhostID	GhostID
 Bezeichnung (intern)	Label (internal)	Libellé (interne)	ラベル（内部）
 Discord-ID (optional)	Discord ID (optional)	ID Discord (facultatif)	Discord ID（任意）
 VRChat-/Nexus-ID (optional)	VRChat/Nexus ID (optional)	ID VRChat/Nexus (facultatif)	VRChat/Nexus ID（任意）

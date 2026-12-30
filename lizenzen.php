@@ -91,7 +91,7 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
                 if (!empty($e['copyright'])) $bits[] = '© ' . $e['copyright'];
                 if (!empty($e['date'])) $bits[] = 'Stand ' . $e['date'];
                 echo gn_klar(e(implode(' · ', $bits))); ?></p>
-            <p class="lz-meta">Genutzt für / in: <?= gn_klar(e((string)($e['where'] ?? ''))) ?></p>
+            <p class="lz-meta"><span>Genutzt für / in:</span> <span data-no-i18n lang="de"><?= gn_klar(e((string)($e['where'] ?? ''))) ?></span></p>
             <?php if ($src !== ''): ?><a class="lz-link" href="<?= e($src) ?>" rel="noopener noreferrer" target="_blank">Quelle ↗</a><?php endif; ?>
             <?php if ($note !== '' || $lnote !== ''): ?>
             <details><summary>Einzelheiten</summary>

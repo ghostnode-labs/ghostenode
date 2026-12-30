@@ -23,7 +23,7 @@ try {
     else $data = sb_list(null, ['q' => (string)($_GET['q'] ?? ''), 'tag' => (string)($_GET['tag'] ?? ''), 'kind' => (string)($_GET['kind'] ?? ''), 'sort' => (string)($_GET['sort'] ?? 'top')]);
 } catch (Throwable $e) { $err = $e instanceof NcError ? $e->getMessage() : 'Gerade nicht verfügbar.'; }
 $title = $mode === 'item' ? $data['item']['name'] : ($mode === 'creator' ? ($data['name'] ?: 'Creator') : 'Steckbriefe');
-?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?php echo e($title); ?> · GhostNode</title>
+?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title<?php echo $mode === 'item' || $mode === 'creator' ? ' data-no-i18n' : ''; ?>><?php echo e($title); ?> · GhostNode</title>
 <meta name="description" content="Welten und Avatare für VRChat mit Bewertungen und Tags der Community.">
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>

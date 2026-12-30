@@ -102,7 +102,7 @@ body.st{padding:0;display:block}
             <div class="st-row"><b><?= ($s['id'] === 'mastodon' ? gn_wolf_img(20) : (gn_img_key($s['name']) !== null ? gn_icon_html($s['icon'], $s['name'], 20) : gn_emoji_img($s['icon'], 20))) . ' ' . e($s['name']) ?></b>
                 <span class="st-state <?= e($s['state']) ?>"><span aria-hidden="true"><?= gn_sym((string)($stateIcon[$s['state']] ?? '')) ?></span> <?= $stateTxt[$s['state']] ?? '' ?></span></div>
             <div class="st-meta"><?= $s['state'] === 'down' && $s['msg'] !== '' ? e($s['msg']) . ' · ' : '' ?><?= $s['ms'] ? (int)$s['ms'] . ' ms · ' : '' ?><span>24 h</span> <b><?= $fmtUp($s['up24']) ?></b> · <span>7 Tage</span> <b><?= $fmtUp($s['up7']) ?></b> · <span>90 Tage</span> <b><?= $fmtUp($s['up90']) ?></b></div>
-            <div class="st-bars" role="img" aria-label="Verlauf der letzten 90 Tage, <?= e($s['name']) ?>, Verfügbarkeit <?= $fmtUp($s['up90']) ?>"><?php foreach ($days as $i => $v): $d = (clone $endDay)->modify('-' . ($n - 1 - $i) . ' day'); ?><i class="<?= $v < 0 ? 'e' : ($v ? 'd' . (int)$v : '') ?>" title="<?= $d->format('d.m.Y') ?>: <?= $dayLabel[(string)(int)$v] ?? '' ?>"></i><?php endforeach; ?></div>
+            <div class="st-bars" role="img" aria-label="Verlauf der letzten 90 Tage · <?= e($s['name']) ?> · Verfügbarkeit <?= $fmtUp($s['up90']) ?>"><?php foreach ($days as $i => $v): $d = (clone $endDay)->modify('-' . ($n - 1 - $i) . ' day'); ?><i class="<?= $v < 0 ? 'e' : ($v ? 'd' . (int)$v : '') ?>" title="<?= $d->format('d.m.Y') ?>: <?= $dayLabel[(string)(int)$v] ?? '' ?>"></i><?php endforeach; ?></div>
             <div class="st-legend"><span>vor 90 Tagen</span><span>heute</span></div>
         </section>
         <?php endforeach; ?>
