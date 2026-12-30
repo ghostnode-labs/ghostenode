@@ -441,7 +441,7 @@ function req(string $path, string $jar = '', $post = null, bool $csrf = true): a
     return ['code' => $code, 'body' => $r];
 }
 $login = function (int $u) use ($tmp) { $jar = $tmp . '/jar_' . $u; req('/__testlogin/' . $u, $jar); return $jar; };
-$marks = '/mdaLog|Download-Verlauf|mdaData|mdaBar|mdaCard|medien-ablage|mda-|meinen Speicher|Storage Box/i';
+$marks = '/mdaLog|Download-Verlauf|mdaData|mdaBar|mdaCard|medien-ablage|mda-|meinen Speicher|Storage Box|herunterladen oder|Auswahl &amp; Download/i';
 try {
     $jO = $login($oid); $jA = $login($A); $jR = $login($R);
     set_setting('nsfw_favs_' . $A, json_encode([['key' => 'e621:1', 'mode' => 'nsfw', 'dlt' => [$tok], 'artists' => [], 'sample' => $S . '1.png', 'preview' => $S . '1.png', 'page' => $S . '1.png'] + $post('1')]));
@@ -451,7 +451,7 @@ try {
     foreach (['sfw', 'nsfw'] as $mode) {
         set_setting('media_mode_' . $oid, $mode); set_setting('media_mode_' . $A, $mode); set_setting('media_mode_' . $R, $mode);
         $o = req('/medien.php', $jO)['body'];
-        t(str_contains($o, 'id="mdaBar"') && str_contains($o, 'id="mdaCard"') && str_contains($o, 'medien-ablage.js') && !str_contains($o, $ok['password']), $mode . ': Besitzerin sieht Leiste und Karte');
+        t(str_contains($o, 'id="mdwBox"') && str_contains($o, 'medien-auswahl.js') && str_contains($o, 'id="mdaCard"') && str_contains($o, 'medien-ablage.js') && !str_contains($o, $ok['password']), $mode . ': Besitzerin sieht Leiste und Karte');
         t(str_contains($o, 'e621_') === ($mode === 'nsfw'), $mode . ': Dateinamen aus dem anderen Bereich ' . ($mode === 'nsfw' ? 'sichtbar' : 'nirgends im HTML'));
         foreach ([['andere Person', $jA], ['Admin-Konto', $jR], ['Gast', '']] as [$who, $jar]) {
             $h = req('/medien.php', $jar)['body'];

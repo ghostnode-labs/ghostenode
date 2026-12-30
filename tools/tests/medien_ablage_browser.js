@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Medien „In meinen Speicher“ im Browser (Playwright/Chromium, Platzhalter-Bilder, gemockte Quellen): Auswahl, Bereich, Einzelknopf, Großansicht,
-// Einreihen, Esc/Panik, Einstellungen, nicht verbunden, Trefferflächen.   node tools/tests/medien_ablage_browser.js [Bilder-Ordner]
+// Einreihen, Panik, Einstellungen, nicht verbunden, Trefferflächen.   node tools/tests/medien_ablage_browser.js [Bilder-Ordner]
 'use strict';
 const { spawn } = require('child_process');
 const zlib = require('zlib');
@@ -40,47 +40,46 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             await page.evaluate(() => localStorage.clear());
             await page.goto(info.base + '/medien.php');
             const tileSel = sfw ? '#mdResults [data-i]' : '#results [data-i]';
-            t(await page.locator('.mda-start').isVisible() && await page.locator('.mda-start').isEnabled(), mode + ': Leiste mit „AUSWÄHLEN“');
-            const bar = await page.locator('#mdaBar').boundingBox(), h1 = await page.locator('h1').first().boundingBox();
-            t(bar.x > h1.x + h1.width && bar.x + bar.width > 1100, mode + ': Leiste in der rechten Seitenleiste');
+            const laden = page.locator('#mdwBox [data-akt=laden]'), zahl = page.locator('#mdwKopf .mdw-count'), msg = page.locator('#mdwMsg');
+            t(await laden.isVisible() && await laden.isDisabled() && (await zahl.textContent()) === '0 ausgewählt', mode + ': Kasten mit „Download“, ohne Auswahl aus');
+            const bar = await page.locator('#mdwBox').boundingBox(), h1 = await page.locator('h1').first().boundingBox();
+            t(bar.x > h1.x + h1.width && bar.x + bar.width > 1100, mode + ': Kasten in der rechten Seitenleiste');
             await reiter(page, sfw ? '#mdTabs [data-tab=search]' : '#tabs [data-tab=search]');
             await page.locator(sfw ? '#mdForm button[type=submit]' : '#searchForm button.btn-gold').click();
             await page.locator(tileSel).first().waitFor();
-            await page.waitForFunction(s => document.querySelectorAll(s).length === 12 && document.querySelectorAll('.mda-wrap .mda-dl').length === 12, tileSel);
+            await page.waitForFunction(s => document.querySelectorAll(s).length === 12 && document.querySelectorAll('.md-wrap .mda-dl').length === 12, tileSel);
             t(true, mode + ': 12 Kacheln, je ein Download-Knopf');
             const box = await page.locator('.mda-dl').first().boundingBox();
-            t(box.width >= 28 && box.height >= 28, mode + ': Knopf mindestens 28px');
+            t(box.width >= 44 && box.height >= 44, mode + ': Knopf mindestens 44px');
             if (shots && sfw) await page.screenshot({ path: path.join(shots, 'kopf-1600.png') });
 
-            await page.locator('.mda-start').click();
-            const tiles = page.locator(tileSel);
-            await tiles.nth(1).click();
-            t(await tiles.nth(1).getAttribute('aria-pressed') === 'true' && await page.locator(sfw ? '#mdLb' : '#lb').isHidden() && (await page.locator('.mda-count').textContent()) === '1 ausgewählt', mode + ': Klick wählt aus, keine Großansicht');
-            await tiles.nth(4).click({ modifiers: ['Shift'] });
-            t((await page.locator('.mda-count').textContent()) === '4 ausgewählt', mode + ': Umschalt-Klick wählt den Bereich');
-            await tiles.nth(6).focus(); await page.keyboard.press('Space');
-            t((await page.locator('.mda-count').textContent()) === '5 ausgewählt', mode + ': Leertaste wählt aus');
+            const tiles = page.locator(tileSel), ticks = page.locator('.md-wrap .mdw-tick');
+            await ticks.nth(1).click();
+            t(await ticks.nth(1).getAttribute('aria-pressed') === 'true' && await page.locator(sfw ? '#mdLb' : '#lb').isHidden() && (await zahl.textContent()) === '1 ausgewählt', mode + ': Häkchen wählt aus, keine Großansicht');
+            await ticks.nth(4).click({ modifiers: ['Shift'] });
+            t((await zahl.textContent()) === '4 ausgewählt', mode + ': Umschalt-Klick wählt den Bereich');
+            await ticks.nth(6).focus(); await page.keyboard.press('Space');
+            t((await zahl.textContent()) === '5 ausgewählt', mode + ': Leertaste wählt aus');
             if (shots) { await page.mouse.move(0, 0); await page.screenshot({ path: path.join(shots, (sfw ? '' : 'modus2-') + 'auswahl-1600.png') }); }
             // Auswahl bleibt beim erneuten Suchen
             await page.locator(sfw ? '#mdForm button[type=submit]' : '#searchForm button.btn-gold').click();
-            await page.waitForFunction(() => document.querySelectorAll('.mda-wrap.on').length === 5);
+            await page.waitForFunction(() => document.querySelectorAll('.md-wrap.on').length === 5);
             t(true, mode + ': Auswahl bleibt nach neuer Suche');
-            await page.getByRole('button', { name: 'Auswahl aufheben' }).click();
-            t((await page.locator('.mda-count').textContent()) === '0 ausgewählt' && await page.getByRole('button', { name: 'In meinen Speicher', exact: true }).isDisabled(), mode + ': Auswahl aufheben');
-            await page.getByRole('button', { name: 'Alle sichtbaren' }).click();
-            t((await page.locator('.mda-count').textContent()) === '12 ausgewählt', mode + ': Alle sichtbaren');
-            await page.getByRole('button', { name: 'In meinen Speicher', exact: true }).click();
-            await page.waitForFunction(() => /12 eingereiht|von (12|13|24|25) gespeichert/.test(document.querySelector('.mda-info').textContent));
-            await page.waitForFunction(() => /0 von (12|13|24|25) gespeichert/.test(document.querySelector('.mda-info').textContent), null, { timeout: 15000 });
-            t(true, mode + ': eingereiht und Stand angezeigt');
-            await page.keyboard.press('Escape');
-            t(await page.locator('.mda-start').isVisible() && await page.locator('.mda-wrap.on').count() === 0, mode + ': Esc beendet die Auswahl');
+            await page.locator('#mdwKopf .mdw-leeren').click();
+            t((await zahl.textContent()) === '0 ausgewählt' && await laden.isDisabled(), mode + ': Auswahl leeren');
+            await page.locator('#mdwKopf .mdw-alle').click();
+            t((await zahl.textContent()) === '12 ausgewählt', mode + ': Alle sichtbaren');
+            await laden.click();
+            await page.waitForFunction(() => document.querySelector('#mdwKopf .mdw-count').textContent === '0 ausgewählt');
+            t(await page.waitForFunction(() => /0 von (12|13|24|25) gespeichert/.test((document.querySelector('.mda-info') || {}).textContent) && [...document.querySelectorAll('#mdwListe li b')].some(b => /\.png$/.test(b.textContent))
+                && document.querySelectorAll('#mdwListe li').length <= 5, null, { timeout: 15000 }).then(() => true, () => false), mode + ': eingereiht, Stand und wartende Aufträge in der Liste');
 
             // Einzelknopf und Großansicht
             const req = page.waitForRequest(r => r.method() === 'POST' && (r.postData() || '').includes('act=ablage_add'));
+            await page.locator('.md-wrap').first().hover();
             await page.locator('.mda-dl').first().click();
             t(!!(await req) && await page.locator(sfw ? '#mdLb' : '#lb').isHidden(), mode + ': Einzelknopf reiht ein, ohne die Großansicht zu öffnen');
-            await tiles.first().click();
+            await tiles.first().click({ position: { x: 20, y: 120 } });
             await page.locator('.mda-lbdl').waitFor();
             const req2 = page.waitForRequest(r => (r.postData() || '').includes('act=ablage_add'));
             await page.locator('.mda-lbdl').click();
@@ -92,16 +91,16 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             // Antwort eines früheren Speicherns (nach Main) kommt an, während „Neuer Ordner …“ offen ist: Auswahl bleibt
             await page.route('**/medien.php', async r => { if ((r.request().postData() || '').includes('act=ablage_add')) await new Promise(z => setTimeout(z, 700)); await r.fallback(); });
             const spaet = page.waitForResponse(r => (r.request().postData() || '').includes('act=ablage_add'));
-            await page.locator('.mda-dl').first().click();
+            await page.locator('.md-wrap').first().hover(); await page.locator('.mda-dl').first().click();
             await page.selectOption('#mdaOrdner', '+'); await spaet; await page.waitForTimeout(200);
             t(await page.locator('#mdaOrdner').inputValue() === '+' && await page.locator('.mda-bar > input').isVisible(), mode + ': späte Antwort setzt die Ordner-Auswahl nicht zurück');
             await page.unroute('**/medien.php');
             let n0 = 0; const zaehl = r => { if ((r.postData() || '').includes('act=ablage_add')) n0++; }; page.on('request', zaehl);
-            await page.locator('.mda-dl').nth(1).click();
-            t(n0 === 0 && /Namen/.test(await page.locator('.mda-info').textContent()) && await page.evaluate(() => document.activeElement.placeholder === 'Name des Ordners'), mode + ': neuer Ordner ohne Namen – erst fragen');
+            await page.locator('.md-wrap').nth(1).hover(); await page.locator('.mda-dl').nth(1).click();
+            t(n0 === 0 && /Namen/.test(await msg.textContent()) && await page.evaluate(() => document.activeElement.placeholder === 'Name des Ordners'), mode + ': neuer Ordner ohne Namen – erst fragen');
             await page.keyboard.type(sfw ? 'Neu A' : 'Neu B');
             const req3 = page.waitForRequest(r => (r.postData() || '').includes('act=ablage_add'));
-            await page.locator('.mda-dl').nth(1).click();
+            await page.locator('.md-wrap').nth(1).hover(); await page.locator('.mda-dl').nth(1).click();
             t(new URLSearchParams((await req3).postData()).get('ordner') === (sfw ? 'Neu A' : 'Neu B') && await page.waitForFunction(v => document.querySelector('#mdaOrdner').value === v, sfw ? '/Neu A' : '/Neu B', { timeout: 5000 }).then(() => true, () => false), mode + ': neuer Ordner angelegt und gleich ausgewählt');
             page.off('request', zaehl);
             if (process.env.SHOT && !sfw) await page.locator('.mdl-right').screenshot({ path: process.env.SHOT });
@@ -117,18 +116,16 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             await page.setViewportSize({ width: 390, height: 844 });
             await reiter(page, sfw ? '#mdTabs [data-tab=search]' : '#tabs [data-tab=search]');
             await page.locator('.mdl-right .mdl-toggle').click();   // Handy: rechte Leiste aufklappen
-            await page.locator('.mda-start').click();
-            await page.locator(tileSel).nth(0).click(); await page.locator(tileSel).nth(2).click();
-            const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('#mdaBar').getBoundingClientRect().right]);
-            t(w[1] <= 390, mode + ': 390px – Leiste passt in die Breite (' + Math.round(w[1]) + ')');
-            if (shots) { await page.locator('#mdaBar').scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: path.join(shots, (sfw ? '' : 'modus2-') + 'auswahl-390.png'), fullPage: true }); }
-            await page.getByRole('button', { name: 'Fertig' }).click();
+            await ticks.nth(0).click(); await ticks.nth(2).click();
+            const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('#mdwBox').getBoundingClientRect().right]);
+            t(w[1] <= 390, mode + ': 390px – Kasten passt in die Breite (' + Math.round(w[1]) + ')');
+            if (shots) { await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: path.join(shots, (sfw ? '' : 'modus2-') + 'auswahl-390.png'), fullPage: true }); }
+            await page.locator('#mdwKopf .mdw-leeren').click();
             await page.setViewportSize({ width: 1600, height: 1000 });
         }
         // Panik geht vor
         await reiter(page, '#tabs [data-tab=search]');
-        await page.locator('.mda-start').click();
-        await page.locator('#results [data-i]').first().click();
+        await page.locator('#results .mdw-tick').first().click();
         await page.locator('#results [data-i]').first().focus();
         await page.keyboard.press('Shift+P');
         await page.waitForURL(/index\.php/);
@@ -137,11 +134,12 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
         srv.stdin.write('getrennt\n'); await line();
         await page.goto(info.base + '/medien.php?modus=sfw');
         await page.goto(info.base + '/medien.php');
-        t(await page.locator('.mda-start').isDisabled() && /Speicher noch nicht verbunden/.test(await page.locator('.mda-hint').textContent()), 'nicht verbunden: ruhiger Hinweis, Auswahl aus');
+        t(/Speicher noch nicht verbunden/.test(await page.locator('.mda-hint').textContent()), 'nicht verbunden: ruhiger Hinweis');
         await reiter(page, '#mdTabs [data-tab=search]');
         await page.locator('#mdForm button[type=submit]').click();
         await page.locator('.mda-dl').first().waitFor();
-        t(await page.locator('.mda-dl').first().isDisabled(), 'nicht verbunden: Download-Knöpfe aus');
+        await page.locator('#mdResults .mdw-tick').first().click();
+        t(await page.locator('.mda-dl').first().isDisabled() && await page.locator('#mdwBox [data-akt=laden]').isDisabled(), 'nicht verbunden: Download aus');
         t(errors.length === 0, 'keine Skript-Fehler ' + errors.join(' | '));
     } finally {
         await browser.close();

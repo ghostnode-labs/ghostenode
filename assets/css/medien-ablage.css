@@ -1,34 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-only
  * Medien – „In meinen Speicher“ (nur im HTML der Besitzerin). Farben nur über die HUD-Variablen (Theme „Warm“ passt mit), Text ≥ 12px,
  * Trefferflächen ≥ 28px (44px bei Touch), sichtbarer Fokus. Die Leiste steht in der rechten Seitenleiste (medien-leisten.css). */
-.mda-bar { display: flex; flex-direction: column; gap: 6px; max-width: 100%; }
-.mda-line, .mda-tools, .mda-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mda-bar { display: flex; flex-direction: column; gap: 6px; max-width: 100%; margin-top: 6px; }
+.mda-line, .mda-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .mda-line [hidden], .mda-bar [hidden] { display: none !important; }
-.mda-bar .btn, .mda-card .btn, .mda-lbdl, .mda-fails summary { min-height: 32px; }
-.mda-hint, .mda-info, .mda-count { margin: 0; font-size: .82rem; color: var(--text-muted); }
-.mda-info:empty { display: none; }
-.mda-info.bad { color: var(--accent-red, #ff8a8a); }
-.mda-count { font-weight: 700; }
-.mda-fails { font-size: .8rem; text-align: left; max-width: 420px; }
-.mda-fails summary { cursor: pointer; }
-.mda-fails ul { list-style: none; margin: 6px 0; padding: 0; max-height: 180px; overflow: auto; }
-.mda-fails li { display: flex; gap: 8px; justify-content: space-between; align-items: center; padding: 3px 0; overflow-wrap: anywhere; }
+.mda-bar .btn, .mda-card .btn, .mda-lbdl { min-height: 32px; }
+.mda-hint, .mda-info { margin: 0; font-size: .82rem; color: var(--text-muted); }
+.mda-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+.mda-head[hidden], .mda-head [hidden] { display: none; }
 
-/* Kacheln */
-.mda-wrap { position: relative; min-width: 0; }
-.mda-wrap > [data-i] { width: 100%; }
-.mda-wrap:has(> .broken) { display: none; }
-.mda-dl { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
-    border: 1px solid #5b6b80; border-radius: 8px; background: rgba(4, 6, 9, .88); color: #e2e8f0; font-size: 1rem; }
-.mda-dl.saved { border-color: var(--accent-green, #50fa7b); color: #50fa7b; }
-.mda-dl:disabled { opacity: .5; cursor: default; }
-.mda-selecting .mda-dl { display: none; }
-.mda-selecting .mda-wrap > [data-i] { cursor: pointer; }
-.mda-wrap.on > [data-i] { outline: 3px solid var(--accent-gold, #f3c262); outline-offset: -3px; }
-.mda-selecting .mda-wrap > [aria-pressed]::after { content: ""; position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; box-sizing: border-box; border: 2px solid #e2e8f0; border-radius: 6px; background: rgba(4, 6, 9, .8); }
-.mda-selecting .mda-wrap.on > [aria-pressed]::after { border-color: var(--accent-gold, #f3c262); background: var(--accent-gold, #f3c262); }
-.mda-selecting .mda-wrap.on::after { content: ""; position: absolute; top: 12px; right: 16px; width: 5px; height: 11px; border: solid #04121a; border-width: 0 3px 3px 0; transform: rotate(45deg); pointer-events: none; }
-.mda-dl:focus-visible, .mda-bar button:focus-visible, .mda-card button:focus-visible, .mda-card input:focus-visible, .mda-card summary:focus-visible, .mda-wrap > [data-i]:focus-visible, .mda-lbdl:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+/* Knopf je Kachel (Platz und Form: medien-auswahl.css) und das kleine Zeichen „schon gespeichert“ */
+.mdw-mitte > .mda-dl.saved { border-color: var(--accent-green, #50fa7b); color: #50fa7b; }
+.mda-da { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: rgba(4, 6, 9, .88); border: 1px solid var(--accent-green, #50fa7b); color: #50fa7b; font-size: .75rem; }
+.mda-da[hidden] { display: none; }
+.mda-bar button:focus-visible, .mda-card button:focus-visible, .mda-card input:focus-visible, .mda-card summary:focus-visible, .mda-lbdl:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 
 /* Karte „Mein Speicher“ */
 .mda-card form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
@@ -42,8 +27,7 @@
 .panel.mda-card { margin-bottom: 18px; padding: 18px; }
 .panel.mda-card h2 { margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-dim, #1c3d42); font-size: .85rem; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-cyan); }
 
-@media (pointer: coarse) { .mda-dl { width: 44px; height: 44px; } .mda-bar .btn, .mda-card .btn, .mda-lbdl, .mda-fails summary, .mda-card input, .mda-card summary { min-height: 44px; } }
-@media (prefers-contrast: more) { .mda-dl { border-color: #fff; } }
+@media (pointer: coarse) { .mda-bar .btn, .mda-card .btn, .mda-lbdl, .mda-head .btn, .mda-card input, .mda-card summary { min-height: 44px; } }
 
 /* Karte „Download-Verlauf“ */
 .mda-logbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 10px; }
@@ -59,7 +43,7 @@
 @media (pointer: coarse) { .mda-logbar select, .mda-log .btn { min-height: 44px; } }
 .mda-lognote { margin: 0; font-size: .78rem; color: var(--text-muted); }
 
-/* Rechte Leiste: letzte Downloads */
+/* Listen in der rechten Leiste (auch Video-Downloader) */
 .mda-recent ul { list-style: none; margin: 0; padding: 0; }
 .mda-recent li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid var(--border-color); font-size: .8rem; }
 .mda-recent b { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
@@ -68,7 +52,7 @@
 /* Live-Fortschritt: Balken je laufender Datei, darüber der dünne Gesamtbalken */
 .mda-recent li.st-laedt .mda-logst { color: var(--accent-cyan); font-variant-numeric: tabular-nums; }
 .mda-prog, .mda-total { position: relative; overflow: hidden; flex: 1 0 100%; height: 8px; border-radius: 4px; background: var(--border-color, #1c3d42); }
-.mda-total { height: 4px; margin: 0 0 6px; }
+.mda-total { height: 4px; margin: 0; flex: none; }
 .mda-total[hidden] { display: none; }
 .mda-prog span, .mda-total span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent-cyan); transition: width .9s linear; }
 .mda-total span { background: var(--accent-green, #50fa7b); }

@@ -372,6 +372,24 @@ function medien_leiste_links(string $switch, string $navId, array $tabs, array $
 }
 
 /** Rechte Leiste (Download und Werkzeuge). Ohne Inhalt: '' – dann gibt es keine Leiste. */
+/**
+ * Gemeinsamer Kasten „Auswahl“ der rechten Leiste – Inhalt nur mit mindestens einer erlaubten Aktion ($laden, $senden). $video: fertiger Kasten
+ * eines weiteren Werkzeugs, kommt eingeklappt mit hinein (ohne Auswahl bleibt er, wie er ist). Inhalt füllt assets/js/medien-auswahl.js.
+ */
+function medien_auswahl_html(bool $laden, bool $senden, string $video = ''): string {
+    if (!$laden && !$senden) return $video;
+    $was = $laden && $senden ? 'herunterladen oder senden' : ($laden ? 'herunterladen' : 'senden');
+    return '<section class="mdl-box mdw-box" id="mdwBox" aria-labelledby="mdwT" data-leer="Hak Bilder an, dann kannst du sie ' . $was . '.">'
+        . '<h2 id="mdwT">' . ($senden ? 'Auswahl &amp; Senden' : 'Auswahl &amp; Download') . '</h2><div id="mdwKopf"></div><div id="mdwAktionen"></div>'
+        . '<p class="mdw-msg" id="mdwMsg" role="status" aria-live="polite"></p>'
+        . '<div class="mdw-zuletzt" id="mdwZuletzt" hidden><h3>Letzte Aktionen</h3><div id="mdwStand"></div><ul id="mdwListe"></ul></div><div class="mdw-links" id="mdwLinks"></div>'
+        . ($video !== '' ? '<details class="mdw-video"><summary>Video per Link laden</summary>' . $video . '</details>' : '') . '</section>';
+}
+/** Stylesheet und Skript dazu – vor den Skripten der Aktionen einbinden */
+function medien_auswahl_assets(): string {
+    return '<link rel="stylesheet" href="assets/css/medien-auswahl.css"><script src="assets/js/medien-auswahl.js"></script>';
+}
+
 function medien_leiste_rechts(string $titel, string $inhalt): string {
     if ($inhalt === '') return '';
     return '<aside class="mdl-right hs-side" aria-label="' . e($titel) . '"><button type="button" class="hs-side-toggle mdl-toggle" data-for="right" aria-expanded="false" aria-controls="mdlRight"><b>' . e($titel) . '</b></button>'

@@ -192,13 +192,13 @@
         $('#mdLbSide').innerHTML = '<h2 class="md-lbtitle">' + srcImg(P, 22) + esc(P.name) + (vid || p.priv ? '' : ' #' + esc(p.id)) + '</h2>' + (p.priv ? '<p class="muted small" data-no-i18n>' + esc(p.folder) + ' · ' + esc(p.at) + '</p>' : '')
             + (p.title ? '<p class="small"' + (p.priv ? ' data-no-i18n style="white-space:pre-wrap"' : '') + '>' + esc(p.title) + '</p>' : '')
             + (vid ? '' : '<p class="muted small">' + (p.w ? esc(p.w + '×' + p.h) + ' · ' : '') + esc(String(p.ext || '').toUpperCase()) + (p.score ? ' · ' + esc(p.score) : '') + '</p>')
-            + (p.priv ? '' : '<div class="md-acts">' + (D.member ? '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav" aria-pressed="' + (p.fav ? 'true' : 'false') + '">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>' : '')
-            + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Zur Quelle</a></div>')
+            + (p.priv && !p.dl && !p.wh ? '' : '<div class="md-acts">' + (p.priv ? '' : (D.member ? '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav" aria-pressed="' + (p.fav ? 'true' : 'false') + '">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>' : '')
+            + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Zur Quelle</a>') + '</div>')
             + (p.artists && p.artists.length ? '<h3>' + (p.provider === 'youtube' ? 'Kanal' : p.provider === 'twitch' ? 'Streamer' : 'Künstler') + '</h3><p class="small">' + p.artists.map(esc).join(', ') + '</p>' : '')
             + (p.tags && p.tags.length ? '<h3>Tags</h3><div class="md-tags">' + p.tags.slice(0, 60).map(t => '<button type="button" class="md-chip" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' : '')
             + '<p class="muted small">← → blättern (im angeklickten Video: spulen) · Esc schließen</p>';
         $$('.md-nav', lb).forEach(b => { b.hidden = lbList.length < 2; });
-        if (p.priv) return;
+        if (p.priv && !p.dl && !p.wh) return;   // eigene Quellen: Zusatz-Knöpfe nur mit Beleg
         if (window.mdAblage) window.mdAblage.lightbox(p, $('#mdLbSide .md-acts'));
         document.dispatchEvent(new CustomEvent('md:lightbox', { detail: { post: p, acts: $('#mdLbSide .md-acts') } }));
     }

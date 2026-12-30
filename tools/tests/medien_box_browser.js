@@ -38,7 +38,7 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             t(await page.locator('#rating').isHidden() && (await page.locator('#order option').allTextContents()).join() === 'neueste,älteste,Name,zufällig', w + ': eigene Sortierung, kein Bewertungsfeld');
             t(await page.locator('#boxFolder option').count() === 4 && await page.locator('#saveSearch').isDisabled(), w + ': Ordnerauswahl, Merken aus');
             t(await page.locator('.mda-dl').count() === 0, w + ': keine Download-Knöpfe auf den Kacheln');
-            t((await page.locator('.mda-start').count()) === 0 || await page.locator('.mda-start').isDisabled(), w + ': AUSWÄHLEN ist hier aus');
+            t(await page.locator('#mdwBox [data-akt=laden]').isDisabled(), w + ': Download ist hier aus');
             await page.evaluate(() => window.scrollTo(0, 0));
             if (shots) await page.screenshot({ path: path.join(shots, 'raster-' + w + '.png'), fullPage: w < 500 });
             await page.locator('#boxFolder').selectOption('Muster');
@@ -46,7 +46,7 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             t(true, w + ': Ordner „Muster“ mit Unterordner: 8');
             await page.locator('#q').fill('kurz'); await page.locator('#searchForm button.btn-gold').click();
             await page.waitForFunction(() => document.querySelectorAll('#results [data-i]').length === 1);
-            await page.locator('#results [data-i]').first().click();
+            await page.locator('#results [data-i]').first().click({ position: { x: 12, y: 60 } });   // neben die mittigen Knöpfe
             await page.locator('#lbSide .ns-acts').waitFor();
             const acts = (await page.locator('#lbSide .ns-acts button, #lbSide .ns-acts a').allTextContents()).join('|');
             t(/Melden/.test(acts) && /Ausblenden/.test(acts) && !/Favorit|Original|Link|Discord|Seite|Speicher/.test(acts), w + ': Knöpfe: ' + acts);
@@ -118,7 +118,7 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             rule = h => (h.k === 'v' && hold ? 503 : null);
             await list();
             await all(loaded, 30000);
-            await page.locator('#results [data-i]').first().click();
+            await page.locator('#results [data-i]').first().click({ position: { x: 12, y: 60 } });   // neben die mittigen Knöpfe
             const prev = await page.locator('#lbMedia img.mbx-prev').waitFor({ timeout: 4000 }).then(() => true, () => false);
             await wait(3500);
             t(prev && await page.evaluate(() => { const b = document.getElementById('lbMedia'); const p = b.querySelector('img.mbx-prev'), s = b.querySelector('[role=status]');
@@ -135,7 +135,7 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             hold = true;
             await list();
             await all(loaded, 30000);
-            await page.locator('#results [data-i]').first().click();
+            await page.locator('#results [data-i]').first().click({ position: { x: 12, y: 60 } });   // neben die mittigen Knöpfe
             await wait(2500);
             await page.keyboard.press('Escape');
             await wait(600); log = []; await wait(7000);
@@ -144,7 +144,7 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             rule = () => null;
             await list();
             await all(loaded, 30000);
-            await page.locator('#results [data-i]').first().click();
+            await page.locator('#results [data-i]').first().click({ position: { x: 12, y: 60 } });   // neben die mittigen Knöpfe
             log = [];
             for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight');
             await wait(2000);
@@ -156,7 +156,7 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             await list();
             await all(loaded, 30000);
             await page.evaluate(() => { document.getElementById('mbxText').dataset.max = '1'; });
-            await page.locator('#results [data-i]').first().click();
+            await page.locator('#results [data-i]').first().click({ position: { x: 12, y: 60 } });   // neben die mittigen Knöpfe
             const vb = page.locator('#lbMedia .mbx-again');
             const vgot = await vb.waitFor({ timeout: 10000 }).then(() => true, () => false);
             if (vgot) await vb.click();
@@ -166,7 +166,7 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             rule = h => (h.k === 'v' ? 404 : null);
             await list();
             await all(loaded, 30000);
-            await page.locator('#results [data-i]').first().click();
+            await page.locator('#results [data-i]').first().click({ position: { x: 12, y: 60 } });   // neben die mittigen Knöpfe
             t(await page.locator('#lbMedia [role=alert]', { hasText: 'Jetzt neu einlesen' }).waitFor({ timeout: 4000 }).then(() => true, () => false), 'Großansicht 404: deutsche Meldung mit Hinweis');
             await page.keyboard.press('Escape');
 
@@ -174,7 +174,7 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             rule = h => (shut ? 'html' : h.k === 'v' ? 503 : null);
             await list();
             await all(loaded, 30000);
-            await page.locator('#results [data-i]').first().click();
+            await page.locator('#results [data-i]').first().click({ position: { x: 12, y: 60 } });   // neben die mittigen Knöpfe
             await wait(2500);
             shut = true;
             await wait(6000); log = []; await wait(7000);

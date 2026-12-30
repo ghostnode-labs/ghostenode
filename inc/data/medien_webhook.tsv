@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // GhostMedia-Webhooks – Übersetzungen NUR für freigeschaltete Konten (nie im öffentlichen assets/js/site-dict.js). Liegt unter inc/ und wird nur
 // im Datenblock der Seite ausgegeben (inc/modules/medien_webhook.php: mwh_i18n). Format: Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch.
-// Alles nach der Zeile „//18+“ nur bei offenem 18+-Tor.
+// Alles nach der Zeile „//18+“ nur bei offenem 18+-Tor, alles nach „//besitzerin“ nur für die Besitzerin (darin wieder „//18+“).
 Liste verwalten	Manage list	Gérer la liste	リストを管理
 Meine Webhooks	My webhooks	Mes webhooks	自分のWebhook
 Discord ist ein US-Anbieter: Nach dem US CLOUD Act und FISA können US-Behörden auf Daten dieser Firma zugreifen. Bilder gehen nur dorthin, wenn du sie selbst sendest.	Discord is a US provider: under the US CLOUD Act and FISA, US authorities can access this company's data. Images only go there when you send them yourself.	Discord est un fournisseur américain : en vertu du CLOUD Act et de la FISA, les autorités américaines peuvent accéder aux données de cette entreprise. Les images n’y partent que lorsque vous les envoyez vous-même.	Discordは米国の事業者です。米国のCLOUD法とFISAにより、米国当局がこの企業のデータにアクセスできます。画像は自分で送信した場合にのみ送られます。
@@ -13,10 +13,8 @@ Neuen Eintrag anlegen	Add a new entry	Ajouter une entrée	新規登録する
 So geht es	How it works	Comment ça marche	使い方
 In Discord: Kanal bearbeiten, „Integrationen“, „Webhooks“, neuen Webhook anlegen und die Adresse kopieren.	In Discord: edit the channel, “Integrations”, “Webhooks”, create a new webhook and copy its address.	Dans Discord : modifier le salon, « Intégrations », « Webhooks », créer un webhook et copier son adresse.	Discordでチャンネルを編集し、「連携サービス」→「ウェブフック」で新しいウェブフックを作成してURLをコピーします。
 Hier einfügen. Die Adresse wird verschlüsselt gespeichert und nie wieder angezeigt.	Paste it here. The address is stored encrypted and never shown again.	Collez-la ici. L’adresse est enregistrée chiffrée et n’est plus jamais affichée.	ここに貼り付けます。URLは暗号化して保存され、二度と表示されません。
-An einem Bild „An Webhook senden“ wählen – oder mehrere Bilder auswählen. Höchstens 10 MB je Bild und 300 Bilder am Tag.	Choose “Send to webhook” on an image – or select several images. At most 10 MB per image and 300 images a day.	Choisissez « Envoyer au webhook » sur une image – ou sélectionnez plusieurs images. 10 Mo maximum par image et 300 images par jour.	画像で「Webhookに送信」を選ぶか、複数の画像を選択します。1枚あたり最大10 MB、1日300枚までです。
 Verlauf (letzte 50, 30 Tage)	History (last 50, 30 days)	Historique (50 derniers, 30 jours)	履歴（直近50件、30日間）
 An Webhook senden	Send to webhook	Envoyer au webhook	Webhookに送信
-Für Webhook auswählen	Select for webhook	Sélectionner pour le webhook	Webhook用に選択
 Testnachricht senden	Send test message	Envoyer un message test	テストメッセージを送信
 Testnachricht gesendet.	Test message sent.	Message test envoyé.	テストメッセージを送信しました。
 Nach oben	Move up	Monter	上へ
@@ -31,9 +29,6 @@ Als Spoiler	As spoiler	En tant que spoiler	ネタバレ扱いにする
 Bitte mindestens einen Webhook ankreuzen.	Please tick at least one webhook.	Cochez au moins un webhook.	Webhookを1つ以上選んでください。
 Wird gesendet …	Sending …	Envoi en cours …	送信中…
 # von # gesendet	# of # sent	# sur # envoyés	#件中#件送信
-Mit Fehlern	With errors	Avec des erreurs	エラーあり
-Dieses Medium lässt sich nicht senden.	This item cannot be sent.	Ce média ne peut pas être envoyé.	このメディアは送信できません。
-Nichts ausgewählt, das sich senden lässt.	Nothing selected that can be sent.	Aucune sélection envoyable.	送信できるものが選ばれていません。
 Unbekannter Webhook.	Unknown webhook.	Webhook inconnu.	不明なWebhookです。
 Bitte einen Namen eintragen.	Please enter a name.	Veuillez saisir un nom.	名前を入力してください。
 Bitte die Webhook-Adresse eintragen.	Please enter the webhook address.	Veuillez saisir l’adresse du webhook.	WebhookのURLを入力してください。
@@ -49,7 +44,7 @@ Keine Bilddatei – nur Bilder, GIF und WebP.	Not an image file – only images,
 Größer als # MB – GIFs werden nicht verkleinert.	Larger than # MB – GIFs are not downscaled.	Plus de # Mo – les GIF ne sont pas réduits.	# MBを超えています。GIFは縮小されません。
 Der Beitrag ist nicht (mehr) verfügbar oder gesperrt.	The post is no longer available or is blocked.	La publication n’est plus disponible ou est bloquée.	投稿は利用できないかブロックされています。
 Testnachricht von GhostMedia.	Test message from GhostMedia.	Message test de GhostMedia.	GhostMediaからのテストメッセージ。
-Discord ist ein US-Anbieter (US CLOUD Act).	Discord is a US provider (US CLOUD Act).	Discord est un fournisseur américain (CLOUD Act).	Discordは米国の事業者です（CLOUD法）。
+Discord · US-Anbieter (US CLOUD Act)	Discord · US provider (US CLOUD Act)	Discord · fournisseur américain (CLOUD Act)	Discord・米国の事業者（CLOUD法）
 Bilder: #	Images: #	Images : #	画像: #枚
 Eingereiht: #	Queued: #	En file d’attente : #	キュー追加: #
 Nicht für SFW-Webhooks geeignete Bilder: #	Images not suitable for SFW webhooks: #	Images non adaptées aux webhooks SFW : #	SFW Webhookに送れない画像: #
@@ -83,6 +78,24 @@ Die Vorschau ist nicht mehr vorhanden – bitte neu auswählen.	The preview is n
 Nicht alle Vorschaubilder ließen sich laden – es wird nichts gesendet.	Not all previews could be loaded – nothing will be sent.	Tous les aperçus n’ont pas pu être chargés – rien ne sera envoyé.	一部のプレビューを読み込めませんでした。何も送信されません。
 Neuere	Newer	Plus récents	新しい
 Ältere	Older	Plus anciens	古い
+Bilder anhaken und rechts „An Webhook senden“ wählen (oder an einem Bild in der Großansicht). Eine Nachricht fasst höchstens 10 Bilder; mehr oder sehr große Bilder gehen in weiteren Nachrichten. Höchstens 100 Bilder je Sendung, 10 MB je Bild und 300 Bilder am Tag.	Tick images and choose “Send to webhook” on the right (or on an image in the large view). One message holds at most 10 images; more or very large images go into further messages. At most 100 images per send, 10 MB per image and 300 images a day.	Cochez des images et choisissez « Envoyer au webhook » à droite (ou sur une image en grand). Un message contient au plus 10 images ; les images en plus ou très lourdes partent dans d’autres messages. 100 images maximum par envoi, 10 Mo par image et 300 images par jour.	画像にチェックを付けて右側の「Webhookに送信」を選びます（拡大表示の画像からも可能）。1通のメッセージは最大10枚で、超える分や非常に大きい画像は別のメッセージになります。1回の送信は最大100枚、1枚10 MBまで、1日300枚までです。
+An Webhook senden (#)	Send to webhook (#)	Envoyer au webhook (#)	Webhookに送信（#）
+An Webhook senden: #	Send to webhook: #	Envoyer au webhook : #	Webhookに送信: #
+Webhooks verwalten	Manage webhooks	Gérer les webhooks	Webhookを管理
+# gewählter Beitrag geht nicht an Webhooks.	# selected item cannot go to webhooks.	# élément sélectionné ne peut pas être envoyé aux webhooks.	選択中の#件はWebhookに送れません。
+# gewählte Beiträge gehen nicht an Webhooks.	# selected items cannot go to webhooks.	# éléments sélectionnés ne peuvent pas être envoyés aux webhooks.	選択中の#件はWebhookに送れません。
+Höchstens # Bilder auf einmal – bitte weniger auswählen.	At most # images at once – please select fewer.	# images maximum à la fois – sélectionnez-en moins.	一度に#枚までです。選択を減らしてください。
+Davon gehen höchstens # auf einmal, bitte weniger auswählen.	Only # of these can be sent at once, please select fewer.	# au maximum à la fois parmi ceux-ci, sélectionnez-en moins.	これらは一度に#件までです。選択を減らしてください。
+# Bilder, das werden # Nachrichten.	# images, that will be # messages.	# images, soit # messages.	画像#枚、メッセージは#通になります。
+# Bilder, das werden # Nachrichten je Webhook.	# images, that will be # messages per webhook.	# images, soit # messages par webhook.	画像#枚、Webhookごとに#通になります。
+# Bild	# image	# image	画像#枚
+# Bilder	# images	# images	画像#枚
+Von dir abgebrochen.	Cancelled by you.	Annulé par vous.	あなたが中止しました。
+Bestätigung geschlossen – nichts gesendet.	Confirmation closed – nothing sent.	Confirmation fermée – rien n’a été envoyé.	確認画面を閉じたため、何も送信していません。
+Durch den Not-Aus gestoppt.	Stopped by the emergency switch.	Arrêté par l’arrêt d’urgence.	緊急停止により停止しました。
+Gestoppt, weil das Recht entzogen wurde.	Stopped because the permission was withdrawn.	Arrêté car l’autorisation a été retirée.	権限が取り消されたため停止しました。
+Nicht bestätigt – nichts gesendet.	Not confirmed – nothing sent.	Non confirmé – rien n’a été envoyé.	未確認のため、何も送信していません。
+Wird gesendet	Sending	Envoi en cours	送信中
 //18+
 Der Kanal ist altersbeschränkt und nur geprüfte Erwachsene haben Zugriff.	The channel is age-restricted and only verified adults have access.	Le salon est soumis à une limite d’âge et seuls des adultes vérifiés y ont accès.	このチャンネルは年齢制限があり、確認済みの成人のみがアクセスできます。
 Der Kanal ist nicht altersbeschränkt – nicht gesendet.	The channel is not age-restricted – not sent.	Le salon n’est pas soumis à une limite d’âge – rien n’a été envoyé.	チャンネルに年齢制限がないため、送信しませんでした。
@@ -93,3 +106,10 @@ Der Kanal dieses Webhooks hat sich geändert – bitte den Webhook bearbeiten un
 Der Kanal ist nicht altersbeschränkt.	The channel is not age-restricted.	Le salon n’est pas soumis à une limite d’âge.	このチャンネルには年齢制限がありません。
 Discord nennt den Kanal gerade nicht – bitte später noch einmal speichern.	Discord does not name the channel right now – please save again later.	Discord n’indique pas le salon pour le moment – réenregistrez plus tard.	現在Discordがチャンネルを返しません。後でもう一度保存してください。
 Ich bestätige: Alle abgebildeten Personen sind erwachsen, sie sind mit der Weitergabe einverstanden und es sind keine heimlichen Aufnahmen.	I confirm: all people shown are adults, they agree to it being shared and these are not covert recordings.	Je confirme : toutes les personnes visibles sont adultes, elles acceptent le partage et il ne s’agit pas de prises de vue clandestines.	確認します：写っている全員が成人で、共有に同意しており、隠し撮りではありません。
+//besitzerin
+Ich bestätige: Ich darf diese Bilder weitergeben und bin dafür verantwortlich.	I confirm: I am allowed to share these images and I am responsible for it.	Je confirme : j’ai le droit de partager ces images et j’en suis responsable.	確認します：これらの画像を共有する権利があり、その責任を負います。
+Der Kanal ist nicht mehr ausgewählt oder inzwischen anders eingestuft.	The channel is no longer selected or has been rated differently in the meantime.	Le salon n’est plus sélectionné ou a entre-temps été classé différemment.	チャンネルは選択されていないか、区分が変更されました。
+Der Beitrag ist nicht (mehr) verfügbar.	The post is not available (any more).	La publication n’est pas (ou plus) disponible.	投稿は利用できません。
+//18+
+Ich bestätige: Ich darf diese Bilder weitergeben, bin dafür verantwortlich, und darauf sind ausschließlich Erwachsene zu sehen.	I confirm: I am allowed to share these images, I am responsible for it, and only adults are shown.	Je confirme : j’ai le droit de partager ces images, j’en suis responsable et seuls des adultes y figurent.	確認します：これらの画像を共有する権利があり、その責任を負い、写っているのは成人のみです。
+Ich bestätige: Ich darf diese Bilder weitergeben und bin dafür verantwortlich. Alle abgebildeten Personen sind erwachsen, sie sind mit der Weitergabe einverstanden und es sind keine heimlichen Aufnahmen.	I confirm: I am allowed to share these images and I am responsible for it. All people shown are adults, they agree to it being shared and these are not covert recordings.	Je confirme : j’ai le droit de partager ces images et j’en suis responsable. Toutes les personnes visibles sont adultes, elles acceptent le partage et il ne s’agit pas de prises de vue clandestines.	確認します：これらの画像を共有する権利があり、その責任を負います。写っている全員が成人で、共有に同意しており、隠し撮りではありません。

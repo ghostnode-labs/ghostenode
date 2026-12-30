@@ -1,15 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only
- * GhostMedia-Webhooks – nur im HTML freigeschalteter Konten: Knopf je Bild und in der Großansicht, Mehrfachauswahl, Sende-Dialog (zwischen den
- * Seitenleisten), Fortschritt und die Liste in den Einstellungen. Eigene Umsetzung. Gemeinsam für beide Galerien: arbeitet nur über die Raster
- * (box._list), das Ereignis md:lightbox und signierte Belege (p.wh). Der Server prüft alles selbst. */
+ * GhostMedia-Webhooks – nur im HTML freigeschalteter Konten: Aktion „An Webhook senden“ der gemeinsamen Auswahl (medien-auswahl.js), Knopf je
+ * Kachel und in der Großansicht, Sende-Dialog (zwischen den Seitenleisten), Sendungen in „Zuletzt“ und die Liste in den Einstellungen. Eigene
+ * Umsetzung. Gemeinsam für beide Galerien: das Ereignis md:lightbox und signierte Belege (p.wh). Der Server prüft alles selbst. */
 (function () {
     'use strict';
     const $ = (s, r) => (r || document).querySelector(s);
     const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
     let D;
     try { D = JSON.parse($('#mwhData').textContent); } catch (e) { return; }
-    const side = $('#mwhBox');
-    if (!side) return;
+    const A = window.mdAuswahl;
+    if (!A) return;
     // zusätzliche Übersetzungen nur für diese Seite (nicht im öffentlichen Wörterbuch)
     const words = () => {
         if (!D.i18n) return;
@@ -41,32 +41,8 @@
         });
     }
 
-    let hooks = D.hooks || [], jobs = D.jobs || [], timer = 0, selecting = false;
-    const sel = new Map();   // Beitrag -> Beitrag
-    const key = p => p.provider + ':' + p.id;
-    const msg = $('#mwhMsg');
-    const say = (t, bad, where) => { const m = where || msg; setText(m, t); m.classList.toggle('bad', !!bad); };
-
-    // ---------- Kacheln
-    const GRIDS = '#mdResults, #mdFavs, #results, #favBox';
-    function decorate(box) {
-        const list = box._list || [];
-        $$('[data-i]', box).forEach(tile => {
-            const p = list[+tile.dataset.i];
-            if (!p || !p.wh) return;
-            let w = tile.parentNode;
-            if (w === box) { w = el('div', { className: 'mwh-wrap' }); tile.replaceWith(w); w.append(tile); }
-            w._mwh = p;
-            if ($(':scope > .mwh-go', w)) return;
-            const b = el('button', { type: 'button', className: 'mwh-go', title: 'An Webhook senden' }, [icon('senden')]);
-            b.setAttribute('aria-label', 'An Webhook senden: ' + p.provider + ' ' + p.id);
-            b.addEventListener('click', e => { e.stopPropagation(); openDialog([p], b); });
-            w.append(b);
-        });
-        paint();
-    }
-    $$(GRIDS).forEach(box => new MutationObserver(() => decorate(box)).observe(box, { childList: true }));
-    const wraps = () => $$(GRIDS).flatMap(b => $$('[data-i]', b)).map(t => t.parentNode).filter(w => w._mwh && w.offsetParent !== null);
+    let hooks = D.hooks || [], jobs = D.jobs || [], timer = 0;
+    const say = (t, bad, where) => { if (!where) return A.melden(t, bad); setText(where, t); where.classList.toggle('bad', !!bad); };
 
     document.addEventListener('md:lightbox', e => {
         const p = e.detail && e.detail.post, acts = e.detail && e.detail.acts;
@@ -76,54 +52,24 @@
         acts.append(b);
     });
 
-    // ---------- Mehrfachauswahl (eigener Modus; neben „AUSWÄHLEN“ der Ablage gibt es dort zusätzlich den Knopf)
-    const bStart = btn('Für Webhook auswählen', '', () => mode(true));
-    const count = el('span', { className: 'mwh-count' });
-    const bSend = btn('An Webhook senden', 'btn-gold', () => openDialog([...sel.values()], bSend));
-    const bAll = btn('Alle sichtbaren', '', () => { wraps().forEach(w => sel.set(key(w._mwh), w._mwh)); paint(); });
-    const bDone = btn('Fertig', '', () => mode(false));
-    $('#mwhSelBar').append(bStart, count, bAll, bSend, bDone);
-    function mode(on) {
-        selecting = on;
-        sel.clear();
-        if (on) { const done = $('.mda-selecting') && $$('.mda-tools button').pop(); if (done) done.click(); }
-        document.body.classList.toggle('mwh-selecting', on);
-        paint();
-        (on ? bDone : bStart).focus();
-    }
-    function paint() {
-        bStart.hidden = selecting;
-        [count, bAll, bSend, bDone].forEach(n => { n.hidden = !selecting; });
-        count.textContent = sel.size + ' ausgewählt';
-        bSend.disabled = !sel.size;
-        $$('[data-i]').forEach(t => {
-            const w = t.parentNode;
-            if (!w._mwh) return;
-            const on = selecting && sel.has(key(w._mwh));
-            w.classList.toggle('mwh-on', on);
-            if (selecting) t.setAttribute('aria-pressed', on ? 'true' : 'false'); else if (!$('.mda-selecting')) t.removeAttribute('aria-pressed');
-        });
-    }
-    document.addEventListener('click', e => {
-        if (!selecting) return;
-        const tile = e.target.closest('[data-i]');
-        if (!tile || !tile.closest(GRIDS)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const p = tile.parentNode._mwh;
-        if (!p) return say('Dieses Medium lässt sich nicht senden.', true);
-        if (sel.has(key(p))) sel.delete(key(p)); else sel.set(key(p), p);
-        paint();
-    }, true);
-    const tools = $('.mda-tools');   // Auswahl-Leiste der Ablage (nur Besitzerin): dort ebenfalls anbieten
-    if (tools) {
-        const b = btn('An Webhook senden', '', () => {
-            const list = $$('.mda-wrap.on').map(w => w._mwh).filter(Boolean);
-            if (!list.length) return say('Nichts ausgewählt, das sich senden lässt.', true);
-            openDialog(list, b);
-        });
-        tools.insertBefore(b, tools.lastElementChild);
-    }
+    // ---------- Aktion der gemeinsamen Auswahl und Schnellknopf je Kachel
+    A.aktion({
+        id: 'senden', text: 'An Webhook senden', symbol: 'senden',
+        kann: p => !!p.wh,
+        nicht: n => n === 1 ? '1 gewählter Beitrag geht nicht an Webhooks.' : n + ' gewählte Beiträge gehen nicht an Webhooks.',
+        aus(posts) {
+            if (posts.length > D.selMax) return 'Höchstens ' + D.selMax + ' Bilder auf einmal – bitte weniger auswählen.';
+            const own = posts.filter(p => p.priv || p.provider === 'eigen').length;   // brauchen eine Bestätigung: der Server nimmt davon nur wenige je Auftrag
+            return own > D.boxMax ? 'Davon gehen höchstens ' + D.boxMax + ' auf einmal, bitte weniger auswählen.' : '';
+        },
+        tun: (posts, from) => openDialog(posts, from),
+        kachel(mitte, p) {
+            const b = el('button', { type: 'button', className: 'mwh-go', title: 'An Webhook senden' }, [icon('senden')]);
+            b.setAttribute('aria-label', 'An Webhook senden: ' + p.provider + ' ' + p.id);
+            b.addEventListener('click', e => { e.stopPropagation(); openDialog([p], b); });
+            mitte.append(b);
+        },
+    });
 
     // ---------- Dialog
     let dlg = null, back = null;
@@ -134,7 +80,7 @@
         if (back && back.isConnected) back.focus({ preventScroll: true });
     }
     /** eigene Dateien: Vorschau und ausdrückliche Bestätigung; ohne sie wird der Auftrag abgebrochen */
-    function confirmDialog(c) {
+    function confirmDialog(c, posts) {
         const tick = el('input', { type: 'checkbox' }), info = el('p', { className: 'mwh-msg' });
         info.setAttribute('role', 'alert');
         const go = el('button', { type: 'submit', className: 'btn btn-gold', textContent: 'Bestätigen und senden', disabled: true });
@@ -171,7 +117,7 @@
         form.addEventListener('submit', e => {
             e.preventDefault();
             go.disabled = true;
-            api('wh_confirm', { job: c.job, code: c.code, ok: tick.checked ? 1 : '' }).then(r => { closeDialog(); say(r.msg); show(r); clearTimeout(timer); poll(); })
+            api('wh_confirm', { job: c.job, code: c.code, ok: tick.checked ? 1 : '' }).then(r => { closeDialog(); A.weg(posts); show(r); clearTimeout(timer); poll(); })
                 .catch(x => { ready(); say(x.message, true, info); });
         });
         mount(form, stop);
@@ -193,7 +139,6 @@
     function openDialog(posts, from) {
         closeDialog();
         if (!posts.length) return;
-        if (posts.length > D.selMax) return say('Höchstens ' + D.selMax + ' Bilder auf einmal – bitte weniger auswählen.', true);
         back = from;
         const limited = posts.some(p => p.whs !== 1), sfwOnly = posts.some(p => p.whx === 1);
         const once = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');   // je Dialog: Doppelklick reiht nicht doppelt ein
@@ -203,7 +148,9 @@
             const c = el('input', { type: 'checkbox', value: h.id, disabled: (limited && !h.n) || (sfwOnly && h.n) });
             boxes.push(c);
             const lab = el('label', { className: 'mwh-check' }, [c, own('b', h.name)]);
+            const us = el('small', { textContent: 'Discord · US-Anbieter (US CLOUD Act)' });   // Hinweis beim einzelnen Ziel (heute sind alle Ziele Discord)
             if (h.n) lab.append(el('span', { className: 'mwh-tag', textContent: D.tag }));
+            lab.append(us);
             if (c.disabled) lab.append(el('small', { textContent: 'Für diese Auswahl nicht möglich.' }));
             return el('li', {}, [lab]);
         }));
@@ -211,10 +158,16 @@
         const src = el('input', { type: 'checkbox', checked: true }), spoil = el('input', { type: 'checkbox' });
         const info = el('p', { className: 'mwh-msg' });
         info.setAttribute('role', 'alert');
+        // mehr, als in eine Nachricht passt: vorher sagen, wie viele es werden
+        const parts = el('p', { className: 'mwh-note mwh-parts', hidden: posts.length <= D.proMsg });
+        parts.setAttribute('role', 'status');
+        const count = () => setText(parts, posts.length + ' Bilder, das werden ' + Math.ceil(posts.length / D.proMsg) + ' Nachrichten' + (boxes.filter(c => c.checked).length > 1 ? ' je Webhook.' : '.'));
         const send = el('button', { type: 'submit', className: 'btn btn-gold', textContent: 'Senden' });
         const form = el('form', { className: 'mwh-dlgbox' }, [
             el('h2', { id: 'mwhDlgT', textContent: 'An Webhook senden' }),
-            el('p', { className: 'mwh-note', textContent: 'Bilder: ' + posts.length + ' · Discord ist ein US-Anbieter (US CLOUD Act).' }),
+            el('p', { className: 'mwh-note', textContent: 'Bilder: ' + posts.length, hidden: posts.length > D.proMsg }),
+            parts,
+            active.length ? el('h3', { className: 'mwh-ziel', textContent: 'Ziel' }) : '',
             active.length ? list : el('p', { textContent: 'Noch kein eingeschalteter Webhook in deiner Liste.' }),
             el('label', { className: 'mwh-field' }, [el('span', { textContent: 'Text (freiwillig)' }), text]),
             el('label', { className: 'mwh-check' }, [src, el('span', { textContent: 'Quelle und Urheber mitsenden' })]),
@@ -222,6 +175,8 @@
             info,
             el('div', { className: 'mwh-acts' }, [send, btn('Liste verwalten', '', () => { closeDialog(); manage(); }), btn('Abbrechen', '', closeDialog)])]);
         send.disabled = !active.length;
+        list.addEventListener('change', count);
+        count();
         form.addEventListener('submit', e => {
             e.preventDefault();
             const ids = boxes.filter(c => c.checked).map(c => +c.value);
@@ -230,10 +185,10 @@
             say('Wird gesendet …', false, info);
             api('wh_send', { einmal: once, tokens: JSON.stringify(posts.map(p => p.wh)), hooks: JSON.stringify(ids), text: text.value, quelle: src.checked ? 1 : '', spoiler: spoil.checked ? 1 : '' }).then(r => {
                 closeDialog();
-                if (selecting) mode(false);
-                say(r.msg);
                 show(r);
-                if (r.bestaetigen) return confirmDialog(r.bestaetigen);
+                if (r.bestaetigen) return confirmDialog(r.bestaetigen, posts);   // erst nach der Bestätigung abwählen
+                A.weg(posts);
+                A.melden(r.msg, false, r.msg !== 'Schon eingereiht.');
                 clearTimeout(timer); poll();   // Senden übernimmt der Fortschritts-Abruf – gleich anstoßen
             }).catch(x => { send.disabled = false; say(x.message, true, info); });
         });
@@ -254,22 +209,26 @@
         }
     }, true);
 
-    // ---------- Fortschritt
-    const jobList = $('#mwhJobs');
-    function renderJobs() {
-        jobList.replaceChildren(...jobs.map(j => {
-            const open = j.status === 'offen';
-            const li = el('li', { className: open ? 'st-offen' : j.fehler ? 'st-fehler' : '' }, [
-                el('b', { textContent: j.gesendet + ' von ' + j.gesamt + ' gesendet' }),
-                el('span', { textContent: open ? 'Läuft' : j.status === 'abgebrochen' ? 'Abgebrochen' : j.fehler || j.abbruch || j.unklar ? 'Mit Fehlern' : 'Fertig' })]);
-            if (j.hinweis) li.append(el('small', { textContent: j.hinweis }));
-            if (j.grund && (j.fehler || j.abbruch || j.unklar || open)) li.append(el('small', { className: 'mwh-err', textContent: j.grund }));
-            if (j.unklar) li.append(el('small', { className: 'mwh-err', textContent: 'Unklar: ' + j.unklar }));
-            if (!open && j.nochmal) li.append(btn('Noch einmal senden', 'mwh-again', () => api('wh_retry', { job: j.id }).then(r => { say(r.msg); show(r); clearTimeout(timer); poll(); }).catch(x => say(x.message, true))));
-            if (open) li.append(btn('Abbrechen', 'mwh-stop', () => api('wh_cancel', { job: j.id }).then(show).catch(x => say(x.message, true))));
-            return li;
-        }));
+    // ---------- Sendungen in „Zuletzt“
+    const FRESH = 120;   // so lange (Sekunden) bleibt eine fertige Sendung stehen; danach steht sie nur im Verlauf
+    const WHY = { 'Not-Aus.': 'Durch den Not-Aus gestoppt.', 'Recht entzogen.': 'Gestoppt, weil das Recht entzogen wurde.', 'Nicht bestätigt.': 'Nicht bestätigt – nichts gesendet.' };
+    function row(j) {
+        const open = j.status === 'offen', bad = !open && (j.status === 'abgebrochen' || j.fehler || j.abbruch || j.unklar);
+        const r = { id: j.id, zeit: j.am, art: open ? 'laeuft' : bad ? 'fehler' : 'fertig', symbol: 'senden', titel: j.bilder === 1 ? '1 Bild' : j.bilder + ' Bilder', ziel: (j.ziele || []).join(', '), teile: [], aktionen: [] };
+        const count = j.gesendet + ' von ' + j.gesamt + ' gesendet';
+        if (open) {
+            r.stand = 'Wird gesendet'; r.balken = true; r.prozent = j.gesamt ? Math.floor(j.gesendet / j.gesamt * 100) : null;
+            r.teile.push(count);
+            r.aktionen.push({ text: 'Abbrechen', tun: () => api('wh_cancel', { job: j.id }).then(show).catch(x => say(x.message, true)) });
+        } else if (bad) {
+            r.grund = WHY[j.grund] || j.grund || 'Abgebrochen.';
+            if (j.gesendet) r.teile.push(count);
+            if (j.nochmal) r.aktionen.push({ text: 'Noch einmal senden', tun: () => api('wh_retry', { job: j.id }).then(x => { show(x); clearTimeout(timer); poll(); }).catch(x => say(x.message, true)) });
+        } else { r.stand = 'Gesendet'; r.bis = Date.now() + (FRESH - j.alter) * 1000; }
+        if (j.hinweis) r.teile.push(j.hinweis);
+        return r;
     }
+    function renderJobs() { A.zuletzt('wh', jobs.map(row)); }
     function show(r) {
         if (r.jobs) { jobs = r.jobs; renderJobs(); }
         if (r.hooks) { hooks = r.hooks; renderList(); }
@@ -291,7 +250,13 @@
         const c = $('#mwhCard');
         if (c) { c.scrollIntoView({ block: 'start' }); form.elements.name.focus({ preventScroll: true }); }
     }
-    $('#mwhManage').addEventListener('click', manage);
+    A.verweis('webhooks', 'Webhooks verwalten', manage);
+    A.verweis('verlauf', 'Verlauf', () => {
+        const box = $('#mwhLogBox');
+        if (!box) return;
+        if (!$('#mdaLog')) { manage(); box.scrollIntoView({ block: 'start' }); $('summary', box).focus({ preventScroll: true }); }
+        box.open = true;
+    });
     function edit(h) {
         form.elements.id.value = h ? h.id : '';
         form.elements.name.value = h ? h.name : '';
@@ -363,6 +328,5 @@
 
     renderList();
     renderJobs();
-    paint();
     show({});
 })();

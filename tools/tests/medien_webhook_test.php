@@ -411,6 +411,18 @@ else {
     unset($GLOBALS['__ma_sftp_direct'], $GLOBALS['__ma_sftp_cwd']);
 }
 
+// ---------- mehr als zehn Bilder: mehrere Nachrichten (10/10/3), Stand mit Ziel, Grund beim Abbrechen, eigene Quelle
+for ($i = 101; $i <= 123; $i++) $posts['e926:' . $i] = ['rating' => 's', 'tags' => ['wolf'], 'ext' => 'png'];
+$db->exec('DELETE FROM mwh_items'); $db->exec('DELETE FROM mwh_jobs'); $db->exec('DELETE FROM mwh_rate');
+$many = array_map(fn($i) => $beleg('e926', $i, $F), range(101, 123));
+$tick(); $sent = []; $send($many, [$hS]);
+for ($i = 0; $i < 3; $i++) { $tick(10); mwh_run($F); }
+t(array_map(fn($x) => substr_count($x['body'], 'name="files['), $sent) === [10, 10, 3], '23 Bilder gehen in 3 Nachrichten (10/10/3)');
+$j = mwh_jobs($F, true)[0];
+t($j['bilder'] === 23 && $j['gesendet'] === 23 && $j['status'] === 'fertig' && $j['ziele'] === [(string)mwh_row($F, $hS, true)['name']] && $j['am'] > 0 && $j['alter'] >= 0, 'Stand nennt Anzahl, Ziel und Zeit');
+$tick(); $sent = []; $send([$T1], [$hS]); $j = mwh_jobs($F, true)[0]; mwh_cancel($F, $j['id']); $j = mwh_jobs($F, true)[0];
+t($sent === [] && $j['status'] === 'abgebrochen' && $j['grund'] === 'Von dir abgebrochen.', 'Abbrechen nennt den Grund');
+
 // ---------- Aufgabe
 require_once $root . '/inc/core/tasks.php';
 $tick(); $sent = []; $send([$T1], [$hS]);
@@ -429,16 +441,18 @@ t(str_contains($ex, 'medien_webhooks') && str_contains($ex, 'Allgemein 2') && !s
 $a = json_encode(a94_collect($F, $vids[$F]), JSON_UNESCAPED_UNICODE);
 t(str_contains($a, 'Zauberwald') && !str_contains($a, 'gcm:') && !str_contains($a, 'Geheim'), '18+-Export hinter dem Tor: Einträge ohne Adresse');
 t(!preg_match('/altersbeschränkt|Erwachsene|NSFW/u', (string)file_get_contents($root . '/assets/js/medien-webhook.js')), 'öffentliches Skript ohne 18+-Texte');
+$h = mwh_assets_html(user_load($oid), false);
+t(str_contains($h, '"proMsg":10,') && str_contains($h, '"selMax":100,') && !str_contains($h, 'pickMax') && MWH_PER_MSG === 10, 'Sende-Fenster kennt Bilder je Nachricht; keine eigene Zehner-Grenze der Häkchen');
 $dict = (string)file_get_contents($root . '/assets/js/site-dict.js');
 $mine = mwh_i18n(true)['en'];
 $publicTsv = '';
 foreach (glob($root . '/assets/i18n/*.tsv') as $f) $publicTsv .= file_get_contents($f);
 $leak = array_values(array_filter(array_keys($mine), fn($k) => str_contains($dict, json_encode($k, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ':')));
-t(count($mine) > 40 && $leak === [] && !str_contains($publicTsv, 'Meine Webhooks') && !str_contains($dict, 'Meine Webhooks') && !str_contains($dict, 'An Webhook senden') && !str_contains($dict, 'Für Webhook auswählen'),
+t(count($mine) > 40 && $leak === [] && !str_contains($publicTsv, 'Meine Webhooks') && !str_contains($dict, 'Meine Webhooks') && !str_contains($dict, 'An Webhook senden') && !str_contains($dict, 'Webhooks verwalten'),
     'nichts davon im öffentlichen Wörterbuch' . ($leak ? ': ' . implode(' | ', $leak) : ''));
 t(isset($mine['An Webhook senden']) && isset($mine['Der Kanal ist nicht altersbeschränkt – nicht gesendet.']) && !isset(mwh_i18n(false)['en']['Der Kanal ist nicht altersbeschränkt – nicht gesendet.']) && isset(mwh_i18n(false)['en']['An Webhook senden']), 'eigene Übersetzungen, 18+-Teil nur bei offenem Tor');
 t(!str_contains((string)file_get_contents($root . '/inc/data/ghost18.tsv'), 'Webhook'), 'auch nicht im 18+-Wörterbuch für alle mit Tor');
-foreach (['nsfw.js', 'medien.js', 'medien-leisten.js', 'medien-ablage.js', 'medien-box.js'] as $js) if (preg_match('/webhook|mwh/i', (string)file_get_contents($root . '/assets/js/' . $js))) t(false, $js . ' verrät die Funktion');
+foreach (['nsfw.js', 'medien.js', 'medien-leisten.js', 'medien-ablage.js', 'medien-box.js', 'medien-auswahl.js'] as $js) if (preg_match('/webhook|mwh/i', (string)file_get_contents($root . '/assets/js/' . $js))) t(false, $js . ' verrät die Funktion');
 
 // ---------- Seite über den eingebauten Server (mit derselben Attrappe im Server-Prozess)
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
@@ -472,7 +486,7 @@ try {
     $jF = $login($F); $jH = $login($H); $jS = $login($SU);
     set_setting('media_mode_' . $F, 'sfw');
     $f = $strip(req('/medien.php', $jF)['body']);
-    t(str_contains($f, 'id="mwhBox"') && str_contains($f, 'id="mwhCard"') && str_contains($f, 'US-Anbieter'), 'mit Recht: Kasten und Karte, US-Hinweis');
+    t(str_contains($f, 'id="mdwBox"') && str_contains($f, 'id="mwhCard"') && !str_contains($f, 'mdaData') && str_contains($f, 'dann kannst du sie senden.') && str_contains($f, 'US-Anbieter'), 'mit Recht: Kasten und Karte, US-Hinweis');
     t(!str_contains($f, 'Zauberwald') && !str_contains($f, '<option value="nsfw">') && !str_contains($f, 'alter_ok') && !preg_match('/altersbeschränkt/u', $f) && !str_contains($f, 'Geheim') && !str_contains($f, 'gcm:'),
         'SFW-Modus: keine Spur vom 18+-Teil (kein Name, keine Anzahl, kein Text), keine Adresse');
     set_setting('media_mode_' . $F, 'nsfw');

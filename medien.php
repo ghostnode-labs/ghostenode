@@ -135,7 +135,7 @@ if ($method === 'POST') {
         if ($G['mode'] === 'nsfw') {
             require_once __DIR__ . '/inc/modules/medien_nsfw.php';
             $r = medien_nsfw_api($G, $act, $in);
-            // Kanal-Medien werden nie weitergegeben: weder „In meinen Speicher“ noch Webhooks
+            // „priv“ (Kanal- und eigene Medien): keine allgemeinen Belege – was weitergegeben werden darf, setzt die Quelle selbst
             if (isset($r['posts'][0]['priv'])) $send(200, $r);
             if ($own && in_array($act, ['search', 'favs'], true) && isset($r['posts'])) $r['posts'] = ma_annotate($r['posts'], 'nsfw', $uid, $act === 'search');
             elseif (isset($r['posts'])) $r['posts'] = ma_strip($r['posts']);
@@ -243,7 +243,7 @@ $vd = '';
 if (!$guest) { require_once __DIR__ . '/inc/modules/video_dl.php'; if (vd_sources($me)) $vd = vd_side_html($me); }   // nur mit Einzelrecht steht etwas davon im HTML
 $wh = false;
 if (!$guest) { require_once __DIR__ . '/inc/modules/medien_webhook.php'; $wh = mwh_may($me); }   // ebenso
-$right = medien_leiste_rechts($ma !== '' || $vd !== '' ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma !== '' ? ma_side_html() : '') . $vd . ($wh ? mwh_side_html() : '') . $tools);
+$right = medien_leiste_rechts($ma !== '' || $vd !== '' ? 'Download und Werkzeuge' : 'Werkzeuge', medien_auswahl_html($ma !== '', $wh, $vd) . $tools);
 $tabs = ['start' => 'Start', 'search' => 'Suche'] + ($G['member'] ? ['favs' => 'Favoriten', 'saved' => 'Gespeichert'] : []) + ($yt !== null ? ['ytsubs' => 'Abos', 'ythist' => 'Verlauf'] : [])
     + ($ma !== '' || $yt !== null || $wh ? ['mysettings' => 'Einstellungen'] : []);
 ?>
@@ -381,6 +381,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
     </div>
 </div>
 <script type="application/json" id="mdData"><?php echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
+<?php if ($ma !== '' || $wh) echo medien_auswahl_assets(); ?>
 <?php if ($ma !== '') echo ma_assets_html($G, $uid); ?>
 <?php if ($vd !== '') echo vd_assets_html($me); ?>
 <?php if ($wh) echo mwh_assets_html($me, false); ?>

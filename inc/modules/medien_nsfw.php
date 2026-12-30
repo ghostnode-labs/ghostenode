@@ -285,7 +285,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <div class="wrapper mdl-wrap">
 <div class="hs-shell mdl-shell">
     <?php echo medien_leiste_links($switch, 'tabs', ['start' => 'Start', 'search' => 'Suche', 'favs' => 'Favoriten', 'saved' => 'Gespeichert', 'settings' => 'Einstellungen'], $providers),
-        medien_leiste_rechts($ma ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma ? ma_side_html() : '') . ($wh ? mwh_side_html() : '') . $tools); ?>
+        medien_leiste_rechts($ma ? 'Download und Werkzeuge' : 'Werkzeuge', medien_auswahl_html($ma, $wh) . $tools); ?>
     <div class="mdl-main">
     <div class="nav-bar">
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
@@ -469,6 +469,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <script type="application/json" id="nsData"><?php echo json_encode(['age' => true, 'providers' => $providers, 'default' => $cfg['default'], 'blur' => (bool)$cfg['blur'], 'discord' => $discord, 'reddit' => $reddit, 'x' => $xsrc, 'redgifs' => $redgifs, 'pixiv' => $pixiv,
     'uid' => $uid, 'start' => ['saved' => $startSaved, 'owner' => $owner, 'texts' => $owner ? nsfw_start_export() : null],
     'social' => NSFW_SOCIAL_SOURCES, 'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
+<?php if ($ma || $wh) echo medien_auswahl_assets(); ?>
 <?php if ($ma) echo ma_assets_html($G, $uid); ?>
 <?php if ($wh) echo mwh_assets_html($me, true); ?>
 <script src="assets/js/bild-auswahl.js"></script>

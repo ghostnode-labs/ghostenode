@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Medien: gemeinsame Auswahl (nur im HTML, wenn mindestens eine Aktion erlaubt ist). Farben nur über die HUD-Variablen, Text ≥ 12px,
+ * Trefferflächen ≥ 32px (44px bei Touch), sichtbarer Fokus. */
+
+/* Kacheln: oben rechts nur das Häkchen (und das Zeichen „gespeichert“), Schnellknöpfe mittig bei Hover bzw. Tastaturfokus */
+.md-wrap { position: relative; min-width: 0; container-type: inline-size; }
+.md-wrap > [data-i] { width: 100%; }
+.md-wrap:has(> .broken) { display: none; }
+.md-wrap.on > [data-i] { outline: 3px solid var(--accent-cyan); outline-offset: -3px; }
+.md-wrap .md-badges, .md-wrap .ns-badges { right: 44px; flex-wrap: wrap; }
+.mdw-ecke { position: absolute; top: 5px; right: 5px; display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
+.mdw-tick { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; pointer-events: auto;
+    border: 1px solid #5b6b80; border-radius: 8px; background: rgba(4, 6, 9, .88); color: #8fa0b6; font-size: 1rem; }
+.mdw-tick[aria-pressed="true"] { border-color: var(--accent-cyan); background: var(--accent-cyan); color: #04121a; }
+.mdw-mitte { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 6px; pointer-events: none; }
+.mdw-mitte > button { width: 44px; height: 44px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; pointer-events: none; opacity: 0;
+    border: 1px solid #8fa0b6; border-radius: 10px; background: rgba(4, 6, 9, .85); color: #f1f5f9; font-size: 1.15rem; transition: opacity .15s; }
+.md-wrap:hover .mdw-mitte > button, .md-wrap:focus-within .mdw-mitte > button { opacity: 1; pointer-events: auto; }
+.md-wrap:hover .mdw-mitte > button:disabled, .md-wrap:focus-within .mdw-mitte > button:disabled { opacity: .55; cursor: default; }
+/* schmale Kachel: ein wenig tiefer, damit das Häkchen frei bleibt */
+@container (max-width: 139px) { .mdw-mitte { top: calc(50% + 5px); } }
+@media (hover: none) { .mdw-mitte { display: none; } }
+.mdw-tick:focus-visible, .mdw-mitte > button:focus-visible, .md-wrap > [data-i]:focus-visible, .mdw-box :focus-visible, .mdw-bar :focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+
+/* Kasten rechts */
+.mdw-box { font-size: .85rem; }
+.mdw-zeile { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mdw-zeile[hidden], .mdw-box [hidden], .mdw-bar [hidden] { display: none !important; }
+.mdw-count { flex: 1 0 100%; font-weight: 700; color: var(--text-main); }
+.mdw-leer, .mdw-hinweis { margin: 4px 0 0; font-size: .8rem; color: var(--text-muted); }
+.mdw-teil { margin-top: 8px; }
+.mdw-akt { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 36px; box-sizing: border-box; }
+.mdw-box .btn, .mdw-bar .btn, .mdw-video summary { min-height: 32px; }
+.mdw-msg { margin: 8px 0 0; font-size: .8rem; color: var(--text-muted); }
+.mdw-msg:empty { display: none; }
+.mdw-msg.bad, .mdw-grund { color: var(--accent-red, #ff8a8a) !important; }
+.mdw-zuletzt { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border-color); }
+.mdw-zuletzt h3 { margin: 0 0 6px; font-size: .75rem; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
+#mdwListe { list-style: none; margin: 0; padding: 0; }
+#mdwListe li { display: flex; flex-direction: column; gap: 3px; padding: 7px 0; border-bottom: 1px solid var(--border-color); }
+#mdwListe li > * { flex: none; }
+.mdw-rkopf { display: flex; align-items: baseline; gap: 6px; }
+.mdw-rkopf b { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.mdw-sym { flex: none; width: 1em; }
+.mdw-st { font-size: .75rem; font-weight: 700; color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.mdw-laeuft .mdw-st { color: var(--accent-cyan); }
+.mdw-fertig .mdw-st { color: var(--accent-green, #50fa7b); }
+.mdw-fehler .mdw-sym { color: var(--accent-red, #ff8a8a); }
+.mdw-meta, .mdw-teile { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: .75rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.mdw-teile { justify-content: flex-start; font-variant-numeric: tabular-nums; }
+.mdw-grund { font-size: .75rem; }
+#mdwListe .mdw-zeile:empty { display: none; }
+.mdw-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.mdw-links .btn { flex: 1 1 auto; font-size: .75rem; }
+.mdw-video { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border-color); }
+.mdw-video summary { cursor: pointer; display: list-item; line-height: 32px; }
+.mdw-video .vdl-box h2 { display: none; }
+
+/* schmale Leiste unten, solange der Kasten nicht zu sehen ist */
+.mdw-bar { position: sticky; bottom: 10px; z-index: 6; width: fit-content; max-width: 100%; margin: 14px auto 0; padding: 8px 12px; box-sizing: border-box; text-align: center;
+    border: 1px solid var(--accent-cyan); border-radius: 12px; background: #0a111b; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+.mdw-bar[hidden] { display: none; }
+.mdw-bar .mdw-zeile { justify-content: center; }
+.mdw-bar .mdw-count { flex: 0 0 auto; color: #e2e8f0; }
+.mdw-bar .mdw-akt { width: auto; }
+.mdw-bar .mdw-hinweis, .mdw-bar .mdw-msg { color: #a9b8cc; }
+.mdw-x { min-width: 32px; }
+
+@media (pointer: coarse) {
+    .mdw-tick { width: 44px; height: 44px; }
+    .md-wrap .md-badges, .md-wrap .ns-badges { right: 56px; }
+    .mdw-box .btn, .mdw-bar .btn, .mdw-video summary { min-height: 44px; }
+    .mdw-video summary { line-height: 44px; }
+    .mdw-x { min-width: 44px; }
+}
+@media (prefers-contrast: more) { .mdw-tick, .mdw-mitte > button, .mdw-bar { border-color: #fff; } }
+@media (prefers-reduced-motion: reduce) { .mdw-mitte > button { transition: none; } }

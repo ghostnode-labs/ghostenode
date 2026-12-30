@@ -2559,9 +2559,7 @@ Noch nicht getestet	Not tested yet	Pas encore testé	未テスト
 Noch nicht verbunden	Not connected yet	Pas encore connecté	未接続
 leer lassen = behalten	leave empty = keep	laisser vide = conserver	空欄＝そのまま
 Passwort des Sub-Accounts	Sub-account password	Mot de passe du sous-compte	サブアカウントのパスワード
-AUSWÄHLEN	SELECT	SÉLECTIONNER	選択
 Alle sichtbaren	All visible	Tout ce qui est visible	表示中をすべて
-Auswahl aufheben	Clear selection	Annuler la sélection	選択を解除
 In meinen Speicher	To my storage	Vers mon stockage	自分のストレージへ
 Speicher noch nicht verbunden.	Storage not connected yet.	Stockage pas encore connecté.	ストレージは未接続です。
 Einstellungen öffnen	Open settings	Ouvrir les paramètres	設定を開く
@@ -2752,8 +2750,6 @@ Bereiche & Quellen	Areas & sources	Zones & sources	エリアとソース
 Schlüssel nötig	Key required	Clé requise	キーが必要
 Download und Werkzeuge	Download and tools	Téléchargement et outils	ダウンロードとツール
 Ansicht und Werkzeuge	View and tools	Affichage et outils	表示とツール
-Letzte Downloads	Recent downloads	Derniers téléchargements	最近のダウンロード
-Ganzen Verlauf ansehen	View full history	Voir tout l’historique	すべての履歴を見る
 Suche merken	Save search	Mémoriser la recherche	検索を保存
 Suche speichern	Save search	Enregistrer la recherche	検索を保存
 Gespeicherte Suchen öffnen	Open saved searches	Ouvrir les recherches enregistrées	保存した検索を開く
@@ -3073,3 +3069,21 @@ Dieser Browser kann keine Passkeys – nutze einen anderen Browser	This browser 
 Schlüssel verloren? Bitte einen Administrator, die Zwei-Faktor-Anmeldung zurückzusetzen.	Lost your key? Ask an administrator to reset two-factor sign-in.	Clé perdue ? Demandez à un administrateur de réinitialiser la double authentification.	キーを紛失した場合は、管理者に二要素認証のリセットを依頼してください。
 Gerät verloren? Nutze einen deiner Wiederherstellungscodes (Format	Lost your device? Use one of your recovery codes (format	Appareil perdu ? Utilisez l'un de vos codes de récupération (format	端末を紛失した場合は、リカバリーコード（形式：
 ) oder bitte einen Administrator, die Zwei-Faktor-Anmeldung zurückzusetzen.	) or ask an administrator to reset two-factor sign-in.	) ou demandez à un administrateur de réinitialiser la double authentification.	）を使うか、管理者に二要素認証のリセットを依頼してください。
+Download	Download	Télécharger	ダウンロード
+Download (#)	Download (#)	Télécharger (#)	ダウンロード（#）
+Auswahl & Senden	Selection & send	Sélection et envoi	選択と送信
+Auswahl & Download	Selection & download	Sélection et téléchargement	選択とダウンロード
+# ausgewählt	# selected	# sélectionnés	#件選択中
+Auswahl leeren	Clear selection	Vider la sélection	選択を解除
+Auswählen: #	Select: #	Sélectionner : #	選択: #
+Schon gespeichert	Already saved	Déjà enregistré	保存済み
+Hak Bilder an, dann kannst du sie herunterladen oder senden.	Tick images, then you can download or send them.	Cochez des images pour les télécharger ou les envoyer.	画像にチェックを付けると、ダウンロードや送信ができます。
+Hak Bilder an, dann kannst du sie herunterladen.	Tick images, then you can download them.	Cochez des images pour les télécharger.	画像にチェックを付けるとダウンロードできます。
+Hak Bilder an, dann kannst du sie senden.	Tick images, then you can send them.	Cochez des images pour les envoyer.	画像にチェックを付けると送信できます。
+Letzte Aktionen	Recent actions	Dernières actions	最近の操作
+# weitere im Verlauf	# more in the history	# autres dans l’historique	ほか#件は履歴にあります
+Video per Link laden	Load a video by link	Charger une vidéo par lien	リンクから動画を読み込む
+Download-Einstellungen	Download settings	Paramètres de téléchargement	ダウンロード設定
+# gewählter Beitrag lässt sich nicht herunterladen.	# selected item cannot be downloaded.	# élément sélectionné ne peut pas être téléchargé.	選択中の#件はダウンロードできません。
+# gewählte Beiträge lassen sich nicht herunterladen.	# selected items cannot be downloaded.	# éléments sélectionnés ne peuvent pas être téléchargés.	選択中の#件はダウンロードできません。
+Höchstens # Dateien auf einmal – bitte weniger auswählen.	At most # files at once – please select fewer.	# fichiers maximum à la fois – sélectionnez-en moins.	一度に#件までです。選択を減らしてください。

@@ -416,8 +416,10 @@
             + '<div class="ns-tags">' + p.tags.filter(t => !artist.has(t)).map(t => '<button type="button" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>'
             + '<p class="ns-small">← → blättern (im angeklickten Video: spulen)' + (isStrip(p.provider) || isBox(p.provider) || p.priv ? '' : ' · F = Favorit') + ' · Esc = schließen</p>';
         $$('.ns-nav').forEach(b => { b.hidden = lbList.length < 2; });
-        if (window.mdAblage && !p.priv) window.mdAblage.lightbox(p, $('#lbSide .ns-acts'));
-        if (!p.priv) document.dispatchEvent(new CustomEvent('md:lightbox', { detail: { post: p, acts: $('#lbSide .ns-acts') } }));
+        // eigene Quellen bekommen die Zusatz-Knöpfe nur, wenn der Beitrag einen Beleg dafür mitbringt
+        const extra = !p.priv || !!(p.dl || p.wh);
+        if (window.mdAblage && extra) window.mdAblage.lightbox(p, $('#lbSide .ns-acts'));
+        if (extra) document.dispatchEvent(new CustomEvent('md:lightbox', { detail: { post: p, acts: $('#lbSide .ns-acts') } }));
         if (window.mdBox && isBox(p.provider)) window.mdBox.lightbox(p, $('#lbSide .ns-acts'), { api, toast, gone: () => { posts = posts.filter(x => x.key !== p.key); closeLb(); renderGrid($('#results'), posts); } });
     }
     // Player: nächstes Video in den Treffern (Bilder überspringen); kurz vor dem Ende weitere Treffer holen. Läuft die Diashow, blättert sie selbst.
