@@ -7,8 +7,9 @@
  *    Grenzen laut https://openfoodfacts.github.io/openfoodfacts-server/api/ (gelesen 2026-12-30): 15 Produktabrufe und
  *    10 Suchen je Minute und IP, keine Suche beim Tippen. „product_type=all“ leitet auf die Datenbank weiter, die die Nummer
  *    führt – nur zwischen den vier festen Hosts.
- *  - Suche nach Name: die dokumentierte Volltextsuche /cgi/search.pl (v2/v3 haben keine); „ähnliche mit besserem Nutri-Score“
- *    über /api/v2/search (ersatzweise /cgi/search.pl, falls diese ohne Anmeldung abweist).
+ *  - Suche nach Name und „ähnliche mit besserem Nutri-Score“: der offizielle Suchdienst search.openfoodfacts.org (Search-a-licious,
+ *    Doku: https://search.openfoodfacts.org/docs, gelesen 2026-12-30). Die alten Wege /cgi/search.pl und /api/v2/search verlangen
+ *    inzwischen zeitweise ein Konto – das wird nicht umgangen.
  *  - Der Server fragt ab (die IP der Nutzer geht nicht an Dritte): nur feste Hosts, Eingaben streng geprüft, Zeit-/Größengrenze.
  *  - Zwischenspeicher nur je Nummer bzw. Prüfsumme des Suchbegriffs (nie wer gefragt hat), Protokoll gibt es keines.
  *    Produktbilder holt ebenfalls nur unser Server (gl_article_img.php). Nur Lesen – nichts wird eingetragen oder geändert.
@@ -19,7 +20,7 @@ require_once __DIR__ . '/gl_article_off.php';
 require_once __DIR__ . '/gl_article_dnb.php';
 require_once __DIR__ . '/gl_article_img.php';
 
-const GL_ART_HOSTS = ['off' => ['world.openfoodfacts.org', 'world.openbeautyfacts.org', 'world.openpetfoodfacts.org', 'world.openproductsfacts.org'], 'dnb' => ['services.dnb.de']];
+const GL_ART_HOSTS = ['off' => ['world.openfoodfacts.org', 'world.openbeautyfacts.org', 'world.openpetfoodfacts.org', 'world.openproductsfacts.org'], 'offs' => ['search.openfoodfacts.org'], 'dnb' => ['services.dnb.de']];
 const GL_ART_FOUND = 30 * 86400;
 const GL_ART_MISSING = 86400;
 const GL_ART_SEARCH_TTL = 86400;
@@ -158,12 +159,16 @@ function gl_art_search_over(string $src, string $who): bool {
     if (nw_rate_over('gl-art-search|' . $who, GL_ART_SEARCH_USER)) return true;
     return nw_rate_over('gl-art-all|' . ($src === 'off' ? 'off-search' : 'dnb'), $src === 'off' ? GL_ART_SEARCH_ALL : GL_ART_FETCH_ALL['dnb']);
 }
-/** Volltextsuche bzw. Kategorie bei Open Food Facts über /cgi/search.pl → Treffer oder null */
-function gl_art_off_search(array $query, int $max): ?array {
-    $r = gl_art_get('off', 'https://world.openfoodfacts.org/cgi/search.pl?' . http_build_query($query + ['action' => 'process', 'json' => 1, 'lc' => 'de',
-        'page_size' => $max, 'fields' => 'code,product_name,product_name_de,brands,quantity,nutriscore_grade'], '', '&', PHP_QUERY_RFC3986), 2097152);
+/** Suchdienst von Open Food Facts → Treffer oder null; $q ist schon entschärft (gl_art_words bzw. geprüfter Tag) */
+function gl_art_off_search(string $q, int $max, string $sort = ''): ?array {
+    $r = gl_art_get('offs', 'https://search.openfoodfacts.org/search?' . http_build_query(['q' => $q, 'langs' => 'de,en', 'page_size' => $max] + ($sort !== '' ? ['sort_by' => $sort] : [])
+        + ['fields' => 'code,product_name,product_name_de,brands,quantity,nutriscore_grade'], '', '&', PHP_QUERY_RFC3986), 2097152);
     $j = (int)$r['code'] === 200 ? json_decode((string)$r['body'], true) : null;
     return is_array($j) ? gl_art_parse_hits($j, $max) : null;
+}
+/** Suchwörter ohne Bedeutung für die Abfragesprache (Lucene): nur Buchstaben und Ziffern, klein (AND/OR/NOT), höchstens 8 */
+function gl_art_words(string $term): string {
+    return implode(' ', array_slice(preg_split('/[^\p{L}\p{M}\p{N}]+/u', mb_strtolower($term), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 8));
 }
 function gl_art_dnb_search(string $cql): ?array {
     $r = gl_art_get('dnb', gl_art_dnb_url($cql, 60), 3145728);
@@ -178,7 +183,7 @@ function gl_art_search(string $kind, string $term, ?array $me, string $ip, ?int 
     $len = mb_strlen($term);
     if ($len < GL_ART_TERM_MIN || $len > GL_ART_TERM_MAX) return $bad('Bitte 3 bis 80 Zeichen eingeben.');
     $cql = $kind === 'book' ? gl_art_cql($term) : '';
-    if ($kind === 'book' && $cql === '') return $bad('Danach kann nicht gesucht werden.');
+    if (($kind === 'book' ? $cql : gl_art_words($term)) === '') return $bad('Danach kann nicht gesucht werden.');
     require_once __DIR__ . '/nexuswarn.php';
     $who = gl_art_who($me, $ip);
     if (nw_rate_over('gl-art-ask|' . $who, GL_ART_ASK_USER)) return gl_art_busy();
@@ -193,7 +198,7 @@ function gl_art_search(string $kind, string $term, ?array $me, string $ip, ?int 
             if ($more !== null) $books = array_merge($books ?? [], $more);
         }
         $hits = $books === null ? null : gl_art_book_hits($books);
-    } else $hits = gl_art_off_search(['search_terms' => $term, 'search_simple' => 1], 20);
+    } else $hits = gl_art_off_search(gl_art_words($term), 20);
     if ($hits === null) return gl_art_down();
     gl_art_cache_put($ck, $key, ['found' => $hits !== [], 'data' => $hits, 'ttl' => GL_ART_SEARCH_TTL], $now);
     return ['ok' => true, 'hits' => $hits];
@@ -225,15 +230,8 @@ function gl_art_similar_in(string $cat, string $grade, array $better, string $wh
     $hits = gl_art_cache_get('qsim', $key, $now)['data'] ?? null;
     if ($hits === null) {
         if (gl_art_search_over('off', $who)) return gl_art_busy();
-        $r = gl_art_get('off', 'https://world.openfoodfacts.org/api/v2/search?' . http_build_query(['categories_tags' => $cat, 'nutrition_grades_tags' => implode('|', $better), 'countries_tags' => 'en:germany',
-            'sort_by' => 'unique_scans_n', 'page_size' => 25, 'lc' => 'de', 'fields' => 'code,product_name,product_name_de,brands,quantity,nutriscore_grade'], '', '&', PHP_QUERY_RFC3986), 2097152);
-        $j = (int)$r['code'] === 200 ? json_decode((string)$r['body'], true) : null;
-        $hits = is_array($j) ? gl_art_parse_hits($j, 25) : null;
-        if ($hits === null) {   // zweiter Weg zählt wie eine eigene Suche
-            if (gl_art_search_over('off', $who)) return gl_art_busy();
-            $hits = gl_art_off_search(['tagtype_0' => 'categories', 'tag_contains_0' => 'contains', 'tag_0' => $cat,
-                'tagtype_1' => 'countries', 'tag_contains_1' => 'contains', 'tag_1' => 'en:germany', 'sort_by' => 'unique_scans_n'], 100);
-        }
+        if (!preg_match(GL_ART_TAG, $cat)) return [];
+        $hits = gl_art_off_search('categories:"' . $cat . '" AND countries:"en:germany" AND nutriscore_grade:(' . implode(' OR ', $better) . ')', 50, '-unique_scans_n');
         if ($hits === null) return gl_art_down();
         $hits = array_values(array_filter($hits, fn($x) => in_array($x['nutriscore'], $better, true)));
         usort($hits, fn($a, $b) => $a['nutriscore'] <=> $b['nutriscore']);

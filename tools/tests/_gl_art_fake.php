@@ -46,9 +46,9 @@ function gl_art_fake_jpeg(): string {
     ob_start(); imagejpeg($im); return (string)ob_get_clean();
 }
 function gl_art_fake_hits(): array {
-    return ['count' => 3, 'products' => [
-        ['code' => '4006381333931', 'product_name' => 'Test-Aufstrich', 'brands' => 'Testmarke', 'quantity' => '500 g', 'nutriscore_grade' => 'e'],
-        ['code' => '96385074', 'product_name_de' => 'Zweiter &quot;Aufstrich&quot;', 'brands' => 'Andere', 'nutriscore_grade' => 'b'],
+    return ['count' => 3, 'hits' => [
+        ['code' => '4006381333931', 'product_name' => 'Test-Aufstrich', 'brands' => ['xx:Testmarke'], 'quantity' => '500 g', 'nutriscore_grade' => 'e'],
+        ['code' => '96385074', 'product_name_de' => 'Zweiter &quot;Aufstrich&quot;', 'brands' => ['xx:andere'], 'nutriscore_grade' => 'b'],
         ['code' => 'abc', 'product_name' => 'kaputt'], 'nix']];
 }
 $GLOBALS['__net_resolve'] = fn(string $h): array => ['93.184.216.34'];
@@ -57,7 +57,7 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
     $json = fn(array $j, int $code = 200): array => ['code' => $code, 'headers' => ['content-type' => 'application/json'], 'body' => json_encode($j)];
     if (str_starts_with($url, 'https://services.dnb.de/sru/dnb?')) return ['code' => 200, 'headers' => ['content-type' => 'text/xml'], 'body' => gl_art_fake_dnb(str_contains($url, '9783446254190') || str_contains($url, 'tit%3D'))];
     if (str_starts_with($url, 'https://images.openfoodfacts.org/')) return ['code' => 200, 'headers' => ['content-type' => 'image/jpeg'], 'body' => gl_art_fake_jpeg()];
-    if (str_starts_with($url, 'https://world.openfoodfacts.org/cgi/search.pl?') || str_starts_with($url, 'https://world.openfoodfacts.org/api/v2/search?')) return $json(gl_art_fake_hits());
+    if (str_starts_with($url, 'https://search.openfoodfacts.org/search?')) return $json(gl_art_fake_hits());
     if (preg_match('#^https://world\.openfoodfacts\.org/api/v2/product/(\d+)\?#', $url, $m)) {
         if ($m[1] === '4006381333931') return $json(gl_art_fake_off($m[1]));
         if ($m[1] === '4260644048943') return $json(gl_art_fake_unreadable($m[1]));

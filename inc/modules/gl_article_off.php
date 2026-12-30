@@ -187,9 +187,9 @@ function gl_art_parse_off(array $j): ?array {
 }
 /** Treffer einer Suche → kurze Liste; nur Nummern, die auch nachgeschlagen werden können */
 function gl_art_parse_hits(array $j, int $max = 20): ?array {
-    if (!is_array($j['products'] ?? null)) return null;
+    if (!is_array($j['hits'] ?? null)) return null;
     $out = [];
-    foreach ($j['products'] as $p) {
+    foreach ($j['hits'] as $p) {
         if (!is_array($p)) continue;
         $code = is_string($p['code'] ?? null) || is_int($p['code'] ?? null) ? (string)$p['code'] : '';
         if (preg_match('/^\d{12}$/D', $code)) $code = '0' . $code;
@@ -197,7 +197,9 @@ function gl_art_parse_hits(array $j, int $max = 20): ?array {
         $name = gl_art_text($p['product_name_de'] ?? '') ?: gl_art_text($p['product_name'] ?? '');
         if ($name === '') continue;
         $score = strtolower(gl_art_text($p['nutriscore_grade'] ?? '', 20));
-        $out[$code] = ['number' => $code, 'name' => $name, 'brand' => gl_art_text($p['brands'] ?? '', 80), 'quantity' => gl_art_text($p['quantity'] ?? '', 40),
+        // Marken kommen als Liste „xx:name“, oft klein geschrieben
+        $brand = implode(', ', array_map(fn($b) => $b === mb_strtolower($b) ? mb_convert_case($b, MB_CASE_TITLE, 'UTF-8') : $b, gl_art_list($p['brands'] ?? [], 3)));
+        $out[$code] = ['number' => $code, 'name' => $name, 'brand' => mb_substr($brand, 0, 80), 'quantity' => gl_art_text($p['quantity'] ?? '', 40),
             'nutriscore' => preg_match('/^[a-e]$/D', $score) ? $score : ''];
         if (count($out) >= $max) break;
     }

@@ -399,7 +399,7 @@ t($bad(['ingredients_n' => 2, 'unknown_ingredients_n' => 2])['unreadable'] === f
 $warns = 0; set_error_handler(function () use (&$warns) { $warns++; return true; });
 $junk = [null, true, 7, 'x', [], [[1]], ['a' => ['b']], -1, 1e300, "\xff"];
 foreach (explode(',', GL_ART_OFF_FIELDS) as $f) foreach ($junk as $v) gl_art_parse_off(['status' => 1, 'product' => [$f => $v]]);
-foreach ($junk as $v) { gl_art_parse_off(['status' => $v, 'product' => $v]); gl_art_parse_hits(['products' => $v]); gl_art_parse_hits(['products' => [['code' => $v, 'product_name' => $v, 'brands' => $v]]]); }
+foreach ($junk as $v) { gl_art_parse_off(['status' => $v, 'product' => $v]); gl_art_parse_hits(['hits' => $v]); gl_art_parse_hits(['hits' => [['code' => $v, 'product_name' => $v, 'brands' => $v]]]); }
 $kj = $bad(['nutriments' => ['calcium_100g' => 'x', 'fat_100g' => -1, 'iron_100g' => [1], 'zinc_100g' => 1e9, 'salt_100g' => '0.5']]);
 restore_error_handler();
 t($warns === 0 && count($kj['nutrition']) === 1 && $kj['nutrition'][0]['a'] == 0.5, 'kaputte und falsche Typen: keine Warnung, nur gültige Zahlen (' . $warns . ')');
@@ -433,7 +433,7 @@ t(gl_art_cql('"*()') === '' && substr_count(gl_art_cql(str_repeat('wort ', 30)),
 // Suche
 $rates(); $fake(); $wipe();
 $r = gl_art_search('product', '  Nuss Geheimwort  ', null, '198.51.100.40');
-t($r['ok'] && count($r['hits']) === 2 && $r['hits'][1]['number'] === '96385074' && $r['hits'][1]['name'] === 'Zweiter "Aufstrich"' && str_starts_with($GLOBALS['__gl_art_calls'][0], 'https://world.openfoodfacts.org/cgi/search.pl?search_terms=Nuss%20Geheimwort&search_simple=1&'), 'Produktsuche: Treffer, nur gültige Nummern');
+t($r['ok'] && count($r['hits']) === 2 && $r['hits'][1]['number'] === '96385074' && $r['hits'][1]['name'] === 'Zweiter "Aufstrich"' && str_starts_with($GLOBALS['__gl_art_calls'][0], 'https://search.openfoodfacts.org/search?q=nuss%20geheimwort&') && $r['hits'][1]['brand'] === 'Andere', 'Produktsuche: Treffer, nur gültige Nummern');
 gl_art_search('product', 'nuss geheimwort', null, '198.51.100.41');
 $all = implode(' ', array_map('file_get_contents', glob(gl_art_cache_dir() . '/*') ?: [])) . implode(' ', array_map('basename', glob(gl_art_cache_dir() . '/*') ?: []));
 t(count($GLOBALS['__gl_art_calls']) === 1 && stripos($all, 'geheimwort') === false && !str_contains($all, '198.51'), 'Suche: zwischengespeichert nur unter Prüfsumme, ohne Begriff und Person');
@@ -457,23 +457,24 @@ t(!gl_art_similar('4006381333931', null, '198.51.100.80')['ok'] && !$GLOBALS['__
 gl_art_lookup('product', '4006381333931', null, '198.51.100.80'); $fake();
 $r = gl_art_similar('4006381333931', null, '198.51.100.80');
 $q = rawurldecode($GLOBALS['__gl_art_calls'][0] ?? '');
-t($r['ok'] && array_column($r['hits'], 'number') === ['96385074'] && str_contains($q, '/api/v2/search?categories_tags=en:cocoa-spreads&nutrition_grades_tags=a|b|c|d&countries_tags=en:germany&'), 'Ähnliche: Vergleichskategorie, in Deutschland verkauft, nur besser, ohne sich selbst');
+t($r['ok'] && array_column($r['hits'], 'number') === ['96385074'] && str_contains($q, 'q=categories:"en:cocoa-spreads" AND countries:"en:germany" AND nutriscore_grade:(a OR b OR c OR d)&'), 'Ähnliche: Vergleichskategorie, in Deutschland verkauft, nur besser, ohne sich selbst');
 $rates(); $fake(); array_map('unlink', glob(gl_art_cache_dir() . '/q*') ?: []);
-$GLOBALS['__net_http'] = function ($m, $url) use ($keep) { if (str_contains($url, '/api/v2/search')) { $GLOBALS['__gl_art_calls'][] = $url; return ['code' => 503, 'headers' => [], 'body' => '<html>']; } return $keep($m, $url, '', [], ''); };
+$GLOBALS['__net_http'] = function ($m, $url) { $GLOBALS['__gl_art_calls'][] = $url; return ['code' => 503, 'headers' => [], 'body' => '<html>']; };
 $r = gl_art_similar('4006381333931', null, '198.51.100.81');
-t($r['ok'] && count($r['hits']) === 1 && count($GLOBALS['__gl_art_calls']) === 2 && str_contains($GLOBALS['__gl_art_calls'][1], '/cgi/search.pl?tagtype_0=categories') && str_contains(rawurldecode($GLOBALS['__gl_art_calls'][1]), 'tagtype_1=countries&tag_contains_1=contains&tag_1=en:germany'), 'Ähnliche: Ausweichweg, wenn die v2-Suche abweist');
+t(!$r['ok'] && $r['status'] === 502 && count($GLOBALS['__gl_art_calls']) === 1, 'Ähnliche: Anbieter weist ab → Meldung, kein Umweg');
+t(gl_art_words('Nuss" OR categories:* (a) AND -b \\ ~2') === 'nuss or categories a and b 2' && gl_art_words('"*()') === '', 'Suchwörter: Abfragesprache wirkungslos');
 $rates(); $fake(); array_map('unlink', glob(gl_art_cache_dir() . '/q*') ?: []);
-$GLOBALS['__net_http'] = function ($m, $url) { $GLOBALS['__gl_art_calls'][] = $url; return ['code' => 200, 'headers' => [], 'body' => '{"count":0,"products":[]}']; };
+$GLOBALS['__net_http'] = function ($m, $url) { $GLOBALS['__gl_art_calls'][] = $url; return ['code' => 200, 'headers' => [], 'body' => '{"count":0,"hits":[]}']; };
 $r = gl_art_similar('4006381333931', null, '198.51.100.82');
 t($r['ok'] && $r['hits'] === [] && count($GLOBALS['__gl_art_calls']) <= 2, 'Ähnliche: ohne Treffer höchstens eine Stufe höher');
 $GLOBALS['__net_http'] = $keep;
-t(gl_art_parse_hits(['products' => [['code' => '96385074', 'product_name' => ' ']]]) === [], 'Treffer ohne Namen werden nicht gezeigt');
+t(gl_art_parse_hits(['hits' => [['code' => '96385074', 'product_name' => ' ']]]) === [], 'Treffer ohne Namen werden nicht gezeigt');
 $up = fn($c) => gl_art_parse_off(['status' => 1, 'product' => ['categories_tags' => ['en:a-b', 'en:c-d', 'en:e-f'], 'compared_to_category' => $c]])['category_up'];
 t($up('en:e-f') === 'en:c-d' && $up('en:a-b') === '' && $up('en:x-y') === '', 'Nächsthöhere Kategorie nur aus der Rangfolge');
 // genaue Kategorie leer → höhere wird gefragt
 $rates(); $fake(); array_map('unlink', glob(gl_art_cache_dir() . '/q*') ?: []);
 $pc = gl_art_cache_get('product', '4006381333931', time()); $pc['data']['category'] = 'en:genau'; $pc['data']['category_up'] = 'en:hoeher'; gl_art_cache_put('product', '4006381333931', ['found' => true, 'data' => $pc['data']], time());
-$GLOBALS['__net_http'] = function ($m, $url) use ($keep) { if (str_contains($url, 'genau')) { $GLOBALS['__gl_art_calls'][] = $url; return ['code' => 200, 'headers' => [], 'body' => '{"count":0,"products":[]}']; } return $keep($m, $url, '', [], ''); };
+$GLOBALS['__net_http'] = function ($m, $url) use ($keep) { if (str_contains($url, 'genau')) { $GLOBALS['__gl_art_calls'][] = $url; return ['code' => 200, 'headers' => [], 'body' => '{"count":0,"hits":[]}']; } return $keep($m, $url, '', [], ''); };
 $r = gl_art_similar('4006381333931', null, '198.51.100.83');
 t($r['ok'] && count($r['hits']) === 1 && count($GLOBALS['__gl_art_calls']) === 2 && str_contains($GLOBALS['__gl_art_calls'][1], 'hoeher'), 'Ähnliche: genaue Kategorie ohne Besseres, dann eine Stufe höher');
 $GLOBALS['__net_http'] = $keep;
