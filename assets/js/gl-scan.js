@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only
  * GhostLinks – Scanner (links.php): Kamera, Bilddatei, Zwischenablage, Ziehen, Tippen/Handscanner → QR- und Strichcodes.
- * Bilder bleiben im Browser. Nur „Artikel nachschlagen“ schickt die Artikelnummer (sonst nichts) an den eigenen Server.
+ * Eigene Kamera-/Dateibilder bleiben im Browser. An den eigenen Server gehen nur: die Artikelnummer („Artikel nachschlagen“, Produktbilder,
+ * ähnliche Produkte) bzw. der Suchbegriff (Suche nach Name) – immer erst nach einem Klick.
  * Leser: BarcodeDetector, wenn er alle Formate kann, sonst zxing im Worker (gl-scan-worker.js), erst beim Öffnen geladen. Eigene Umsetzung. */
 (function (g) {
     'use strict';
@@ -200,11 +201,56 @@
         if (!again) remember(text, format, data);
     }
 
-    // ---------- Artikel nachschlagen ----------
+    // ---------- Artikel nachschlagen und suchen ----------
     const OFF_SITES = { food: ['Open Food Facts', 'https://world.openfoodfacts.org'], beauty: ['Open Beauty Facts', 'https://world.openbeautyfacts.org'], petfood: ['Open Pet Food Facts', 'https://world.openpetfoodfacts.org'], product: ['Open Products Facts', 'https://world.openproductsfacts.org'] };
-    const NUTRI = [['energy_kj', 'Energie', 'kJ'], ['energy_kcal', 'Energie', 'kcal'], ['fat', 'Fett', 'g'], ['saturated', 'davon gesättigte Fettsäuren', 'g'], ['carbs', 'Kohlenhydrate', 'g'],
-        ['sugars', 'davon Zucker', 'g'], ['fiber', 'Ballaststoffe', 'g'], ['protein', 'Eiweiß', 'g'], ['salt', 'Salz', 'g']];
+    const ANALYSIS = { vegan: 'vegan', 'non-vegan': 'nicht vegan', 'maybe-vegan': 'eventuell vegan', vegetarian: 'vegetarisch', 'non-vegetarian': 'nicht vegetarisch', 'maybe-vegetarian': 'eventuell vegetarisch',
+        'palm-oil-free': 'ohne Palmöl', 'palm-oil': 'mit Palmöl', 'may-contain-palm-oil': 'eventuell mit Palmöl' };
+    const NOVA = [, 'Unverarbeitet oder kaum verarbeitet', 'Verarbeitete Küchenzutat', 'Verarbeitetes Lebensmittel', 'Stark verarbeitetes Lebensmittel'];
+    const LEVEL_NAME = { fat: 'Fett', 'saturated-fat': 'Gesättigte Fettsäuren', sugars: 'Zucker', salt: 'Salz' };
+    const LEVEL = { low: 'wenig', moderate: 'mittel', high: 'viel' };
+    const DDC = { B: 'Belletristik', K: 'Kinder- und Jugendliteratur', S: 'Schulbücher' };
+    const BADTEXT = 'Der Zutatentext ist beim Anbieter schlecht erkannt – bitte auf der Packung lesen.';
     const dnbSearch = n => 'https://portal.dnb.de/opac.htm?method=simpleSearch&query=num%3D' + encodeURIComponent(n);
+    const list = v => Array.isArray(v) ? v : [];
+    const num = v => v.toLocaleString('de-DE', { maximumFractionDigits: v < 1 ? 3 : 2 });
+    const grade = g => g === 'a-plus' ? 'A+' : g.toUpperCase();
+    const link = (href, label) => h('a', { href, rel: 'noreferrer noopener', target: '_blank' }, label);
+    async function api(params) {
+        try {
+            const r = await fetch('links.php', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: new URLSearchParams(params) });
+            return await r.json();
+        } catch (e) { return null; }
+    }
+    const failed = j => warn(j && j.error ? j.error : 'Das Nachschlagen hat nicht geklappt. Bitte später noch einmal versuchen.');
+
+    // ---------- Produktbilder (nur über unseren Server) ----------
+    const images = new Map();   // Nummer|Art → Objekt-Adresse
+    async function image(number, kind, alt) {
+        const key = number + '|' + kind;
+        let url = images.get(key);
+        if (!url) {
+            try {
+                const r = await fetch('links.php', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ action: 'article_img', kind, number }) });
+                if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) return null;
+                url = URL.createObjectURL(await r.blob());
+            } catch (e) { return null; }
+            images.set(key, url);
+            if (images.size > 30) { const [k, u] = images.entries().next().value; images.delete(k); URL.revokeObjectURL(u); }
+        }
+        return h('img', { src: url, alt, class: 'gl-shot' });
+    }
+    /** Knopf, der das Bild erst auf Klick holt */
+    function imageButton(number, kind, label, alt) {
+        const box = h('div', { class: 'gl-shotbox' });
+        const btn = h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => {
+            btn.disabled = true;
+            const img = await image(number, kind, alt);
+            if (img) { btn.hidden = true; box.append(img); } else { btn.disabled = false; A.say('Das Bild ist gerade nicht verfügbar.'); }
+        } }, label);
+        box.append(btn);
+        return box;
+    }
+
     function lookupBlock(art, my) {
         const number = art.gtin13 || art.number, kind = art.lookup;
         const res = h('div', { class: 'gl-body', 'aria-live': 'polite' });
@@ -212,46 +258,218 @@
         async function go() {
             btn.disabled = true;
             res.replaceChildren(h('p', { class: 'gl-note' }, 'Wird nachgeschlagen …'));
-            let j = null;
-            try {
-                const r = await fetch('links.php', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: new URLSearchParams({ action: 'article', kind, number }) });
-                j = await r.json();
-            } catch (e) { j = null; }
+            const j = await api({ action: 'article', kind, number });
             if (my !== shown) return;
             btn.disabled = false;
-            if (!j || !j.ok) { res.replaceChildren(warn(j && j.error ? j.error : 'Das Nachschlagen hat nicht geklappt. Bitte später noch einmal versuchen.')); return; }
+            if (!j || !j.ok) { res.replaceChildren(failed(j)); return; }
             btn.hidden = true;
-            res.replaceChildren(...(j.found ? (kind === 'isbn' ? book(number, j.data) : product(number, j.data)) : missing(number, kind)));
+            res.replaceChildren(...view(kind, number, j));
         }
         const note = h('p', { class: 'gl-note' }, 'Beim Nachschlagen geht nur die Nummer an unseren Server, der sie beim Anbieter abfragt.');
         const always = A.checkbox('Immer nachschlagen (merken)', store.get('glAlwaysLookup', false) === true, on => { store.set('glAlwaysLookup', on); if (on && !btn.hidden && !btn.disabled) go(); });
         if (store.get('glAlwaysLookup', false) === true) setTimeout(go);
         return h('div', { class: 'gl-body' }, h('div', { class: 'gl-row' }, btn), always, note, res);
     }
+    const view = (kind, number, j) => !j.found || !j.data ? missing(number, kind) : (kind === 'isbn' ? book(j.data, number) : product(number, j.data));
     function missing(number, kind) {
         const links = kind === 'isbn' ? [ext(dnbSearch(number), 'Bei der Deutschen Nationalbibliothek suchen')]
             : Object.values(OFF_SITES).map(([name, base]) => ext(base + '/product/' + number, name));
         return [h('p', {}, 'Zu dieser Nummer ist nichts eingetragen.'), h('p', { class: 'gl-url' }, fixed('span', {}, number)),
             h('p', { class: 'gl-note' }, kind === 'isbn' ? 'Zum Nachschlagen:' : 'Zum Nachschlagen oder Eintragen:'), h('div', { class: 'gl-row' }, links)];
     }
-    function book(number, d) {
-        return [h('h3', {}, 'Buch'), rows([['Titel', d.title], ['Autor', d.author], ['Verlag', d.publisher], ['Jahr', d.year]]),
-            h('p', { class: 'gl-note' }, 'Quelle: Deutsche Nationalbibliothek (Metadaten unter CC0).'),
-            h('div', { class: 'gl-row' }, ext(d.id ? 'https://d-nb.info/' + d.id : dnbSearch(number), 'Eintrag ansehen'))];
+
+    /** Ergebnis aus einer Trefferliste öffnen; „Zurück“ stellt die Liste unverändert wieder her */
+    async function openHit(render) {
+        const saved = [...out.childNodes], my = ++shown;
+        const back = h('div', { class: 'gl-row' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { shown = my - 1; out.replaceChildren(...saved); } }, 'Zurück zu den Treffern'));
+        out.replaceChildren(back, h('p', { class: 'gl-note' }, 'Wird nachgeschlagen …'));
+        const nodes = await render();
+        if (my === shown) out.replaceChildren(back, ...nodes);
+    }
+    const openProduct = number => openHit(async () => {
+        const j = await api({ action: 'article', kind: 'product', number });
+        return !j || !j.ok ? [failed(j)] : view('product', number, j);
+    });
+    const hitList = (hits, open) => h('ul', { class: 'gl-list gl-hits' }, hits.map(x => h('li', {}, h('button', { type: 'button', class: 'btn gl-hit', onclick: () => open(x) },
+        fixed('strong', {}, x.name || x.title || x.number), fixed('span', {}, [x.brand || x.author, x.quantity || x.year, x.edition, x.nutriscore ? 'Nutri-Score ' + grade(x.nutriscore) : ''].filter(Boolean).join(' · '))))));
+
+    // ---------- Produkt ----------
+    const part = (title, ...kids) => { const k = kids.flat().filter(Boolean); return k.length ? h('section', { class: 'gl-part' }, h('h4', {}, title), k) : null; };
+    const chips = v => v.length ? h('ul', { class: 'gl-chips' }, v.map(x => h('li', { 'data-no-i18n': true }, x))) : null;
+    const labelled = (label, node) => node ? h('div', {}, h('p', { class: 'gl-sub' }, label), node) : null;
+    function nutriTable(rows, per, caption) {
+        if (!rows.length) return null;
+        const unit = per === '100ml' ? 'je 100 ml' : 'je 100 g';
+        const cols = [['a', unit], ['b', 'je Portion'], ['c', 'zubereitet ' + unit], ['d', 'zubereitet je Portion']].filter(([k]) => rows.some(r => typeof r[k] === 'number'));
+        return h('div', { class: 'gl-scroll', tabindex: '0', role: 'group', 'aria-label': caption }, h('table', { class: 'gl-nutri' },
+            h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, caption), cols.map(([, t]) => h('th', { scope: 'col' }, t)))),
+            h('tbody', {}, rows.map(r => h('tr', {}, h('th', { scope: 'row' }, r.l), cols.map(([k]) => fixed('td', {}, typeof r[k] === 'number' ? num(r[k]) + ' ' + r.u : '–')))))));
+    }
+    function basics(number, d) {
+        return [['Name', d.name], ['Marke', d.brand], ['Menge', d.quantity], ['Nummer', number], ['Nutri-Score', d.nutriscore ? grade(d.nutriscore) : ''], ['Green-Score', d.ecoscore ? grade(d.ecoscore) : ''],
+            ['NOVA', d.nova ? String(d.nova) : ''], ['Allergene', list(d.allergens).join(', ')]].filter(r => r[1]).map(([k, v]) => k + ': ' + v).join('\n');
     }
     function product(number, d) {
-        const [name, base] = OFF_SITES[d.type] || OFF_SITES.food;
-        const num = v => v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
-        const nutrition = NUTRI.filter(([k]) => typeof d.nutrition[k] === 'number');
-        const list = [h('h3', {}, 'Produkt'), rows([['Name', d.name], ['Marke', d.brand], ['Menge', d.quantity], ['Kategorie', d.categories.join(', ')],
-            ['Nutri-Score', d.nutriscore.toUpperCase()], ['Zutaten', d.ingredients], ['Allergene', d.allergens.join(', ')], ['Kann Spuren enthalten', d.traces.join(', ')]])];
-        if (d.type === 'food' && !d.allergens.length) list.push(h('p', { class: 'gl-note' }, 'Keine Allergene eingetragen – das heißt nicht, dass keine enthalten sind.'));
-        if (nutrition.length) list.push(h('table', { class: 'gl-nutri' }, h('caption', {}, d.per === '100ml' ? 'Nährwerte je 100 ml' : 'Nährwerte je 100 g'),
-            h('tbody', {}, nutrition.map(([k, label, unit]) => h('tr', {}, h('th', { scope: 'row' }, label), fixed('td', {}, num(d.nutrition[k]) + ' ' + unit))))));
-        list.push(warn('Angaben von Freiwilligen – bitte auf der Packung prüfen, besonders bei Allergenen.'),
-            h('p', { class: 'gl-note' }, h('span', {}, 'Quelle:'), ' ', fixed('a', { href: base + '/product/' + number, rel: 'noreferrer noopener', target: '_blank' }, name), ' · ',
-                h('a', { href: 'https://opendatacommons.org/licenses/odbl/1-0/', rel: 'noreferrer noopener', target: '_blank' }, 'Open Database License (ODbL)')));
-        return list;
+        const [site, base] = OFF_SITES[d.type] || OFF_SITES.food;
+        const beauty = d.type === 'beauty', has = k => list(d.images).includes(k);
+        const thumb = h('div', { class: 'gl-thumb' });
+        if (has('front')) image(number, 'front', 'Produktbild von vorne').then(img => { if (img) thumb.append(img); else thumb.remove(); });
+        const score = (cls, text) => h('li', { class: cls, 'data-no-i18n': true }, text);
+        const scores = [d.nutriscore ? score('g-' + d.nutriscore, 'Nutri-Score ' + grade(d.nutriscore)) : null, d.ecoscore ? score('g-' + d.ecoscore[0], 'Green-Score ' + grade(d.ecoscore)) : null,
+            d.nova ? score('', 'NOVA ' + d.nova) : null].filter(Boolean);
+        const head = h('div', { class: 'gl-prod' }, has('front') ? thumb : null, h('div', { class: 'gl-prodtext' },
+            d.name ? fixed('h3', {}, d.name) : h('h3', {}, 'Produkt'),
+            d.brand || d.quantity ? fixed('p', {}, [d.brand, d.quantity].filter(Boolean).join(' · ')) : null,
+            d.generic && d.generic !== d.name ? fixed('p', { class: 'gl-note' }, d.generic) : null,
+            scores.length ? h('ul', { class: 'gl-chips gl-scores' }, scores) : null));
+
+        // Zutaten und Allergene
+        let ingredients = null;
+        if (d.ingredients) {
+            const text = fixed('p', { class: 'gl-text' }, d.ingredients);
+            ingredients = d.unreadable ? [warn(BADTEXT), h('details', { class: 'gl-more' }, h('summary', {}, 'Erkannten Text trotzdem zeigen'), text)]
+                : labelled(beauty ? 'Inhaltsstoffe (INCI)' : 'Zutaten', text);
+        }
+        const allergy = rows([['Allergene', list(d.allergens).join(', ')], ['Kann Spuren enthalten', list(d.traces).join(', ')]]);
+        const noAllergens = d.type === 'food' && !list(d.allergens).length ? h('p', { class: 'gl-note' }, 'Keine Allergene eingetragen – das heißt nicht, dass keine enthalten sind.') : null;
+        const badAllergens = d.unreadable && list(d.allergens).length ? h('p', { class: 'gl-note' }, 'Die Allergenangaben können unvollständig sein.') : null;
+
+        // Ernährung
+        const analysis = list(d.analysis).filter(a => ANALYSIS[a]);
+        const levels = list(d.levels).filter(([k, l]) => LEVEL_NAME[k] && LEVEL[l]);
+        const nutrition = list(d.nutrition), main = nutrition.filter(r => r.m), more = nutrition.filter(r => !r.m);
+
+        const pao = d.pao ? h('span', {}, fixed('span', {}, d.pao + ' '), h('span', {}, 'Monate')) : null;
+        const origin = rows([['Herkunft', d.origins], ['Herstellungsort', d.made_in], ['Verpackung', list(d.packaging).join(', ')], ['Recycling-Hinweis', d.recycling],
+            ['Verkauft in', list(d.countries).join(', ')], ['Läden', d.stores]]);
+
+        const similar = h('div', { class: 'gl-body', 'aria-live': 'polite' });
+        const simBtn = d.category && ['b', 'c', 'd', 'e'].includes(d.nutriscore) ? h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => {
+            simBtn.disabled = true;
+            similar.replaceChildren(h('p', { class: 'gl-note' }, 'Wird gesucht …'));
+            const j = await api({ action: 'article_similar', number });
+            simBtn.disabled = false;
+            if (!j || !j.ok) { similar.replaceChildren(failed(j)); return; }
+            simBtn.hidden = true;
+            similar.replaceChildren(h('h4', {}, 'Ähnliche mit besserem Nutri-Score'), list(j.hits).length ? hitList(j.hits, x => openProduct(x.number)) : h('p', { class: 'gl-note' }, 'Nichts Besseres in dieser Kategorie gefunden.'));
+        } }, 'Ähnliche mit besserem Nutri-Score') : null;
+
+        const done = typeof d.completeness === 'number' ? d.completeness + ' %' : '';
+        const changed = d.modified ? new Date(d.modified * 1000).toLocaleDateString('de-DE') : '';
+        return [head,
+            h('div', { class: 'gl-row' }, copyBtn(basics(number, d), 'Angaben kopieren'), compareBtn(number, d), simBtn),
+            similar,
+            part(beauty ? 'Inhaltsstoffe' : 'Zutaten und Allergene', ingredients, has('ingredients') ? imageButton(number, 'ingredients', 'Zutatenbild anzeigen', 'Foto der Zutatenliste') : null,
+                list(d.allergens).length || list(d.traces).length ? allergy : null, badAllergens, noAllergens),
+            part('Einordnung',
+                chips(list(d.categories)) && labelled('Kategorie', chips(list(d.categories))),
+                chips(list(d.labels)) && labelled('Siegel und Angaben', chips(list(d.labels))),
+                analysis.length ? labelled('Ernährung (aus den Zutaten berechnet)', h('ul', { class: 'gl-chips' }, analysis.map(a => h('li', {}, ANALYSIS[a])))) : null,
+                levels.length ? labelled('Nährwert-Ampel', h('ul', { class: 'gl-levels' }, levels.map(([k, l]) => h('li', { class: 'l-' + l }, h('span', {}, LEVEL_NAME[k]), ': ', h('strong', {}, LEVEL[l]))))) : null,
+                d.nova ? h('p', { class: 'gl-note' }, fixed('span', {}, 'NOVA ' + d.nova + ': '), h('span', {}, NOVA[d.nova])) : null,
+                chips(list(d.additives)) && labelled('Zusatzstoffe', chips(list(d.additives))),
+                d.sweeteners ? rows([['Süßstoffe erkannt', String(d.sweeteners)]]) : null),
+            part('Nährwerte', d.serving ? rows([['Portion', d.serving]]) : null, nutriTable(main, d.per, 'Nährwerte'),
+                more.length ? h('details', { class: 'gl-more' }, h('summary', {}, 'Mehr Nährwerte'), nutriTable(more, d.per, 'Weitere Nährstoffe')) : null,
+                has('nutrition') ? imageButton(number, 'nutrition', 'Nährwertbild anzeigen', 'Foto der Nährwerttabelle') : null),
+            pao ? part('Haltbarkeit', rows([['Haltbar nach dem Öffnen', pao]])) : null,
+            origin.childElementCount ? h('details', { class: 'gl-more gl-part' }, h('summary', {}, 'Herkunft und Verpackung'), origin) : null,
+            rows([['Angaben vollständig zu', done], ['Zuletzt geändert', changed]]),
+            warn('Angaben von Freiwilligen – bitte auf der Packung prüfen, besonders bei Allergenen.'),
+            h('p', { class: 'gl-note' }, h('span', {}, 'Quelle:'), ' ', fixed('a', { href: base + '/product/' + number, rel: 'noreferrer noopener', target: '_blank' }, site), ' · ',
+                link('https://opendatacommons.org/licenses/odbl/1-0/', 'Open Database License (ODbL)')),
+            list(d.images).length ? h('p', { class: 'gl-note' }, h('span', {}, 'Bilder:'), ' ', link('https://creativecommons.org/licenses/by-sa/3.0/', 'CC BY-SA')) : null].filter(Boolean);
+    }
+
+    // ---------- Buch ----------
+    function book(d, number) {
+        const isbn = d.isbn || number || '';
+        const ddc = list(d.ddc).map(v => DDC[v] || v).join(', ');
+        const basic = [['Titel', d.title], ['Autor', d.author], ['Verlag', d.publisher], ['Jahr', d.year], ['ISBN', isbn]].filter(r => r[1]).map(([k, v]) => k + ': ' + v).join('\n');
+        const editions = h('div', { class: 'gl-body', 'aria-live': 'polite' });
+        const edBtn = h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => {
+            edBtn.disabled = true;
+            editions.replaceChildren(h('p', { class: 'gl-note' }, 'Wird gesucht …'));
+            const q = (String(d.title).split(' : ')[0] + ' ' + String(d.author).split(',')[0]).trim().slice(0, 80);
+            const j = await api({ action: 'article_search', kind: 'book', q });
+            edBtn.disabled = false;
+            if (!j || !j.ok) { editions.replaceChildren(failed(j)); return; }
+            edBtn.hidden = true;
+            const others = list(j.hits).filter(x => x.id !== d.id);
+            editions.replaceChildren(h('h4', {}, 'Andere Ausgaben'), others.length ? hitList(others, x => openHit(async () => book(x))) : h('p', { class: 'gl-note' }, 'Keine weiteren Ausgaben gefunden.'));
+        } }, 'Andere Ausgaben suchen');
+        return [h('div', { class: 'gl-prodtext' }, d.title ? fixed('h3', {}, d.title) : h('h3', {}, 'Buch'), d.author ? fixed('p', {}, d.author) : null),
+            h('div', { class: 'gl-row' }, copyBtn(basic, 'Angaben kopieren'), d.title ? edBtn : null, ext(d.id ? 'https://d-nb.info/' + d.id : dnbSearch(isbn), 'Im Katalog der DNB ansehen')),
+            editions,
+            part('Ausgabe', rows([['Verlag', d.publisher], ['Ort', d.place], ['Jahr', d.year], ['Ausgabe', d.edition], ['Reihe', list(d.series).join('; ')], ['Umfang', d.extent],
+                ['Sprache', d.language], ['Übersetzt aus', d.translated_from], ['Mitwirkende', list(d.contributors).join('; ')], ['ISBN', isbn], ['ISSN', d.issn], ['ISMN', d.ismn]])),
+            part('Inhalt', d.description ? fixed('p', { class: 'gl-text' }, d.description) : null,
+                list(d.subjects).length ? labelled('Schlagwörter', chips(d.subjects)) : null, ddc ? rows([['Sachgruppe (DDC)', ddc]]) : null,
+                list(d.links).length ? h('div', { class: 'gl-row' }, d.links.map(l => ext(l.url, l.label))) : null),
+            list(d.editions).length ? part('Auch erschienen als', h('div', { class: 'gl-row' }, d.editions.map(n => h('button', { type: 'button', class: 'btn btn-sm', 'data-no-i18n': true, onclick: () => openHit(async () => {
+                const j = await api({ action: 'article', kind: 'isbn', number: n });
+                return !j || !j.ok ? [failed(j)] : view('isbn', n, j);
+            }) }, 'ISBN ' + n)))) : null,
+            h('p', { class: 'gl-note' }, 'Quelle: Deutsche Nationalbibliothek (Metadaten unter CC0).')].filter(Boolean);
+    }
+
+    // ---------- Vergleich (nur in diesem Browser, nichts wird gespeichert) ----------
+    const compared = [], compareCard = document.getElementById('gl-scan-compare'), compareBox = document.getElementById('gl-scan-compare-body');
+    function compareBtn(number, d) {
+        const btn = h('button', { type: 'button', class: 'btn btn-sm', onclick: () => {
+            if (!compared.some(x => x.number === number)) {
+                if (compared.length >= 4) { A.say('Es passen höchstens 4 Produkte in den Vergleich.'); return; }
+                compared.push({ number, d });
+                renderCompare();
+            }
+            A.say('Zum Vergleich hinzugefügt.');
+        } }, 'Zum Vergleich');
+        return btn;
+    }
+    function renderCompare() {
+        if (!compareCard) return;
+        compareCard.hidden = !compared.length;
+        if (!compared.length) { compareBox.replaceChildren(); return; }
+        const labels = new Map();
+        compared.forEach(({ d }) => list(d.nutrition).filter(r => r.m).forEach(r => labels.set(r.l + '|' + r.u, r)));
+        const line = (label, cell) => h('tr', {}, h('th', { scope: 'row' }, label), compared.map(({ d }) => cell(d)));
+        const text = (label, value) => compared.some(({ d }) => value(d)) ? line(label, d => fixed('td', {}, value(d) || '–')) : null;
+        compareBox.replaceChildren(
+            h('div', { class: 'gl-scroll', tabindex: '0', role: 'group', 'aria-label': 'Vergleich' }, h('table', { class: 'gl-nutri gl-compare' },
+                h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Produkt'), compared.map((x, i) => h('th', { scope: 'col' }, fixed('span', {}, x.d.name || x.number),
+                    h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { compared.splice(i, 1); renderCompare(); } }, 'Entfernen'))))),
+                h('tbody', {}, [text('Marke', d => d.brand), text('Menge', d => d.quantity), text('Nutri-Score', d => d.nutriscore ? grade(d.nutriscore) : ''),
+                    text('Green-Score', d => d.ecoscore ? grade(d.ecoscore) : ''), text('NOVA', d => d.nova ? String(d.nova) : ''),
+                    line('Werte bezogen auf', d => fixed('td', {}, d.per === '100ml' ? '100 ml' : '100 g')),
+                    ...[...labels.values()].map(r => line(r.l, d => { const v = list(d.nutrition).find(x => x.l === r.l && x.u === r.u); return fixed('td', {}, v && typeof v.a === 'number' ? num(v.a) + ' ' + r.u : '–'); }))].filter(Boolean)))),
+            h('div', { class: 'gl-row' }, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { compared.length = 0; renderCompare(); } }, 'Vergleich leeren')));
+    }
+
+    // ---------- Suche nach Name oder Titel (nur auf Klick bzw. Enter) ----------
+    function searchForm() {
+        const kind = h('select', {}, h('option', { value: 'product' }, 'Produkt'), h('option', { value: 'book' }, 'Buch'));
+        const term = h('input', { type: 'search', minlength: 3, maxlength: 80, required: true, autocomplete: 'off', enterkeyhint: 'search' });
+        const btn = h('button', { type: 'submit', class: 'btn' }, 'Suchen');
+        const form = h('form', { class: 'gl-body gl-search', onsubmit: async e => {
+            e.preventDefault();
+            const q = term.value.trim(), k = kind.value;
+            if (q.length < 3) { A.say('Bitte 3 bis 80 Zeichen eingeben.'); return; }
+            stop();
+            const my = ++shown;
+            btn.disabled = true;
+            out.replaceChildren(h('p', { class: 'gl-note' }, 'Wird gesucht …'));
+            const j = await api({ action: 'article_search', kind: k, q });
+            btn.disabled = false;
+            if (my !== shown) return;
+            if (!j || !j.ok) { out.replaceChildren(failed(j)); return; }
+            const hits = list(j.hits);
+            out.replaceChildren(h('h3', {}, 'Treffer'), hits.length ? hitList(hits, k === 'book' ? x => openHit(async () => book(x)) : x => openProduct(x.number)) : h('p', { class: 'gl-note' }, 'Nichts gefunden.'),
+                h('p', { class: 'gl-note' }, k === 'book' ? 'Quelle: Deutsche Nationalbibliothek (Metadaten unter CC0).' : 'Quelle: Open Food Facts (Open Database License).'));
+        } }, A.field('Nach Name oder Titel suchen', term), A.field('Gesucht wird', kind), h('div', { class: 'gl-row' }, btn),
+            h('p', { class: 'gl-note' }, 'Der Suchbegriff geht an unseren Server, der beim Anbieter sucht. Er wird nicht mit dir gespeichert.'));
+        term.id = 'gl-scan-term'; kind.id = 'gl-scan-kind';
+        form.querySelectorAll('label')[0].htmlFor = term.id; form.querySelectorAll('label')[1].htmlFor = kind.id;
+        return form;
     }
 
     // ---------- Verlauf der Scans (nur in diesem Browser) ----------
@@ -280,7 +498,8 @@
         h('form', { class: 'gl-body', onsubmit: e => { e.preventDefault(); const v = manual.value.trim(); if (!v) return; stop(); show(v, ''); manual.select(); } },
             A.field('Code eintippen oder mit Handscanner lesen (Enter)', manual),
             h('div', { class: 'gl-row' }, h('button', { type: 'submit', class: 'btn' }, 'Übernehmen'))),
-        h('p', { class: 'gl-note' }, 'QR, EAN, UPC, Code 128, Code 39, ITF, Data Matrix, Aztec und PDF417. Die Bilder bleiben in deinem Browser, nichts wird automatisch geöffnet.'));
+        h('p', { class: 'gl-note' }, 'QR, EAN, UPC, Code 128, Code 39, ITF, Data Matrix, Aztec und PDF417. Die Bilder bleiben in deinem Browser, nichts wird automatisch geöffnet.'),
+        searchForm());
     manual.id = 'gl-scan-manual';   // nach A.field, das eigene IDs vergibt
     renderHistory();
 
