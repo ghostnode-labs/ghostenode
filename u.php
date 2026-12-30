@@ -30,7 +30,7 @@ $baseDir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME']
 $rc = $pr && preg_match('/^#[0-9a-f]{6}$/i', $pr['role_color']) ? $pr['role_color'] : '#38d5e6';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <base href="<?php echo e($baseDir); ?>">
-<title><?php echo e($name); ?> · GhostNode</title>
+<title<?php echo $pr ? ' data-no-i18n' : ''; ?>><?php echo e($name); ?> · GhostNode</title>
 <meta name="robots" content="<?php echo $index ? 'index, follow' : 'noindex, nofollow'; ?>">
 <?php if ($pr): ?><link rel="canonical" href="<?php echo e(me_profile_url($pr['slug'])); ?>"><?php if ($index && $pr['bio'] !== ''): ?><meta name="description" content="<?php echo e(mb_substr((string)preg_replace('/\s+/u', ' ', $pr['bio']), 0, 160)); ?>"><?php endif; endif; ?>
 <?php echo emoji_favicon('profilkarte'); ?>

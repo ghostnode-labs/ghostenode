@@ -130,7 +130,9 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'event.php', 'nexusclubs.php', '
     // Schnittstellen ohne eigene Seite (Besitzerin 2026-12-07: „einsortieren“): Admin-App, Profilbilder, Mail-Anmeldung/-Einrichtung
     'adminapi.php', 'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php', 'matrixwk.php', 'ghostext.php',
     // 🛠 GhostChat-Admin: Einlass zu Synapse Admin auf chat.<domain> (nur RootAdmins, inc/modules/chatadmin.php)
-    'chatadmin-gate.php'];
+    'chatadmin-gate.php',
+    // weitere Schnittstellen ohne eigene Seite (Gast-Test 2026-12-30: „Freigabe Ablage“ stand im Menü)
+    'freigabe-ablage.php', 'nexusalbum.php', 'sozapi.php', 'sperre.php'];
 
 /** Umbenannte Dateien: alter Name => neuer Name (Einstellungen der Kachel bleiben erhalten) */
 /** Umbenannte Seiten (alter Dateiname → neuer): das Seitenregister zieht Titel, Zugriff und Reihenfolge mit. con.php → conplan.php: „con“ ist unter Windows reserviert. */

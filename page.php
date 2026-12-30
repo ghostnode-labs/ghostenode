@@ -65,7 +65,7 @@ $wide = in_array($tpl, ['kanban', 'table', 'gallery', 'notes'], true);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo e($page['title']); ?></title>
+    <title data-no-i18n><?php echo e($page['title']); ?></title>
     <?php echo emoji_favicon($icon); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/page.css">

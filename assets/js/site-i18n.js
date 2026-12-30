@@ -47,6 +47,27 @@
             const x = lang === 'de' ? o : tr(o) || o; el['__tr' + key] = x; if (cur !== x) el.setAttribute(a, x);
         }
     }
+    // Seitentitel (Browser-Reiter): ganzer Titel bekannt → übersetzen; sonst nur der Seitenname direkt vor den Zusätzen („… · GhostNode“). Teile davor
+    // (Artikel, Meldung, Event …) sind Inhalte von Menschen und bleiben; reine Inhalts-Titel tragen <title data-no-i18n>.
+    const BRAND = /^(?:GhostNode|GHOST NODE|VRC Nexus|Ghost[A-Z]\w*)$/;
+    function trTitle(t) {
+        const d = D(); if (!d) return t;
+        if (Object.hasOwn(d, t)) return d[t];
+        const p = t.split(' · '); let i = p.length - 1;
+        while (i >= 0 && BRAND.test(p[i])) i--;
+        if (i < 0) return t;
+        const name = p[i], x = tr(name);
+        return x === null ? t : p.map(s => (s === name ? x : s)).join(' · ');   // gleicher Name doppelt („Hilfe-Wiki · Hilfe-Wiki“): beide
+    }
+    let titleDe, titleSet;
+    function doTitle() {
+        const el = document.querySelector('head > title');
+        if (!el || el.hasAttribute('data-no-i18n')) return;
+        const cur = document.title;
+        if (titleDe === undefined || (cur !== titleDe && cur !== titleSet)) titleDe = cur;
+        titleSet = lang === 'de' ? titleDe : trTitle(titleDe);
+        if (cur !== titleSet) document.title = titleSet;
+    }
     let busy = false;
     function walk(root) {
         if (!root) return; busy = true;
@@ -74,13 +95,13 @@
             if (acc) { box.classList.add('in-nav'); acc.prepend(box); }
             else if (user) { box.classList.add('in-nav'); user.before(box); }
             else document.body.append(box);
-            box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.l) { set(b.dataset.l); return; } box.classList.toggle('open'); });
+            box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.l) { set(b.dataset.l); return; } box.classList.toggle('open'); if (box.classList.contains('open')) box.querySelector('.gn-lang-menu').scrollIntoView({ block: 'nearest' }); });
             document.addEventListener('click', e => { if (box && !box.contains(e.target)) box.classList.remove('open'); });
         }
         box.innerHTML = '<button type="button" class="gn-lang-btn" aria-haspopup="true" title="Sprache / Language" aria-label="Sprache / Language: ' + LANGS[lang][0] + '">' + LANGS[lang][2] + '</button><div class="gn-lang-menu" role="menu">'
             + Object.entries(LANGS).map(([k, v]) => '<button type="button" role="menuitem" data-l="' + k + '"' + (k === lang ? ' class="on"' : '') + '>' + '<b aria-hidden="true">' + v[2] + '</b> ' + v[0] + '</button>').join('') + '</div>';
     }
-    function set(l) { if (!LANGS[l]) return; lang = l; try { localStorage.setItem('gnLang', l); } catch (e) { /* egal */ } document.documentElement.lang = l; walk(document.body); corner(); }
+    function set(l) { if (!LANGS[l]) return; lang = l; try { localStorage.setItem('gnLang', l); } catch (e) { /* egal */ } document.documentElement.lang = l; doTitle(); walk(document.body); corner(); }
     // ältere Community-Übersetzungen tragen noch ein führendes Bildzeichen im Schlüssel – die Oberfläche hat keines mehr
     const LEAD = /^(?:(?![©®™])\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|\uFE0F|\u200D)+\s*/u;
     const plain = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k.replace(LEAD, ''), LEAD.test(k) ? String(v).replace(LEAD, '') : v]));
@@ -89,13 +110,17 @@
         if (X && window.SiteDict) for (const l of Object.keys(X)) window.SiteDict[l] = Object.assign({}, window.SiteDict[l] || {}, plain(X[l]));
         const css = document.createElement('style');
         css.textContent = '.gn-lang{position:fixed;left:12px;bottom:12px;z-index:9000;font-size:.82rem}.gn-lang-btn{background:var(--panel-bg,#0b121b);color:var(--text-main,#e2e8f0);border:1px solid var(--border-color,#2a3a4a);padding:5px 9px;border-radius:16px;cursor:pointer}'
-            + '.gn-lang.in-nav{position:relative;left:auto;bottom:auto;z-index:60;display:inline-flex;align-items:center;flex:0 0 auto;margin:0 6px}.gn-lang .gn-lang-btn{white-space:nowrap}.gn-nav:has(.gn-lang) .gn-search input{width:150px}.gn-lang.in-nav .gn-lang-btn{border-radius:4px;padding:4px 9px;font-size:.78rem}.gn-lang.in-nav .gn-lang-menu{bottom:auto;top:calc(100% + 6px);left:auto;right:0}'
+            + '.gn-lang.in-nav{position:relative;left:auto;bottom:auto;z-index:60;display:inline-flex;align-items:center;flex:0 0 auto;margin:0 6px}.gn-lang .gn-lang-btn{white-space:nowrap}@media(min-width:901px){.gn-nav:has(.gn-lang) .gn-search input{width:150px}}.gn-lang.in-nav .gn-lang-btn{border-radius:4px;padding:4px 9px;font-size:.78rem}.gn-lang.in-nav .gn-lang-menu{bottom:auto;top:calc(100% + 6px);left:auto;right:0}'
             + '.gn-lang-menu{display:none;position:absolute;bottom:34px;left:0;background:var(--panel-bg,#0b121b);border:1px solid var(--border-color,#2a3a4a);min-width:140px}.gn-lang.open .gn-lang-menu{display:block}'
-            + '.gn-lang-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text-main,#e2e8f0);padding:7px 10px;cursor:pointer}.gn-lang-menu button.on,.gn-lang-menu button:hover{background:rgba(56,213,230,.12)}';
+            + '@media(max-width:900px){.gn-menu .gn-lang{display:block;align-self:flex-start}.gn-menu .gn-lang .gn-lang-menu{position:static;margin-top:4px}}'
+            + '.gn-lang-menu button{display:flex;align-items:center;gap:.4em;width:100%;text-align:left;background:none;border:0;color:var(--text-main,#e2e8f0);padding:7px 10px;cursor:pointer}.gn-lang-menu button.on,.gn-lang-menu button:hover{background:rgba(56,213,230,.12)}';
         document.head.append(css);
         document.documentElement.lang = lang;
+        doTitle();
         walk(document.body);
         obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTR });
+        const title = document.querySelector('head > title');
+        if (title) new MutationObserver(doTitle).observe(title, { childList: true });
         corner();
     }
     window.GnI18n = { get lang() { return lang; }, set, t: window.gnT, missing() { const out = new Set(); const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const o = (ORIG.get(n) || n.nodeValue).trim(); if (o && n.parentElement && !n.parentElement.closest(SKIP) && /\p{L}/u.test(o) && tr(o) === null) out.add(o); } return [...out]; } };
