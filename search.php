@@ -117,7 +117,8 @@ if (mb_strlen($q) >= 2) {
         foreach (array_slice($gs['rows'], 0, 6) as $g) $hits[] = ['k' => 'Spiel', 'icon' => '🎮', 't' => (string)$g['title'], 's' => trim(gh_date_label($g) . ' · ' . implode(' · ', $gp[(int)$g['qid']] ?? []), ' ·'), 'h' => 'gamehub.php?g=' . gh_qid_label((int)$g['qid'])];
     } catch (Throwable $e) { /* GhostGames noch nicht eingerichtet */ }
 }
-$hits = array_slice($hits, 0, 80);
+if (!$u) { $hidden = page_guest_hidden_hrefs(); $hits = array_filter($hits, fn($h) => !page_href_hidden((string)$h['h'], $hidden)); }   // auch feste Verweise und Inhalte dieser Seiten
+$hits = array_slice(array_values($hits), 0, 80);
 if (!empty($_GET['json'])) {
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
     echo json_encode(['q' => $q, 'items' => array_slice($hits, 0, 12)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

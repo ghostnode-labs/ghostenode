@@ -116,9 +116,10 @@ function sitenav_target(string $href, ?string $perm, ?array $u): string {
 function sitenav_model(?array $u): array {
     require_once __DIR__ . '/pages.php';
     $main = []; $hideMap = $u ? SITENAV_HIDE : SITENAV_HIDE_GUEST;
+    $hidden = $u ? [] : page_guest_hidden_hrefs();   // fest eingebaute Einträge folgen der Seitenverwaltung („members“ = für Gäste unsichtbar)
     foreach ($u ? SITENAV_MAIN_USER : SITENAV_MAIN_GUEST as [$href, $icon, $title, $perm]) {
         $t = sitenav_target($href, $perm, $u);
-        if ($t !== '') $main[] = ['key' => $href, 'href' => $t, 'icon' => $icon, 'title' => $title, 'hide' => $hideMap[$href] ?? 0];
+        if ($t !== '' && !page_href_hidden($href, $hidden)) $main[] = ['key' => $href, 'href' => $t, 'icon' => $icon, 'title' => $title, 'hide' => $hideMap[$href] ?? 0];
     }
     // Kandidaten für „Mehr ▾“: Seitenverwaltung (nur sichtbare; Rechte, Rollen und „nur Besitzerin“ prüft page_visible_in_index) + Steckbriefe (nicht in der Verwaltung)
     $cand = []; $known = [];
