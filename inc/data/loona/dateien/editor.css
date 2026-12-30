@@ -13,6 +13,8 @@
 .lo .lo-feldhilfe { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0; font-size: .82rem; color: var(--leise); }
 .lo-zaehler.lo-zuviel { color: #ffc3ca; font-weight: 700; }
 .lo .lo-zurueck { margin: 0; }
+.lo-konflikt { margin-bottom: 16px !important; border-color: var(--pink); font-weight: 700; }
+.lo .lo-konflikt .lo-knoepfe { margin: 10px 0 0 !important; }
 .lo-leiste { position: sticky; bottom: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; padding: 12px; background: rgba(8, 23, 38, .92); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--kante); border-radius: 12px; }
 .lo-ruecknahme { margin-top: 18px; }
 .lo-vorschau { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; position: sticky; top: 0; z-index: 10; margin-top: 12px; padding: 12px 16px; border: 1px dashed var(--tuerkis); border-radius: 12px; background: #0f1b26; }

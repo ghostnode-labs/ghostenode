@@ -207,7 +207,9 @@ t(!$schlecht && !array_diff(array_keys(LOONA_TEXT_NAMEN), $schluessel) && count(
     count($schluessel) . ' Textfelder: fester Schlüssel „seite.name“, Beschriftung, saubere Vorgabe ' . implode(' ', $schlecht));
 $seitenUrl = static fn(string $s) => "loona.php?seite=$s";
 $texte = static fn(): array => (array)json_decode($setting('loona_texte') ?: '{}', true);
-$senden = static fn(string $s, array $t, string $knopf = 'speichern', array $mehr = []) => $http("loona.php?seite=$s", 'chefin', $mehr + ['aktion' => 'texte', 'knopf' => $knopf, 't' => $t]);
+$standJetzt = static fn(string $s) => loona_texte_stand($s, $texte());
+$senden = static fn(string $s, array $t, string $knopf = 'speichern', array $mehr = []) => $http("loona.php?seite=$s", 'chefin', $mehr + ['aktion' => 'texte', 'knopf' => $knopf, 'stand' => $standJetzt($s), 't' => $t]);
+$zurueck = static fn(string $s) => $http("loona.php?seite=$s", 'chefin', ['aktion' => 'texte_zurueck', 'stand' => $standJetzt($s)]);
 $dom = static function (string $html): DOMXPath { $d = new DOMDocument(); libxml_use_internal_errors(true); $d->loadHTML('<?xml encoding="utf-8">' . $html); libxml_clear_errors(); return new DOMXPath($d); };
 $main = static fn(string $html): string => preg_match('#<main\b.*</main>#s', $html, $m) ? $m[0] : '';
 
@@ -271,18 +273,62 @@ t($r[0] === 200 && str_contains($r[1], "\nNur Vorschau</textarea>") && str_conta
 
 // Zurücknehmen
 $senden('ueber', ['ueber.titel' => 'Fassung B']);
-$r = $http('loona.php?seite=ueber', 'chefin', ['aktion' => 'texte_zurueck']);
+$r = $zurueck('ueber');
 t(str_contains($r[2], 'm=texte_zurueck') && $texte()['ueber.titel'] === 'Ganz ich', 'Letzte Änderung zurücknehmen');
-$http('loona.php?seite=ueber', 'chefin', ['aktion' => 'texte_zurueck']);
+$zurueck('ueber');
 t($texte()['ueber.titel'] === 'Fassung B', 'nochmal: wieder da');
-t(str_contains($http('loona.php?seite=furry', 'chefin', ['aktion' => 'texte_zurueck'])[2], 'm=texte_nichts'), 'ohne vorige Fassung nichts zu tun');
+t(str_contains($zurueck('furry')[2], 'm=texte_nichts'), 'ohne vorige Fassung nichts zu tun');
 $senden('ueber', array_merge($vorgaben('ueber'), ['ueber.titel' => '']));
 t($texte() === [] && $setting('loona_texte') === '{}', 'alles auf Vorgabe (leerer Titel = Vorgabe): nichts gespeichert');
-$http('loona.php?seite=ueber', 'chefin', ['aktion' => 'texte_zurueck']);
+$zurueck('ueber');
 t(($texte()['ueber.titel'] ?? '') === 'Fassung B', 'auch das lässt sich zurücknehmen');
 set_setting('loona_texte', ''); set_setting('loona_texte_alt', '');
 
-// Grenzen
+// zwei Tabs: wer auf altem Stand speichert, bekommt erst eine Rückfrage
+set_setting('loona_texte', ''); set_setting('loona_texte_alt', '');
+$standVon = static function (string $html) use ($dom): string { $n = $dom($html)->query('//form//input[@name="stand"]')->item(0); return $n ? $n->getAttribute('value') : ''; };
+$tabA = $standVon($http('loona.php?seite=ueber&bearbeiten=1', 'chefin')[1]);
+$senden('ueber', ['ueber.titel' => 'Aus Tab B']);
+$vor = [$setting('loona_texte'), $setting('loona_texte_alt')];
+$a = ['aktion' => 'texte', 'stand' => $tabA, 't' => ['ueber.titel' => 'Aus Tab A']];
+$r = $http('loona.php?seite=ueber', 'chefin', $a + ['knopf' => 'speichern']);
+t($tabA !== '' && $r[0] === 200 && str_contains($r[1], 'Diese Seite wurde inzwischen woanders geändert.') && str_contains($r[1], 'value="trotzdem"') && str_contains($r[1], 'Neu laden')
+    && str_contains($r[1], "\nAus Tab A</textarea>") && $standVon($r[1]) === $tabA && [$setting('loona_texte'), $setting('loona_texte_alt')] === $vor, 'zwei Tabs: nichts geschrieben, Eingaben bleiben, Rückfrage');
+$ohne = $http('loona.php?seite=ueber', 'chefin', ['aktion' => 'texte', 'knopf' => 'speichern', 't' => ['ueber.titel' => 'Ohne Stand']]);
+t($ohne[0] === 200 && [$setting('loona_texte'), $setting('loona_texte_alt')] === $vor, 'ohne Prüfsumme wird nichts überschrieben');
+$v = $http('loona.php?seite=ueber', 'chefin', $a + ['knopf' => 'vorschau']);
+$z = $http('loona.php?seite=ueber', 'chefin', $a + ['knopf' => 'zurueck']);
+t($standVon($v[1]) === $tabA && $standVon($z[1]) === $tabA && str_contains($z[1], 'value="trotzdem"'), 'Vorschau und Zurück reichen die alte Prüfsumme weiter');
+$r = $http('loona.php?seite=ueber', 'chefin', $a + ['vorgabe' => 'ueber.haupt']);
+t(str_contains($r[1], 'woanders geändert') && $standVon($r[1]) === $tabA && $setting('loona_texte') === $vor[0], 'Vorgabe wiederherstellen auf altem Stand: Hinweis, nichts geschrieben');
+$r = $http('loona.php?seite=ueber', 'chefin', ['aktion' => 'texte_zurueck', 'stand' => $tabA]);
+t($r[0] === 200 && str_contains($r[1], 'woanders geändert') && str_contains($r[1], 'Trotzdem zurücknehmen') && [$setting('loona_texte'), $setting('loona_texte_alt')] === $vor, 'Zurücknehmen auf altem Stand: erst Rückfrage');
+$r = $http('loona.php?seite=ueber', 'chefin', $a + ['knopf' => 'trotzdem']);
+t($r[0] === 303 && $texte()['ueber.titel'] === 'Aus Tab A', '„Trotzdem speichern“');
+$r = $http('loona.php?seite=ueber', 'chefin', $a + ['knopf' => 'speichern']);
+t($r[0] === 303 && str_contains($r[2], 'm=texte_gleich'), 'doppelt abgeschickt: keine Rückfrage, nichts zu tun');
+$r = $http('loona.php?seite=ueber', 'chefin', ['aktion' => 'texte_zurueck', 'stand' => $tabA, 'trotzdem' => '1']);
+t($r[0] === 303 && $texte()['ueber.titel'] === 'Aus Tab B', '„Trotzdem zurücknehmen“');
+$b = $http('loona.php?seite=ueber&m=texte', 'chefin')[1];
+t(str_contains($b, 'data-entwurf-weg="ueber"') && str_contains($b, '?datei=editor&amp;') && !str_contains($http('loona.php?seite=ueber', 'chefin')[1], '?datei=editor'), 'nach dem Speichern räumt das Skript den Entwurf weg, sonst lädt es nicht');
+set_setting('loona_texte', ''); set_setting('loona_texte_alt', '');
+
+// keine Links in Links (Kacheln und Wegweiser stehen selbst in einem Link) – am rohen HTML geprüft
+$verschachtelt = static function (string $html): bool {
+    preg_match_all('#<(/?)a\b#i', $html, $m);
+    $tiefe = 0;
+    foreach ($m[1] as $zu) { $tiefe += $zu === '' ? 1 : -1; if ($tiefe > 1) return true; }
+    return false;
+};
+foreach ($seiten as $s) $senden($s, array_map(fn($f) => $f[0] === 'paare' ? '[L](ueber): [W](musik)' : '**[L](ueber)** [W](musik)', $felder[$s]));
+$schlecht = array_filter($seiten, fn($s) => ($r = $http($seitenUrl($s), 'chefin'))[0] !== 200 || $verschachtelt($r[1]));
+$b = $http('loona.php', 'chefin')[1];
+t($verschachtelt('<a><a></a></a>') && !$schlecht && str_contains($b, '<h3><strong>L</strong> W</h3>') && str_contains($b, '<span><strong>L</strong> W</span>'), 'nirgends ein Link in einem Link ' . implode(' ', $schlecht));
+$x = $dom($http('loona.php?bearbeiten=1&seite=start', 'chefin')[1]);
+$ohneHinweis = 0; foreach ($x->query('//textarea') as $el) if (str_contains($x->query('//*[@id="' . $el->getAttribute('aria-describedby') . '"]')->item(0)->textContent, 'ohne Links')) $ohneHinweis++;
+t($ohneHinweis === 19, "Editor: Hinweis „ohne Links“ bei Kacheln und Wegweiser ($ohneHinweis)");
+set_setting('loona_texte', ''); set_setting('loona_texte_alt', '');
+
 $senden('ueber', ['ueber.titel' => 'Bleibt']); $vor = $setting('loona_texte');
 foreach ([['unbekannt.feld' => 'x'], ['ueber.nix' => 'x'], ['gaming.titel' => 'x'], ['ueber.titel' => ['a']], ['ueber.titel' => "\xff\xfe"], ['ueber.haupt' => str_repeat('ä', LOONA_TEXT_FELD + 1)]] as $f) {
     $r = $senden('ueber', $f + ['ueber.kurz_titel' => 'Meine Eingabe']);
@@ -402,8 +448,12 @@ foreach (['loona.php', 'loona.php?seite=ueber', 'loona.php?seite=nichts', 'loona
 t($gleich('loona.php', 'gast', ['aktion' => 'sichtbar', 'wert' => '0']) && $setting('loona_public') === '1', 'Domain an: Hauptseite zeigt allen anderen die normale 404, ohne Weiterleitung oder Hinweis auf die Domain');
 $c = $http('loona.php?seite=kontakt', 'chefin');
 t($c[0] === 200 && str_contains($c[1], 'lo-bearbeiten') && str_contains($c[1], 'Öffentlich unter <a') && str_contains($c[1], "href=\"https://$D/kontakt\"") && !str_contains($c[1], 'noch ohne eigene Domain') && str_contains($c[1], 'noindex'), 'Besitzerin: Bearbeitungsansicht mit Hinweis auf die Domain');
+$bald = date('Y-m-d', time() + 30 * 86400);
+$termine = json_decode($setting('loona_termine'), true);
+array_splice($termine, -1, 1, [['id' => 'bald', 'kat' => 'con', 'titel' => 'Baldiges Treffen', 'von' => $bald, 'status' => 'geplant']]);
+set_setting('loona_termine', json_encode($termine));
 $b = $dm('conventions')[1];
-t(!str_contains($b, 'Altes Treffen') && str_contains($b, 'Eurofurence 31'), 'vergangene Termine sehen Gäste nicht');
+t(!str_contains($b, 'Altes Treffen') && str_contains($b, 'Baldiges Treffen'), 'vergangene Termine sehen Gäste nicht, kommende schon');
 
 $alles = ''; $schlecht = [];
 foreach ($seiten as $s) foreach (['gast', 'chefin'] as $jar) {

@@ -146,12 +146,16 @@ function loona_wert(string $key, string $vorgabe, string $art = 'text'): string 
     return $v === '' && str_ends_with($key, '.titel') && substr_count($key, '_') === 0 ? $vorgabe : $v;
 }
 
+/** Felder, die auf der Seite selbst in einem Link stehen (Kacheln, Wegweiser): dort gibt es nur den Linktext */
+function loona_ohne_links(string $key): bool { return preg_match('/^start\.(weg_[a-z]+|[a-z]+_(titel|text))$/D', $key) === 1; }
+
 /** Text maskieren, dann die kleine Auszeichnung anwenden. Emojis wie im übrigen Text der Seite kennzeichnen. */
-function loona_zeile(string $text): string {
+function loona_zeile(string $text, bool $mitLinks = true): string {
     $text = e(str_replace("\x00", '', $text));
     $links = [];
-    $text = (string)preg_replace_callback('/\[([^\[\]\n]{1,300})\]\(([a-z]{1,30})\)/u', static function (array $m) use (&$links): string {
+    $text = (string)preg_replace_callback('/\[([^\[\]\n]{1,300})\]\(([a-z]{1,30})\)/u', static function (array $m) use (&$links, $mitLinks): string {
         if (!isset(LOONA_SEITEN[$m[2]])) return $m[0];
+        if (!$mitLinks) return $m[1];
         $links[] = '<a href="' . e(loona_href($m[2])) . '">' . loona_fett($m[1]) . '</a>';
         return "\x00" . (count($links) - 1) . "\x00";
     }, $text);
@@ -173,7 +177,7 @@ function loona_fett(string $s): string {
 }
 
 /** Einzeiliger Text als HTML ('' = ausgeblendet) */
-function loona_text(string $key, string $vorgabe): string { return loona_zeile(loona_wert($key, $vorgabe, 'text')); }
+function loona_text(string $key, string $vorgabe): string { return loona_zeile(loona_wert($key, $vorgabe, 'text'), !loona_ohne_links($key)); }
 
 /** Absätze als <p>…</p> ('' = ausgeblendet); $erste = Klasse des ersten Absatzes */
 function loona_absatz(string $key, string $vorgabe, string $erste = ''): string {

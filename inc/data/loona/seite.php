@@ -380,8 +380,11 @@ function loona_rahmen(string $seite, bool $ich, string $modus = '', string $oben
 <link rel="stylesheet" href="loona.php?datei=stil&amp;v=<?php echo $v('inc/data/loona/dateien/loona.css'); ?>">
 <script src="loona.php?datei=skript&amp;v=<?php echo $v('inc/data/loona/dateien/loona.js'); ?>" defer></script>
 <?php endif; ?>
-<?php if ($modus !== ''): // nur Hauptadresse, nur Besitzerin ?>
+<?php $gespeichert = $ich && in_array($_GET['m'] ?? '', ['texte', 'texte_gleich'], true); // Skript räumt dann den Entwurf weg
+if ($modus !== ''): // nur Hauptadresse, nur Besitzerin ?>
 <link rel="stylesheet" href="loona.php?datei=editorstil&amp;v=<?php echo $v('inc/data/loona/dateien/editor.css'); ?>">
+<?php endif; ?>
+<?php if ($modus !== '' || $gespeichert): ?>
 <script src="loona.php?datei=editor&amp;v=<?php echo $v('inc/data/loona/dateien/editor.js'); ?>" defer></script>
 <?php endif; ?>
 </head>
@@ -416,7 +419,7 @@ function loona_rahmen(string $seite, bool $ich, string $modus = '', string $oben
         <button type="submit" class="lo-btn"><?php echo $frei ? 'Wieder verstecken' : 'Öffentlich schalten'; ?></button>
     </form>
     <a class="lo-btn" href="loona.php?seite=<?php echo e($seite); ?>&amp;bearbeiten=1">Texte bearbeiten</a>
-<?php if ($m !== ''): ?><p class="lo-meldung" role="status"><?php echo e($m); ?></p><?php endif; ?>
+<?php if ($m !== ''): ?><p class="lo-meldung" role="status"<?php echo $gespeichert ? ' data-entwurf-weg="' . e($seite) . '"' : ''; ?>><?php echo e($m); ?></p><?php endif; ?>
 </aside>
 <?php endif; ?>
 <main id="inhalt" tabindex="-1">
