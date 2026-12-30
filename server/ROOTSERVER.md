@@ -1382,7 +1382,8 @@ Befehl meldet die Datei.
 `/<unterseite>` zeigen `loona.php` als reine Leseansicht (Gast, keine Sitzung, keine Cookies, kein Zugriffsprotokoll, strenge CSP); alles andere ist
 eine neutrale 404. Solange die Seite nicht „öffentlich“ geschaltet ist, steht dort nur „Hier ist noch nichts.“. `/loona.php` der Webseite zeigt die
 Seite nur der Besitzerin (zum Ansehen und Bearbeiten); alle anderen bekommen dort dieselbe 404 wie bei einer Adresse, die es nicht gibt – ohne
-Weiterleitung oder Hinweis auf die eigene Domain. „Öffentlich“ wirkt also nur unter der eigenen Domain.
+Weiterleitung oder Hinweis auf die eigene Domain. „Öffentlich“ wirkt also nur unter der eigenen Domain. Die Texte der Seite ändert die Besitzerin dort über „Texte bearbeiten“ (gespeichert
+werden nur Abweichungen von den Vorgaben in den `settings` `loona_texte`/`loona_texte_alt`, also im Datenbank-Backup); sie gelten sofort auch unter der eigenen Domain.
 
 1. DNS: `@ A <IP dieses Servers>`, wahlweise `www A …` (leitet um). Die Domain darf weder Webseite, Unterdomain noch Mailserver sein und keinen
    anderen nginx-Block haben (auch keine Mail-Startseite).

@@ -1,13 +1,25 @@
-<?php if (!defined('LOONA_URL')) { http_response_code(404); exit; } ?>
-<p class="lo-einleitung">Ich spiele verschiedene Sachen und probiere gern was Neues aus. Am Ende soll es vor allem Spaß machen, und am meisten Spaß macht es, wenn jemand mitspielt.</p>
+<?php if (!defined('LOONA_URL')) { http_response_code(404); exit; }
+$einleitung = loona_absatz('gaming.einleitung', 'Ich spiele verschiedene Sachen und probiere gern was Neues aus. Am Ende soll es vor allem Spaß machen, und am meisten Spaß macht es, wenn jemand mitspielt.', 'lo-einleitung');
+$kacheln = [];
+foreach ([
+    'zelda'     => ['lo-zettel lo-neon sz-m', 'Zelda', 'Loslaufen, irgendwo hochklettern, etwas völlig anderes finden als das, was man gesucht hat. Genau mein Tempo.'],
+    'minecraft' => ['lo-zettel sz-m', 'Minecraft', 'Bauen, erkunden, verlaufen. Mich interessiert dabei auch der [Server dahinter](technik).'],
+    'gta'       => ['lo-zettel sz-s', 'GTA', 'Eigentlich wollte ich nur kurz von A nach B.'],
+    'hytale'    => ['lo-zettel sz-s', 'Hytale', 'Klötzchen und Fantasy in einem Spiel? Ja, bitte.'],
+    'fantasy'   => ['lo-zettel sz-m', 'Fantasy allgemein', 'Magie, Fabelwesen, fremde Welten. Wenn ein Spiel so etwas hat, schaue ich es mir ziemlich sicher an.'],
+    'vrchat'    => ['lo-zettel sz-m', 'Und VRChat', 'Halb Spiel, halb Wohnzimmer. Dazu gibt es eine [eigene Seite](vrchat).'],
+    'nicht'     => ['lo-zettel lo-folgt sz-m', 'Nicht so meins', 'Sportspiele und Rennspiele. Die einzige Ausnahme ist Forza Horizon, das darf bleiben.'],
+    'pause'     => ['lo-zettel sz-s lo-mitte', 'Pause', 'Zocken macht hungrig. Wer Pizza mitbringt, darf den Controller zuerst haben.'],
+] as $k => [$klasse, $t, $text]) {
+    $t = loona_text("gaming.{$k}_titel", $t);
+    $x = loona_absatz("gaming.{$k}_text", $text);
+    $kacheln[$k] = $t === '' && $x === '' ? '' : '    <li class="' . $klasse . '">' . loona_h2($t) . $x . "</li>\n";
+}
+$pause = array_pop($kacheln);
+?>
+<?php echo $einleitung !== '' ? $einleitung . "\n" : ''; ?>
 <ul class="lo-raster lo-kacheln">
-    <li class="lo-zettel lo-neon sz-m"><h2>Zelda</h2><p>Loslaufen, irgendwo hochklettern, etwas völlig anderes finden als das, was man gesucht hat. Genau mein Tempo.</p></li>
-    <li class="lo-zettel sz-m"><h2>Minecraft</h2><p>Bauen, erkunden, verlaufen. Mich interessiert dabei auch der <?php echo loona_a('technik', 'Server dahinter'); ?>.</p></li>
-    <li class="lo-zettel sz-s"><h2>GTA</h2><p>Eigentlich wollte ich nur kurz von A nach B.</p></li>
-    <li class="lo-zettel sz-s"><h2>Hytale</h2><p>Klötzchen und Fantasy in einem Spiel? Ja, bitte.</p></li>
-    <li class="lo-zettel sz-m"><h2>Fantasy allgemein</h2><p>Magie, Fabelwesen, fremde Welten. Wenn ein Spiel so etwas hat, schaue ich es mir ziemlich sicher an.</p></li>
-    <li class="lo-zettel sz-m"><h2>Und VRChat</h2><p>Halb Spiel, halb Wohnzimmer. Dazu gibt es eine <?php echo loona_a('vrchat', 'eigene Seite'); ?>.</p></li>
-    <li class="lo-zettel lo-folgt sz-m"><h2>Nicht so meins</h2><p>Sportspiele und Rennspiele. Die einzige Ausnahme ist Forza Horizon, das darf bleiben.</p></li>
+<?php echo implode('', $kacheln); ?>
     <li class="lo-stickerplatz sz-s"><?php echo loona_bild('pizza'); ?></li>
-    <li class="lo-zettel sz-s lo-mitte"><h2>Pause</h2><p>Zocken macht hungrig. Wer Pizza mitbringt, darf den Controller zuerst haben.</p></li>
+<?php echo $pause; ?>
 </ul>
