@@ -83,7 +83,7 @@ spi_load() {
 }
 spi_save() { install -d -m 700 "$SPI_DIR" && save_kv "$SPI_CONF" "${SPI_CONF_VARS[@]}" && chmod 600 "$SPI_CONF"; }
 spi_section() { awk -v n="[$1]" '$0==n{f=1; next} /^\[/{f=0} f' "$SPI_RCONF" 2>/dev/null; }   # Abschnitt der rclone.conf (nur intern, nie ausgeben)
-spi_sec_has() { spi_section "$1" | grep -qE "^[[:space:]]*$2[[:space:]]*=[[:space:]]*${3:-[^[:space:]]}"; }
+spi_sec_has() { spi_section "$1" | grep -E "^[[:space:]]*$2[[:space:]]*=[[:space:]]*${3:-[^[:space:]]}" >/dev/null; }
 spi_src_ready() {   # Quelle vollständig (OneDrive braucht ein gewähltes Laufwerk, iCloud den Abschnitt aus „rclone config“)?
     spi_sec_has quelle type "$(spi_field "$SPI_ANBIETER" 3)\$" || return 1
     [ "$SPI_ANBIETER" != onedrive ] || spi_sec_has quelle drive_id

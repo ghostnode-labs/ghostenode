@@ -116,7 +116,7 @@ cmd_zugang() {   # ghostnode zugang [liste|NAME]
         zug_gate || echo "  Anzeige gesperrt: $ZUG_WHY"
         return 0
     fi
-    zug_items | cut -d'|' -f1 | grep -qx -- "$n" || die "Unbekannt oder hier nicht vorhanden: $n (Liste: ghostnode zugang)"
+    zug_items | cut -d'|' -f1 | grep -x -- "$n" >/dev/null || die "Unbekannt oder hier nicht vorhanden: $n (Liste: ghostnode zugang)"
     zug_gate || die "Notzugang gesperrt: $ZUG_WHY"
     command -v logger >/dev/null && logger -t ghostnode -p auth.notice "Notzugang „$n“ angezeigt (root, SSH ${SSH_CONNECTION%% *})" 2>/dev/null || true
     zug_show "$n"

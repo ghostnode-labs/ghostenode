@@ -117,7 +117,7 @@ ld_ssh_reload() {   # 1 = Konfiguration ungültig, 2 = Dienst ließ sich nicht n
 ld_ssh_listening() {   # ld_ssh_listening PORT → 0 = sshd lauscht (bis zu 6 s warten)
     local i
     for ((i = 0; i < 6; i++)); do
-        { ss -ltnH "( sport = :$1 )" 2>/dev/null || true; } | grep -q . && return 0
+        { ss -ltnH "( sport = :$1 )" 2>/dev/null || true; } | grep . >/dev/null && return 0
         sleep 1
     done
     return 1
@@ -221,7 +221,7 @@ ld_nginx_text() {   # nginx-Blöcke: jeder Host → 503 (statisch), nur ACME-Pr�
     # eigene Domain noch ohne Zertifikat: auf Port 80 ebenfalls neutral, nie die 503-Seite der Webseite
     if declare -F lo_domain >/dev/null; then
         d=$(lo_domain)
-        if [ -n "$d" ] && ! ld_certs | grep -q "/gn-loona-$d$(printf '\t')"; then
+        if [ -n "$d" ] && ! ld_certs | grep "/gn-loona-$d$(printf '\t')" >/dev/null; then
             echo "server {"; echo "    listen $LD_HTTP_PORT;"; echo "    listen [::]:$LD_HTTP_PORT;"; echo "    server_name $d www.$d;"
             echo "    location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"; ld_nginx_neutral; echo "}"
         fi

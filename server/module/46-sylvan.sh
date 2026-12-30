@@ -43,7 +43,7 @@ syl_names() {   # alle Namen des Blocks: Domain, www., (Rückfall-Adressen der A
 syl_cert_dir() { echo "$SYL_LE_LIVE/$SYL_DOMAIN"; }
 syl_tls() { local c; c=$(syl_cert_dir); [ -s "$c/fullchain.pem" ] && [ -s "$c/privkey.pem" ]; }
 syl_cert_has() {   # syl_cert_has NAME – steht der Name im Zertifikat?
-    openssl x509 -in "$(syl_cert_dir)/fullchain.pem" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | grep -qx "$1"
+    openssl x509 -in "$(syl_cert_dir)/fullchain.pem" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | grep -x "$1" >/dev/null
 }
 syl_apps() {   # WoltLab-Anwendungen in Unterordnern (forum/, gallery/ …): Ordner mit eigener index.php – nur einfache Namen
     local d n
@@ -437,7 +437,7 @@ syl_status() {
     echo "  Sylvan Club (WoltLab-Forum) – $SYL_DOMAIN"
     echo "    Ordner:     $SYL_DIR ($(if [ -f "$SYL_DIR/index.php" ]; then echo 'Forum vorhanden'; elif [ -f "$SYL_DIR/install.php" ]; then echo 'Installer bereit'; else echo 'leer – Paket hochladen oder ghostnode sylvan import'; fi))"
     if [ "${SYL_PHP_MODE:-host}" = docker ]; then
-        echo "    PHP:        ${SYL_PHPV:-?} im Container ($(syl_dc ps --status running -q 2>/dev/null | grep -q . && echo läuft || echo 'läuft nicht'); Socket $(syl_sock))"
+        echo "    PHP:        ${SYL_PHPV:-?} im Container ($(syl_dc ps --status running -q 2>/dev/null | grep . >/dev/null && echo läuft || echo 'läuft nicht'); Socket $(syl_sock))"
     else echo "    PHP:        ${SYL_PHPV:-?} (Pool sylvan, $(is_active "php${SYL_PHPV:-x}-fpm" && echo läuft || echo 'läuft nicht'))"; fi
     echo "    Datenbank:  $SYL_DB_NAME (Benutzer $SYL_DB_USER)"
     for n in $(syl_names); do

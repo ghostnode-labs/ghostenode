@@ -413,7 +413,7 @@ nginx_front_migrate() {   # vorhandene, von uns erzeugte Blöcke: Nachweis in je
 nginx_default_da() {   # nginx_default_da PORT → 0 = für *:PORT gibt es schon einen default_server (Blöcke einzelner IPs zählen nicht)
     local ng=${MS_NGINX_DIR:-/etc/nginx}
     { grep -Rhs '^[[:space:]]*listen' "$ng/sites-enabled/" "$ng/conf.d/" || true; } \
-        | grep -qE "^[[:space:]]*listen[[:space:]]+(0\.0\.0\.0:|\*:|\[::\]:)?$1[[:space:]][^;]*default_server"
+        | grep -E "^[[:space:]]*listen[[:space:]]+(0\.0\.0\.0:|\*:|\[::\]:)?$1[[:space:]][^;]*default_server" >/dev/null
 }
 nginx_default_block() {   # nginx_default_block NAME (Inhalt auf stdin) → 0 = geschrieben und gültig
     local ng=${MS_NGINX_DIR:-/etc/nginx} f

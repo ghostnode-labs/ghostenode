@@ -239,8 +239,8 @@ wng_hook_text() {   # wng_hook_text pre|post|deploy → Text des Hooks (sh)
 # erzeugt von ghostnode-root.sh (ghostnode wings) – Port 80 nur für die Verlängerung öffnen (eigene ufw-Regel, Merker)
 M=/var/lib/ghostnode/wings-acme.opened
 command -v ufw >/dev/null 2>&1 || exit 0
-ufw status 2>/dev/null | grep -q '^Status: active' || exit 0
-ufw status 2>/dev/null | grep -qE '^80/tcp +ALLOW' && exit 0
+ufw status 2>/dev/null | grep '^Status: active' >/dev/null || exit 0
+ufw status 2>/dev/null | grep -E '^80/tcp +ALLOW' >/dev/null && exit 0
 ufw allow 80/tcp comment 'gn-wings-acme' >/dev/null 2>&1 && { mkdir -p /var/lib/ghostnode; : > "$M"; }
 exit 0
 EOF

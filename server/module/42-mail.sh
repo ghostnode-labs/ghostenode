@@ -396,7 +396,7 @@ mail_off() {   # ghostnode mail aus – zurück auf Phase 1 (nur lokal, Port 25 
 }
 mail_cert() {   # mail.<domain> ins gemeinsame Zertifikat „ghostnode“ aufnehmen (gleiches Webroot-Verfahren wie „ghostnode certs“)
     mail_load
-    if [ -s "$MAIL_CERT_DIR/fullchain.pem" ] && openssl x509 -in "$MAIL_CERT_DIR/fullchain.pem" -noout -text 2>/dev/null | grep -q "DNS:$MAIL_HOST\b"; then return 0; fi
+    if [ -s "$MAIL_CERT_DIR/fullchain.pem" ] && openssl x509 -in "$MAIL_CERT_DIR/fullchain.pem" -noout -text 2>/dev/null | grep "DNS:$MAIL_HOST\b" >/dev/null; then return 0; fi
     declare -F setup_tls >/dev/null || return 1
     setup_tls
 }

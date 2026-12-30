@@ -201,7 +201,7 @@ lnk_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen → 0 ok, 1
     local host=$1 f="$LNK_NGINX_DIR/sites-available/$LNK_NAME.conf" l="$LNK_NGINX_DIR/sites-enabled/$LNK_NAME.conf" bak='' tls=0 www=0 why
     command -v nginx >/dev/null || { warn "GhostLinks: nginx fehlt – zuerst: ghostnode install"; return 1; }
     if [ -s "$LNK_LE_LIVE/$host/fullchain.pem" ] && [ -s "$LNK_LE_LIVE/$host/privkey.pem" ]; then
-        tls=1; openssl x509 -in "$LNK_LE_LIVE/$host/fullchain.pem" -noout -ext subjectAltName 2>/dev/null | grep -q "DNS:www\.$host" && www=1
+        tls=1; openssl x509 -in "$LNK_LE_LIVE/$host/fullchain.pem" -noout -ext subjectAltName 2>/dev/null | grep "DNS:www\.$host" >/dev/null && www=1
     fi
     install -d -m 0755 "$LNK_NGINX_DIR/sites-available" "$LNK_NGINX_DIR/sites-enabled" "$LNK_ACME" 2>/dev/null || true
     [ -f "$f" ] && { bak="$f.bak"; cp -p "$f" "$bak"; }

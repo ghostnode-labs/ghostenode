@@ -167,7 +167,7 @@ vpn_fw_units_write() {   # Einheit ghostnode-vpn-fw.service + Drop-in für wg-qu
 vpn_ufw_apply() {   # vpn_ufw_apply PORT – UDP-Port frei (Kommentar gn-vpn); ufw fehlt → Hinweis
     local -a w
     command -v ufw >/dev/null 2>&1 || { warn "GhostVPN: ufw fehlt – UDP $1 bitte selbst freigeben (ghostnode update --only=fw richtet ufw ein)."; return 0; }
-    ufw show added 2>/dev/null | grep -qF -- "comment '$VPN_MARK WireGuard'" && ufw show added 2>/dev/null | grep -qF -- "allow $1/udp" && return 0
+    ufw show added 2>/dev/null | grep -F -- "comment '$VPN_MARK WireGuard'" >/dev/null && ufw show added 2>/dev/null | grep -F -- "allow $1/udp" >/dev/null && return 0
     local l; while IFS= read -r l; do [ -n "$l" ] || continue; read -ra w <<<"${l% comment *}"; ufw delete "${w[@]}" >/dev/null 2>&1 || true; done < <(ufw show added 2>/dev/null | sed -n 's/^ufw //p' | grep -F -- "$VPN_MARK WireGuard" || true)
     ufw allow "$1/udp" comment "$VPN_MARK WireGuard" >/dev/null 2>&1 || { warn "GhostVPN: ufw-Regel für UDP $1 ließ sich nicht setzen"; return 1; }
     ok "ufw: UDP $1 frei (WireGuard)"
@@ -343,7 +343,7 @@ vpn_status() {
     echo "  GhostVPN: $VPN_IF, UDP $port, Endpunkt $(vpn_conf_get VPN_ENDPOINT), DNS für die Geräte: ${dns:-keiner (Gerät nutzt seinen eigenen)}"
     if vpn_wg_up; then echo "    ✔ Schnittstelle $VPN_IF läuft"; else echo "    ✖ Schnittstelle $VPN_IF läuft nicht – systemctl restart wg-quick@$VPN_IF"; fi
     [ "$(stat -c %a "$(vpn_wg_conf)" 2>/dev/null)" = 600 ] && echo "    ✔ $(vpn_wg_conf) 0600" || echo "    ✖ $(vpn_wg_conf) hat falsche Rechte (chmod 600)"
-    if command -v ufw >/dev/null 2>&1 && ufw show added 2>/dev/null | grep -qF -- "$VPN_MARK WireGuard"; then echo "    ✔ ufw: UDP $port frei"; else echo "    ✖ ufw-Regel fehlt – ghostnode vpn install"; fi
+    if command -v ufw >/dev/null 2>&1 && ufw show added 2>/dev/null | grep -F -- "$VPN_MARK WireGuard" >/dev/null; then echo "    ✔ ufw: UDP $port frei"; else echo "    ✖ ufw-Regel fehlt – ghostnode vpn install"; fi
     if [ -s "${GN_FRONT_KEY:-$CONF_DIR/front.key}" ] && grep -qsF 'front-nginx.conf;' "${NGINX_SITES_DIR:-/etc/nginx/sites-available}/ghostnode.conf"; then echo "    ✔ Nachweis „über nginx“ eingerichtet (Apache direkt zählt nie als VPN)"
     else echo "    ✖ Nachweis „über nginx“ fehlt – ghostnode update ausführen (bis dahin zählt kein Gerät)"; fi
     echo "  Geräte:"; vpn_peer_list

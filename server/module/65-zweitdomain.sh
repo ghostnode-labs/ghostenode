@@ -101,7 +101,7 @@ zd_dns_hint() { echo "  Beim Anbieter nötig: „@ A <IP dieses Servers>“ und 
 # ---- Zertifikat (Let's Encrypt wie für die Hauptdomain: certbot, Webroot, eigener Name)
 zd_cert_dir() { echo "$ZD_LE_DIR/live/$ZD_CERT"; }
 zd_cert_names() { openssl x509 -in "$(zd_cert_dir)/fullchain.pem" -noout -text 2>/dev/null | grep -o 'DNS:[^,[:space:]]*' | sed 's/^DNS://' | LC_ALL=C sort -u; return 0; }
-zd_cert_has() { zd_cert_names | grep -qxF "$1"; }
+zd_cert_has() { zd_cert_names | grep -xF "$1" >/dev/null; }
 zd_tls() {   # Zertifikat vorhanden und deckt DOMAIN + www.DOMAIN ab?
     local c; c=$(zd_cert_dir); [ -s "$c/fullchain.pem" ] && [ -s "$c/privkey.pem" ] && zd_cert_has "$1" && zd_cert_has "www.$1"
 }
@@ -186,7 +186,7 @@ zd_name_taken() {   # zd_name_taken DOMAIN → 0, wenn ein ANDERER nginx-Block d
     for f in "$ZD_NGINX_DIR"/sites-enabled/* "$ZD_NGINX_DIR"/conf.d/*.conf; do
         [ -f "$f" ] || continue; [ "${f##*/}" = "$ZD_SITE" ] && continue
         for n in "$d" "www.$d"; do
-            if grep -E '^[[:space:]]*server_name[[:space:]]' "$f" 2>/dev/null | tr -d ';' | tr -s ' \t' '\n\n' | grep -qxF "$n"; then echo "${f##*/}"; hit=0; break 2; fi
+            if grep -E '^[[:space:]]*server_name[[:space:]]' "$f" 2>/dev/null | tr -d ';' | tr -s ' \t' '\n\n' | grep -xF "$n" >/dev/null; then echo "${f##*/}"; hit=0; break 2; fi
         done
     done
     return $hit

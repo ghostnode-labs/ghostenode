@@ -245,7 +245,7 @@ else: print("da")'
 kdl_do_nextcloud() {
     nc_installed || return 0
     nc_load
-    nc_dc ps --status running --services </dev/null 2>/dev/null | grep -qx app || { echo "GhostCloud läuft gerade nicht"; return 1; }
+    nc_dc ps --status running --services </dev/null 2>/dev/null | grep -x app >/dev/null || { echo "GhostCloud läuft gerade nicht"; return 1; }
     local w; w=$(kdl_nc_ordner) || { echo "$w"; return 1; }   # Speicher nicht da: gar nicht erst löschen, sonst blieben die Dateien ohne Konto liegen
     case "$(kdl_nc_info "$1")" in
         keins) kdl_nc_rest "$1"; return $? ;;

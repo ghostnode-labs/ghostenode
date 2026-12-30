@@ -1241,7 +1241,7 @@ sp_restore() {   # ghostnode speicher wiederherstellen – nach einem harten Abb
             if sp_b_ok "$n"; then rm -rf --one-file-system -- "$c"; ok "„$n“ ist wieder ausgelagert und eingehängt; die lokale Teilkopie ist entfernt."
             else sp_err "„$n“ lässt sich nicht einhängen – die lokale Kopie bleibt in $c (journalctl -u $(sp_unit_of "$n"))."; rc=1; fi
         elif [ -d "$p" ] && ! sp_mounted "$p" && [ -n "$(ls -A "$p" 2>/dev/null | head -n 1)" ] && [ "$(stat -c %a "$p")" != 0 ] \
-            && ! lsattr -d "$p" 2>/dev/null | awk '{print $1}' | grep -q i; then
+            && ! lsattr -d "$p" 2>/dev/null | awk '{print $1}' | grep i >/dev/null; then
             echo "── Bereich „$n“: Zurückholen war fast fertig – lokale Daten sind schon in $p, räume auf"
             rm -f "$SP_UNIT_DIR/$(sp_unit_of "$n").service"; sp_dropins "$n" aus; sp_systemctl daemon-reload || true
             [ ! -f "$SP_B_D/$n.conf" ] || mv -f "$SP_B_D/$n.conf" "$SP_B_D/$n.conf.zurueck-$(date +%Y%m%d-%H%M%S)"
