@@ -429,6 +429,7 @@ t(str_contains($ex, 'medien_webhooks') && str_contains($ex, 'Allgemein 2') && !s
 $a = json_encode(a94_collect($F, $vids[$F]), JSON_UNESCAPED_UNICODE);
 t(str_contains($a, 'Zauberwald') && !str_contains($a, 'gcm:') && !str_contains($a, 'Geheim'), '18+-Export hinter dem Tor: Einträge ohne Adresse');
 t(!preg_match('/altersbeschränkt|Erwachsene|NSFW/u', (string)file_get_contents($root . '/assets/js/medien-webhook.js')), 'öffentliches Skript ohne 18+-Texte');
+t(str_contains(mwh_assets_html(user_load($oid), false), '"pickMax":10,') && MWH_PER_MSG === 10, 'Häkchen an den Bildern: höchstens so viele, wie in eine Nachricht passen');
 $dict = (string)file_get_contents($root . '/assets/js/site-dict.js');
 $mine = mwh_i18n(true)['en'];
 $publicTsv = '';

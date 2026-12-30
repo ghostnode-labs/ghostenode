@@ -1108,14 +1108,14 @@ function mwh_card_html(string $class, bool $open, bool $owner = false): string {
         . '<p class="mwh-msg" id="mwhCardMsg" role="status" aria-live="polite"></p>'
         . '<details><summary>So geht es</summary><ol><li>In Discord: Kanal bearbeiten, „Integrationen“, „Webhooks“, neuen Webhook anlegen und die Adresse kopieren.</li>'
         . '<li>Hier einfügen. Die Adresse wird verschlüsselt gespeichert und nie wieder angezeigt.</li>'
-        . '<li>An einem Bild „An Webhook senden“ wählen – oder mehrere Bilder auswählen. Höchstens 10 MB je Bild und 300 Bilder am Tag.</li></ol></details>'
+        . '<li>An einem Bild „An Webhook senden“ wählen – oder bis zu 10 Bilder anhaken und zusammen senden. Mehr auf einmal geht mit „Für Webhook auswählen“. Höchstens 10 MB je Bild und 300 Bilder am Tag.</li></ol></details>'
         . '<details id="mwhLogBox"><summary>Verlauf (letzte 50, 30 Tage)</summary><ul class="mwh-jobs" id="mwhLog"></ul></details>'
         . ($owner ? '<details id="mwhAuditBox"><summary>Protokoll aller Konten (nur für dich)</summary><ul class="mwh-jobs" id="mwhAudit"></ul><div class="mwh-acts" id="mwhAuditNav"></div></details>' : '') . '</section>';
 }
 
 function mwh_assets_html(array $u, bool $open): string {
     $uid = (int)$u['id'];
-    $data = ['hooks' => mwh_list($uid, $open), 'jobs' => mwh_jobs($uid, $open), 'open' => $open, 'textMax' => MWH_TEXT, 'selMax' => MWH_SELECT, 'i18n' => mwh_i18n($open)] + ($open ? ['tag' => 'NSFW'] : []);
+    $data = ['hooks' => mwh_list($uid, $open), 'jobs' => mwh_jobs($uid, $open), 'open' => $open, 'textMax' => MWH_TEXT, 'selMax' => MWH_SELECT, 'pickMax' => MWH_PER_MSG, 'i18n' => mwh_i18n($open)] + ($open ? ['tag' => 'NSFW'] : []);
     return '<link rel="stylesheet" href="assets/css/medien-webhook.css"><script type="application/json" id="mwhData">'
         . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script><script src="assets/js/medien-webhook.js"></script>';
 }

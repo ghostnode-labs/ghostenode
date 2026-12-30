@@ -13,10 +13,14 @@ Neuen Eintrag anlegen	Add a new entry	Ajouter une entrée	新規登録する
 So geht es	How it works	Comment ça marche	使い方
 In Discord: Kanal bearbeiten, „Integrationen“, „Webhooks“, neuen Webhook anlegen und die Adresse kopieren.	In Discord: edit the channel, “Integrations”, “Webhooks”, create a new webhook and copy its address.	Dans Discord : modifier le salon, « Intégrations », « Webhooks », créer un webhook et copier son adresse.	Discordでチャンネルを編集し、「連携サービス」→「ウェブフック」で新しいウェブフックを作成してURLをコピーします。
 Hier einfügen. Die Adresse wird verschlüsselt gespeichert und nie wieder angezeigt.	Paste it here. The address is stored encrypted and never shown again.	Collez-la ici. L’adresse est enregistrée chiffrée et n’est plus jamais affichée.	ここに貼り付けます。URLは暗号化して保存され、二度と表示されません。
-An einem Bild „An Webhook senden“ wählen – oder mehrere Bilder auswählen. Höchstens 10 MB je Bild und 300 Bilder am Tag.	Choose “Send to webhook” on an image – or select several images. At most 10 MB per image and 300 images a day.	Choisissez « Envoyer au webhook » sur une image – ou sélectionnez plusieurs images. 10 Mo maximum par image et 300 images par jour.	画像で「Webhookに送信」を選ぶか、複数の画像を選択します。1枚あたり最大10 MB、1日300枚までです。
+An einem Bild „An Webhook senden“ wählen – oder bis zu 10 Bilder anhaken und zusammen senden. Mehr auf einmal geht mit „Für Webhook auswählen“. Höchstens 10 MB je Bild und 300 Bilder am Tag.	Choose “Send to webhook” on an image – or tick up to 10 images and send them together. For more at once use “Select for webhook”. At most 10 MB per image and 300 images a day.	Choisissez « Envoyer au webhook » sur une image – ou cochez jusqu’à 10 images et envoyez-les ensemble. Pour en envoyer plus, utilisez « Sélectionner pour le webhook ». 10 Mo maximum par image et 300 images par jour.	画像で「Webhookへ送信」を選ぶか、最大10枚にチェックを付けてまとめて送信します。それ以上は「Webhook用に選択」を使ってください。1枚10 MBまで、1日300枚までです。
 Verlauf (letzte 50, 30 Tage)	History (last 50, 30 days)	Historique (50 derniers, 30 jours)	履歴（直近50件、30日間）
 An Webhook senden	Send to webhook	Envoyer au webhook	Webhookに送信
 Für Webhook auswählen	Select for webhook	Sélectionner pour le webhook	Webhook用に選択
+# von # ausgewählt	# of # selected	# sur # sélectionnées	#枚選択中（最大#枚）
+Auswahl leeren	Clear selection	Vider la sélection	選択を解除
+Auswahl für Webhook	Webhook selection	Sélection pour le webhook	Webhook用の選択
+Mehr als # Bilder passen nicht in eine Nachricht.	No more than # images fit into one message.	Pas plus de # images par message.	1通のメッセージに入るのは#枚までです。
 Testnachricht senden	Send test message	Envoyer un message test	テストメッセージを送信
 Testnachricht gesendet.	Test message sent.	Message test envoyé.	テストメッセージを送信しました。
 Nach oben	Move up	Monter	上へ

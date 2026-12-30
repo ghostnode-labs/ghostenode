@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only
- * GhostMedia-Webhooks – nur im HTML freigeschalteter Konten: Knopf je Bild und in der Großansicht, Mehrfachauswahl, Sende-Dialog (zwischen den
+ * GhostMedia-Webhooks – nur im HTML freigeschalteter Konten: Knopf und Häkchen je Bild, Knopf in der Großansicht, Mehrfachauswahl, Sende-Dialog (zwischen den
  * Seitenleisten), Fortschritt und die Liste in den Einstellungen. Eigene Umsetzung. Gemeinsam für beide Galerien: arbeitet nur über die Raster
  * (box._list), das Ereignis md:lightbox und signierte Belege (p.wh). Der Server prüft alles selbst. */
 (function () {
@@ -43,6 +43,7 @@
 
     let hooks = D.hooks || [], jobs = D.jobs || [], timer = 0, selecting = false;
     const sel = new Map();   // Beitrag -> Beitrag
+    const pick = new Map();  // Häkchen direkt an den Kacheln: bis zu D.pickMax Bilder = eine Nachricht
     const key = p => p.provider + ':' + p.id;
     const msg = $('#mwhMsg');
     const say = (t, bad, where) => { const m = where || msg; setText(m, t); m.classList.toggle('bad', !!bad); };
@@ -61,7 +62,10 @@
             const b = el('button', { type: 'button', className: 'mwh-go', title: 'An Webhook senden' }, [icon('senden')]);
             b.setAttribute('aria-label', 'An Webhook senden: ' + p.provider + ' ' + p.id);
             b.addEventListener('click', e => { e.stopPropagation(); openDialog([p], b); });
-            w.append(b);
+            const c = el('button', { type: 'button', className: 'mwh-tick' }, [icon('haken')]);
+            c.setAttribute('aria-label', 'Für Webhook auswählen: ' + p.provider + ' ' + p.id);
+            c.addEventListener('click', e => { e.stopPropagation(); togglePick(p); });
+            w.append(c, b);
         });
         paint();
     }
@@ -76,6 +80,22 @@
         acts.append(b);
     });
 
+    // ---------- Häkchen an den Kacheln: bis zu zehn Bilder, auch über mehrere Suchen hinweg, und dann gemeinsam senden
+    const pCount = el('span', { className: 'mwh-count' });
+    const pSend = btn('An Webhook senden', 'btn-gold', () => openDialog([...pick.values()], pSend));
+    const bar = el('div', { className: 'mwh-bar', hidden: true }, [pCount, pSend, btn('Auswahl leeren', '', () => { pick.clear(); paint(); })]);
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Auswahl für Webhook');
+    pCount.setAttribute('role', 'status');
+    ($('.mdl-main') || document.body).append(bar);
+    function togglePick(p) {
+        if (pick.has(key(p))) pick.delete(key(p));
+        else if (pick.size >= D.pickMax) return say('Mehr als ' + D.pickMax + ' Bilder passen nicht in eine Nachricht.', true);
+        else pick.set(key(p), p);
+        say('');
+        paint();
+    }
+
     // ---------- Mehrfachauswahl (eigener Modus; neben „AUSWÄHLEN“ der Ablage gibt es dort zusätzlich den Knopf)
     const bStart = btn('Für Webhook auswählen', '', () => mode(true));
     const count = el('span', { className: 'mwh-count' });
@@ -86,6 +106,7 @@
     function mode(on) {
         selecting = on;
         sel.clear();
+        if (on) { pick.forEach((p, k) => sel.set(k, p)); pick.clear(); }   // schon Angehaktes mitnehmen
         if (on) { const done = $('.mda-selecting') && $$('.mda-tools button').pop(); if (done) done.click(); }
         document.body.classList.toggle('mwh-selecting', on);
         paint();
@@ -96,11 +117,15 @@
         [count, bAll, bSend, bDone].forEach(n => { n.hidden = !selecting; });
         count.textContent = sel.size + ' ausgewählt';
         bSend.disabled = !sel.size;
+        bar.hidden = selecting || !pick.size;
+        setText(pCount, pick.size + ' von ' + D.pickMax + ' ausgewählt');
         $$('[data-i]').forEach(t => {
             const w = t.parentNode;
             if (!w._mwh) return;
             const on = selecting && sel.has(key(w._mwh));
             w.classList.toggle('mwh-on', on);
+            const c = $(':scope > .mwh-tick', w), picked = pick.has(key(w._mwh));
+            if (c) { c.setAttribute('aria-pressed', picked ? 'true' : 'false'); c.classList.toggle('full', !picked && pick.size >= D.pickMax); }
             if (selecting) t.setAttribute('aria-pressed', on ? 'true' : 'false'); else if (!$('.mda-selecting')) t.removeAttribute('aria-pressed');
         });
     }
@@ -231,6 +256,7 @@
             api('wh_send', { einmal: once, tokens: JSON.stringify(posts.map(p => p.wh)), hooks: JSON.stringify(ids), text: text.value, quelle: src.checked ? 1 : '', spoiler: spoil.checked ? 1 : '' }).then(r => {
                 closeDialog();
                 if (selecting) mode(false);
+                else if (from === pSend) { pick.clear(); paint(); }
                 say(r.msg);
                 show(r);
                 if (r.bestaetigen) return confirmDialog(r.bestaetigen);
