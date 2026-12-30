@@ -125,12 +125,22 @@
 
     // ---------- Bilder: erst direkt, bei Fehlern über den eigenen Server (signierte SFW-Adresse)
     function sources(p, kind) {
+        if (p.priv && kind === 'preview') return [p.v_preview];   // nie ersatzweise das Original laden
         const list = [p['v_' + kind], p['x_' + kind]].concat(kind === 'preview' ? [p.x_sample] : kind === 'sample' ? [p.x_url] : []).filter(Boolean);
         return list.filter((u, i) => list.indexOf(u) === i);
     }
     const media = (tag, list, attrs) => '<' + tag + ' src="' + esc(list[0]) + '" data-fb="' + esc(JSON.stringify(list.slice(1))) + '" ' + attrs + (tag === 'img' ? '>' : '></' + tag + '>');
+    // private Quellen: dasselbe Bild später noch einmal (der Server begrenzt gleichzeitige Abrufe), dann Platzhalter
+    const WAIT = [1500, 3000, 5000, 8000, 12000];
+    function later(el) {
+        const n = +el.dataset.wait, src = (el.getAttribute('src') || '').replace(/&r=\d+$/, '');
+        if (n >= WAIT.length) { delete el.dataset.wait; delete el.dataset.fb; el.src = 'assets/img/box-none.svg'; return; }
+        el.dataset.wait = n + 1;
+        setTimeout(() => { if (el.isConnected) el.src = src + '&r=' + (n + 1); }, WAIT[n]);
+    }
     document.addEventListener('error', e => {
         const el = e.target;
+        if (el && el.tagName === 'IMG' && el.dataset.wait !== undefined) return later(el);
         if (!el || !el.dataset || el.dataset.fb === undefined) return;
         let fb = []; try { fb = JSON.parse(el.dataset.fb); } catch (x) {}
         if (fb.length) { el.dataset.fb = JSON.stringify(fb.slice(1)); el.src = fb[0]; return; }
@@ -138,7 +148,7 @@
     }, true);
     function renderGrid(box, list) {
         box.innerHTML = list.map((p, i) => '<button type="button" class="md-item" data-i="' + i + '" aria-label="' + esc((SRC[p.provider] || { name: p.provider }).name + ' #' + p.id) + '">'
-            + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"')
+            + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"' + (p.priv ? ' data-wait="0"' : ''))
             + '<span class="md-badges">' + (p.provider === 'twitch' ? '<b>● Live</b>' : p.provider === 'youtube' ? '<b>▶ Video</b>' : '') + (p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b>' + gnUi('stern') + '</b>' : '') + '</span>' + (window.mdYt ? window.mdYt.badge(p) : '') + '</button>').join('');
         box._list = list;
     }
@@ -171,7 +181,7 @@
         else $('#mdLbMedia').innerHTML = p.media && p.media.length && p.media[0].t !== 'image'
             ? '<video controls playsinline preload="metadata"' + (calm ? '' : ' autoplay') + ' loop muted src="' + esc(p.media[0].src) + '"' + (p.media[0].poster ? ' poster="' + esc(p.media[0].poster) + '"' : '') + '></video>'
             : p.video ? media('video', sources(p, 'url'), 'controls playsinline loop muted' + (calm ? '' : ' autoplay'))
-            : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"');
+            : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"' + (p.priv ? ' data-wait="0"' : ''));
         const vid = !!VIDEO[p.provider];   // YouTube/Twitch: keine Nummer, kein Dateityp
         $('#mdLbSide').innerHTML = '<h2 class="md-lbtitle">' + srcImg(P, 22) + esc(P.name) + (vid || p.priv ? '' : ' #' + esc(p.id)) + '</h2>' + (p.priv ? '<p class="muted small" data-no-i18n>' + esc(p.folder) + ' · ' + esc(p.at) + '</p>' : '')
             + (p.title ? '<p class="small"' + (p.priv ? ' data-no-i18n style="white-space:pre-wrap"' : '') + '>' + esc(p.title) + '</p>' : '')

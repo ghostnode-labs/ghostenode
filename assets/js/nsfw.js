@@ -201,14 +201,24 @@
     const auto = { direct: 0, on: store.get('autoproxy', false) };
     const isProxy = u => /(?:medien|nsfw)\.php\?img=/.test(u || '');
     function sources(p, kind) {
+        if (p.priv && kind === 'preview') return [p.v_preview];   // nie ersatzweise das Original laden
         const direct = { preview: p.v_preview, sample: p.v_sample, url: p.v_url }[kind], prox = { preview: p.x_preview, sample: p.x_sample, url: p.x_url }[kind];
         const extra = kind === 'preview' ? [p.x_sample] : kind === 'sample' ? [p.x_url] : [];
         const list = (auto.on ? [prox, direct] : [direct, prox]).concat(extra).filter(Boolean);
         return list.filter((u, i) => list.indexOf(u) === i);
     }
     const media = (tag, list, attrs) => '<' + tag + ' src="' + esc(list[0]) + '" data-fb="' + esc(JSON.stringify(list.slice(1))) + '" ' + attrs + (tag === 'img' ? '>' : '></' + tag + '>');
+    // private Quellen: dasselbe Bild später noch einmal (der Server begrenzt gleichzeitige Abrufe), dann Platzhalter
+    const WAIT = [1500, 3000, 5000, 8000, 12000];
+    function later(el) {
+        const n = +el.dataset.wait, src = (el.getAttribute('src') || '').replace(/&r=\d+$/, '');
+        if (n >= WAIT.length) { delete el.dataset.wait; delete el.dataset.fb; el.src = 'assets/img/box-none.svg'; return; }
+        el.dataset.wait = n + 1;
+        setTimeout(() => { if (el.isConnected) el.src = src + '&r=' + (n + 1); }, WAIT[n]);
+    }
     document.addEventListener('error', e => {
         const el = e.target;
+        if (el && el.tagName === 'IMG' && el.dataset.wait !== undefined) return later(el);
         if (!el || !el.dataset || el.dataset.fb === undefined) return;
         let fb = [];
         try { fb = JSON.parse(el.dataset.fb); } catch (x) {}
@@ -237,7 +247,7 @@
     }
     function renderGrid(box, list) {
         box.innerHTML = list.map((p, i) => '<button type="button" class="ns-item r-' + esc(p.rating) + '" data-i="' + i + '" title="' + esc(p.title || p.tags.slice(0, 12).join(' ')) + '">'
-            + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"')
+            + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"' + (p.priv ? ' data-wait="0"' : ''))
             + '<span class="ns-badges"><b class="ns-rt">' + (isStrip(p.provider) || isBox(p.provider) ? '18+' : RT[p.rating][0]) + '</b>' + (p.provider === 'reddit' && p.tags[0] ? '<b>r/' + esc(p.tags[0]) + '</b>' : '') + ((p.provider === 'x' || isStrip(p.provider)) && p.acct ? '<b>@' + esc(p.acct) + '</b>' : '')
             + (isSocial(p.provider) || isStrip(p.provider) ? socialBadge(p) : p.provider === 'iwara' ? '<b>▶ Video' + (p.duration ? ' ' + dur(p.duration) : '') + '</b>' : p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b class="fav">' + gnUi('stern') + '</b>' : '') + '</span>'
             + (p.score ? '<span class="ns-score">' + gnUi('hochladen') + ' ' + p.score + '</span>' : '') + '</button>').join('');
@@ -379,7 +389,7 @@
         else $('#lbMedia').innerHTML = p.provider === 'iwara'   // 9.6: erst Vorschaubild, Abspielen holt frische Adressen (laufen bei Iwara ab)
             ? '<div class="ns-iw">' + media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"') + '<button type="button" class="ns-iwplay" data-a="iwplay" aria-label="Video abspielen">▶</button></div>'
             : p.video ? media('video', sources(p, 'url'), 'controls autoplay loop playsinline referrerpolicy="no-referrer"')
-            : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer" data-full="1" title="Klicken für volle Auflösung"'); }
+            : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer" data-full="1" title="Klicken für volle Auflösung"' + (p.priv ? ' data-wait="0"' : '')); }
         const artist = new Set(p.artists);
         $('#lbSide').innerHTML = '<div class="ns-lbtitle">' + srcImg(P, 22) + esc(P.name) + (isBox(p.provider) || p.priv ? '' : ' #' + esc(p.id)) + '</div>' + ((isBox(p.provider) || p.priv) && p.folder ? '<div class="ns-meta"><span data-no-i18n>' + esc(p.folder) + '</span></div>' : '') + (p.title ? (p.priv ? '<p class="ns-lbtext" data-no-i18n style="white-space:pre-wrap;margin:.4rem 0">' + esc(p.title) + '</p>' : '<div class="ns-lbtitle" data-no-i18n>' + esc(p.title) + '</div>') : '')
             + '<div class="ns-meta"><span class="ns-rt r-' + esc(p.rating) + '">' + (isStrip(p.provider) ? '18+ Darkroom' : isBox(p.provider) ? '18+' : RT[p.rating][1]) + '</span>' + (p.w ? '<span>' + p.w + '×' + p.h + '</span>' : '') + (p.ext ? '<span>' + esc(p.ext.toUpperCase()) + '</span>' : '') + (p.score ? '<span>' + gnUi('hochladen') + ' ' + p.score + '</span>' : '') + (p.favs ? '<span>' + gnUi('herz') + ' ' + p.favs + '</span>' : '') + '</div>'

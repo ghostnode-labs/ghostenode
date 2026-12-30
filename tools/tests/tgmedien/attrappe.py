@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Für medien_tg_test.php: der echte Lese-Dienst (gntg.Server) auf einem Unix-Socket, dahinter ein Attrappen-Client – nie Telegram.
-#   python3 attrappe.py SOCKET STEUERDATEI PROTOKOLL [VORSCHAUBILD]   Steuerdatei: ''|flood|sitzung|neu ; Protokoll: eine Zeile je Abfrage
+#   python3 attrappe.py SOCKET STEUERDATEI PROTOKOLL [VORSCHAUBILD]   Steuerdatei: ''|flood|sitzung|haengt|neu ; Protokoll: eine Zeile je Abfrage
 import asyncio
 import os
 import sys
@@ -57,6 +57,8 @@ class Client(tm.Client):
             f.write(str(self.rufe[-1][0]) + "\n")
         with open(STEUER) as f:
             was = f.read().strip()
+        if was == "haengt":
+            await asyncio.sleep(3600)
         if was == "flood":
             self.fehler.append(tm.FloodWaitError(90))
         if was == "sitzung":

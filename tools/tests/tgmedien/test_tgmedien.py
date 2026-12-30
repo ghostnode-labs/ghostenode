@@ -11,6 +11,7 @@ import os
 import socket
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
@@ -524,6 +525,109 @@ class Gleichzeitig(unittest.TestCase):
         st = lauf(viele(d, ["/v1/kanaele/c5/vorschau/%d?umfang=sfw" % i for i in range(1, 11)], gleichzeitig=1, wartende=3))
         self.assertEqual(st.count(429), 6)
         self.assertEqual(st.count(200), 4)
+
+
+class Haengt(unittest.TestCase):
+    """Telegram antwortet nicht mehr (echte Zeitlimits)."""
+
+    def test_keine_anfrage_haengt_lange(self):
+        c, d, a = neu(galerie())
+        verschiebung = [0.0]
+        d.grenzen.uhr = lambda: time.monotonic() + verschiebung[0]
+        lauf(d.seite("c5", "sfw", anzahl=40))
+        normal = c.tick
+
+        async def nie():
+            await asyncio.sleep(3600)
+
+        c.tick = nie
+
+        async def m():
+            with tempfile.TemporaryDirectory() as ordner:
+                pfad = os.path.join(ordner, "s")
+                srv = await asyncio.start_unix_server(gntg.Server(d).bedienen, path=pfad)
+                t0 = time.monotonic()
+
+                async def eine(weg):
+                    r, w = await asyncio.open_unix_connection(pfad)
+                    w.write(("GET %s HTTP/1.1\r\n\r\n" % weg).encode())
+                    roh = await asyncio.wait_for(r.read(), 30)
+                    w.close()
+                    return int(roh.split()[1]), time.monotonic() - t0
+
+                async with srv:
+                    haengend = [asyncio.ensure_future(eine("/v1/kanaele/c5/vorschau/%d?umfang=sfw" % i)) for i in range(1, 41)]
+                    haengend.append(asyncio.ensure_future(eine("/v1/kanaele/c5/datei/40?umfang=sfw")))
+                    await asyncio.sleep(0.2)
+                    sofort = [await eine("/v1/kanaele?umfang=sfw"), await eine("/v1/status"), await eine("/v1/kanaele/c5/beitrag/40?umfang=sfw")]
+                    fertig = await asyncio.gather(*haengend)
+                    neue = time.monotonic()
+                    st, _t = await eine("/v1/kanaele/c5/vorschau/39?umfang=sfw")
+                    dauer = time.monotonic() - neue
+                    verschiebung[0] = 31   # Pause vorbei: wieder normal
+                    c.tick = normal
+                    wieder = [x[0] for x in await asyncio.gather(*[eine("/v1/kanaele/c5/vorschau/%d?umfang=sfw" % i) for i in range(1, 41)])]
+                    return sofort, fertig, st, dauer, wieder
+
+        sofort, fertig, st, dauer, wieder = lauf(m())
+        self.assertEqual([x[0] for x in sofort], [200, 200, 200])
+        self.assertLess(max(x[1] for x in sofort), 2)
+        self.assertTrue(set(x[0] for x in fertig) <= {429, 503}, fertig)
+        self.assertLess(max(x[1] for x in fertig), 15)
+        self.assertEqual(st, 503)
+        self.assertLess(dauer, 1, "während der Pause sofort")
+        self.assertEqual(set(wieder), {200})
+
+
+class Aenderung(unittest.TestCase):
+    def abgelaufen(self, aendern):
+        c, d, a = neu(galerie())
+        lauf(d.seite("c5", "sfw", anzahl=40))
+        ziel = [m for m in c.nachrichten if m.id == 33][0]
+        c.veraltet = {o.id for o in galerie_objekte(c)}
+        aendern(c, ziel)
+        return c, d, ziel
+
+    def test_geaendert_endet_mit_404(self):
+        def text(c, m):
+            m.message, m.edit_date = "neuer Text", 5
+
+        def medium_(c, m):
+            m.media.photo = K("Photo", **dict(m.media.photo.__dict__, id=9999))
+
+        def nur_zeit(c, m):
+            m.edit_date = 7
+
+        for aendern in (text, medium_, nur_zeit):
+            for weg in ("vorschau", "datei"):
+                c, d, _m = self.abgelaufen(aendern)
+                self.assertEqual(lauf(viele(d, ["/v1/kanaele/c5/%s/33?umfang=sfw" % weg])), [404], (aendern.__name__, weg))
+        c, d, _m = self.abgelaufen(text)
+        lauf(viele(d, ["/v1/kanaele/c5/vorschau/33?umfang=sfw"]))
+        self.assertIn("neuer Text", lauf(d.eins("c5", "sfw", 33))[0]["pruef"], "Angaben neu aufgebaut")
+        self.assertIn("neuer Text", lauf(d.eins("c5", "sfw", 35))[0]["pruef"], "auch für das übrige Album")
+
+    def test_albumteil_geaendert(self):
+        def anderer(c, m):
+            n = [x for x in c.nachrichten if x.id == 32][0]
+            n.message, n.edit_date = "Album neu", 3
+
+        c, d, _m = self.abgelaufen(anderer)
+        self.assertEqual(lauf(viele(d, ["/v1/kanaele/c5/vorschau/33?umfang=sfw"])), [404])
+        self.assertEqual(lauf(viele(d, ["/v1/kanaele/c5/vorschau/1?umfang=sfw"])), [200], "Unverändertes geht weiter")
+
+    def test_abgewaehlt_waehrend_die_vorschau_wartet(self):
+        c, d, a = neu([foto(1)])
+        lauf(d.seite("c5", "sfw"))
+
+        async def weg_damit():
+            a.pop("c5", None)
+
+        c.tick = weg_damit
+        with self.assertRaises(gntg.Fehler) as f:
+            lauf(d.vorschau("c5", "sfw", 1))
+        self.assertEqual(f.exception.status, 404)
+        self.assertEqual(len(d.vorschauen), 0)
 
 
 def galerie_objekte(client):

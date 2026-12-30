@@ -2510,6 +2510,8 @@ Nach `kanaele` ist kein Neustart nötig.
   Bezahl-Inhalte und Sticker werden nicht angezeigt.
 - Höchstens eine Abfrage gleichzeitig, feste Obergrenzen je Minute, Wartezeiten von Telegram werden eingehalten; ohne Aufruf kein Abruf
   (nach 5 Minuten Ruhe wird die Verbindung getrennt).
+- Antwortet Telegram nicht (12 s), sagt der Dienst 30 s lang sofort ab; die Kanalliste und bereits Geladenes kommen weiter. Die Webseite
+  lässt nur wenige Abrufe gleichzeitig zu (6 Vorschauen, 3 Dateien), damit die Galerie nie alle PHP-Prozesse bindet.
 - Keine Kopie auf der Platte (Vorschaubilder höchstens 10 Minuten im Arbeitsspeicher), Antworten `Cache-Control: private, no-store`.
 - Eigener Benutzer, `ProtectSystem=strict`, kein Zugriff auf Webseite, Einstellungen, Datenbank und Sicherungen. Die Webseite erreicht ihn
   nur über `/run/ghostnode-tgmedien/api.sock` (Gruppe des Webseiten-Benutzers).

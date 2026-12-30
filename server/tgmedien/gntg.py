@@ -224,6 +224,12 @@ def herkunft(msg):
     return aus
 
 
+def stand(msg):
+    """Woran man eine Änderung erkennt: (Medium, Text, Bearbeitungszeit, Album)."""
+    x = medium(msg)
+    return (x["obj"].id if x else None, str(getattr(msg, "message", "") or ""), getattr(msg, "edit_date", None), getattr(msg, "grouped_id", None))
+
+
 def beitraege(nachrichten, umfeld, schluessel):
     """Medien der Seite als Ausgabe; „text“ = Beschriftung des ganzen Albums, „pruef“ = alles, was der Jugendschutz-Filter sehen muss."""
     alben = collections.defaultdict(list)
@@ -280,9 +286,11 @@ class Grenzen:
         self.uhr = uhr
         self.marken = collections.defaultdict(collections.deque)
         self.warten_bis = 0.0
+        self.stoerung_bis = 0.0
 
     def nimm(self, art):
         jetzt = self.uhr()
+        self.stoerung()
         if jetzt < self.warten_bis:
             raise Fehler(429, "warte", self.warten_bis - jetzt + 1)
         q = self.marken[art]
@@ -291,6 +299,15 @@ class Grenzen:
         if len(q) >= self.je_minute[art]:
             raise Fehler(429, "zuviel", q[0] + 60 - jetzt + 1)
         q.append(jetzt)
+
+    def stoerung(self):
+        """Nach Zeitüberschreitung/Netzfehler kurz Pause: sofort absagen, statt Anfragen zu stapeln."""
+        rest = self.stoerung_bis - self.uhr()
+        if rest > 0:
+            raise Fehler(503, "netz", rest + 1)
+
+    def ausfall(self):
+        self.stoerung_bis = self.uhr() + STOERUNG_PAUSE
 
     def flood(self, sekunden):
         self.warten_bis = max(self.warten_bis, self.uhr() + max(1, int(sekunden)))
@@ -305,7 +322,9 @@ VORSCHAU_MAX = 32 * 1024 * 1024
 VORSCHAU_ALTER = 600
 META_ALTER = 600             # Angaben je Beitrag (Beschriftung, Datei-Verweis) nach dem Laden einer Seite
 META_MAX = 1000
-ZEITLIMIT = 40
+ZEITLIMIT = 12               # eine Abfrage bzw. ein Datei-Stück
+STOERUNG_PAUSE = 30
+_NETZ = {"ServerError", "RpcCallFailError", "RpcMcgetFailError", "TimedOutError", "InterdcCallErrorError", "InterdcCallRichErrorError", "ValueError"}
 
 
 class Dienst:
@@ -361,6 +380,8 @@ class Dienst:
                     raise Fehler(409, "veraltet")
                 if name.startswith(("Channel", "Chat", "Peer", "MsgId", "MessageId")):
                     raise Fehler(404, "nichts")
+                if isinstance(e, (asyncio.TimeoutError, TimeoutError, OSError)) or name in _NETZ:   # ValueError: Telethon nach allen Versuchen
+                    self.grenzen.ausfall()
                 raise Fehler(503, "netz")
 
     async def leerlauf(self, nach=300):
@@ -420,13 +441,17 @@ class Dienst:
         liste = beitraege(alle, umfeld, schluessel)
         nach_nr = {m.id: m for m in alle}
         for b in liste:   # Vorschaubilder und Dateien dieser Seite brauchen damit keine eigene Abfrage
-            self._merken(schluessel, k, b, medium(nach_nr[b["id"]]))
+            self._merken(schluessel, k, b, nach_nr[b["id"]])
         return {"kanal": {"id": schluessel, "titel": k["titel"], "stufe": k["stufe"]}, "beitraege": liste, "weiter": weiter}
 
-    def _merken(self, schluessel, k, b, x):
+    def gemerkt(self, schluessel, nr):
+        alt = self.meta.get((schluessel, nr))
+        return alt if alt and time.monotonic() - alt[0] < META_ALTER else None
+
+    def _merken(self, schluessel, k, b, msg):
         info = dict(b, titel=k["titel"], stufe=k["stufe"])
         self.meta.pop((schluessel, b["id"]), None)
-        self.meta[(schluessel, b["id"])] = (time.monotonic(), info, x)
+        self.meta[(schluessel, b["id"])] = (time.monotonic(), info, medium(msg), stand(msg))
         while len(self.meta) > META_MAX:
             self.meta.popitem(last=False)
         return info
@@ -436,8 +461,8 @@ class Dienst:
         k = self.kanal(schluessel, umfang)
         if not 0 < nr < 2 ** 31:
             raise Fehler(404, "nichts")
-        alt = self.meta.get((schluessel, nr))
-        if alt and not frisch and time.monotonic() - alt[0] < META_ALTER:
+        alt = self.gemerkt(schluessel, nr)
+        if alt and not frisch:
             return alt[1], alt[2]
         peer = self._peer(schluessel, k)
         r = await self._nach_nummern(peer, [nr])
@@ -446,27 +471,43 @@ class Dienst:
             raise Fehler(404, "nichts")
         umfeld = await self._nach_nummern(peer, [i for i in range(nr - 9, nr + 10) if i != nr]) if getattr(msg, "grouped_id", None) else []
         self.kanal(schluessel, umfang)
-        return self._merken(schluessel, k, beitraege([msg], umfeld, schluessel)[0], medium(msg)), medium(msg)
+        return self._merken(schluessel, k, beitraege([msg], umfeld, schluessel)[0], msg), medium(msg)
 
     async def auffrischen(self, schluessel, umfang, nr, alt):
-        """Datei-Verweis abgelaufen: diesen und die übrigen gemerkten Beiträge des Kanals in EINER Abfrage neu holen."""
+        """Datei-Verweis abgelaufen: diesen und die übrigen gemerkten Beiträge des Kanals in EINER Abfrage neu holen.
+        Wurde etwas geändert (Medium, Text, Bearbeitungszeit – auch an einem Albumteil), werden die Angaben samt Album neu aufgebaut und
+        die laufende Auslieferung endet mit 404: die neuen Angaben muss zuerst der Filter der Webseite sehen."""
         async with self.frisch_sperre:
             da = self.meta.get((schluessel, nr))
             if da and da[2]["obj"] is not alt["obj"]:
+                if da[2]["obj"].id != alt["obj"].id:
+                    raise Fehler(404, "nichts")
                 return da[2]   # inzwischen von einem anderen Abruf erneuert
             k = self.kanal(schluessel, umfang)
             andere = [n for s, n in reversed(self.meta) if s == schluessel and n != nr][:SEITE - 1]
-            r = await self._nach_nummern(self._peer(schluessel, k), [nr] + andere)
-            for m in r:
-                x = medium(m) if gehoert_zu(m, schluessel) else None
-                eintrag = self.meta.get((schluessel, m.id))
-                if x is not None and eintrag:
-                    self.meta[(schluessel, m.id)] = (eintrag[0], eintrag[1], x)
-            da = self.meta.get((schluessel, nr))
-            if not da or da[2]["obj"] is alt["obj"]:
-                self.meta.pop((schluessel, nr), None)
-                return (await self.eins(schluessel, umfang, nr, frisch=True))[1]
-            return da[2]
+            neu = {m.id: m for m in await self._nach_nummern(self._peer(schluessel, k), [nr] + andere) if gehoert_zu(m, schluessel)}
+            geaendert, alben = set(), set()
+            for n in [nr] + andere:
+                e = self.meta.get((schluessel, n))
+                if e and (n not in neu or medium(neu[n]) is None or stand(neu[n]) != e[3]):
+                    geaendert.add(n)
+                    if e[3][3]:
+                        alben.add(e[3][3])
+            geaendert |= {n for n in [nr] + andere if (schluessel, n) in self.meta and self.meta[(schluessel, n)][3][3] in alben}
+            for n in [nr] + andere:
+                e = self.meta.get((schluessel, n))
+                if not e:
+                    continue
+                if n in geaendert:
+                    del self.meta[(schluessel, n)]
+                    self.vorschauen.pop((schluessel, n, e[2]["obj"].id), None)
+                else:
+                    self.meta[(schluessel, n)] = (e[0], e[1], medium(neu[n]), e[3])
+            if nr in geaendert or (schluessel, nr) not in self.meta:
+                if nr in neu:
+                    await self.eins(schluessel, umfang, nr, frisch=True)   # gleich neu aufbauen; wirft 404, wenn es das Medium nicht mehr gibt
+                raise Fehler(404, "nichts")
+            return self.meta[(schluessel, nr)][2]
 
     async def vorschau(self, schluessel, umfang, nr):
         _info, x = await self.eins(schluessel, umfang, nr)
@@ -477,6 +518,7 @@ class Dienst:
         for s in [s for s, (t, _d) in self.vorschauen.items() if jetzt - t > VORSCHAU_ALTER]:
             del self.vorschauen[s]
         if merk in self.vorschauen:
+            self.kanal(schluessel, umfang)
             return self.vorschauen[merk][1]
         try:
             daten = await self._vorschau_holen(x)
@@ -485,6 +527,7 @@ class Dienst:
                 raise
             x = await self.auffrischen(schluessel, umfang, nr, x)
             daten = await self._vorschau_holen(x)
+        self.kanal(schluessel, umfang)   # während des Wartens abgewählt oder umgestuft?
         self.vorschauen[merk] = (jetzt, daten)
         while sum(len(d) for _t, d in self.vorschauen.values()) > VORSCHAU_MAX:
             self.vorschauen.popitem(last=False)
@@ -515,7 +558,7 @@ class Dienst:
             zu = getattr(it, "close", None)
             if zu is not None:
                 try:
-                    await zu()
+                    await asyncio.wait_for(zu(), 2)
                 except Exception:
                     pass
 
@@ -556,7 +599,7 @@ WEG = re.compile(r"^/v1/kanaele/([cg][0-9]{1,19})/(beitraege|beitrag|vorschau|da
 class Schlange:
     """Höchstens „frei“ gleichzeitig; weitere warten kurz. Zu viele Wartende oder zu lange → 429."""
 
-    def __init__(self, frei, wartende=100, sekunden=30):
+    def __init__(self, frei, wartende=30, sekunden=8):
         self.plaetze = asyncio.Semaphore(frei)
         self.wartende, self.hoechstens, self.sekunden = 0, wartende, sekunden
 
@@ -579,7 +622,7 @@ class Schlange:
 
 
 class Server:
-    def __init__(self, dienst, gleichzeitig=12, stroeme=8, wartende=100, warten=30):
+    def __init__(self, dienst, gleichzeitig=12, stroeme=8, wartende=30, warten=8):
         self.dienst = dienst
         self.kurz = Schlange(gleichzeitig, wartende, warten)   # Listen, Angaben, Vorschauen
         self.lang = Schlange(stroeme, wartende, warten)        # Dateien (laufen lange – nehmen den Vorschauen keinen Platz)
@@ -604,6 +647,10 @@ class Server:
             if methode not in ("GET", "HEAD"):
                 return self._json(w, 405, {"fehler": "methode"})
             kopf = {k.strip().lower(): v.strip() for k, _s, v in (z.partition(":") for z in zeilen[1:] if z)}
+            if self._sofort(ziel):   # braucht Telegram nicht: nie anstellen
+                await self._weg(w, methode, ziel, kopf, gesendet)
+                return
+            self.dienst.grenzen.stoerung()
             async with (self.lang if "/datei/" in ziel.split("?", 1)[0] else self.kurz):
                 await self._weg(w, methode, ziel, kopf, gesendet)
         except Fehler as e:
@@ -621,6 +668,19 @@ class Server:
                 w.close()
             except Exception:
                 pass
+
+    def _sofort(self, ziel):
+        """Stand, Kanalliste, gemerkte Angaben und Vorschaubilder kommen aus dem Arbeitsspeicher."""
+        u = urlsplit(ziel)
+        if u.path in ("/v1/status", "/v1/kanaele"):
+            return True
+        m = WEG.match(u.path)
+        if not m or m.group(3) is None:
+            return False
+        da = self.dienst.gemerkt(m.group(1), int(m.group(3)))
+        if not da:
+            return False
+        return m.group(2) == "beitrag" or (m.group(2) == "vorschau" and (m.group(1), int(m.group(3)), da[2]["obj"].id) in self.dienst.vorschauen)
 
     async def _weg(self, w, methode, ziel, kopf, gesendet):
         u = urlsplit(ziel)

@@ -138,6 +138,7 @@ $serve = function (int $id, string $ref, string $k, string $range = '') use ($u,
     $res = mtg_serve($u($id), $G($u($id)), $ref, $k, $range);
     $res['body'] = $res['fp'] ? (string)stream_get_contents($res['fp']) : '';
     if ($res['fp']) fclose($res['fp']);
+    unset($res['platz']);   // Platz frei, wie am Ende einer Anfrage
     $res['h'] = implode("\n", $res['headers']);
     return $res;
 };
@@ -161,6 +162,24 @@ t(mtg_still_may($F, 'all') && mtg_still_may($F, 'sfw'), 'laufender Abruf: gilt n
 set_setting('discord_nsfw_off', '1');
 t(!mtg_still_may($F, 'all') && !mtg_still_may($F, 'sfw') && $serve($F, 'c6_21', 'v')['status'] === 404, 'Not-Aus stoppt auch laufende Abrufe');
 set_setting('discord_nsfw_off', '');
+
+// ---------------------------------------------------------------- Entzug während des Wartens, gleichzeitige Abrufe
+$emit = function (array $res, ?callable $still): array { ob_start(); ob_start(); mtg_emit($res, true, $still); ob_end_flush(); return [(string)ob_get_clean(), http_response_code()]; };
+[$body, $code] = $emit(mtg_serve($u($F), $G($u($F)), 'c5_1', 't'), fn() => false);
+t($body === '' && $code === 404, 'vor dem ersten Byte erneut geprüft: entzogen → 404, nichts');
+[$body, $code] = $emit(mtg_serve($u($F), $G($u($F)), 'c5_1', 't'), fn() => true);
+t($body !== '' && $code === 200, 'sonst wird ausgeliefert');
+http_response_code(200);
+$held = [];
+for ($i = 0; $i < MTG_PLAETZE['kurz']; $i++) $held[] = mtg_ticket('kurz');
+$x = $serve($F, 'c5_1', 't');
+t($x['status'] === 503 && str_contains($x['h'], 'Retry-After: 2') && $serve($F, 'c5_9', 'v')['status'] === 200, 'alle Plätze belegt: sofort 503; Dateien haben eigene');
+$at = microtime(true);
+t(err(fn() => $search($F, ['folder' => 'c5'])) !== '' && microtime(true) - $at < 5, 'Liste: kurz warten, dann Absage');
+foreach ($held as $h) fclose($h);
+t($serve($F, 'c5_1', 't')['status'] === 200 && MTG_PLAETZE['kurz'] + MTG_PLAETZE['lang'] <= 12, 'Platz wieder frei; klein gegenüber dem Pool (24)');
+$js = (string)file_get_contents($root . '/assets/js/medien.js') . (string)file_get_contents($root . '/assets/js/nsfw.js');
+t(substr_count($js, "if (p.priv && kind === 'preview') return [p.v_preview];") === 2 && substr_count($js, "return later(el);") === 2 && substr_count($js, "'assets/img/box-none.svg'") >= 2 && is_file($root . '/assets/img/box-none.svg'), 'gescheiterte Vorschau: nie das Original, erneut versuchen, dann Platzhalter');
 
 // ---------------------------------------------------------------- nie weitergeben
 $post = json_encode(mtg_gallery_post(['id' => 9, 'mime' => 'video/mp4'], 'c5', 'Fuchsbau', 'sfw'));
@@ -258,6 +277,14 @@ $control('sitzung');
 t(str_contains(err(fn() => $search($F, ['folder' => 'c5'])), 'abgelaufen'), 'abgelaufene Sitzung: klare Meldung');
 $a = req('/medien.php', $jV, ['act' => 'search', 'provider' => 'tg']);
 t(!str_contains($a['body'], 'abgelaufen') && !str_contains($a['body'], 'Telegram'), '… nur für Berechtigte');
+$control('neu'); mtg_json('/v1/status');
+$control('haengt');
+$at = microtime(true);
+$a = $serve($F, 'c5_1', 't');
+$first = microtime(true) - $at;
+$at = microtime(true);
+t($a['status'] === 503 && $first < 15.5 && count(mtg_channels('sfw')) === 2 && $serve($F, 'g8_41', 'v')['status'] === 503 && microtime(true) - $at < 2,
+    'Telegram hängt: erste Anfrage höchstens ~15 s (' . round($first, 1) . '), Kanalliste und weitere sofort');
 $control('');
 $GLOBALS['__mtg_socket'] = $tmp . '/weg.sock';
 t(mtg_source($u($F), $G($u($F))) === null && $search($F) === null && $serve($F, 'c5_1', 'v')['status'] === 503, 'Dienst aus: keine Quelle');

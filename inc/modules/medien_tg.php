@@ -20,6 +20,10 @@ require_once __DIR__ . '/nexusacct.php';    // nx_panic_on
 const MTG_PERM = 'medien.telegram';
 const MTG_ID = 'tg';                       // nur an Berechtigte ausgegeben; die öffentlichen Skripte kennen ihn nicht
 const MTG_SOCKET = '/run/ghostnode-tgmedien/api.sock';
+const MTG_WARTEN = 15;                      // Sekunden je Anfrage an den Dienst (Listen, Angaben, Vorschaubilder)
+const MTG_STROM_WARTEN = 20;                // Dateien: so lange ohne neue Daten (der Dienst bricht nach 12 s ab)
+/** so viele Abrufe gleichzeitig je Webseite (jeder hält einen PHP-Prozess, Pool 24): kurz = Listen/Vorschauen, lang = Dateien */
+const MTG_PLAETZE = ['kurz' => 6, 'lang' => 3];
 const MTG_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'];
 
 // ---------------------------------------------------------------- Tor
@@ -45,16 +49,32 @@ function mtg_scope(?array $u, array $G): string {
 
 // ---------------------------------------------------------------- Dienst
 
+/** Platz unter den gleichzeitigen Abrufen (Sperrdatei, frei beim Schließen) oder null. $warte: so lange darauf warten. */
+function mtg_ticket(string $art, float $warte = 0) {
+    $d = DATA_DIR . '/medien-tg';
+    if (!is_dir($d)) @mkdir($d, 0700, true);
+    $ende = microtime(true) + $warte;
+    do {
+        for ($i = 0; $i < MTG_PLAETZE[$art]; $i++) {
+            $h = @fopen($d . '/' . $art . '-' . $i . '.lock', 'c');
+            if ($h && flock($h, LOCK_EX | LOCK_NB)) return $h;
+            if ($h) fclose($h);
+        }
+        if (microtime(true) >= $ende) return null;
+        usleep(100000);
+    } while (true);
+}
+
 function mtg_socket(): string { return (string)($GLOBALS['__mtg_socket'] ?? MTG_SOCKET); }
 /** Ist der Dienst eingerichtet und eingeschaltet? (ohne ihn steht die Quelle nirgends) */
 function mtg_available(): bool { clearstatcache(true, mtg_socket()); return @filetype(mtg_socket()) === 'socket'; }
 
 /** Eine Anfrage an den Dienst → [Status, Köpfe (klein), Strom mit dem Rumpf] oder null. Pfad nur aus geprüften Teilen. */
-function mtg_open(string $method, string $path, string $range = ''): ?array {
+function mtg_open(string $method, string $path, string $range = '', int $warten = MTG_WARTEN): ?array {
     if (preg_match('/[\x00-\x20]/', $path)) return null;
     $fp = @stream_socket_client('unix://' . mtg_socket(), $no, $err, 5);
     if (!$fp) return null;
-    stream_set_timeout($fp, 90);
+    stream_set_timeout($fp, $warten);
     $req = $method . ' ' . $path . " HTTP/1.1\r\n" . ($range !== '' && preg_match('/^bytes=[0-9]{0,18}-[0-9]{0,18}$/D', $range) ? "Range: $range\r\n" : '') . "\r\n";
     if (@fwrite($fp, $req) !== strlen($req)) { fclose($fp); return null; }
     $line = fgets($fp, 200);
@@ -160,6 +180,8 @@ function mtg_gallery_post(array $b, string $cid, string $titel, string $stufe): 
 function mtg_search_api(?array $u, array $G, array $in): ?array {
     $scope = mtg_scope($u, $G);
     if ($scope === '' || !mtg_available()) return null;
+    $platz = mtg_ticket('kurz', 3);
+    if ($platz === null) throw new NsfwError(mtg_message('zuviel', 5));
     $lists = mtg_channels($scope);
     $out = ['posts' => [], 'more' => false, 'hidden' => 0, 'notes' => [], 'cursor' => '', 'why' => []];
     if (!$lists) return $out + ['empty' => 'Keine Kanäle ausgewählt – auf dem Server: ghostnode medien-telegram kanaele'];
@@ -210,6 +232,8 @@ function mtg_serve(?array $u, array $G, string $ref, string $k, string $range = 
     $scope = mtg_scope($u, $G);
     if ($scope === '' || !preg_match('/^([cg][0-9]{1,19})_([1-9][0-9]{0,9})$/D', $ref, $m) || !in_array($k, ['t', 'v'], true)) return $out(404);
     $base = '/v1/kanaele/' . $m[1];
+    $platz = mtg_ticket($k === 'v' ? 'lang' : 'kurz');   // gilt bis zum Ende der Auslieferung (steckt im Ergebnis)
+    if ($platz === null) return $out(503, ['Retry-After: 2']);
     try {
         $channel = null;
         foreach (mtg_channels($scope) as $x) if ($x['id'] === $m[1]) $channel = $x;
@@ -217,7 +241,7 @@ function mtg_serve(?array $u, array $G, string $ref, string $k, string $range = 
         $info = mtg_json($base . '/beitrag/' . $m[2] . '?umfang=' . $scope);
     } catch (NsfwError $e) { return $out($e->getMessage() === mtg_message('nichts', 0) ? 404 : 503, ['Retry-After: 30']); }
     if (mtg_post_blocked($info, $channel['titel']) || mtg_blocked((string)($info['titel'] ?? ''))) return $out(404);
-    $r = mtg_open($probe ? 'HEAD' : 'GET', $base . ($k === 't' ? '/vorschau/' : '/datei/') . $m[2] . '?umfang=' . $scope, $k === 'v' ? $range : '');
+    $r = mtg_open($probe ? 'HEAD' : 'GET', $base . ($k === 't' ? '/vorschau/' : '/datei/') . $m[2] . '?umfang=' . $scope, $k === 'v' ? $range : '', $k === 'v' ? MTG_STROM_WARTEN : MTG_WARTEN);
     if ($r === null) return $out(503, ['Retry-After: 30']);
     [$status, $h, $fp] = $r;
     $mime = (string)($h['content-type'] ?? '');
@@ -230,15 +254,21 @@ function mtg_serve(?array $u, array $G, string $ref, string $k, string $range = 
     $add = ['Content-Type: ' . $mime, 'Content-Length: ' . $len, 'Content-Disposition: inline'];
     if ($k === 'v') $add[] = 'Accept-Ranges: bytes';
     if ($status === 206 && preg_match('#^bytes \d+-\d+/\d+$#D', $h['content-range'] ?? '')) $add[] = 'Content-Range: ' . $h['content-range'];
-    return ['scope' => $scope] + $out($status, $add, $fp, $len);
+    return ['scope' => $scope, 'platz' => $platz] + $out($status, $add, $fp, $len);
 }
 
 function mtg_emit(array $res, bool $body = true, ?callable $still = null): void {
-    http_response_code($res['status']);
     header_remove('Expires');
     header_remove('Pragma');
-    foreach ($res['headers'] as $h) header($h);
     $fp = $res['fp'];
+    if ($fp && $still !== null && !$still()) {   // während des Wartens entzogen, umgestuft, Not-Aus: nichts, auch keine Köpfe
+        fclose($fp);
+        http_response_code(404);
+        header('Cache-Control: no-store');
+        return;
+    }
+    http_response_code($res['status']);
+    foreach ($res['headers'] as $h) header($h);
     if (!$fp) return;
     $left = $body ? $res['len'] : 0;
     $next = microtime(true) + 2;

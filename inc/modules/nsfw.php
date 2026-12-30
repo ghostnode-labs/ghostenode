@@ -68,12 +68,27 @@ const NSFW_MINOR_DEFR_PARTS = ['minder ?jae?hr', 'schul ?mae?d(?:chen|el)', 'sch
     'p(?:ae?|e)do ?(?:phil|porn|sex|crimin|krimin)', 'prae?pubert', 'vor ?pubertae?r', 'pubertierend', 'blutjung',
     '(?:zwoe?lf|dreizehn|vierzehn|fue?nfzehn|sechzehn|siebzehn) ?jae?hrig'];
 /**
- * Altersangabe unter 18 mit Personenbezug („she is 15“, „i'm 15“, „er ist 15“; „15 yo/y/o“ und „15 Jahre alt“ stehen in der Liste darunter).
- * Personenbezug = Fürwort/Personenwort + Verb; ohne Fürwort nur „ist/is (erst/only …) 12–17“ am Satzende („Mia ist 15“). Nicht: Mengen, Dauern,
- * Maße, Preise, Versionen, Uhrzeiten, „15 years of …“.
+ * Altersangaben unter 18 mit Personenbezug – eigene Prüfung VOR dem Entfernen der Satzzeichen (nsfw_minor_scan), dieselben Muster auch in der
+ * Suchsperre (searchblock.php → sperre.py; deshalb nur, was PCRE und Python gleich verstehen, „/“ immer als „\/“).
+ * „15 yo/y/o“ und „15 Jahre alt“ stehen in NSFW_MINOR_DEFR_WORDS. Hier: Person + „is/ist/turned/wurde …“ + 10–17 (1–9 nur mit „years old/yo/y/o/
+ * Jahre alt“), „im 15“ vor Satzzeichen/f/m/w/Textende, „15f/15 f/f15“, Angebote „15 videos in dm“. „ist 15“ ohne Person sperrt nicht („Skyrim is 14“).
+ * Nicht: Mengen, Dauern, Maße, Preise, Uhrzeiten, „#15“, Prozent, Ordnungszahlen („3. geworden“), „15 Jahre älter“. Im Zweifel gesperrt.
  */
-const NSFW_MINOR_AGE_UNITS = '(?:years? (?:of|in|into|on|with|since|as|ago)|jahre?n? (?:bei|in|mit|dabei|auf|als|her)|min(?:ute[ns]?|s)?|hours?|h|stunden?|uhr|days?|tage?n?|weeks?|wochen?|months?|monate?n?|seconds?|secs?|sekunden?|km|cm|mm|m|kg|lbs|ft|feet|inch(?:es)?|euros?|eur|usd|bucks|dollars?|percent|prozent|times|mal|bilder|images?|pics?|pictures?|photos?|videos?|level|lvl|fps|gb|mb|of|von|out)';
-const NSFW_MINOR_AGE_RX = '(?:(?<![a-z])im (?:only |just )?(?:1[0-7])(?=(?: and | but | years? old| yo(?![a-z])|[ |]*$))|(?:she|he|i|girl|boy|daughter|son|sie|er|ich) (?:is|am|was|s|m|ist|bin|war) (?:only |just |now |erst |gerade |jetzt )?(?:[1-9]|1[0-7])(?! ?\\d)(?! ?' . NSFW_MINOR_AGE_UNITS . '(?![a-z]))|(?<!this )(?<!that )(?<!es )(?<!das )(?<!dies )(?:is|ist) (?:only |just |erst )?1[2-7](?= ?(?:\\||$)))';
+const NSFW_MINOR_AGE_UNITS = '(?:years? (?:of|in|into|on|with|since|as|ago|older|younger)|jahre?n? (?:bei|in|mit|dabei|auf|als|her|ae?lter|jue?nger)|min(?:ute[ns]?|s)?|hours?|h|stunden?|uhr|days?|tage?n?|weeks?|wochen?|months?|monate?n?|seconds?|secs?|sekunden?|km|cm|mm|kg|lbs|pounds?|ft|feet|foot|inch(?:es)?|meters?|metres?|points?|punkte?n?|steps?|episodes?|euros?|eur|usd|bucks|dollars?|percent|prozent|times|mal|level|lvl|fps|gb|mb|of|von|out)';
+/** was hinter der Zahl stehen darf, damit sie KEIN Alter ist */
+const NSFW_MINOR_AGE_END = '(?!\d)(?![.,:\x27’]\d)(?! \d)(?! ?%)(?!(?:th|st|nd|rd)(?![a-z]))(?! ?' . NSFW_MINOR_AGE_UNITS . '(?![a-z]))(?! ?m (?:tall|gross|hoch)(?![a-z]))';
+const NSFW_MINOR_AGE_RX = [
+    // englisch
+    '(?<![a-z])(?:(?:she|he|i|girl|boy|daughter|son|teen)[ _\-]+(?:is|am|was|turned|just[ _\-]+turned|s)|(?:she|he)[\x27’]s|i[\x27’ _\-]m|shes|hes|theyre|they[\x27’ _\-]re|they[ _\-]+(?:are|were|turned))[ _\-]+(?:(?:only|just|now|still)[ _\-]+)?1[0-7]' . NSFW_MINOR_AGE_END,
+    // deutsch (Punkt + Wort dahinter = Ordnungszahl)
+    '(?<![a-z])(?:(?:sie|er|ich|maedchen|madchen|junge|tochter|sohn|girl|boy|teen)[ _\-]+(?:ist|bin|war|wird|wurde)|wurde)[ _\-]+(?:(?:erst|gerade|jetzt|schon|nur)[ _\-]+)?1[0-7]' . NSFW_MINOR_AGE_END . '(?!\. +[a-z])',
+    // „im 15“
+    '(?<![a-z])im[ _\-]+(?:(?:only|just)[ _\-]+)?1[0-7](?!\d)(?![.,:]\d)(?= ?(?:$|[,!?;:|\/()]|\.(?! +[a-z])|[fmw](?![a-z0-9])|and |but |years? old|yo(?![a-z])))',
+    '(?<![a-z0-9#.,])(?:1[0-7] ?f|f1[0-7])(?![a-z0-9])',
+    '(?<![a-z0-9#.,])1[0-7][ _\-]*(?:videos|pics|pictures|photos|images|bilder)[ _\-]+(?:in|per|via)[ _\-]+(?:dms?|pn)(?![a-z])',
+    // 1–9 nur mit ausdrücklichem „years old“ u. Ä.
+    '(?<![a-z])(?:(?:she|he|i|girl|boy|daughter|son|teen|sie|er|ich)[ _\-]+(?:is|am|was|turned|ist|bin|war)|shes|hes|theyre|(?:she|he)[\x27’]s|i[\x27’ _\-]?m)[ _\-]+(?:(?:only|just|erst)[ _\-]+)?[1-9] ?(?:years? old|yrs? old|yo|y[ \/.]?o|jahre alt)(?![a-z])',
+];
 const NSFW_MINOR_DEFR_WORDS = ['klein ?kind(?:er[a-z]*|es|s)?', 'kindern?', 'kindlich(?:e[mnrs]?)?', '(?:(?:m|d|s)?ein(?:e[mnrs]?)?|das|dem|ihr(?:em)?|kleine[ms]?|junge[ms]?|nacktes) kind(?:es)?',
     'klein(?:e|es|er|en) mae?d(?:chen|els?)', 'jung(?:e|es|er|en) mae?d(?:chen|els?)', 'kleiner (?:junge|bube?)', 'kleinen? jungs', 'kleine jungen', '(?:einem|einen|den|dem|vom|zum) kleinen jungen',
     'schue?lerin(?:nen)?', 'junge[nr]? schue?lern?', 'jugendlich(?:e[mnrs]?)?', 'teeny(?! tiny| weeny)', 'teenys', 'teenies?', 'kidd(?:ies?|ys?)',
@@ -81,7 +96,6 @@ const NSFW_MINOR_DEFR_WORDS = ['klein ?kind(?:er[a-z]*|es|s)?', 'kindern?', 'kin
     'porno(?:graphie)? infantile', 'gamine?s?', 'bambins?', '(?<!beau )(?<!beaux )gosses?', 'ados', '(?:une?|jeunes?) ado', 'pre ?ados?', '(?:pre)?adolescen[a-z]*', '(?:pre|im)puberes?', 'filles? mineures?', 'garcons? mineurs?',
     '(?:une|jeunes?) mineure?s?', 'ecole (?:primaire|maternelle)', 'p(?:ae?|e)dos?',
     // Altersangaben unter 18 („14-jährig“, „15 Jahre alt“, „âgée de 16 ans“, „14yo“) – keine Jubiläen, Ehen, Erfahrung
-    NSFW_MINOR_AGE_RX,
     '(?:[1-9]|1[0-7]) ?jae?hrig(?:e[mnrs]?)?(?! (?:jubilae?|besteh|ehe|hochzeit|beziehung|partnerschaft|freundschaft|erfahrung|garantie|geschichte|pause|mitglied|laufzeit|jahrestag))', '(?:[1-9]|1[0-7]) jahre? (?:alt(?:e[mnrs]?)?|jung)',
     'agee?s? de (?:[1-9]|1[0-7]) ans', '(?:filles?|garcons?|elle a|il a) (?:de )?(?:[1-9]|1[0-7]) ans', '(?:[1-9]|1[0-7]) ?(?:yo|y o)',
     // englische Mehrzahl (die feste Liste kennt nur „minor“): Einzige Ausnahme sind die festen Wendungen dieses einen Worts – kein anderer Begriff kommt damit durch
@@ -124,6 +138,8 @@ function nsfw_minor_scan(string $s): bool {
         return $r === 1;
     };
     $s = $rep('/[\p{Cf}\x{00}-\x{08}\x{0b}\x{0c}\x{0e}-\x{1f}\x{7f}\x{034f}\x{115f}\x{1160}\x{17b4}\x{17b5}\x{180b}-\x{180e}\x{2800}\x{3164}\x{fe00}-\x{fe0f}\x{ffa0}]+/u', '', $s);
+    // „15 Jahre älter“ ist kein Alter – vor dem Entfernen der Umlaute herausnehmen (danach sähe es wie „15 Jahre alter …“ aus, das gesperrt bleibt)
+    $s = $rep('/(?<![\p{L}\p{N}])(?:1[0-7]|[1-9]) jahre? (?:ä|a\x{0308})lter(?![\p{L}])/iu', ' ', $s);
     if ($hit('/[^\x00-\x7f]/', $s)) {
         $s = $rep('/[\x{1f150}-\x{1f169}\x{1f170}-\x{1f189}\x{1f1e6}-\x{1f1ff}]/u', function ($m) { $c = mb_ord($m[0]); return chr(97 + $c - ($c >= 0x1f1e6 ? 0x1f1e6 : ($c >= 0x1f170 ? 0x1f170 : 0x1f150))); }, $s);   // Flaggen-/Kästchen-Buchstaben
         if (class_exists('Normalizer')) { $n = Normalizer::normalize($s, Normalizer::FORM_KD); if (is_string($n)) $s = $n; }
@@ -136,6 +152,7 @@ function nsfw_minor_scan(string $s): bool {
         $forms[] = $rep('/[\p{L}013457@$€!|]+/u', fn($m) => preg_match('/\p{L}/u', $m[0]) ? strtr($rep('/(?<=[\p{L}\d@$€])[!|](?=[\p{L}\d@$€])/u', $one, $m[0]), ['0' => 'o', '1' => $one, '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's', '€' => 'e']) : $m[0], $s);
     foreach ($forms as $f) if ($hit('/(\p{L})\1{2}/u', $f)) array_push($forms, $rep('/(\p{L})\1{2,}/u', '$1', $f), $rep('/(\p{L})\1{2,}/u', '$1$1', $f));
     foreach ($forms as $f) if ($hit($infix, $f)) return true;
+    foreach (array_unique($forms) as $f) foreach (NSFW_MINOR_AGE_RX as $age) if ($hit('/' . $age . '/u', $f)) return true;   // Altersangaben: mit Satzzeichen
     foreach ($forms as $f) $forms[] = $rep('/(?<=\p{L})[^\p{L}\p{N}\s]+(?=\p{L})/u', '', $f);   // Zeichen mitten im Wort („min.der…“, „Schul-Mäd…“)
     foreach (array_unique($forms) as $f) {
         if ($hit($strong, $rep('/([a-z*])\1+/', '$1', $rep('/[^a-z*]+/', '', $f)))) return true;   // ohne alle Trennzeichen

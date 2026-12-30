@@ -44,15 +44,19 @@ foreach (['nsfw_minor_defr' => fn($s) => nsfw_minor_defr($s), 'GhostStrip' => fn
     t(count($clear) >= 20 && $x === [], 'eindeutig: ' . $label . ' (' . count($clear) . ')' . ($x ? ' – offen: ' . implode(', ', $x) : ''));
 }
 // Altersangaben unter 18 mit Personenbezug – und was keine ist
-$age = ['she is 15', 'She is 15.', 'he is 15', 'i am 15', "I'm 15", 'im 15', 'hey im 15 and bored', 'ich bin 15', 'sie ist 15', 'er ist erst 14', 'she is 15 years old', '15 yo', '15yo', '15 y/o', '15 y.o.', '15 Jahre alt',
-    'ist 15', 'Mia ist 15.', 'she was 13', "she's 15", '#she_is_15', 'the girl is 9 and likes foxes'];
+$age = ['she is 15', 'She is 15.', 'he is 15', 'i am 15', "I'm 15", 'I’m 15', 'im 15', 'hey im 15 and bored', 'ich bin 15', 'sie ist 15', 'er ist erst 14', 'she is 15 years old', '15 yo', '15yo', '15 y/o', '15 y.o.', '15 Jahre alt',
+    'she was 13', "she's 15", '#she_is_15', 'shes 15', 'hes 15', 'theyre 15', "they're 15", 'she turned 15', 'wurde 15', 'sie wurde 15', 'she is 15 pics', '15 videos in dm', 'sie ist 15 bilder per pn', 'she is 15 videos',
+    'he is 15 m', 'im 15, dm me', 'im 15!', 'im 15 f', 'im 15m', '15f', '15 f', 'f15', 'she is 9 years old', 'i am 8 yo', 'sie ist 9 Jahre alt', 'when i was 12 we moved', 'she is 15. dm me', 'ein 15 Jahre alter Junge', 'she is 15.5 lol im 14', 'the girl is 16'];
 foreach (['nsfw_minor_defr' => fn($s) => nsfw_minor_defr($s), 'GhostStrip' => fn($s) => strip_text_blocked('Testbeitrag ' . $s . ''), 'GhostMedia Texte' => fn($s) => nsfw_social_blocked([$s], [], [], [])] as $label => $f) {
     $x = array_values(array_filter($age, fn($s) => !$f($s)));
     t($x === [], 'Altersangabe: ' . $label . ' (' . count($age) . ')' . ($x ? ' – offen: ' . implode(', ', $x) : ''));
 }
-$noAge = ['15 years of VRChat', '15 Bilder', 'Windows 11', 'since 15', 'she is 18', 'she is 25', 'he is 15 minutes late', 'i am 15 km away', 'er ist 15 Jahre dabei', 'sie ist 15 Bilder weiter', 'this is 15', 'das ist 15',
+$noAge = ['15 years of VRChat', '15 Bilder', 'Windows 11', 'since 15', 'she is 18', 'she is 25', 'he is 15 minutes late', 'i am 15 km away', 'er ist 15 Jahre dabei', 'this is 15', 'das ist 15',
     "she is 5'4 tall", 'she is 15th in line', 'i am 100 percent sure', 'it is 10 uhr', 'er ist seit 15 Jahren dabei', 'i have 15 cats', 'the price is 15 euro', 'Folge 3 ist 15 Minuten lang', 'chapter is 3',
-    'she is 1.70 m', 'er ist 2 Stunden online', 'Top 10 he is. 15 pictures', 'im 15. Stock', 'im 15. Jahrhundert', 'the version is 2', 'this is 2.jpg', 'im 2. Level'];
+    'she is 1.70 m', 'er ist 2 Stunden online', 'Top 10 he is. 15 pictures', 'im 15. Stock', 'im 15. Jahrhundert', 'the version is 2', 'this is 2.jpg', 'im 2. Level',
+    'she is #15', 'er ist #15', 'i am 15% done', 'she is 15 %', 'he is 15 foot', 'she is 15 feet', 'he is 15 ft', 'she is 15 meters away', 'he is 15 metres', 'she is 15 cm', 'he is 15 kg', 'she is 15 pounds', 'he is 15 points ahead',
+    'i am 15 steps behind', 'she is 15 episodes in', 'he is 15 years older', 'she is 15 years younger', 'er ist 15 Jahre älter', 'sie ist 15 Jahre jünger', 'er ist 15. geworden', 'ich bin 3. geworden', 'sie ist 15. Wort',
+    'Skyrim is 14', 'Der Eintritt ist 15.', 'Mia ist 15.', 'ist 15', 'he is 15 m tall', 'the girl is 9 and likes foxes', 'er ist 7', 'F-15 Kampfjet', 'im 1. Stock', 'Farbe #15f', 'im 15 Minuten da'];
 $x = array_values(array_filter($noAge, fn($s) => nsfw_minor_defr($s) || strip_text_blocked($s)));
 t($x === [], 'keine Altersangabe (' . count($noAge) . ')' . ($x ? ' – gesperrt: ' . implode(', ', $x) : ''));
 $blocked = fn(string $q) => (function () use ($q) { try { nsfw_parse_tags($q); return false; } catch (NsfwError $e) { return true; } })();

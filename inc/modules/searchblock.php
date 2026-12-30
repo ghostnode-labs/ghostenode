@@ -161,7 +161,7 @@ function sb_rules(): array {
         'stem_harmless' => sb_wortliste('sexualkunde sexualpädagog sexualpaedagog sexualerzieh sexualaufklär sexualaufklaer sexualberat sexualstraf sexualdelikt sexualtäter sexualtaeter
             sussex essex middlesex unisex nineteen eighteen canteen kindle mankind kindness kindly'),
         'minor_rx' => array_merge(['^(?:kleine nackt(?:e|en)?|nackte kleine[n]?)$'], array_values(NSFW_MINOR_DEFR_PARTS), array_map(fn($w) => '(?<![a-z0-9])(?:' . $w . ')(?![a-z0-9])', array_values(NSFW_MINOR_DEFR_WORDS))),
-        'age_rx' => [
+        'age_rx' => array_merge(NSFW_MINOR_AGE_RX, [   // zuerst die gemeinsamen Altersangaben mit Personenbezug (nsfw.php)
             '(?<![a-z0-9])' . $num . ' ?(?:yo|y o|yrs?|years?|year olds?|jahre?n?|jahrig[a-z]{0,2}|jaehrig[a-z]{0,2}|ans|anos|anni|yas|yasinda|let)(?![a-z])' . $dauer,
             '(?<![a-z0-9])(?:1[0-7]|[1-9]) ?j\\.(?![a-z0-9])',
             '(?<![a-z0-9])(?:1[0-7]|[1-9])j(?![a-z0-9])',
@@ -182,7 +182,7 @@ function sb_rules(): array {
             '(?<![a-z0-9])(?:1[0-2]|[1-9]) ?(?:st|nd|rd|th)? ?grade(?:rs?)?(?![a-z])', '(?<![a-z])grade ?(?:1[0-2]|[1-9])(?![0-9])',
             '(?<![a-z])(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth) graders?(?![a-z])',
             '(?<![a-z0-9])(?:1[0-3]|[1-9]) ?(?:te[nr]? )?(?:klassen?|klassler[a-z]*|klaessler[a-z]*)(?![a-z])', '(?<![a-z])klasse ?(?:1[0-3]|[1-9])(?![0-9])',
-        ],
+        ]),
         'sex_words' => sb_wortliste('porn porno pornos pornography pornografie pornographie pornographic pron nsfw hentai nude nudes nudity naked nackt nackte nackten nacktbild nacktbilder
             nacktfotos nacktvideos sex sexy sexvideo sexvideos sexbilder xxx erotic erotica erotik erotisch erotische erotischen erotisches topless rule34 r34 r18 ecchi ahegao yiff smut
             fuck fucked fucking ficken fick gefickt wichsen blowjob handjob footjob fingering masturbation masturbating masturbieren orgasm orgasmus sexting striptease undressing
