@@ -30,7 +30,7 @@ $fails = 0; $n = 0;
 $t = function (bool $ok, string $what) use (&$fails, &$n): void { $n++; if (!$ok) $fails++; echo ($ok ? 'ok   ' : 'FAIL ') . $what . "\n"; };
 
 [$d, $c] = fn_scan('<?php function &a() {} a(); $x->b(); X::c(); new D(); if (function_exists("e")) e(); fehlt();', 'x');
-$t(isset($d['a']) && array_keys($c) === ['a', 'fehlt'], 'Erkennung: nur echte Funktionsaufrufe');
+$t(isset($d['a']) && array_keys($c) === ['a', 'function_exists', 'fehlt'], 'Erkennung: nur echte Funktionsaufrufe');
 
 $def = array_flip(get_defined_functions()['internal']); $calls = []; $files = 0;
 $skip = '#^(\.git|\.claude|node_modules|data|uploads|tools/tests|server/pelican-plugins)/#';
