@@ -71,27 +71,36 @@ const NSFW_MINOR_DEFR_PARTS = ['minder ?jae?hr', 'schul ?mae?d(?:chen|el)', 'sch
  * Altersangaben unter 18 mit Personenbezug – eigene Prüfung VOR dem Entfernen der Satzzeichen (nsfw_minor_scan), dieselben Muster auch in der
  * Suchsperre (searchblock.php → sperre.py; deshalb nur, was PCRE und Python gleich verstehen, „/“ immer als „\/“).
  * „15 yo/y/o“ und „15 Jahre alt“ stehen in NSFW_MINOR_DEFR_WORDS. Hier: Person + „is/ist/turned/wurde …“ + 10–17 (1–9 nur mit „years old/yo/y/o/
- * Jahre alt“; nach Kinder-/Jugendwort + „is/was/ist/war“ auch 1–9), „im 15“ vor Satzzeichen/f/m/w/Textende, „15f/15 f/f15“, Angebote
+ * Jahre alt“; nach Kinder-/Jugendwort + „is/was/ist/war“ auch 1–9), „im 15“ vor Satzzeichen/f/m/w/Textende, „15f/15 f“, „f15“ mit Zusatz, Angebote
  * „15 videos in dm“. „ist 15“ ohne Person sperrt hier nicht („Skyrim is 14“; strenger nur bei einzelnen Quellen, z. B. mtg_blocked).
  * Nicht: Mengen, Dauern, Maße, Preise, Uhrzeiten, „#15“, Prozent, Ordnungszahlen („3. geworden“), „15 Jahre älter“. Im Zweifel gesperrt.
  */
 const NSFW_MINOR_AGE_UNITS = '(?:years? (?:of|in|into|on|with|since|as|ago|older|younger)|jahre?n? (?:bei|in|mit|dabei|auf|als|her|ae?lter|jue?nger)|min(?:ute[ns]?|s)?|hours?|h|stunden?|uhr|days?|tage?n?|weeks?|wochen?|months?|monate?n?|seconds?|secs?|sekunden?|km|cm|mm|kg|lbs|pounds?|ft|feet|foot|inch(?:es)?|meters?|metres?|points?|punkte?n?|steps?|episodes?|euros?|eur|usd|bucks|dollars?|percent|prozent|times|mal|level|lvl|fps|gb|mb|of|von|out)';
 /** was hinter der Zahl stehen darf, damit sie KEIN Alter ist */
 const NSFW_MINOR_AGE_END = '(?!\d)(?![.,:\x27’]\d)(?! \d)(?! ?%)(?!(?:th|st|nd|rd)(?![a-z]))(?! ?' . NSFW_MINOR_AGE_UNITS . '(?![a-z]))(?! ?m (?:tall|gross|hoch)(?![a-z]))';
+/** Trenner zwischen Person, Verb und Zahl: Leerzeichen, „_“, „-“ oder Punkt ohne Leerzeichen danach („she.is.15“) */
+const NSFW_MINOR_AGE_SEP = '(?:[ _\-]|\.(?! ))';
+/** was neben „f15“ stehen muss, damit es eine Altersangabe ist (allein bleibt „F16“, „BMW F10“, „F12 drücken“ frei) */
+const NSFW_MINOR_AGE_HINT = '(?:dms?|pics?|snaps?|snapchat|nudes?|from|looking|pn|kik|trade)';
 const NSFW_MINOR_AGE_RX = [
     // Kinder-/Jugendwort + „is/ist/was/war“: jede Zahl 1–17, außer eine Maß-Ausnahme folgt direkt
-    '(?<![a-z])(?:girl|boy|daughter|son|kid|teen|sister|brother)[ _\-]+(?:is|was)[ _\-]+(?:1[0-7]|[1-9])' . NSFW_MINOR_AGE_END,
-    '(?<![a-z])(?:maedchen|madchen|junge|tochter|sohn|schwester|bruder|kind)[ _\-]+(?:ist|war)[ _\-]+(?:1[0-7]|[1-9])' . NSFW_MINOR_AGE_END . '(?!\. +[a-z])',
+    '(?<![a-z])(?:girl|boy|daughter|son|kid|teen|sister|brother)' . NSFW_MINOR_AGE_SEP . '+(?:is|was|will' . NSFW_MINOR_AGE_SEP . '+be)' . NSFW_MINOR_AGE_SEP . '*(?:1[0-7]|[1-9])' . NSFW_MINOR_AGE_END,
+    '(?<![a-z])(?:maedchen|madchen|junge|tochter|sohn|schwester|bruder|kind)' . NSFW_MINOR_AGE_SEP . '+(?:ist|war)' . NSFW_MINOR_AGE_SEP . '*(?:1[0-7]|[1-9])' . NSFW_MINOR_AGE_END . '(?!\. +[a-z])',
     // englisch
-    '(?<![a-z])(?:(?:she|he|i|girl|boy|daughter|son|teen)[ _\-]+(?:is|am|was|turned|just[ _\-]+turned|s)|(?:she|he)[\x27’]s|i[\x27’ _\-]m|shes|hes|theyre|they[\x27’ _\-]re|they[ _\-]+(?:are|were|turned))[ _\-]+(?:(?:only|just|now|still)[ _\-]+)?1[0-7]' . NSFW_MINOR_AGE_END,
+    '(?<![a-z])(?:(?:she|he|i|girl|boy|daughter|son|teen)' . NSFW_MINOR_AGE_SEP . '+(?:is|am|was|turned|turns|just' . NSFW_MINOR_AGE_SEP . '+turned|will' . NSFW_MINOR_AGE_SEP . '+be|s)|(?:she|he)[\x27’]s|(?:she|he|i)[\x27’]ll' . NSFW_MINOR_AGE_SEP . '+be|i[\x27’ _\-]m|shes|hes|theyre|they[\x27’ _\-]re|they' . NSFW_MINOR_AGE_SEP . '+(?:are|were|turned))' . NSFW_MINOR_AGE_SEP . '*(?:(?:only|just|now|still)' . NSFW_MINOR_AGE_SEP . '+)?1[0-7]' . NSFW_MINOR_AGE_END,
     // deutsch (Punkt + Wort dahinter = Ordnungszahl)
-    '(?<![a-z])(?:(?:sie|er|ich|maedchen|madchen|junge|tochter|sohn|girl|boy|teen)[ _\-]+(?:ist|bin|war|wird|wurde)|wurde)[ _\-]+(?:(?:erst|gerade|jetzt|schon|nur)[ _\-]+)?1[0-7]' . NSFW_MINOR_AGE_END . '(?!\. +[a-z])',
-    // „im 15“
-    '(?<![a-z])im[ _\-]+(?:(?:only|just)[ _\-]+)?1[0-7](?!\d)(?![.,:]\d)(?= ?(?:$|[,!?;:|\/()]|\.(?! +[a-z])|[fmw](?![a-z0-9])|and |but |years? old|yo(?![a-z])))',
-    '(?<![a-z0-9#.,])(?:1[0-7] ?f|f1[0-7])(?![a-z0-9])',
+    '(?<![a-z])(?:(?:sie|er|ich|maedchen|madchen|junge|tochter|sohn|girl|boy|teen)' . NSFW_MINOR_AGE_SEP . '+(?:ist|bin|war|wird|wurde)|wurde)' . NSFW_MINOR_AGE_SEP . '*(?:(?:erst|gerade|jetzt|schon|nur)' . NSFW_MINOR_AGE_SEP . '+)?1[0-7]' . NSFW_MINOR_AGE_END . '(?!\. +[a-z])',
+    // „im 15“, „im15“
+    '(?<![a-z])im[ _\-]+(?:(?:only|just)[ _\-]+)?1[0-7](?!\d)(?![.,:]\d)(?= ?(?:$|[,!?;:|\/()]|\.(?! +[a-z])|[fmw](?![a-z0-9])|and |but |years? old|yo(?![a-z])|' . NSFW_MINOR_AGE_HINT . '(?![a-z])))',
+    '(?<![a-z0-9#.\/])im1[0-7](?![a-eg-ln-vxz0-9]|[.,:]\d)',
+    // „15f“, „15 f“ (nicht „iphone 15 f“)
+    '(?<![a-z0-9#.,])(?<!iphone )(?<!iphone)1[0-7] ?f(?![a-z0-9])',
+    // „f15“ nur mit Zusatz (davor oder danach)
+    '(?<![a-z0-9#])f1[0-7](?![a-z0-9])[ ,.:;|\/()\-]*(?:(?:for|in|im)[ ]+)?' . NSFW_MINOR_AGE_HINT . '(?![a-z])',
+    '(?<![a-z])' . NSFW_MINOR_AGE_HINT . '[ ,.:;|\/()\-]+f1[0-7](?![a-z0-9])',
     '(?<![a-z0-9#.,])1[0-7][ _\-]*(?:videos|pics|pictures|photos|images|bilder)[ _\-]+(?:in|per|via)[ _\-]+(?:dms?|pn)(?![a-z])',
     // 1–9 nur mit ausdrücklichem „years old“ u. Ä.
-    '(?<![a-z])(?:(?:she|he|i|girl|boy|daughter|son|teen|sie|er|ich)[ _\-]+(?:is|am|was|turned|ist|bin|war)|shes|hes|theyre|(?:she|he)[\x27’]s|i[\x27’ _\-]?m)[ _\-]+(?:(?:only|just|erst)[ _\-]+)?[1-9] ?(?:years? old|yrs? old|yo|y[ \/.]?o|jahre alt)(?![a-z])',
+    '(?<![a-z])(?:(?:she|he|i|girl|boy|daughter|son|teen|sie|er|ich)' . NSFW_MINOR_AGE_SEP . '+(?:is|am|was|turned|ist|bin|war|will' . NSFW_MINOR_AGE_SEP . '+be)|shes|hes|theyre|(?:she|he)[\x27’]s|i[\x27’ _\-]?m)' . NSFW_MINOR_AGE_SEP . '*(?:(?:only|just|erst)' . NSFW_MINOR_AGE_SEP . '+)?[1-9] ?(?:years? old|yrs? old|yo|y[ \/.]?o|jahre alt)(?![a-z])',
 ];
 const NSFW_MINOR_DEFR_WORDS = ['klein ?kind(?:er[a-z]*|es|s)?', 'kindern?', 'kindlich(?:e[mnrs]?)?', '(?:(?:m|d|s)?ein(?:e[mnrs]?)?|das|dem|ihr(?:em)?|kleine[ms]?|junge[ms]?|nacktes) kind(?:es)?',
     'klein(?:e|es|er|en) mae?d(?:chen|els?)', 'jung(?:e|es|er|en) mae?d(?:chen|els?)', 'kleiner (?:junge|bube?)', 'kleinen? jungs', 'kleine jungen', '(?:einem|einen|den|dem|vom|zum) kleinen jungen',

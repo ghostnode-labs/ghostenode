@@ -118,9 +118,12 @@ function mtg_json(string $path): array {
 
 /** nur diese Quelle (fremde Kanäle): „is/ist 10–17“ auch ohne Personenwort, vor Textende, Satzzeichen, Zeilenumbruch oder and/und/but/aber */
 const MTG_AGE_BARE = '/(?<![\p{L}\p{N}])(?:is|ist)[\s_\-]+1[0-7](?![\p{N}]|[.,:]\p{N}|[ \t]*%)(?=[ \t]*(?:$|\R|\p{P}|\||(?:and|und|but|aber)(?!\p{L})))/iu';
+/** nur diese Quelle: „f10“–„f17“ als eigenes Wort auch ohne Zusatz (in der gemeinsamen Liste nur mit „dm“, „pics“ …) */
+const MTG_AGE_F = '/(?<![\p{L}\p{N}#\-])f1[0-7](?![\p{L}\p{N}])/iu';
 function mtg_bare_age(string $t): bool {
     if (class_exists('Normalizer') && is_string($n = Normalizer::normalize($t, Normalizer::FORM_KC))) $t = $n;
-    return preg_match(MTG_AGE_BARE, (string)preg_replace('/\p{Cf}+/u', '', $t)) !== 0;   // Treffer oder nicht prüfbar
+    $t = (string)preg_replace('/\p{Cf}+/u', '', $t);
+    return preg_match(MTG_AGE_BARE, $t) !== 0 || preg_match(MTG_AGE_F, $t) !== 0;   // Treffer oder nicht prüfbar
 }
 
 /** Minderjährigenschutz für jeden Text dieser Quelle: ganz und jeder Hashtag für sich. Im Zweifel gesperrt – auch für die Besitzerin. */

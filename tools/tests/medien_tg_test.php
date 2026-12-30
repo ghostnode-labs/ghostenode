@@ -133,8 +133,8 @@ t(err(fn() => $search($F, ['folder' => 'c6'])) === 'Nicht gefunden.' && err(fn()
     && err(fn() => $search($F, ['folder' => '../status'])) === 'Nicht gefunden.' && $calls() === $before, 'SFW: 18er, verbotener, unbekannter Kanal gibt es nicht – keine Abfrage');
 t($search($V) === null && $search($SU) === null, 'ohne Recht: keine Antwort');
 
-$pos = ['Mia ist 15', 'Mia ist 15.', 'mia is 12!', 'Lena ist 10, neu', 'sie heißt Mia und ist 17 aber', 'Mia ist 14 und lieb', "Mia is 13\nmehr", 'Mia ist 16 but', '#mia_ist_15', 'ＭＩＡ ｉｓｔ １５'];
-$neg = ['Mia ist 18', 'Mia ist 9.', 'Folge 3 ist 15 Minuten lang', 'Mia ist 15 km weit', 'der Akku ist 15 % voll', 'Version is 15.2', 'Liste 15', 'Christ 15.', 'ist 150.', 'Windows 11 ist da', 'since 15'];
+$pos = ['Mia ist 15', 'Mia ist 15.', 'mia is 12!', 'Lena ist 10, neu', 'sie heißt Mia und ist 17 aber', 'Mia ist 14 und lieb', "Mia is 13\nmehr", 'Mia ist 16 but', '#mia_ist_15', 'ＭＩＡ ｉｓｔ １５', 'f15', 'Mia f14', 'BMW F10', 'im 15 dm me', 'im15', 'she is15', 'she.is.15', 'she will be 15'];
+$neg = ['Mia ist 18', 'Mia ist 9.', 'Folge 3 ist 15 Minuten lang', 'Mia ist 15 km weit', 'der Akku ist 15 % voll', 'Version is 15.2', 'Liste 15', 'Christ 15.', 'ist 150.', 'Windows 11 ist da', 'since 15', 'F-15', 'f18', 'f9', 'iphone 15 f', 'af15', 'Farbe #f15'];
 $x = array_values(array_filter($pos, fn($s) => !mtg_blocked($s))); $y = array_values(array_filter($neg, 'mtg_blocked'));
 t($x === [] && $y === [] && !nsfw_minor_defr('Mia ist 15'), 'nur hier: „ist/is 10–17“ ohne Personenwort' . ($x ? ' – offen: ' . implode(', ', $x) : '') . ($y ? ' – gesperrt: ' . implode(', ', $y) : ''));
 
