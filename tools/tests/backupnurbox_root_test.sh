@@ -150,7 +150,7 @@ neu; ziel sb 0; up 0; is "$?/$(da)" "0/111" "Upload-Script, alle Ziele aus → n
 neu; up 2; is "$(da)/$(wc -l < "$MOCK_LOG")" "111/0" "Upload-Script --auto 2 → nichts"
 
 # ---- zweites Ziel hängt (Zeitgrenze) bzw. der ganze Lauf stirbt dabei
-zwei() { neu; ziel zwei 1; rm "$MOCK_ROOT/sb/gn/$A3"; }
+zwei() { neu; ziel zwei 1; rm "$MOCK_ROOT/sb/gn/$A3"; mkdir -p "$CLOUD_STATUS_D"; echo ok_time=1 > "$CLOUD_STATUS_D/sb.status"; echo ok_time=2 > "$CLOUD_STATUS_D/zwei.status"; }   # „sb“ kommt zuerst
 zwei; CLOUD_UPLOAD_TIMEOUT=2; cloud_install_uploader; CLOUD_UPLOAD_TIMEOUT=
 s=$SECONDS; env -i PATH=/usr/bin:/bin MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" MOCK_HANG_COPY=zwei bash "$CLOUD_UPLOADER" --auto 0 > "$T/o" 2>&1; rc=$?
 is "$rc/$(da)" "1/001" "hängendes zweites Ziel: erstes hochgeladen und aufgeräumt, Code 1"; t $(( SECONDS - s < 30 )) "… nach der Zeitgrenze beendet (Backup-Sperre wird frei)"
@@ -250,8 +250,70 @@ grep -q 'ghostnode cloud jetzt' "$T/o" && grep -q 'ghostnode backup aufraeumen' 
 # ---- Gesamtgrenze für alle Ziele
 zwei; CLOUD_UPLOAD_TIMEOUT=; CLOUD_TOTAL_TIMEOUT=3; cloud_install_uploader; CLOUD_TOTAL_TIMEOUT=12600
 s=$SECONDS; env -i PATH=/usr/bin:/bin MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" MOCK_HANG_COPY=sb bash "$CLOUD_UPLOADER" --auto 0 > "$T/o" 2>&1
-t $(( SECONDS - s < 30 )) "Gesamtgrenze: nach der Zeit ist Schluss"; cloud_use zwei; cloud_last; [[ "$CL_MSG" == *Gesamtgrenze* ]]; t $(( $? == 0 )) "… das nächste Ziel meldet die Gesamtgrenze (bekommen: $CL_MSG)"
+t $(( SECONDS - s < 30 )) "Gesamtgrenze: nach der Zeit ist Schluss"; cloud_use zwei; cloud_last; is "$CL_RC" "0" "… die Zeit wird geteilt: das zweite Ziel bekommt trotzdem sein Archiv ($CL_MSG)"
+zwei; CLOUD_TOTAL_TIMEOUT=0; cloud_install_uploader; CLOUD_TOTAL_TIMEOUT=12600
+env -i PATH=/usr/bin:/bin MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" bash "$CLOUD_UPLOADER" --auto 0 > "$T/o" 2>&1; cloud_use zwei; cloud_last
+[[ "$CL_MSG" == *Gesamtgrenze* ]]; t $(( $? == 0 )) "Gesamtgrenze erschöpft: Ziel meldet sie (bekommen: $CL_MSG)"
 cloud_install_uploader
+
+# ---- A1: auffällig kleines neuestes Archiv bleibt nicht unbemerkt, auch im Ziel wird nichts gelöscht
+klein() { LEER=1 neu; an; mk ghostnode-2026-12-09_0317.tar.age '2026-12-09 03:17'; ref 100000; local n; for n in 01 02 03 04 05 06; do echo x > "$MOCK_ROOT/sb/gn/ghostnode-2026-12-${n}_0317.tar.age"; done; }
+klein; cp_to sb ghostnode-2026-12-09_0317.tar.age; ( cloud_use sb; cloud_load; CLOUD_KEEP=1; cloud_save; cloud_upload ) > "$T/o" 2>&1
+is "$(ls "$MOCK_ROOT/sb/gn" | wc -l)" "7" "Ziel: solange auffällig klein, wird nichts gelöscht"; grep -q 'nichts gelöscht' "$T/o"; t $(( $? == 0 )) "… mit Meldung"
+cloud_use sb; cloud_last; [[ "$CL_RC/$CL_MSG" == 0/*"auffällig klein"* ]]; t $(( $? == 0 )) "… steht im Status des Ziels"
+: > "$OUT"; cloud_check; grep -q 'WARN .*halb so groß' "$OUT" && ! grep -q 'OK Archive: lokal' "$OUT"; t $(( $? == 0 )) "check warnt statt „ok“"
+man --ja; ( cloud_use sb; cloud_upload ) > "$T/o" 2>&1; is "$(ls "$MOCK_ROOT/sb/gn" | wc -l)" "3" "nach Bestätigung mit „aufraeumen“ räumt das Ziel wieder auf"
+
+# ---- A2: gerade Hochgeladenes nie; Zukunfts-Datum zählt nicht und bleibt
+remote 01_0317 02_0317 03_0317 04_0317 05_0317
+( cloud_use sb; cloud_load; CLOUD_KEEP=1; CLOUD_JUST=ghostnode-2026-12-01_0317.tar.age; cloud_prune ) >/dev/null 2>&1
+is "$(rest)" "01_0317 03_0317 04_0317 05_0317 " "das gerade hochgeladene Archiv wird nie gelöscht"
+remote 01_0317 02_0317 03_0317 04_0317
+for n in 2099-01-01 2099-01-02 2099-01-03; do echo x > "$MOCK_ROOT/sb/gn/ghostnode-${n}_0317.tar.age"; done
+( cloud_use sb; cloud_load; CLOUD_KEEP=2; cloud_prune ) > "$T/o" 2>&1
+is "$(ls "$MOCK_ROOT/sb/gn" | grep -c '^ghostnode-2099')/$(ls "$MOCK_ROOT/sb/gn" | grep -c '^ghostnode-2026')" "3/3" "Zukunft: bleibt, belegt weder Tag noch geschützten Platz (3 neueste echte bleiben)"
+grep -q 'Datum in der Zukunft' "$T/o"; t $(( $? == 0 )) "… wird gemeldet"
+# stark nachgehende Uhr: alle vorhandenen liegen „in der Zukunft“, das neue trägt das falsche alte Datum
+remote 01_0317 02_0317 03_0317 04_0317; echo neu > "$MOCK_ROOT/sb/gn/ghostnode-2001-01-01_0317.tar.age"
+( date() { if [ "${1:-}" = +%Y-%m-%d ]; then echo 2001-01-01; else command date "$@"; fi; }; cloud_use sb; cloud_load; CLOUD_KEEP=1; CLOUD_JUST=ghostnode-2001-01-01_0317.tar.age; cloud_prune ) >/dev/null 2>&1
+is "$(ls "$MOCK_ROOT/sb/gn" | grep -c '\.tar\.age$')" "6" "nachgehende Uhr: nichts gelöscht, auch das neue bleibt"
+
+# ---- B1: eigene .partial-Reste
+remote 01_0317
+P1=ghostnode-2026-12-02_0317.tar.age.a1b2c3d4.partial; P2=ghostnode-2026-12-03_0317.tar.age.partial; P3=ghostnode-2026-12-04_0317.tar.age.ffff0000.partial
+F1=fremd.tar.age.partial; F2=ghostnode-hand.tar.age.partial; F3=ghostnode-2026-12-02_0317.tar.age.a1b2c3d4.partial.txt
+for n in "$P1" "$P2" "$P3" "$F1" "$F2" "$F3"; do echo x > "$MOCK_ROOT/sb/gn/$n"; done
+for n in "$P1" "$P2" "$F1" "$F2" "$F3"; do touch -d '3 days ago' "$MOCK_ROOT/sb/gn/$n"; done
+prune 14; m=; for n in "$P1" "$P2" "$P3" "$F1" "$F2" "$F3"; do if [ -e "$MOCK_ROOT/sb/gn/$n" ]; then m+=1; else m+=0; fi; done
+is "$m" "001111" "nur eigene .partial-Reste älter als 1 Tag gehen"
+
+# ---- B2: wer am längsten leer ausging, zuerst
+zwei; st() { cloud_use "$1"; mkdir -p "$CLOUD_STATUS_D"; printf 'ok_time=%s\n' "$2" > "$CLOUD_STATUS"; }
+st sb 2000; st zwei 1000; is "$(cloud_fair_order sb zwei | tr '\n' ' ')" "zwei sb " "Reihenfolge nach letztem Erfolg"
+: > "$MOCK_LOG"; cloud_each cloud_upload > "$T/o" 2>&1; is "$(grep '^copyto' "$MOCK_LOG" | head -n 1 | grep -c ' zwei:')" "1" "… so wird hochgeladen"
+
+# ---- B3: TERM an das Backup beendet auch rclone und gibt die Sperre frei; A1: danach „backup pruefen“
+printf '#!/bin/sh\necho "$@" >> "%s/gn.args"\nexit 2\n' "$T" > "$T/x3"; chmod 700 "$T/x3"
+cat > "$T/sbin/haengt" <<HAENGT
+#!/bin/bash
+timeout -k 5 60 bash -c 'echo \$\$ > "$T/kind.pid"; exec sleep 60'
+HAENGT
+chmod 700 "$T/sbin/haengt"
+leer; : > "$T/gn.args"; lauf 2026-12-01_0317; rc=$?
+is "$rc/$(grep -c '^backup pruefen$' "$T/gn.args")" "0/1" "nach dem Backup läuft „backup pruefen“; seine Warnung ändert den Code nicht"
+leer; cp "$CLOUD_UPLOADER" "$T/uploader.echt"; cp "$T/sbin/haengt" "$CLOUD_UPLOADER"; if [ -f "$T/kind.pid" ]; then unlink "$T/kind.pid"; fi
+env -i TMPDIR="$T/tmp" FAKE_T=2026-12-02_0317 PATH="$T/stub:/usr/bin:/bin" bash "$T/backup.sh" > "$T/o" 2>&1 & BK=$!
+for i in $(seq 1 100); do [ -s "$T/kind.pid" ] && break; sleep 0.2; done
+KIND=$(cat "$T/kind.pid" 2>/dev/null); s=$SECONDS; kill -TERM "$BK"; wait "$BK"; rc=$?
+is "$rc" "143" "TERM: Backup endet mit 143"; t $(( SECONDS - s < 15 )) "… sofort"
+sleep 1; [ -n "$KIND" ] && ! kill -0 "$KIND" 2>/dev/null; t $(( $? == 0 )) "… das Programm in der eigenen Prozessgruppe ist beendet"
+flock -n "$CLOUD_BACKUP_LOCK" true; t $(( $? == 0 )) "… die Sperre ist frei"
+cp "$T/uploader.echt" "$CLOUD_UPLOADER"
+
+# ---- B4: Root-Tests, die ghostnode-backup ausführen, schreiben nie an die echten Orte
+for f in libexec_trust backupsqlite; do
+    grep -qF 'backup-groesse.status"/"$R/' "$HERE/${f}_root_test.sh" && grep -qF 'ghostnode-cloud-upload"/"$R/' "$HERE/${f}_root_test.sh" && grep -qF 'ghostnode-backup.lock"/"$R/' "$HERE/${f}_root_test.sh"; t $(( $? == 0 )) "$f: Statusdatei, Uploader und Sperre umgeleitet"
+done
 
 echo "backupnurbox_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

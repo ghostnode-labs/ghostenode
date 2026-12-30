@@ -41,6 +41,21 @@ gn_aufraeumen() {
     return 0
 }
 trap gn_aufraeumen EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
+# Hochladen als eigene Sitzung (setsid) und mit „wait“: TERM/INT/HUP an das Backup beendet so auch timeout/rclone (eigene Prozessgruppen) – die Sperre wird frei
+gn_stopp_sitzung() {   # gn_stopp_sitzung SITZUNG → alles darin beenden, nach 5 s hart
+    local i; pkill -TERM -s "$1" 2>/dev/null || true
+    for i in $(seq 1 25); do pgrep -s "$1" >/dev/null 2>&1 || return 0; sleep 0.2; done
+    pkill -KILL -s "$1" 2>/dev/null || true
+}
+gn_hochladen() {   # gn_hochladen PROGRAMM ARGUMENTE… → dessen Rückgabe
+    local p rc=0 s=
+    if command -v setsid >/dev/null 2>&1; then s=setsid; fi
+    $s "$@" & p=$!
+    trap "gn_stopp_sitzung $p; exit 129" HUP; trap "gn_stopp_sitzung $p; exit 130" INT; trap "gn_stopp_sitzung $p; exit 143" TERM
+    wait "$p" || rc=$?
+    trap - HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+    return "$rc"
+}
 mkdir -p "$D"
 # eigene Sperre: nie zwei Backups gleichzeitig (Rückgabe 75 = läuft schon, nichts getan)
 exec 9>/run/ghostnode-backup.lock
@@ -92,7 +107,7 @@ GN_FREI=$(gn_frei)
 if [ -n "$GN_FREI" ] && [ "$GN_FREI" -lt "$GN_BRAUCHT" ] && [ -x "$GN_UPLOADER" ]; then
     # zu wenig Platz: unter der Sperre einmal hochladen und (bei „nur in der Cloud“) aufräumen, dann neu messen
     echo "Wenig Platz – zuerst hochladen und aufräumen ($GN_UPLOADER) …" >&2
-    "$GN_UPLOADER" --auto 0 || echo "WARNUNG: Cloud-Kopie vor dem Backup fehlgeschlagen." >&2
+    gn_hochladen "$GN_UPLOADER" --auto 0 || echo "WARNUNG: Cloud-Kopie vor dem Backup fehlgeschlagen." >&2
     GN_FREI=$(gn_frei)
 fi
 if [ -n "$GN_FREI" ] && [ "$GN_FREI" -lt "$GN_BRAUCHT" ]; then
@@ -179,6 +194,8 @@ if [ -z "$GN_TEIL" ]; then
         { printf 'size=%s\nfile=%s\n' "$GN_G" "${GN_ZIEL##*/}" > "$GN_REF.tmp" && chmod 640 "$GN_REF.tmp" && mv -f "$GN_REF.tmp" "$GN_REF"; } || echo "WARNUNG: Größe des Backups nicht gemerkt ($GN_REF)." >&2
     fi
 fi
+# Prüfung des neuen Archivs („backup pruefen“): die Zentrale warnt darüber (auch bei auffällig kleinem Archiv). Ändert weder Rückgabecode noch Sperre.
+if [ -x /usr/local/bin/ghostnode ]; then timeout -k 30 600 /usr/local/bin/ghostnode backup pruefen </dev/null 9>&- || echo "WARNUNG: Prüfung des neuen Archivs mit Hinweisen (ghostnode backup pruefen)" >&2; fi
 # Aufbewahrung aus @BACKUP_CONF@ („ghostnode backup einstellen“, 3–365 Tage, sonst 14) – BACKUP_KEEP_DAYS
 K=; if [ ! -e "@BACKUP_CONF@" ] || gn_vertraut "@BACKUP_CONF@" "Aufbewahrung – Vorgabe 14 Tage"; then K=$(sed -n "s/^BACKUP_KEEP_DAYS='\([0-9]*\)'$/\1/p" "@BACKUP_CONF@" 2>/dev/null | head -n 1 || true); fi
 [[ "$K" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$K" -ge 3 ] && [ "$K" -le 365 ] || K=14

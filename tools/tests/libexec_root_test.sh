@@ -413,6 +413,8 @@ SPEC['ghostnode-backup.sh'][1][:0] = [
     ('[[ "$K" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$K" -ge 3 ] && [ "$K" -le 365 ] || K=14\n# das letzte vollständige Archiv löscht die Tage-Grenze nie; bei auffällig kleinem neuen Archiv löscht sie gar nichts\nGN_V=$(gn_vollstaendige | tail -n 1)\n[ "$GN_KLEIN" = 1 ] || find "$D" \\( -name \'ghostnode-*.tar\' -o -name \'ghostnode-*.tar.age\' \\) ! -name "${GN_V:--}" -mtime +$K -delete\n# alte Klartext-Backups (vor der Verschlüsselung) laufen nach 14 Tagen ab – sofort löschen von Hand: find /var/backups/ghostnode -name \'ghostnode-*.tar\' -delete\n',
      '[[ "$K" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$K" -ge 3 ] && [ "$K" -le 365 ] || K=14\nfind "$D" \\( -name \'ghostnode-*.tar\' -o -name \'ghostnode-*.tar.age\' \\) -mtime +$K -delete\n# alte Klartext-Backups (vor der Verschlüsselung) laufen nach 14 Tagen ab – sofort löschen von Hand: find /var/backups/ghostnode -name \'ghostnode-*.tar\' -delete\n'),
 ]
+# 2026-12-30: „backup pruefen“ nach jedem Backup (zuerst zurückrechnen)
+SPEC['ghostnode-backup.sh'][1].insert(0, ('# Prüfung des neuen Archivs („backup pruefen“): die Zentrale warnt darüber (auch bei auffällig kleinem Archiv). Ändert weder Rückgabecode noch Sperre.\nif [ -x /usr/local/bin/ghostnode ]; then timeout -k 30 600 /usr/local/bin/ghostnode backup pruefen </dev/null 9>&- || echo "WARNUNG: Prüfung des neuen Archivs mit Hinweisen (ghostnode backup pruefen)" >&2; fi\n', ''))
 # Blöcke, die in BASE durch einen Platzhalter ersetzt werden (Gegenstück zu einem Schnitt in SPEC – gewollt anderer Inhalt an genau dieser Stelle)
 BCUTS = {
  'ghostnode-backup.sh': [('    # alte MySQL (z. B. Plesk) als zweites Backup-Ziel', '    fi', '@@SQLITE_STATT_SPIEGEL@@\n')],

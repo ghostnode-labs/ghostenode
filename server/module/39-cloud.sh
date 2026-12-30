@@ -219,30 +219,44 @@ cloud_prune() {   # nur ghostnode-*.tar.age im Zielordner → CLOUD_COUNT, CLOUD
     # vollständigem Archiv; dazu immer die 3 neuesten. Innerhalb der neuesten CLOUD_KEEP Tage bleibt für einen Tag ohne vollständiges das
     # letzte unvollständige. Namen ohne Datum (von Hand abgelegt) werden nie gelöscht.
     # S3 Object Lock (CLOUD_LOCK_DAYS > 0): nie löschen, was jünger als Sperrtage + 1 ist oder dessen Alter unbekannt ist
-    local list t s p d ts n=0 del=0 tot=0 tgt now lock full=0 alle=0 neu=0 keep
+    local list t s p d ts n=0 del=0 tot=0 tgt now lock full=0 alle=0 neu=0 keep today held=0 future=()
     local -A voll=() tag=() teil=()
     tgt=$(cloud_target); now=$(date +%s)
     lock=${CLOUD_LOCK_DAYS:-0}; [[ "$lock" =~ ^[0-9]{1,4}$ ]] || lock=0
-    CLOUD_COUNT=; CLOUD_DELETED=0; CLOUD_TOTAL=; CLOUD_LOCKED=0
+    CLOUD_COUNT=; CLOUD_DELETED=0; CLOUD_TOTAL=; CLOUD_LOCKED=0; CLOUD_HELD=0; CLOUD_FUTURE=
+    today=$(date +%Y-%m-%d)
+    if cloud_newest_shrunk; then held=1; CLOUD_HELD=1; fi   # gleiche Regel und Quelle wie lokal: solange nichts löschen
     list=$(cloud_rc_zeit "$CLOUD_LIST_TIMEOUT" lsf --files-only --format tsp --separator '|' "$tgt" 2>&1) || { CLOUD_ERR=$(printf '%s\n' "$list" | tail -n 2 | cloud_mask || true); return 1; }
     list=$(printf '%s\n' "$list" | LC_ALL=C sort -t'|' -k3,3r)   # nach Name = Datum, neueste zuerst
     while IFS='|' read -r t s p; do   # erster Durchgang: welche Tage haben ein vollständiges Archiv
         cloud_is_backup "$p" && [[ "$p" =~ ^ghostnode-([0-9]{4}-[0-9]{2}-[0-9]{2})_[0-9]{4} ]] || continue
-        cloud_is_partial "$p" || voll[${BASH_REMATCH[1]}]=1
+        d=${BASH_REMATCH[1]}
+        [[ "$d" > "$today" ]] || cloud_is_partial "$p" || voll[$d]=1
     done <<<"$list"
     while IFS='|' read -r t s p; do
+        # Reste abgebrochener Uploads: genau unser Name + rclone-Endung, älter als 1 Tag – sonst nie etwas anderes
+        if [[ "$p" =~ ^ghostnode-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}(-unvollstaendig)?\.tar\.age(\.[A-Za-z0-9]{1,16})?\.partial$ ]]; then
+            ts=; [ -n "$t" ] && ts=$(date -d "$t" +%s 2>/dev/null || true)
+            if [ "$held" = 0 ] && [[ "$ts" =~ ^[0-9]{1,12}$ ]] && [ $((now - ts)) -gt $(( (lock > 0 ? lock + 1 : 1) * 86400 )) ]; then
+                cloud_rc_zeit "$CLOUD_LIST_TIMEOUT" deletefile "$tgt/$p" >/dev/null 2>&1 && cloud_say "Rest eines abgebrochenen Uploads gelöscht: $p"
+            fi
+            continue
+        fi
         cloud_is_backup "$p" || continue
         [[ "$s" =~ ^[0-9]{1,15}$ ]] || s=0
         n=$((n + 1)); keep=0
         if ! [[ "$p" =~ ^ghostnode-([0-9]{4}-[0-9]{2}-[0-9]{2})_[0-9]{4}(-unvollstaendig)?\.tar\.age$ ]]; then tot=$((tot + s)); continue; fi
         d=${BASH_REMATCH[1]}
+        # Datum in der Zukunft (Uhr falsch): zählt nicht als Tag oder geschützter Platz, wird aber nie gelöscht
+        if [[ "$d" > "$today" ]] && [ "$p" != "${CLOUD_JUST:-}" ]; then future+=("$p"); tot=$((tot + s)); continue; fi
         neu=$((neu + 1)); [ "$neu" -gt 3 ] || keep=1
         if [ -z "${tag[$d]:-}" ]; then tag[$d]=1; alle=$((alle + 1)); teil[$d]=$alle; fi
         if ! cloud_is_partial "$p"; then
             if [ "${voll[$d]:-}" = 1 ]; then voll[$d]=2; full=$((full + 1)); [ "$full" -gt "$CLOUD_KEEP" ] || keep=1; fi
         elif [ -z "${voll[$d]:-}" ] && [ "${teil[$d]}" -le "$CLOUD_KEEP" ]; then voll[$d]=3; keep=1
         fi
-        if [ "$keep" = 1 ]; then tot=$((tot + s)); continue; fi
+        [ "$p" != "${CLOUD_JUST:-}" ] || keep=1   # das gerade Hochgeladene nie
+        if [ "$keep" = 1 ] || [ "$held" = 1 ]; then tot=$((tot + s)); continue; fi
         if [ "$lock" -gt 0 ]; then
             ts=; [ -n "$t" ] && ts=$(date -d "$t" +%s 2>/dev/null || true)
             if ! [[ "$ts" =~ ^[0-9]{1,12}$ ]] || [ $((now - ts)) -le $(( (lock + 1) * 86400 )) ]; then
@@ -252,6 +266,10 @@ cloud_prune() {   # nur ghostnode-*.tar.age im Zielordner → CLOUD_COUNT, CLOUD
         if cloud_rc_zeit "$CLOUD_LIST_TIMEOUT" deletefile "$tgt/$p" >/dev/null 2>&1; then del=$((del + 1)); else cloud_err "Altes Backup in der Cloud ließ sich nicht löschen: $p"; tot=$((tot + s)); fi
     done <<<"$list"
     CLOUD_COUNT=$((n - del)); CLOUD_DELETED=$del; CLOUD_TOTAL=$tot
+    if [ "${#future[@]}" -gt 0 ]; then
+        CLOUD_FUTURE=${#future[@]}
+        cloud_err "Ziel „$CLOUD_NAME“: Archive mit Datum in der Zukunft (Uhr prüfen) – weder gezählt noch gelöscht: ${future[*]}"
+    fi
     return 0
 }
 cloud_upload() {   # neuestes verschlüsseltes Backup ins aktuelle Ziel → 0 ok, 1 Fehler, 2 abgelehnt (unverschlüsselt/keins), 4 ausgeschaltet
@@ -276,6 +294,8 @@ cloud_upload() {   # neuestes verschlüsseltes Backup ins aktuelle Ziel → 0 ok
     limit=$(cloud_upload_limit "$size")
     if [ -n "${CLOUD_DEADLINE:-}" ]; then   # Gesamtgrenze für alle Ziele zusammen
         urc=$((CLOUD_DEADLINE - $(date +%s)))
+        # Rest gerecht teilen: ein hängendes Ziel nimmt den folgenden nicht die ganze Zeit
+        if [ "$urc" -gt 0 ] && [ "${CLOUD_SHARE:-1}" -gt 1 ]; then urc=$((urc / CLOUD_SHARE)); [ "$urc" -gt 0 ] || urc=1; fi
         if [ "$urc" -lt 1 ]; then
             cloud_err "Zeitüberschreitung: Gesamtgrenze für alle Ziele erreicht – „$CLOUD_NAME“ nicht hochgeladen."
             cloud_status_write 1 "$name" "$size" "" "Zeitüberschreitung: Gesamtgrenze für alle Ziele erreicht, nicht hochgeladen"; return 1
@@ -298,17 +318,27 @@ cloud_upload() {   # neuestes verschlüsseltes Backup ins aktuelle Ziel → 0 ok
         cloud_err "Prüfung nach dem Hochladen: Größe in der Cloud „${rs:-fehlt}“ ≠ lokal $size – Backup gilt nicht als kopiert."
         cloud_status_write 1 "$name" "$size" "" "Größe in der Cloud stimmt nicht (${rs:-fehlt} statt $size)"; return 1
     fi
+    local CLOUD_JUST=$name note=ok
     if ! cloud_prune; then
         cloud_err "Alte Backups in der Cloud konnten nicht aufgeräumt werden: ${CLOUD_ERR:-}"
         cloud_status_write 0 "$name" "$size" "" "hochgeladen; Aufräumen fehlgeschlagen"
     else
-        cloud_status_write 0 "$name" "$size" "$CLOUD_COUNT" "ok" "$CLOUD_TOTAL"
+        if [ "${CLOUD_HELD:-0}" = 1 ]; then
+            note="ok – im Ziel nichts gelöscht: neuestes Backup auffällig klein (gewollt: ghostnode backup aufraeumen)"
+            cloud_err "WARNUNG: Ziel „$CLOUD_NAME“: nichts gelöscht – das neueste Backup ist weniger als halb so groß wie das letzte vollständige. Gewollt: ghostnode backup aufraeumen (mit „ja“)."
+        fi
+        [ -z "${CLOUD_FUTURE:-}" ] || note="$note · $CLOUD_FUTURE Archive mit Datum in der Zukunft (Uhr prüfen)"
+        cloud_status_write 0 "$name" "$size" "$CLOUD_COUNT" "$note" "$CLOUD_TOTAL"
     fi
     local extra=${CLOUD_COUNT:+ · $CLOUD_COUNT Backups in der Cloud}
     [ "${CLOUD_DELETED:-0}" -gt 0 ] && extra="$extra · $CLOUD_DELETED alte gelöscht"
     [ "${CLOUD_LOCKED:-0}" -gt 0 ] && extra="$extra · $CLOUD_LOCKED noch gesperrt (Object Lock $CLOUD_LOCK_DAYS Tage)"
     cloud_say "✔ Cloud-Kopie „$CLOUD_NAME“: $name ($size Bytes) → $tgt$extra"
     return 0
+}
+cloud_fair_order() {   # cloud_fair_order NAME… → wer am längsten kein Archiv bekam (letzter Erfolg), zuerst
+    local n
+    for n in "$@"; do ( cloud_use "$n" && cloud_last && echo "$CL_OK $n" ); done | LC_ALL=C sort -s -n -k1,1 | cut -d' ' -f2-
 }
 cloud_each() {   # cloud_each FUNKTION [NAME] – ein Ziel oder alle, jedes in einer eigenen Subshell → höchster Code (4 nur, wenn alle aus sind)
     local fn=$1 one=${2:-} n rc worst=0 off=0 names=()
@@ -321,8 +351,15 @@ cloud_each() {   # cloud_each FUNKTION [NAME] – ein Ziel oder alle, jedes in e
         mapfile -t names < <(cloud_names)
     fi
     [ "${#names[@]}" -gt 0 ] && [ -n "${names[0]}" ] || { cloud_err "Keine Cloud-Kopie eingerichtet – zuerst: ghostnode cloud einrichten"; return 1; }
+    local CLOUD_SHARE=1 on=" " rest=0
+    case "$fn" in cloud_upload|cloud_auto_one)
+        if [ -z "$one" ]; then mapfile -t names < <(cloud_fair_order "${names[@]}"); fi
+        on=" $(for n in "${names[@]}"; do ( cloud_use "$n" && cloud_load && [ "$CLOUD_ENABLED" = 1 ] && printf '%s ' "$n" ); done)"
+        rest=$(wc -w <<<"$on") ;;
+    esac
     for n in "${names[@]}"; do
         [ -z "$one" ] && [ "${#names[@]}" -gt 1 ] && echo "── Ziel „$n“"
+        CLOUD_SHARE=1; if [[ "$on" == *" $n "* ]]; then CLOUD_SHARE=$rest; rest=$((rest - 1)); fi
         rc=0; ( cloud_use "$n" && "$fn" ) || rc=$?
         if [ "$rc" = 4 ]; then off=$((off + 1)); continue; fi
         [ "$rc" -gt "$worst" ] && worst=$rc
@@ -372,6 +409,9 @@ cloud_size_ref() {   # Größe des letzten vollständigen Archivs aus der Status
 cloud_shrunk() {   # cloud_shrunk BYTES → 0 = weniger als halb so groß wie das letzte vollständige (CLP_REF = dessen Größe)
     CLP_REF=$(cloud_size_ref)
     [[ "$CLP_REF" =~ ^[0-9]{1,15}$ ]] && [ $(($1 * 2)) -lt "$CLP_REF" ]
+}
+cloud_newest_shrunk() {   # 0 = das neueste lokale Archiv ist auffällig klein (CLP_REF = Vergleichsgröße)
+    local f s; f=$(cloud_newest); [ -n "$f" ] && s=$(stat -c %s -- "$f" 2>/dev/null) && cloud_shrunk "$s"
 }
 cloud_size_accept() {   # gewollte Verkleinerung bestätigt: neue Vergleichsgröße merken
     local f size; f=$(cloud_newest); size=$(stat -c %s -- "$f" 2>/dev/null) || return 0
@@ -499,7 +539,8 @@ cloud_uploader_script() {   # eigenständiges Script für das tägliche Backup �
         cloud_valid cloud_host_ok cloud_port_ok cloud_endpoint_ok cloud_user_ok cloud_rc cloud_rc_zeit cloud_upload_limit cloud_target cloud_is_backup cloud_newest cloud_is_age cloud_remote_info cloud_client_hint cloud_last \
         cloud_status_write cloud_ready cloud_prune cloud_upload cloud_each cloud_auto_one cloud_auto \
         bk_days_ok bk_time_ok bk_conf_load cloud_size cloud_path_ok cloud_local_on cloud_local_name cloud_local_older cloud_listing cloud_local_plan \
-        cloud_local_delete cloud_local_auto cloud_backups_nach_zeit cloud_future cloud_future_warn cloud_is_partial cloud_size_ref cloud_shrunk
+        cloud_local_delete cloud_local_auto cloud_backups_nach_zeit cloud_future cloud_future_warn cloud_is_partial cloud_size_ref cloud_shrunk \
+        cloud_newest_shrunk cloud_fair_order
     echo 'case "${1:-}" in --auto) cloud_auto "${2:-}" ;; --ziel) cloud_each cloud_upload "${2:-}" ;; *) cloud_each cloud_upload ;; esac'
 }
 cloud_install_uploader() {
@@ -512,7 +553,8 @@ cloud_backup_hook() {   # Zeilen am Ende von ghostnode-backup (wörtlich eingef�
     cat <<EOF
 GN_RC=\${SPIEGEL_FEHLER:-0}
 # optionale Cloud-Kopie („ghostnode cloud einrichten“): nur verschlüsselte Backups, nur eingeschaltete Ziele – Fehler ändern den Backup-Code nicht
-if [ -x $up ]; then $up --auto "\$GN_RC" || echo "WARNUNG: Cloud-Kopie fehlgeschlagen (mindestens ein Ziel) – Details: ghostnode cloud status" >&2; fi
+declare -F gn_hochladen >/dev/null || gn_hochladen() { "\$@"; }   # aus ghostnode-backup: Abbruch-Signale beenden auch rclone
+if [ -x $up ]; then gn_hochladen $up --auto "\$GN_RC" || echo "WARNUNG: Cloud-Kopie fehlgeschlagen (mindestens ein Ziel) – Details: ghostnode cloud status" >&2; fi
 exit "\$GN_RC"
 EOF
 }
@@ -594,7 +636,8 @@ cloud_status() {   # ghostnode cloud status [NAME]
     cloud_each cloud_status_one "${1:-}"
 }
 cloud_check() {   # für „ghostnode check“ (nur Warnungen, keine Fehler) – je Ziel
-    local n names on=0 now; names=$(cloud_names); now=$(date +%s)
+    local n names on=0 now klein=0; names=$(cloud_names); now=$(date +%s)
+    if cloud_newest_shrunk; then klein=1; warn "Neuestes Backup ist weniger als halb so groß wie das letzte vollständige – nichts wird gelöscht (lokal und im Ziel). Prüfen: ghostnode backup pruefen · gewollt: ghostnode backup aufraeumen (mit „ja“)"; fi
     if [ -z "$names" ]; then
         if cloud_local_on; then warn "„Archive nur in der Cloud“ ist an, aber kein Cloud-Ziel eingerichtet – lokal wird nichts aufgeräumt (ghostnode cloud einrichten)"; fi
         return 0
@@ -613,7 +656,7 @@ cloud_check() {   # für „ghostnode check“ (nur Warnungen, keine Fehler) –
     [ "$on" -gt 0 ] && [ ! -x "$CLOUD_BIN" ] && warn "Cloud-Kopie: rclone fehlt – ghostnode update"
     if cloud_local_on; then
         if [ "$on" = 0 ]; then warn "„Archive nur in der Cloud“ ist an, aber alle Cloud-Ziele sind aus – lokal wird nichts aufgeräumt"
-        else ok "Archive: lokal nur das neueste, $(cloud_local_older | wc -l) ältere warten noch auf ihre Kopie"; fi
+        elif [ "$klein" = 0 ]; then ok "Archive: lokal nur das neueste, $(cloud_local_older | wc -l) ältere warten noch auf ihre Kopie"; fi
     fi
     return 0
 }

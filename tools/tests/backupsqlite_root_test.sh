@@ -54,6 +54,7 @@ mkbackup() {   # mkbackup R WANT_WEB DB_ENGINE → $R/backup.sh (Platzhalter wie
     done
     tpl=${tpl//"D=/var/backups/ghostnode"/"D=$R/bk"}; tpl=${tpl//"/run/ghostnode-backup.lock"/"$R/backup.lock"}; tpl=${tpl//"-C / etc/ghostnode"/"-C $R etc/ghostnode"}
     tpl=${tpl//"/var/lib/ghostnode/backup-groesse.status"/"$R/var/backup-groesse.status"}; tpl=${tpl//"/usr/local/sbin/ghostnode-cloud-upload"/"$R/fehlt-uploader"}
+    tpl=${tpl//"/usr/local/bin/ghostnode"/"$R/fehlt-ghostnode"}
     tpl=${tpl//"/var/lib/mumble-server"/"$R/fehlt-mumble"}; tpl=${tpl//"/opt/ghostnode/discord-bot/data"/"$R/fehlt-bot"}
     printf '%s' "$tpl" > "$R/backup.sh"; chmod 0700 "$R/backup.sh"
 }
