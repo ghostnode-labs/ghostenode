@@ -86,11 +86,11 @@ upl_web_setup() {   # aus install/update: Ordner, statische Teile, nginx-Block, 
     ( nginx_site ghostnode-upload "$host" "$UPL_DIR/pub" upload ) || { warn "GhostDrop: nginx-Block nicht übernommen (nginx -t) – die übrige Konfiguration läuft weiter."; return 0; }
     if ! dns_ok "$host"; then warn "$host zeigt (noch) nicht auf diesen Server – DNS-Eintrag (A/AAAA) „up“ anlegen, dann ghostnode update. Bis dahin nimmt GhostDrop nichts an."; return 0; fi
     local cert=/etc/letsencrypt/live/ghostnode/fullchain.pem stamp=${CONF_DIR:-/etc/ghostnode}/.upload-zertifikat
-    if [ -s "$cert" ] && ! openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | grep -qxF "$host"; then
+    if [ -s "$cert" ] && ! openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | grep -xF "$host" >/dev/null; then
         if [ -n "${LE_EMAIL:-}" ] && [ -z "$(find "$stamp" -mmin -1440 2>/dev/null)" ]; then   # höchstens einmal am Tag neu anfragen (Let's-Encrypt-Grenzen)
             touch "$stamp"; ( setup_tls ) || warn "Zertifikat für $host nicht geholt – später: ghostnode certs"
         fi
-        openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | grep -qxF "$host" \
+        openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | grep -xF "$host" >/dev/null \
             || { warn "Zertifikat enthält $host noch nicht – GhostDrop bleibt bis dahin aus (ghostnode certs)."; return 0; }
     fi
     upl_conf_write

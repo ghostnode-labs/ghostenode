@@ -312,7 +312,7 @@ mcow_cert_names() { openssl x509 -in "$1" -noout -text 2>/dev/null | grep -o 'DN
 mcow_cert_src() {   # → Ordner mit fullchain.pem + privkey.pem, dessen Zertifikat mail.<domain> enthält (eigenes vor dem gemeinsamen); sonst Rückgabe 1
     local d
     for d in "$MCOW_LE_DIR/$MCOW_HOST" "$MCOW_LE_DIR/ghostnode"; do
-        if [ -s "$d/fullchain.pem" ] && [ -s "$d/privkey.pem" ] && mcow_cert_names "$d/fullchain.pem" | grep -qx "$MCOW_HOST"; then echo "$d"; return 0; fi
+        if [ -s "$d/fullchain.pem" ] && [ -s "$d/privkey.pem" ] && mcow_cert_names "$d/fullchain.pem" | grep -x "$MCOW_HOST" >/dev/null; then echo "$d"; return 0; fi
     done
     return 1
 }
@@ -335,7 +335,7 @@ mcow_cert_hook_text() {   # Verlängerungs-Hook (wie tls_deploy_hook): Kopie ern
 D=$MCOW_DIR
 [ -f "\$D/mailcow.conf" ] || exit 0
 for L in $MCOW_LE_DIR/$MCOW_HOST $MCOW_LE_DIR/ghostnode; do
-    if [ -s "\$L/fullchain.pem" ] && [ -s "\$L/privkey.pem" ] && openssl x509 -in "\$L/fullchain.pem" -noout -text 2>/dev/null | grep -q "DNS:$MCOW_HOST\\b"; then
+    if [ -s "\$L/fullchain.pem" ] && [ -s "\$L/privkey.pem" ] && openssl x509 -in "\$L/fullchain.pem" -noout -text 2>/dev/null | grep "DNS:$MCOW_HOST\\b" >/dev/null; then
         install -d -m 0755 "\$D/data/assets/ssl"
         cmp -s "\$L/fullchain.pem" "\$D/data/assets/ssl/cert.pem" && cmp -s "\$L/privkey.pem" "\$D/data/assets/ssl/key.pem" && exit 0
         install -m 0644 "\$L/fullchain.pem" "\$D/data/assets/ssl/cert.pem.neu" && install -m 0600 "\$L/privkey.pem" "\$D/data/assets/ssl/key.pem.neu" || exit 1
@@ -425,7 +425,7 @@ mcow_site_enabled() { [ -e "$MCOW_NGINX_DIR/sites-enabled/$1" ]; }
 mcow_nginx() {   # nginx-Block schreiben und einschalten – solange Roundcube unter mail.<domain> läuft (vor dem Umschalten) nur schreiben
     local f=$MCOW_NGINX_DIR/sites-available/$MCOW_SITE en=$MCOW_NGINX_DIR/sites-enabled/$MCOW_SITE src="" hosts=$MCOW_HOST n bak="" was=0
     src=$(mcow_cert_src) || src=""
-    if [ -n "$src" ]; then for n in "autoconfig.$MCOW_DOMAIN" "autodiscover.$MCOW_DOMAIN"; do mcow_cert_names "$src/fullchain.pem" | grep -qx "$n" && hosts+=" $n"; done; fi
+    if [ -n "$src" ]; then for n in "autoconfig.$MCOW_DOMAIN" "autodiscover.$MCOW_DOMAIN"; do mcow_cert_names "$src/fullchain.pem" | grep -x "$n" >/dev/null && hosts+=" $n"; done; fi
     install -d -m 0755 /var/www/letsencrypt "$MCOW_NGINX_DIR/sites-available" "$MCOW_NGINX_DIR/sites-enabled"
     [ -f "$f" ] && { bak=$(mktemp); cp -a "$f" "$bak"; }
     mcow_site_enabled "$MCOW_SITE" && was=1
@@ -520,7 +520,7 @@ mcow_oidc() {   # „Mit GhostID anmelden“: OIDC-App der Webseite ↔ generisc
     [ "$MCOW_OIDC" = 1 ] || rot=(--rotate)
     [ "${MCOW_OIDC_BASE:-}" = "$base" ] || rot=(--rotate)   # 9.6: Adresse der Webseite neu/anders (früher: aus der Kommandozeile falsch berechnet) → Anbieter neu eintragen
     j=$(mcow_site oidc ensure --url="https://$MCOW_HOST" --base="$base" "${rot[@]}" 2>/dev/null) || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostID bleibt aus."; return 0; }
-    if printf '%s' "$j" | grep -q '"secret":""'; then ok "Anmeldung mit GhostID: unverändert (Rechte mail.webmail / mail.send)"; return 0; fi
+    if printf '%s' "$j" | grep '"secret":""' >/dev/null; then ok "Anmeldung mit GhostID: unverändert (Rechte mail.webmail / mail.send)"; return 0; fi
     if printf '%s' "$j" | python3 -I -c 'import json, sys
 d = json.load(sys.stdin)
 for k in ("client_id", "secret", "authorize_url", "token_url", "userinfo_url", "redirect_url"):
@@ -675,7 +675,7 @@ mcow_backup_fresh() {   # gibt es ein Backup, das höchstens MCOW_BACKUP_MAX_AGE
 }
 
 # ---- Firewall: Mail-Ports bleiben System-Ports; Docker-Kette (DOCKER-USER) lässt sie nach dem Umschalten von außen durch
-mcow_port_busy() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
+mcow_port_busy() { ss -ltnH "sport = :$1" 2>/dev/null | grep . >/dev/null; }
 mcow_fw() {   # mcow_fw AN(0|1)
     local p f=${DOCKER_PORTS_CONF:-/etc/ghostnode/docker-ports.conf} tmp
     if command -v ufw >/dev/null 2>&1; then
@@ -886,7 +886,7 @@ mcow_check() {   # für „ghostnode check“: Container, API, Zertifikat, Ports
     if mcow_cert_src >/dev/null; then ok "Zertifikat für $MCOW_HOST"; else warn "Mailcow noch ohne gültiges Zertifikat ($MCOW_HOST)"; fi
     if [ "$MCOW_STAGE" = live ]; then
         for p in "${MCOW_LIVE_PORTS[@]}"; do mcow_port_busy "$p" || fail "Mail-Port $p ist nicht offen (Mailcow sollte ihn halten)"; done
-        if ss -ltnH 'sport = :25' 2>/dev/null | grep -q '\[::\]\|\*:25'; then fail "Port 25 lauscht auch über IPv6 – mit ENABLE_IPV6=false wäre das ein offenes Relay. Bindungen in $MCOW_DIR/mailcow.conf prüfen (0.0.0.0:25)."; fi
+        if ss -ltnH 'sport = :25' 2>/dev/null | grep '\[::\]\|\*:25' >/dev/null; then fail "Port 25 lauscht auch über IPv6 – mit ENABLE_IPV6=false wäre das ein offenes Relay. Bindungen in $MCOW_DIR/mailcow.conf prüfen (0.0.0.0:25)."; fi
         for s in postfix dovecot; do if is_active "$s"; then warn "$s (alter Stack) läuft trotz Mailcow – ghostnode mailcow status"; fi; done
     else ok "Mailcow läuft parallel (Mail-Ports nur 127.0.0.1) – Umschalten: ghostnode mailcow umschalten"; fi
     return 0

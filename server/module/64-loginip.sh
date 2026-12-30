@@ -200,7 +200,7 @@ lip_ufw_specs() {   # lip_ufw_specs IP → „SCHLÜSSEL|AKTION|REGEL|KOMMENTAR�
                   "rest|deny|from any to $1|$LIP_MARK-rest alles andere an die Login-IP gesperrt"
 }
 lip_ufw_lines() {   # Regeln in Auswertungs-Reihenfolge: aktiv „ufw status numbered“ (ohne „[ n] “), sonst „ufw show added“ (ohne „ufw “)
-    if ufw status 2>/dev/null | grep -q '^Status: active'; then ufw status numbered 2>/dev/null | sed -n 's/^\[ *[0-9]*\] //p'
+    if ufw status 2>/dev/null | grep '^Status: active' >/dev/null; then ufw status numbered 2>/dev/null | sed -n 's/^\[ *[0-9]*\] //p'
     else ufw show added 2>/dev/null | sed -n 's/^ufw //p'; fi
 }
 lip_ufw_order() {   # lip_ufw_order IP → je Regel ein Wort: 80 / 443 / rest (eigene Regel, „?“ = andere IP) bzw. „-“ (fremde Regel), z. B. „80 443 rest - -“
@@ -255,7 +255,7 @@ lip_ufw_remove() {   # lip_ufw_remove [IP…] → gn-loginip-Regeln weg – imme
 lip_ufw_tmp_specs() {   # vorübergehende Sperre während des Umsortierens (andere Regel als „Rest“, sonst überspränge ufw sie als doppelt)
     printf '%s\n' "tmp|deny|proto tcp from any to $1|$LIP_MARK-tmp Umsortieren" "tmp|deny|proto udp from any to $1|$LIP_MARK-tmp Umsortieren"
 }
-lip_ufw_active() { ufw status 2>/dev/null | grep -q '^Status: active'; }
+lip_ufw_active() { ufw status 2>/dev/null | grep '^Status: active' >/dev/null; }
 lip_ufw_apply() {   # lip_ufw_apply IP → 0 = Regeln stehen richtig und ufw ist an; 2 = Regeln stehen, ufw ist AUS; 1 = Fehler
     local ip=$1 act spec cmt rc=0
     command -v ufw >/dev/null 2>&1 || { warn "Login-IP: ufw fehlt – auf dieser IP ist nichts gesperrt (ghostnode update --only=fw richtet ufw ein)."; return 1; }
@@ -327,7 +327,7 @@ lip_docker_remove() {   # lip_docker_remove [IP…] – eigene Regeln aus DOCKER
             read -ra r <<<"$(lip_docker_rule "$ip")"
             while iptables -D DOCKER-USER "${r[@]}" 2>/dev/null; do :; done
         done
-        iptables -S DOCKER-USER 2>/dev/null | grep -q -- "--comment $LIP_MARK " && warn "Login-IP: Regel mit $LIP_MARK bleibt in DOCKER-USER – von Hand prüfen: iptables -S DOCKER-USER"
+        iptables -S DOCKER-USER 2>/dev/null | grep -- "--comment $LIP_MARK " >/dev/null && warn "Login-IP: Regel mit $LIP_MARK bleibt in DOCKER-USER – von Hand prüfen: iptables -S DOCKER-USER"
     fi
     rm -f "$LIP_DOCKER_FW"
     return 0
@@ -453,7 +453,7 @@ lip_status() {   # ghostnode loginip status
     if [ -z "$ip" ]; then
         echo "  Login-IP: aus (ghostnode loginip an IP)"
         [ -e "$(lip_avail)" ] && echo "    ⚠ nginx-Block $(lip_avail) liegt noch da – ghostnode loginip aus räumt auf"
-        command -v ufw >/dev/null 2>&1 && ufw show added 2>/dev/null | grep -q -- "$LIP_MARK-" && echo "    ⚠ ufw-Regeln mit $LIP_MARK liegen noch da – ghostnode loginip aus räumt auf"
+        command -v ufw >/dev/null 2>&1 && ufw show added 2>/dev/null | grep -- "$LIP_MARK-" >/dev/null && echo "    ⚠ ufw-Regeln mit $LIP_MARK liegen noch da – ghostnode loginip aus räumt auf"
         return 0
     fi
     echo "  Login-IP: $ip (Haupt-IP für alles andere: $(public_ip 2>/dev/null || echo '?'))"

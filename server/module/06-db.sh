@@ -44,7 +44,7 @@ setup_db() {
         return
     fi
     local dbsvc=mariadb
-    if dpkg -l 'mysql-server*' 2>/dev/null | grep -q '^ii'; then
+    if dpkg -l 'mysql-server*' 2>/dev/null | grep '^ii' >/dev/null; then
         dbsvc=mysql; ok "vorhandene MySQL wird mitbenutzt (z. B. vom Pterodactyl-Panel) – nur eigene Datenbank + Benutzer"
     else apt-get install -y -qq mariadb-server >/dev/null; fi
     svc enable "$dbsvc"

@@ -42,7 +42,7 @@ fg_add() {   # fg_add FINGERABDRUCK – öffentlichen Schlüssel von der Webseit
     tmp=$(mktemp -d); chmod 700 "${tmp:?}"
     if ! base64 -d <<<"$pub" > "${tmp:?}/k.der" 2>/dev/null; then rm -rf -- "${tmp:?}"; die "Schlüssel nicht lesbar."; fi
     if [ "$(sha256sum "${tmp:?}/k.der" | cut -d' ' -f1)" != "$fp" ]; then rm -rf -- "${tmp:?}"; die "Der Schlüssel der Webseite passt NICHT zum Fingerabdruck – nichts eingetragen (Webseite prüfen!)."; fi
-    if ! openssl pkey -pubin -inform DER -in "${tmp:?}/k.der" -outform PEM -out "${tmp:?}/k.pem" 2>/dev/null || ! openssl pkey -pubin -in "${tmp:?}/k.pem" -text -noout 2>/dev/null | grep -Eq 'prime256v1|P-256'; then
+    if ! openssl pkey -pubin -inform DER -in "${tmp:?}/k.der" -outform PEM -out "${tmp:?}/k.pem" 2>/dev/null || ! openssl pkey -pubin -in "${tmp:?}/k.pem" -text -noout 2>/dev/null | grep -E 'prime256v1|P-256' >/dev/null; then
         rm -rf -- "${tmp:?}"; die "Kein ECDSA-P-256-Schlüssel – nichts eingetragen."
     fi
     echo "  Gerät:          ${name:-?} ($([ "$kind" = watch ] && echo Uhr || echo Handy)) von @$owner"
@@ -120,7 +120,7 @@ upk_web_setup() {   # statische Freigabe-Seite (root-eigen) + nginx-Block + Zert
     ( nginx_site ghostnode-freigabe "$host" "$UPK_WEB" static ) || { warn "Freigabe-Seite: nginx-Block nicht übernommen (nginx -t) – die übrige Konfiguration läuft weiter."; return 0; }   # L-C
     if ! dns_ok "$host"; then warn "$host zeigt (noch) nicht auf diesen Server – DNS-Eintrag (A/AAAA) anlegen, dann ghostnode update. Bis dahin keine Update-Freigabe per Passkey."; return 0; fi
     local cert=/etc/letsencrypt/live/ghostnode/fullchain.pem stamp=${CONF_DIR:-/etc/ghostnode}/.freigabe-zertifikat
-    if [ -s "$cert" ] && ! openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | grep -qxF "$host" && [ -n "${LE_EMAIL:-}" ]; then
+    if [ -s "$cert" ] && ! openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | grep -xF "$host" >/dev/null && [ -n "${LE_EMAIL:-}" ]; then
         if [ -z "$(find "$stamp" -mmin -1440 2>/dev/null)" ]; then   # L-C: höchstens einmal am Tag neu anfragen (Let's-Encrypt-Grenzen)
             touch "$stamp"; ( setup_tls ) || warn "Zertifikat für $host nicht geholt – später: ghostnode certs"
         else warn "Zertifikat enthält $host noch nicht – nächster Versuch frühestens morgen (oder: ghostnode certs)."; fi

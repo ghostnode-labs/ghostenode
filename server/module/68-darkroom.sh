@@ -142,7 +142,7 @@ dr_preflight() {
         [ -f "$WEB_DIR/$f" ] || die "Webseite zu alt für den Darkroom ($f fehlt) – zuerst: ghostnode update"
     done
     [ -e "$DR_WEB_SOCK" ] || die "PHP-Pool der Webseite ($DR_WEB_SOCK) fehlt – zuerst: ghostnode update"
-    nginx -V 2>&1 | grep -q -- '--with-http_auth_request_module' || die "nginx ohne auth_request-Modul – ohne Tor wird der Darkroom nicht eingerichtet."
+    nginx -V 2>&1 | grep -- '--with-http_auth_request_module' >/dev/null || die "nginx ohne auth_request-Modul – ohne Tor wird der Darkroom nicht eingerichtet."
     [ "$PXF_HOST" != "pixel.${DOMAIN:-}" ] || die "darkroom.<domain> muss eine eigene Adresse sein (nicht die von Pixelfed)."
     if [ -f "${PXF_CONF_PIXEL:-$CONF_DIR/pixelfed.conf}" ] && grep -qx "PXF_HOST='$PXF_HOST'" "${PXF_CONF_PIXEL:-$CONF_DIR/pixelfed.conf}"; then die "$PXF_HOST gehört schon der jugendfreien Pixelfed-Instanz."; fi
     return 0

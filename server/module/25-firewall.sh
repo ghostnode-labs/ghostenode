@@ -9,7 +9,7 @@ setup_firewall() {
     install_quiet python3-systemd || true   # fail2ban liest SSH-Anmeldungen aus dem Journal (Debian 12 / Ubuntu 24 haben kein auth.log mehr)
     local ssh_port=""; command -v sshd >/dev/null && ssh_port=$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}' || true); ssh_port=${ssh_port:-22}
     local u=1 was=0
-    ufw status 2>/dev/null | grep -q '^Status: active' && was=1
+    ufw status 2>/dev/null | grep '^Status: active' >/dev/null && was=1
     # Nie zurücksetzen – vorhandene Regeln (Pterodactyl, Spielserver, eigene) bleiben, es kommen nur Regeln dazu
     {
         ufw allow "$ssh_port/tcp" comment 'SSH' && ufw allow 80/tcp comment 'HTTP' && ufw allow 443/tcp comment 'HTTPS'
@@ -52,7 +52,7 @@ setup_firewall() {
     if is_active fail2ban; then ok "fail2ban läuft ($(fail2ban-client status 2>/dev/null | sed -n 's/.*Jail list:[[:space:]]*//p'))"
     else warn "fail2ban startet nicht – Ursache: fail2ban-client -t ; journalctl -u fail2ban -n 30"; fi
     dpkg-reconfigure -f noninteractive unattended-upgrades >/dev/null 2>&1 || true
-    if ufw status 2>/dev/null | grep -q '^Status: active'; then ok "ufw aktiv (SSH $ssh_port, 80, 443$(want turn && echo ', TURN')$(want voice && [ "$PTERO" = 0 ] && echo ', Mumble')$(want ftp && echo ', FTPS')$([ "$PTERO" = 1 ] && echo ', Wings'))"
+    if ufw status 2>/dev/null | grep '^Status: active' >/dev/null; then ok "ufw aktiv (SSH $ssh_port, 80, 443$(want turn && echo ', TURN')$(want voice && [ "$PTERO" = 0 ] && echo ', Mumble')$(want ftp && echo ', FTPS')$([ "$PTERO" = 1 ] && echo ', Wings'))"
     else warn "ufw ist aus – Regeln sind vorbereitet, einschalten mit: ufw enable"; fi
     ok "fail2ban, automatische Sicherheitsupdates"
 }

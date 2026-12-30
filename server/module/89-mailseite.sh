@@ -23,7 +23,7 @@ ms_valid() {   # Name, der in nginx-Block, certbot-Aufruf und Dateinamen landen 
     [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{2,59})$ ]] && [ "${#1}" -le 200 ] && [[ "$1" != www.* ]]
 }
 ms_domains() { [ -f "$MS_STATE" ] || return 0; local d; while IFS= read -r d; do if ms_valid "$d"; then printf '%s\n' "$d"; fi; done < "$MS_STATE"; }
-ms_has() { ms_domains | grep -qxF -- "$1"; }
+ms_has() { ms_domains | grep -xF -- "$1" >/dev/null; }
 ms_state() {   # ms_state add|del DOMAIN (atomar)
     local tmp
     install -d -m 0750 "$CONF_DIR" || return 1
@@ -46,7 +46,7 @@ ms_collision() {   # ms_collision DOMAIN → 0 = ein Block, der nicht von uns st
 ms_web_ready() { [ -f "${WEB_DIR:-/nonexistent}/mailstart.php" ] && [ -f "${WEB_DIR:-/nonexistent}/inc/modules/mailstart.php" ]; }
 ms_dns_hint() { echo "DNS: A-Eintrag „@“ (und wahlweise „www“) für $1 → $(public_ip 2>/dev/null); MX, SPF, DKIM bleiben, wie sie sind"; }
 ms_has_cert() { local d; d="$MS_LE_LIVE/$(ms_cert_name "$1")"; [ -s "$d/fullchain.pem" ] && [ -s "$d/privkey.pem" ]; }
-ms_cert_www() { openssl x509 -in "$MS_LE_LIVE/$(ms_cert_name "$1")/fullchain.pem" -noout -ext subjectAltName 2>/dev/null | grep -q "DNS:www\.${1//./\\.}"; }
+ms_cert_www() { openssl x509 -in "$MS_LE_LIVE/$(ms_cert_name "$1")/fullchain.pem" -noout -ext subjectAltName 2>/dev/null | grep "DNS:www\.${1//./\\.}" >/dev/null; }
 ms_cert() {   # eigenes Zertifikat (Webroot); ohne DNS nur eine Meldung → 0 da, 1 fehlt
     local host=$1 out args=(-d "$1")
     if ms_has_cert "$host" && { ! dns_ok "www.$host" || ms_cert_www "$host"; }; then return 0; fi

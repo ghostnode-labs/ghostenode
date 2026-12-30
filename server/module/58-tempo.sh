@@ -312,7 +312,7 @@ tempo_brotli_apply() {
     snap=$(mktemp -d)
     if tempo_on brotli; then
         command -v nginx >/dev/null 2>&1 || { ok "Brotli: übersprungen (kein nginx – Apache steht direkt vorne)"; rm -rf "$snap"; return 0; }
-        if ! nginx -V 2>&1 | grep -qi brotli && ! ls "${TEMPO_MODULES_ENABLED:-/etc/nginx/modules-enabled}"/*brotli* >/dev/null 2>&1; then
+        if ! nginx -V 2>&1 | grep -i brotli >/dev/null && ! ls "${TEMPO_MODULES_ENABLED:-/etc/nginx/modules-enabled}"/*brotli* >/dev/null 2>&1; then
             if ! tempo_pkg_candidate libnginx-mod-http-brotli-filter; then ok "Brotli: übersprungen (Paket libnginx-mod-http-brotli-filter gibt es in diesen Paketquellen nicht)"; rm -rf "$snap"; return 0; fi
             pk=libnginx-mod-http-brotli-filter; tempo_pkg_candidate libnginx-mod-http-brotli-static && pk="$pk libnginx-mod-http-brotli-static"
             # shellcheck disable=SC2086
@@ -323,7 +323,7 @@ tempo_brotli_apply() {
             install_quiet $pk || { warn "Brotli: Pakete ließen sich nicht installieren ($pk)."; rm -rf "$snap"; return 0; }
         fi
         ls "${TEMPO_MODULES_ENABLED:-/etc/nginx/modules-enabled}"/*brotli-static* >/dev/null 2>&1 && static=1
-        nginx -V 2>&1 | grep -qi 'brotli_static\|http_brotli_static' && static=1
+        nginx -V 2>&1 | grep -i 'brotli_static\|http_brotli_static' >/dev/null && static=1
         [ -f "$conf" ] && cp -a "$conf" "$snap/conf"; for f in $(tempo_vhosts); do cp -a "$f" "$snap/$(basename "$f")"; done
         new=$(mktemp); tempo_brotli_render "$static" > "$new"
         if [ -f "$conf" ] && cmp -s "$conf" "$new"; then rc=2; rm -f "$new"; else install -d -m 0755 "$(dirname "$conf")" 2>/dev/null || true; install -m 0644 "$new" "$conf"; rm -f "$new"; fi

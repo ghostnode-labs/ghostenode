@@ -181,7 +181,7 @@ fw_docker_current() {   # fw_docker_current FAMILIE → „NUMMER SCHLÜSSEL“ 
 }
 fw_docker_jump() {   # Sprung DOCKER-USER → GN-FW: steht im erzeugten Script ghostnode-docker-fw; ältere Scripts werden neu erzeugt
     if [ -f "$FW_DOCKER_FW" ] && grep -q -- "-j $FW_CHAIN" "$FW_DOCKER_FW"; then
-        iptables -S DOCKER-USER 2>/dev/null | grep -q -- "-j $FW_CHAIN" && return 0
+        iptables -S DOCKER-USER 2>/dev/null | grep -- "-j $FW_CHAIN" >/dev/null && return 0
         "$FW_DOCKER_FW" >/dev/null 2>&1 && return 0
         return 1
     fi

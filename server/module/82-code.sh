@@ -758,7 +758,7 @@ ghc_admin_cmd() {   # ghostnode code admin [neu] – nur im Terminal
     name=$GHC_ADMIN
     if [ -n "$(ghc_admins)" ]; then
         [ "${1:-}" = neu ] || { ok "Notfall-Admin vorhanden: $(ghc_admins | tr '\n' ' ')– Passwort verloren? ghostnode code admin neu"; return 0; }
-        n=2; while ghc_admins | grep -qx "$GHC_ADMIN$n"; do n=$((n + 1)); done; name=$GHC_ADMIN$n
+        n=2; while ghc_admins | grep -x "$GHC_ADMIN$n" >/dev/null; do n=$((n + 1)); done; name=$GHC_ADMIN$n
     fi
     ghc_has_tty || die "Das Einmal-Passwort wird nur im Terminal gezeigt – bitte selbst in einer SSH-Sitzung ausführen."
     ghc_admin_create "$name" "$host" || die "Konto $name ließ sich nicht anlegen."

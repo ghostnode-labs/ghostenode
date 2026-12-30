@@ -64,11 +64,11 @@ bann_sync() {   # bann_sync auto|full → 0 ok, 1 Fehler
         case "$act" in
             # Fehler, die eine Wiederholung nie löst, melden wir mit „MANUELL:“ – die Webseite hört dann sofort auf (Besitzerin 2026-12-04)
             suspend) if out=$(mstdn_account_suspend "$sub" "$reason" "$del" </dev/null 2>&1); then done+="$id "; bann_log "gesperrt #$sub (Löschung: $del)"
-                elif printf '%s' "$out" | grep -q 'von Hand gesperrt'; then echo "$id MANUELL: Konto in Mastodon schon von Hand gesperrt" >> "$d/failed"; rc=1
+                elif printf '%s' "$out" | grep 'von Hand gesperrt' >/dev/null; then echo "$id MANUELL: Konto in Mastodon schon von Hand gesperrt" >> "$d/failed"; rc=1
                 else echo "$id Sperren fehlgeschlagen" >> "$d/failed"; rc=1; fi
                 printf '%s\n' "$out" >> "$BANN_LOG" 2>/dev/null || true ;;
             unsuspend) if out=$(mstdn_account_unsuspend "$sub" </dev/null 2>&1); then done+="$id "; bann_log "entsperrt #$sub"
-                elif printf '%s' "$out" | grep -q 'schon gestartet'; then echo "$id MANUELL: Löschung in Mastodon war schon gestartet - keine Wiederherstellung" >> "$d/failed"; rc=1
+                elif printf '%s' "$out" | grep 'schon gestartet' >/dev/null; then echo "$id MANUELL: Löschung in Mastodon war schon gestartet - keine Wiederherstellung" >> "$d/failed"; rc=1
                 else echo "$id Entsperren fehlgeschlagen" >> "$d/failed"; rc=1; fi
                 printf '%s\n' "$out" >> "$BANN_LOG" 2>/dev/null || true ;;
         esac

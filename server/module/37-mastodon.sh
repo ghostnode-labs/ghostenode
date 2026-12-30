@@ -326,7 +326,7 @@ mstdn_one_click_env() {
 # Der Quelltext-Patch (server/themes/mastodon-kofi-linkfooter.patch) wird beim Bau auf den signierten Fork-Stand gelegt (mstdn_gn_patch_kofi).
 # Die offiziellen Abbilder kennen GHOSTNODE_KOFI nicht – dort ändert sich nichts. → 0 geändert (Neustart nötig), 1 unverändert
 mstdn_kofi_env() { mstdn_env_put GHOSTNODE_KOFI "${MSTDN_KOFI:-}"; }
-mstdn_nginx_sub_ok() { nginx -V 2>&1 | grep -q -- '--with-http_sub_module'; }   # Debian/Ubuntu „nginx“/„nginx-core“: ja
+mstdn_nginx_sub_ok() { nginx -V 2>&1 | grep -- '--with-http_sub_module' >/dev/null; }   # Debian/Ubuntu „nginx“/„nginx-core“: ja
 mstdn_nginx_proxy() {   # Weiterleitung an Mastodon-Web (gleiche Kopfzeilen wie location /)
     echo "        proxy_pass http://127.0.0.1:$MSTDN_WEB_PORT;"
     echo "        proxy_http_version 1.1;"
@@ -927,7 +927,7 @@ mstdn_register() {
     ok "Registrierung: $MSTDN_REG"
 }
 mstdn_tootctl() {   # läuft „web“, dann im laufenden Container, sonst in einem Wegwerf-Container
-    if mstdn_dc ps --status running --services 2>/dev/null | grep -qx web; then mstdn_dc exec -T web bin/tootctl "$@"
+    if mstdn_dc ps --status running --services 2>/dev/null | grep -x web >/dev/null; then mstdn_dc exec -T web bin/tootctl "$@"
     else mstdn_dc run --rm -T web bin/tootctl "$@"; fi
 }
 # GhostNode-Look: server/themes/mastodon-ghostnode.css als markierter Abschnitt in der Einstellung custom_css (Admin → Darstellung → Eigenes CSS).
@@ -947,7 +947,7 @@ else Setting.custom_css = (neu.empty? ? nil : neu); Rails.cache.delete(:setting_
 st = Setting.site_title.to_s.strip   # Servername nur ändern, solange er noch die Vorgabe ist – ein eigener Name des Admins bleibt
 if on && (st.empty? || st.casecmp?("mastodon")) then Setting.site_title = "GhostNode Sozial"; puts "GNTITLE=changed" end'
 mstdn_rails_in() {   # mstdn_rails_in ARGS… – im laufenden „web“-Container (sonst Wegwerf-Container); stdin wird durchgereicht
-    if mstdn_dc ps --status running --services </dev/null 2>/dev/null | grep -qx web; then mstdn_dc exec -T "$@"
+    if mstdn_dc ps --status running --services </dev/null 2>/dev/null | grep -x web >/dev/null; then mstdn_dc exec -T "$@"
     else mstdn_dc run --rm -T "$@"; fi
 }
 mstdn_theme_apply() {   # mstdn_theme_apply an|aus → 0 gesetzt/unverändert, 1 Fehler (Mastodon bleibt, wie es war)
@@ -1515,7 +1515,7 @@ mstdn_account_cmd() {   # ghostnode mastodon konto sperren SUB GRUND [YYYY-MM-DD
 # mit Farben (server/themes/mastodon-rollen.rb). Datei wird per „docker compose cp“ in den laufenden web-Container gelegt – kein
 # Bind-Mount: fehlt die Quelle, legt Docker dort sonst einen leeren ORDNER an (genau das ist am 07.12. passiert).
 mstdn_themes_dir() { echo "${MSTDN_THEMES_DIR:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/themes}"; }
-mstdn_web_running() { mstdn_dc ps --status running --services </dev/null 2>/dev/null | grep -qx web; }
+mstdn_web_running() { mstdn_dc ps --status running --services </dev/null 2>/dev/null | grep -x web >/dev/null; }
 mstdn_abzeichen() {   # alle gn_*.png als eigene Emojis (nicht in der Auswahl sichtbar); vorhandene gleiche Kürzel werden übersprungen
     local src tmp n
     src=$(mstdn_themes_dir)/mastodon-abzeichen
@@ -1985,7 +1985,7 @@ mstdn_tag_verified() {   # mstdn_tag_verified TAG SHA → 0 gültig signiert (Ta
     git_v "$MSTDN_GN_SRC" verify-commit "$2" >/dev/null 2>&1 </dev/null
 }
 mstdn_tag_security() {   # mstdn_tag_security TAG SHA → 0 Sicherheitsrelease: Zeile „SECURITY: yes“ (genau so, am Zeilenanfang) in der Tag-Nachricht; fehlt sie oder „SECURITY: no“ = normal
-    git_v "$MSTDN_GN_SRC" tag -l --format='%(contents)' "$1" 2>/dev/null </dev/null | grep -qx 'SECURITY: yes'
+    git_v "$MSTDN_GN_SRC" tag -l --format='%(contents)' "$1" 2>/dev/null </dev/null | grep -x 'SECURITY: yes' >/dev/null
 }
 mstdn_tag_upstream() {   # mstdn_tag_upstream TAG → Wert der Zeile „UPSTREAM: vX.Y.Z“ aus der Tag-Nachricht (leer, wenn keine/ungültig)
     local u; u=$(git_v "$MSTDN_GN_SRC" tag -l --format='%(contents)' "$1" 2>/dev/null </dev/null | sed -n 's/^UPSTREAM: \(v[0-9]\{1,3\}\.[0-9]\{1,3\}\.[0-9]\{1,4\}\)$/\1/p' | head -n1)
@@ -2105,7 +2105,7 @@ mstdn_update_check_cmd() {   # ghostnode mastodon update-check [status|an|aus]
 # ---- Prüfung nach dem Start (tief): Sidekiq läuft + der Instanz-Akteur (/actor, ActivityPub) antwortet lokal mit Schlüssel und Eingang
 mstdn_health_deep() {
     local a
-    mstdn_dc ps --status running --services </dev/null 2>/dev/null | grep -qx sidekiq || return 1
+    mstdn_dc ps --status running --services </dev/null 2>/dev/null | grep -x sidekiq >/dev/null || return 1
     a=$(curl --noproxy '*' -s -m 10 -H "Host: $MSTDN_HOST" -H 'X-Forwarded-Proto: https' -H 'Accept: application/activity+json' "http://127.0.0.1:$MSTDN_WEB_PORT/actor" 2>/dev/null </dev/null) || return 1
     [[ "$a" == *'"inbox"'* && "$a" == *'"publicKey"'* ]]
 }

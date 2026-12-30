@@ -147,7 +147,7 @@ gtts_prune() {   # alte venvs, Sätze und nicht mehr verlinkte Stimmen weg (nur 
     keep=$(readlink "$GTTS_DATA/voices" 2>/dev/null); for d in "$GTTS_DATA"/sets/*; do [ -d "$d" ] && [ "sets/${d##*/}" != "$keep" ] && rm -rf "${d:?}"; done
     for f in "$GTTS_DATA"/dateien/*; do
         [ -f "$f" ] || continue
-        find "$GTTS_DATA/sets" -type l -lname "*/${f##*/}" 2>/dev/null | grep -q . || rm -f "${f:?}"
+        find "$GTTS_DATA/sets" -type l -lname "*/${f##*/}" 2>/dev/null | grep . >/dev/null || rm -f "${f:?}"
     done
     return 0
 }

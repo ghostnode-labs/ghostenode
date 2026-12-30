@@ -23,7 +23,7 @@ cmd_musik_login() {   # YouTube-Anmeldung für den Musik-Dienst (Google-Gerätec
     local tok="" line shown=0 end=$((SECONDS + 600))
     while [ $SECONDS -lt $end ]; do
         while IFS= read -r line; do
-            if [ $shown = 0 ] && echo "$line" | grep -qiE 'google\.com/device|enter (the )?code|code:'; then
+            if [ $shown = 0 ] && echo "$line" | grep -iE 'google\.com/device|enter (the )?code|code:' >/dev/null; then
                 local code; code=$(echo "$line" | grep -oiE 'code[: ]+[A-Z0-9]{3,}(-[A-Z0-9]{2,})+' | grep -oE '[A-Z0-9]{3,}(-[A-Z0-9]{2,})+' | head -1 || true)
                 echo; echo "  ${c_ok}➜ Im Browser öffnen: https://www.google.com/device${c_0}"
                 if [ -n "$code" ]; then echo; echo "     Code:  ${c_ok}$code${c_0}"; echo
@@ -172,7 +172,7 @@ setup_lavalink() {   # Musik-Dienst für den Bot (Lavalink ≥ 4.2 mit DAVE – 
     if ! python3 -c "import sys; a,b=map(int,'$glibc'.split('.')); sys.exit(0 if (a,b)>=(2,35) else 1)" 2>/dev/null; then
         warn "glibc $glibc < 2.35 – die Discord-Verschlüsselung (DAVE) braucht Ubuntu 22.04 / Debian 12 oder neuer. Musik übersprungen."; return 1
     fi
-    if ! command -v java >/dev/null 2>&1 || ! java -version 2>&1 | grep -qE 'version "(1[7-9]|2[0-9])'; then
+    if ! command -v java >/dev/null 2>&1 || ! java -version 2>&1 | grep -E 'version "(1[7-9]|2[0-9])' >/dev/null; then
         install_quiet openjdk-21-jre-headless || install_quiet openjdk-17-jre-headless || { warn "Java 17+ ließ sich nicht installieren – Musik übersprungen."; return 1; }
     fi
     local dir=/opt/ghostnode/lavalink ver yt cur
