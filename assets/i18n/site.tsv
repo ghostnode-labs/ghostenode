@@ -3043,3 +3043,37 @@ per Link geteilt	shared by link	partagé par lien	リンクで共有中
 Geteiltes Setup, nur zum Ansehen:	Shared setup, view only:	Configuration partagée, lecture seule :	共有された構成（閲覧のみ）:
 Eigenes Setup zusammenstellen	Build your own setup	Composer ta propre configuration	自分の構成を作る
 Teil	Part	Pièce	パーツ名
+System // Erstinitialisierung	System // First-time setup	Système // Première configuration	システム // 初期設定
+System // Zugriff erforderlich	System // Access required	Système // Accès requis	システム // アクセス認証
+System // Zweiter Faktor	System // Second factor	Système // Deuxième facteur	システム // 第2要素
+System // Einladung	System // Invitation	Système // Invitation	システム // 招待
+GhostNode // Registrierung	GhostNode // Registration	GhostNode // Inscription	GhostNode // 新規登録
+Admin anlegen	Create admin	Créer l'administrateur	管理者を作成
+Lege das erste Konto an – es wird Administrator	Create the first account – it becomes the administrator	Créez le premier compte – il deviendra administrateur	最初のアカウントを作成してください（管理者になります）
+Melde dich mit deinem Benutzerkonto an	Sign in with your user account	Connectez-vous avec votre compte	アカウントでサインインしてください
+Du wurdest eingeladen – lege dein Konto an	You have been invited – create your account	Vous avez été invité – créez votre compte	招待されています。アカウントを作成してください
+Ein Konto für die ganze GhostNode-Webseite	One account for the whole GhostNode website	Un seul compte pour tout le site GhostNode	GhostNodeサイト全体で使えるアカウント
+Für diese Änderung musst du angemeldet sein.	You need to be signed in to make this change.	Vous devez être connecté pour effectuer cette modification.	この変更にはサインインが必要です。
+Mit Discord registrieren	Register with Discord	S'inscrire avec Discord	Discordで登録
+Mit Discord anmelden	Sign in with Discord	Se connecter avec Discord	Discordでサインイン
+Mit Telegram anmelden	Sign in with Telegram	Se connecter avec Telegram	Telegramでサインイン
+E-Mail	Email	E-mail	メール
+Passwort (mind. # Zeichen)	Password (at least # characters)	Mot de passe (au moins # caractères)	パスワード（#文字以上）
+Neues Passwort (mind. # Zeichen)	New password (at least # characters)	Nouveau mot de passe (au moins # caractères)	新しいパスワード（#文字以上）
+Passwort wiederholen	Repeat password	Répéter le mot de passe	パスワード（確認）
+Passwort anzeigen	Show password	Afficher le mot de passe	パスワードを表示
+Ich halte mich an die Regeln der Community	I will follow the community rules	Je respecte les règles de la communauté	コミュニティのルールを守ります
+Konto erstellen	Create account	Créer un compte	アカウントを作成
+Schon ein Konto?	Already have an account?	Vous avez déjà un compte ?	アカウントをお持ちですか？
+Einladung für die Rolle	Invitation for the role	Invitation pour le rôle	招待されたロール：
+Einladungscode	Invitation code	Code d'invitation	招待コード
+Angemeldet bleiben (# Tage)	Stay signed in (# days)	Rester connecté (# jours)	サインインしたままにする（#日間）
+Zugriff anfordern	Sign in	Se connecter	サインイン
+Neu hier?	New here?	Nouveau ici ?	初めての方：
+Du hast einen Einladungscode?	Do you have an invitation code?	Vous avez un code d'invitation ?	招待コードをお持ちですか？
+Einlösen	Redeem	Utiliser	使用する
+Faktoren dieser Anmeldung	Factors for this sign-in	Facteurs de cette connexion	このサインインの認証要素
+Dieser Browser kann keine Passkeys – nutze einen anderen Browser	This browser does not support passkeys – use another browser	Ce navigateur ne prend pas en charge les clés d'accès – utilisez-en un autre	このブラウザーはパスキーに対応していません。別のブラウザーをお使いください
+Schlüssel verloren? Bitte einen Administrator, die Zwei-Faktor-Anmeldung zurückzusetzen.	Lost your key? Ask an administrator to reset two-factor sign-in.	Clé perdue ? Demandez à un administrateur de réinitialiser la double authentification.	キーを紛失した場合は、管理者に二要素認証のリセットを依頼してください。
+Gerät verloren? Nutze einen deiner Wiederherstellungscodes (Format	Lost your device? Use one of your recovery codes (format	Appareil perdu ? Utilisez l'un de vos codes de récupération (format	端末を紛失した場合は、リカバリーコード（形式：
+) oder bitte einen Administrator, die Zwei-Faktor-Anmeldung zurückzusetzen.	) or ask an administrator to reset two-factor sign-in.	) ou demandez à un administrateur de réinitialiser la double authentification.	）を使うか、管理者に二要素認証のリセットを依頼してください。
