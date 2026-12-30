@@ -628,7 +628,7 @@ assert "PRIVAT" not in sys.argv[1]' "$J" 2>"$T/tgterr"; t $(( $? == 0 )) "Agent:
 J=$(sed -n 's/^BKI //p' "$T/agent_new.log")
 python3 -c '
 import json,sys; b=json.loads(sys.argv[1])
-assert b["keep_days"]==30 and b["schedule"]=="5 2 * * *" and b["verify"]["rc"]==0 and b["verify"]["file"]=="ghostnode-2026-12-04_0317.tar.age"
+assert b["local_newest"] is False and b["keep_days"]==30 and b["schedule"]=="5 2 * * *" and b["verify"]["rc"]==0 and b["verify"]["file"]=="ghostnode-2026-12-04_0317.tar.age"
 assert b["recipient_keys"]==["age1k3yaj2yf…vsau93"] and b["disk"]["total"]>0 and b["sqlite_copy"] is True and "mirror" not in b' "$J" 2>"$T/bkierr"; t $(( $? == 0 )) "Agent: Plan aus backup.conf, letzte Prüfung, Empfänger (öffentlich, gekürzt), freier Platz, SQLite-Kopie statt Spiegel $(head -c 300 "$T/bkierr")"
 ! grep -q 'AGE-SECRET-KEY' <<<"$J"; t $(( $? == 0 )) "Agent: ein privater age-Schlüssel in der Empfängerliste wird nie gemeldet"
 grep -q "^PUB True 0o600 True$" "$T/agent_new.log"; t $(( $? == 0 )) "Umschlag: Schlüssel 0600 erzeugt, nur öffentlicher Teil gemeldet"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Server-Backup: (Webseite: Datenbank, data/, uploads/), Bot-Daten, Mumble, Einstellungen – 14 Tage aufbewahrt
+# Server-Backup: (Webseite: Datenbank, data/, uploads/), Bot-Daten, Mumble, Einstellungen – 14 Tage aufbewahrt (mit „Archive nur in der Cloud“: lokal nur das neueste)
 # Pterodactyl-Server (Eggs) sichert das Panel selbst (Server → Backups).
 set -euo pipefail
 umask 077

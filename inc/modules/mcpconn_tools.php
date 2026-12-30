@@ -64,6 +64,7 @@ function mccs_backup(): array {
         $data['last_run'] = $last ? ['time' => mccs_iso($last['time']), 'ok' => in_array($last['rc'], [0, 3], true)] : null;
         $data['verify'] = $vf ? ['time' => mccs_iso($vf['time']), 'ok' => $vf['rc'] === 0] : null;
         $data['keep_days'] = bk_keep_days($s);
+        $data['local_newest_only'] = bk_local_newest($s);   // lokal nur das neueste Archiv, keep_days gilt dann nur ohne Cloud-Kopie
         $data['schedule'] = bk_hm(bk_schedule($s));
     } else $data['latest_web'] = $web ? ['time' => mccs_iso((int)$web[0]['time'])] : null;
     $lt = $data['latest']['time'] ?? ($data['latest_web']['time'] ?? '');

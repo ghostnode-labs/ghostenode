@@ -79,6 +79,10 @@ function bk_next_run(int $now, ?array $hm = null): int {
     return $t > $now ? $t : mktime($h, $m, 0, (int)date('n', $now), (int)date('j', $now) + 1, (int)date('Y', $now));
 }
 function bk_keep_days(?array $s): int { $k = $s['backup']['keep_days'] ?? null; return is_int($k) && $k > 0 && $k <= 3650 ? $k : BK_KEEP_DAYS; }
+/** „Archive nur in der Cloud“: lokal bleibt nur das neueste (ghostnode backup einstellen --nur-cloud=an) */
+function bk_local_newest(?array $s): bool { return ($s['backup']['local_newest'] ?? null) === true; }
+/** ältere verschlüsselte Archive, die noch lokal liegen – bei „nur Cloud“ warten sie auf den Nachweis ihrer Kopie */
+function bk_waiting(array $arch): int { return max(0, count(array_filter($arch, fn($a) => $a['enc'])) - 1); }
 /** letzte Prüfung des neuesten Archivs (ghostnode backup pruefen) oder null */
 function bk_verify(?array $s): ?array {
     $v = $s['backup']['verify'] ?? null;
@@ -133,7 +137,7 @@ function bk_health(?array $s, array $web, int $now): array {
         $dk = $s['backup']['disk'] ?? null;
         if (is_array($dk) && is_int($dk['total'] ?? null) && is_int($dk['free'] ?? null) && $dk['total'] > 0
             && ($dk['free'] * 100 < $dk['total'] * BK_DISK_MIN_PCT || ($arch && $dk['free'] < 2 * $arch[0]['size'])))
-            $it[] = ['warn', 'Wenig Platz für Backups: noch ' . sv_bytes((float)$dk['free']) . ' frei – Aufbewahrung verkürzen (Plan & Prüfung) oder Platte vergrößern.'];
+            $it[] = ['warn', 'Wenig Platz für Backups: noch ' . sv_bytes((float)$dk['free']) . ' frei – ' . (bk_local_newest($s) ? 'wartende Archive prüfen (ghostnode backup aufraeumen)' : 'Aufbewahrung verkürzen (Plan & Prüfung)') . ' oder Platte vergrößern.'];
         $vf = bk_verify($s);
         if ($vf && $arch && $vf['file'] === $arch[0]['name'] && $vf['rc'] !== 0) $it[] = [$vf['rc'] === 1 ? 'bad' : 'warn', 'Prüfung des neuesten Archivs: ' . $vf['msg']];
         $rt = bk_restoretest($s);
@@ -145,6 +149,7 @@ function bk_health(?array $s, array $web, int $now): array {
         $targets = sv_cloud_targets($s['cloud'] ?? null);
         $on = array_values(array_filter($targets, fn($t) => $t['enabled']));
         if (!$on) $it[] = ['warn', $targets ? 'Alle Cloud-Ziele sind aus – die Backups liegen nur auf diesem Server.' : 'Keine Cloud-Kopie eingerichtet – die Backups liegen nur auf diesem Server.'];
+        if (!$on && bk_local_newest($s)) $it[] = ['warn', '„Archive nur in der Cloud“ ist an, aber kein Ziel eingeschaltet – lokal wird nichts aufgeräumt.'];
         foreach ($on as $t) {
             if ($t['rc'] !== null && $t['rc'] !== 0) $it[] = ['warn', 'Cloud-Ziel „' . $t['name'] . '“: letzter Upload fehlgeschlagen.'];
             elseif ($t['ok_time'] === 0 || $now - $t['ok_time'] > CLOUD_CARD_MAX_AGE) $it[] = ['warn', 'Cloud-Ziel „' . $t['name'] . '“: seit mehr als 2 Tagen keine erfolgreiche Kopie.'];
@@ -295,7 +300,7 @@ function bk_overview_card(?array $s, array $web, int $now, bool $limited = false
         $h .= '<div class="sv-k"><span>Letztes Server-Backup</span><b>' . ($a0 ? bk_when($a0['time']) . ' · ' . e(sv_bytes((float)$a0['size'])) . ($a0['enc'] ? ' · verschlüsselt' : ' · unverschlüsselt') : 'noch keins') . '</b></div>'
             . '<div class="sv-k"><span>Letzter Lauf</span><b class="' . $state[0] . '">' . ($last ? bk_when($last['time']) . ' · ' : '') . $state[1] . '</b></div>'
             . '<div class="sv-k"><span>Nächster Lauf</span><b>' . bk_when(bk_next_run($now, bk_schedule($s))) . ' (täglich ' . bk_hm(bk_schedule($s)) . ')</b></div>'
-            . '<div class="sv-k"><span>Aufbewahrung Server</span><b>' . bk_keep_days($s) . ' Tage · ' . count($arch) . ' Archive</b></div>';
+            . '<div class="sv-k"><span>Aufbewahrung Server</span><b>' . (bk_local_newest($s) ? 'nur das neueste · ' . bk_waiting($arch) . ' warten auf ihre Kopie' : bk_keep_days($s) . ' Tage · ' . count($arch) . ' Archive') . '</b></div>';
         $targets = sv_cloud_targets($s['cloud'] ?? null);
         $on = array_filter($targets, fn($t) => $t['enabled']);
         $okt = max(array_merge([0], array_column($on, 'ok_time')));
@@ -326,7 +331,8 @@ function bk_server_card(array $s, array $pend): string {
         $h .= '<tr><td><code>' . e($a['name']) . '</code></td><td>' . bk_when($a['time']) . '</td><td>' . e(sv_bytes((float)$a['size'])) . '</td><td class="' . ($a['enc'] ? 'sv-ok' : 'sv-warn') . '">' . ($a['enc'] ? 'verschlüsselt' : 'unverschlüsselt') . '</td></tr>';
     if (!$arch) $h .= '<tr><td colspan="4" class="muted">Noch keine Archive.</td></tr>';
     $h .= '</tbody></table></div>';
-    $h .= '<p class="muted small">Die Archive liegen nur auf dem Server (nur root) und werden mit age verschlüsselt – der private Schlüssel liegt nie auf dem Server. Sie enthalten alles und sind sehr groß, deshalb gibt es <b>keinen Download über die Webseite</b>. Holen: per SSH/SFTP aus <code>/var/backups/ghostnode</code> oder aus einem Cloud-Ziel.</p>';
+    if (bk_local_newest($s)) $h .= '<p class="muted small">„Archive nur in der Cloud“ ist an: lokal bleibt das neueste, ältere werden gelöscht, sobald ihre Kopie im Cloud-Ziel nachgewiesen ist.</p>';
+    $h .= '<p class="muted small">' . (bk_local_newest($s) ? 'Auf dem Server sind die Archive nur für root lesbar' : 'Die Archive liegen nur auf dem Server (nur root)') . ' und werden mit age verschlüsselt – der private Schlüssel liegt nie auf dem Server. Sie enthalten alles und sind sehr groß, deshalb gibt es <b>keinen Download über die Webseite</b>. Holen: per SSH/SFTP aus <code>/var/backups/ghostnode</code> oder aus einem Cloud-Ziel.</p>';
     $wait = array_filter($pend, fn($p) => ($p['action'] ?? '') === 'backup');
     $h .= '<div class="bk-row">';
     if ($can) $h .= '<form method="POST"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_do"><input type="hidden" name="do" value="backup">'
@@ -478,7 +484,10 @@ function bk_oauth_hint(): string {
 function bk_plan_card(array $s, array $pend): string {
     [$can, $why] = bk_can_act();
     $hm = bk_schedule($s); $keep = bk_keep_days($s); $v = bk_verify($s); $arch = bk_archives($s);
-    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Plan &amp; Prüfung</span><span class="muted small">täglich ' . bk_hm($hm) . ' · ' . $keep . ' Tage</span></div>';
+    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Plan &amp; Prüfung</span><span class="muted small">täglich ' . bk_hm($hm) . ' · ' . (bk_local_newest($s) ? 'lokal nur das neueste' : $keep . ' Tage') . '</span></div>';
+    $h .= '<div class="sv-k"><span>Archive nur in der Cloud</span><b>' . (bk_local_newest($s) ? '● an' : '○ aus') . '</b></div>'
+        . '<p class="muted small">' . (bk_local_newest($s) ? 'Lokal bleibt das neueste Archiv; die Tage-Grenze gilt nur noch für Archive ohne nachgewiesene Kopie. In der Cloud zählt „Behalten“ je Ziel (Anzahl, nicht Tage). ' : '')
+        . 'Umschalten im Terminal: <code>ghostnode backup einstellen --nur-cloud=' . (bk_local_newest($s) ? 'aus' : 'an') . '</code></p>';
     if ($can) $h .= '<form method="POST" class="bk-form"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_plan"><div class="bk-fields">'
         . '<label class="bk-f">Aufbewahrung (Tage, 3–365)<input name="tage" type="number" min="3" max="365" value="' . $keep . '" required></label>'
         . '<label class="bk-f">Uhrzeit (Serverzeit)<input name="zeit" type="time" value="' . bk_hm($hm) . '" required></label></div>'

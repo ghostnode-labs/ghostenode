@@ -62,6 +62,18 @@ t(bk_keep_days($good) === 14 && bk_keep_days([]) === 14 && bk_keep_days(['backup
 t(bk_hooks(['backup' => ['hooks' => ['mastodon', '<b>', '../x', 'pelican']]]) === ['mastodon' => 'Mastodon', 'pelican' => 'GhostServers (Pelican)'], 'Hooks: ungültige Namen verworfen');
 t(bk_hooks($good) === ['mastodon' => 'Mastodon', 'pelican' => 'GhostServers (Pelican)', 'eigenes' => 'eigenes'], 'Hooks: bekannte Namen beschriftet, unbekannte bleiben');
 
+// ---------- „Archive nur in der Cloud“
+$nc = $good; $nc['backup']['local_newest'] = true;
+t(!bk_local_newest($good) && !bk_local_newest(['backup' => ['local_newest' => '1']]) && bk_local_newest($nc), 'nur Cloud: nur ein echtes true vom Agent zählt');
+t(bk_waiting(bk_archives($nc)) === 1 && bk_waiting([]) === 0, 'nur Cloud: ältere Archive warten auf ihre Kopie');
+$h = bk_overview_card($nc, [], $now);
+t(str_contains($h, 'nur das neueste · 1 warten auf ihre Kopie') && !str_contains($h, '14 Tage'), 'Übersicht: keine falsche „14 Tage“-Aussage');
+$h = bk_plan_card($nc, []);
+t(str_contains($h, 'lokal nur das neueste') && str_contains($h, '--nur-cloud=aus'), 'Plan: Einstellung sichtbar, Umschalten im Terminal');
+t(str_contains(bk_plan_card($good, []), '--nur-cloud=an'), 'Plan: aus → Befehl zum Einschalten');
+$x = $nc; foreach ($x['cloud']['targets'] as &$tz) $tz['enabled'] = false; unset($tz);
+t(str_contains(json_encode(bk_health($x, [], $now)['items'], JSON_UNESCAPED_UNICODE), 'lokal wird nichts aufgeräumt'), 'nur Cloud ohne eingeschaltetes Ziel → Warnung');
+
 // ---------- Gesamtzustand
 $web = [['name' => 'auto_x.zip', 'time' => $now - 3600, 'size' => 2048]];
 t(bk_health($good, $web, $now) === ['level' => 'ok', 'items' => []], 'ausgeschaltetes Ziel neben eingeschalteten → keine Warnung');

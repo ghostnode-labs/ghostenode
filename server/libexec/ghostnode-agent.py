@@ -1065,6 +1065,16 @@ def backup_plan():
             if m: sched = '%d %d * * *' % (int(m.group(2)), int(m.group(1)))
     except (OSError, UnicodeDecodeError): pass
     return keep, sched
+def backup_local_newest():
+    # „Archive nur in der Cloud“ (ghostnode backup einstellen --nur-cloud=an): lokal bleibt nur das neueste, ältere nach Cloud-Nachweis
+    if not os.path.lexists(BACKUP_CONF) or not path_trusted(BACKUP_CONF)[0]: return False
+    on = False
+    try:
+        for l in open(BACKUP_CONF).read(4096).splitlines():
+            m = re.fullmatch(r"BACKUP_LOCAL_NEWEST='([01])'", l)
+            if m: on = m.group(1) == '1'
+    except (OSError, UnicodeDecodeError): pass
+    return on
 def backup_recipient_keys():
     # öffentliche Empfänger der Backup-Verschlüsselung (age1… bzw. SSH-Schlüssel) – nicht geheim, gekürzt zur Anzeige
     keys = []
@@ -1104,7 +1114,7 @@ def backup_info():
     try: rcpt = os.path.getsize(BACKUP_RECIPIENTS) > 0
     except OSError: rcpt = False
     keep, sched = backup_plan()
-    out = {'dir': BACKUP_DIR, 'keep_days': keep, 'schedule': sched, 'recipients': rcpt, 'recipient_keys': backup_recipient_keys(), 'hooks': hooks[:20],
+    out = {'dir': BACKUP_DIR, 'keep_days': keep, 'local_newest': backup_local_newest(), 'schedule': sched, 'recipients': rcpt, 'recipient_keys': backup_recipient_keys(), 'hooks': hooks[:20],
            'archives': arch[:30], 'count': len(arch), 'total': sum(a['size'] for a in arch), 'sqlite_copy': True}   # jedes Backup enthält datenbank-sqlite/webseite (Spiegel in die alte MySQL entfällt, 2026-12-08)
     try: du = shutil.disk_usage(BACKUP_DIR); out['disk'] = {'total': du.total, 'free': du.free}
     except OSError: pass

@@ -4,6 +4,7 @@
 
 # >>> gn-backupcfg (Einstellungen + Prüfung der Server-Backups – Tests lösen diesen Block heraus: tools/tests/cloud_root_test.sh)
 # ghostnode backup einstellen [--tage=N] [--zeit=HH:MM]  Aufbewahrung (3–365 Tage) + Uhrzeit (/etc/ghostnode/backup.conf, Cron-Zeile)
+# ghostnode backup einstellen --nur-cloud=an|aus          lokal nur das neueste Archiv (BACKUP_LOCAL_NEWEST; Löschen: Block gn-cloud)
 # ghostnode backup pruefen                               neuestes Archiv prüfen: echte Datei, Größe > 0, age-Kopf (Empfänger + MAC-Zeile);
 #                                                        unverschlüsselt nur „tar -t“. Es wird NIE entschlüsselt (privater Schlüssel liegt nie hier).
 # Eigene Umsetzung. Gelesen (nur zur Orientierung): age-Format (github.com/C2SP/C2SP, age.md: Kopfzeile, Empfänger „-> “, MAC „--- “).
@@ -12,29 +13,41 @@ BACKUP_ARCH_DIR=/var/backups/ghostnode
 BACKUP_VERIFY_STATUS=/var/lib/ghostnode/backup-verify.status
 BACKUP_CRON_FILE=/etc/cron.d/ghostnode
 BACKUP_SCRIPT=/usr/local/sbin/ghostnode-backup
-BK_OPT_TAGE=; BK_OPT_ZEIT=
+BK_OPT_TAGE=; BK_OPT_ZEIT=; BK_OPT_NURCLOUD=
 bk_days_ok() { [[ "${1:-}" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$1" -ge 3 ] && [ "$1" -le 365 ]; }
 bk_time_ok() { [[ "${1:-}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; }
 bk_conf_load() {   # nur bekannte Schlüssel, geprüft – die Datei wird nie ausgeführt
-    BACKUP_KEEP_DAYS=14; BACKUP_TIME=03:17
+    BACKUP_KEEP_DAYS=14; BACKUP_TIME=03:17; BACKUP_LOCAL_NEWEST=0
     [ -r "$BACKUP_CONF" ] || return 0
     local k v
     k=$(sed -n "s/^BACKUP_KEEP_DAYS='\([0-9]*\)'\$/\1/p" "$BACKUP_CONF" | head -n 1); bk_days_ok "$k" && BACKUP_KEEP_DAYS=$k
     v=$(sed -n "s/^BACKUP_TIME='\([0-9:]*\)'\$/\1/p" "$BACKUP_CONF" | head -n 1); bk_time_ok "$v" && BACKUP_TIME=$v
+    v=$(sed -n "s/^BACKUP_LOCAL_NEWEST='\([01]\)'\$/\1/p" "$BACKUP_CONF" | head -n 1); [ -z "$v" ] || BACKUP_LOCAL_NEWEST=$v
     return 0
 }
 bk_cron_spec() { bk_conf_load; local h=${BACKUP_TIME%%:*} m=${BACKUP_TIME##*:}; echo "$((10#$m)) $((10#$h)) * * *"; }
 bk_settings() {
-    local a; for a in "${ARGS[@]}"; do case "$a" in --tage=*) BK_OPT_TAGE=${a#*=} ;; --zeit=*) BK_OPT_ZEIT=${a#*=} ;; esac; done
+    local a; for a in "${ARGS[@]}"; do case "$a" in --tage=*) BK_OPT_TAGE=${a#*=} ;; --zeit=*) BK_OPT_ZEIT=${a#*=} ;; --nur-cloud=*) BK_OPT_NURCLOUD=${a#*=} ;; esac; done
     bk_conf_load
-    if [ -z "$BK_OPT_TAGE$BK_OPT_ZEIT" ]; then
-        echo "Server-Backup: täglich $BACKUP_TIME · aufbewahrt $BACKUP_KEEP_DAYS Tage ($BACKUP_ARCH_DIR)"
-        echo "  ändern: ghostnode backup einstellen --tage=N (3–365) --zeit=HH:MM"; return 0
+    if [ -z "$BK_OPT_TAGE$BK_OPT_ZEIT$BK_OPT_NURCLOUD" ]; then
+        if [ "$BACKUP_LOCAL_NEWEST" = 1 ]; then
+            echo "Server-Backup: täglich $BACKUP_TIME · lokal nur das neueste, $(cloud_local_older | wc -l) Archive warten noch auf ihre Kopie ($BACKUP_ARCH_DIR)"
+            echo "  ohne nachgewiesene Kopie höchstens $BACKUP_KEEP_DAYS Tage · Liste und von Hand: ghostnode backup aufraeumen"
+        else echo "Server-Backup: täglich $BACKUP_TIME · aufbewahrt $BACKUP_KEEP_DAYS Tage ($BACKUP_ARCH_DIR)"; fi
+        echo "  ändern: ghostnode backup einstellen --tage=N (3–365) --zeit=HH:MM --nur-cloud=an|aus"; return 0
     fi
+    case "$BK_OPT_NURCLOUD" in
+        '') ;;
+        aus) BACKUP_LOCAL_NEWEST=0 ;;
+        an) [ -n "$(cloud_enabled_names)" ] || die "„Nur Cloud“ braucht mindestens ein eingeschaltetes Cloud-Ziel (ghostnode cloud einrichten bzw. an) – nichts verändert."
+            grep -qE '^(age1|ssh-)' "$CLOUD_RECIPIENTS" 2>/dev/null || die "„Nur Cloud“ braucht einen öffentlichen age-Schlüssel in $CLOUD_RECIPIENTS (server/SECURITY.md) – nichts verändert."
+            BACKUP_LOCAL_NEWEST=1 ;;
+        *) die "--nur-cloud=an oder aus – nichts verändert." ;;
+    esac
     if [ -n "$BK_OPT_TAGE" ]; then bk_days_ok "$BK_OPT_TAGE" || die "Tage ungültig: „$BK_OPT_TAGE“ (3–365) – nichts verändert."; BACKUP_KEEP_DAYS=$((10#$BK_OPT_TAGE)); fi
     if [ -n "$BK_OPT_ZEIT" ]; then bk_time_ok "$BK_OPT_ZEIT" || die "Uhrzeit ungültig: „$BK_OPT_ZEIT“ (HH:MM) – nichts verändert."; BACKUP_TIME=$BK_OPT_ZEIT; fi
     mkdir -p "$(dirname "$BACKUP_CONF")"
-    save_kv "$BACKUP_CONF" BACKUP_KEEP_DAYS BACKUP_TIME && chmod 640 "$BACKUP_CONF" || die "Speichern fehlgeschlagen ($BACKUP_CONF)."
+    save_kv "$BACKUP_CONF" BACKUP_KEEP_DAYS BACKUP_TIME BACKUP_LOCAL_NEWEST && chmod 640 "$BACKUP_CONF" || die "Speichern fehlgeschlagen ($BACKUP_CONF)."
     local spec tmp; spec=$(bk_cron_spec)
     if [ -f "$BACKUP_CRON_FILE" ] && grep -qE '^[0-9]{1,2} [0-9]{1,2} \* \* \* root ghostnode-run backup /usr/local/sbin/ghostnode-backup$' "$BACKUP_CRON_FILE"; then
         tmp=$(mktemp "$BACKUP_CRON_FILE.XXXXXX") || die "Cron-Datei: temporäre Datei fehlgeschlagen."
@@ -42,7 +55,14 @@ bk_settings() {
             || { rm -f "$tmp"; die "Cron-Datei ließ sich nicht schreiben."; }
     else warn "Cron-Zeile für das Backup nicht gefunden – gilt nach dem nächsten „ghostnode update“."; fi
     grep -q 'BACKUP_KEEP_DAYS' "$BACKUP_SCRIPT" 2>/dev/null || warn "Aufbewahrung gilt nach dem nächsten „ghostnode update“ (ghostnode-backup ist noch die alte Fassung)."
-    ok "Server-Backup: täglich $BACKUP_TIME · aufbewahrt $BACKUP_KEEP_DAYS Tage (ältere Archive löscht der nächste Lauf)"
+    if [ "$BK_OPT_NURCLOUD" = an ]; then cloud_install_uploader || warn "Upload-Script ließ sich nicht schreiben ($CLOUD_UPLOADER) – ohne das wird lokal nichts aufgeräumt."; fi
+    if [ "$BACKUP_LOCAL_NEWEST" = 1 ]; then
+        ok "Server-Backup: täglich $BACKUP_TIME · lokal nur das neueste (ältere nach nachgewiesener Cloud-Kopie gelöscht, ohne Kopie höchstens $BACKUP_KEEP_DAYS Tage)"
+        local n; while IFS= read -r n; do
+            [ -n "$n" ] || continue
+            ( cloud_use "$n" && cloud_load && echo "  Aufbewahrung im Ziel „$n“: die neuesten $CLOUD_KEEP Archive (ändern: ghostnode cloud aendern $n --keep=N)" )
+        done < <(cloud_enabled_names)
+    else ok "Server-Backup: täglich $BACKUP_TIME · aufbewahrt $BACKUP_KEEP_DAYS Tage (ältere Archive löscht der nächste Lauf)"; fi
 }
 bk_verify_write() {   # bk_verify_write CODE DATEI GRÖSSE MELDUNG
     local d; d=$(dirname "$BACKUP_VERIFY_STATUS"); mkdir -p "$d"
