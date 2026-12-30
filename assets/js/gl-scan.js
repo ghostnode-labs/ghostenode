@@ -406,7 +406,7 @@
         return [h('div', { class: 'gl-prodtext' }, d.title ? fixed('h3', {}, d.title) : h('h3', {}, 'Buch'), d.author ? fixed('p', {}, d.author) : null),
             h('div', { class: 'gl-row' }, copyBtn(basic), d.title ? edBtn : null, ext(d.id ? 'https://d-nb.info/' + d.id : dnbSearch(isbn), 'Im Katalog der DNB ansehen')),
             editions,
-            part('Ausgabe', rows([['Verlag', d.publisher], ['Ort', d.place], ['Jahr', d.year], ['Ausgabe', d.edition], ['Reihe', list(d.series).join('; ')], ['Umfang', d.extent],
+            part('Ausgabe', rows([['Verlag', d.publisher], ['Erscheinungsort', d.place], ['Jahr', d.year], ['Ausgabe', d.edition], ['Reihe', list(d.series).join('; ')], ['Umfang', d.extent],
                 ['Sprache', d.language], ['Übersetzt aus', d.translated_from], ['Mitwirkende', list(d.contributors).join('; ')], ['ISBN', isbn], ['ISSN', d.issn], ['ISMN', d.ismn]])),
             part('Inhalt', d.description ? fixed('p', { class: 'gl-text' }, d.description) : null,
                 list(d.subjects).length ? labelled('Schlagwörter', chips(d.subjects)) : null, ddc ? rows([['Sachgruppe (DDC)', ddc]]) : null,

@@ -22,7 +22,7 @@ const GL_ART_NUTRIENTS = [
     'trans-fat' => ['Transfettsäuren', 'g', 0], 'cholesterol' => ['Cholesterin', 'mg', 0],
     'carbohydrates' => ['Kohlenhydrate', 'g', 1], 'sugars' => ['davon Zucker', 'g', 1], 'added-sugars' => ['Zugesetzter Zucker', 'g', 0],
     'sucrose' => ['Saccharose', 'g', 0], 'glucose' => ['Glukose', 'g', 0], 'fructose' => ['Fruktose', 'g', 0], 'lactose' => ['Laktose', 'g', 0], 'maltose' => ['Maltose', 'g', 0],
-    'maltodextrins' => ['Maltodextrin', 'g', 0], 'starch' => ['Stärke', 'g', 0], 'polyols' => ['Mehrwertige Alkohole', 'g', 0], 'erythritol' => ['Erythrit', 'g', 0],
+    'maltodextrins' => ['Maltodextrin', 'g', 0], 'starch' => ['Stärke (Nährstoff)', 'g', 0], 'polyols' => ['Mehrwertige Alkohole', 'g', 0], 'erythritol' => ['Erythrit', 'g', 0],
     'fiber' => ['Ballaststoffe', 'g', 1], 'soluble-fiber' => ['Lösliche Ballaststoffe', 'g', 0], 'insoluble-fiber' => ['Unlösliche Ballaststoffe', 'g', 0],
     'proteins' => ['Eiweiß', 'g', 1], 'casein' => ['Kasein', 'g', 0], 'serum-proteins' => ['Molkenprotein', 'g', 0],
     'salt' => ['Salz', 'g', 1], 'added-salt' => ['Zugesetztes Salz', 'g', 0], 'sodium' => ['Natrium', 'mg', 0], 'alcohol' => ['Alkohol', '% vol', 0],
