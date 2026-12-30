@@ -116,11 +116,18 @@ function mtg_json(string $path): array {
 
 // ---------------------------------------------------------------- Prüfung
 
+/** nur diese Quelle (fremde Kanäle): „is/ist 10–17“ auch ohne Personenwort, vor Textende, Satzzeichen, Zeilenumbruch oder and/und/but/aber */
+const MTG_AGE_BARE = '/(?<![\p{L}\p{N}])(?:is|ist)[\s_\-]+1[0-7](?![\p{N}]|[.,:]\p{N}|[ \t]*%)(?=[ \t]*(?:$|\R|\p{P}|\||(?:and|und|but|aber)(?!\p{L})))/iu';
+function mtg_bare_age(string $t): bool {
+    if (class_exists('Normalizer') && is_string($n = Normalizer::normalize($t, Normalizer::FORM_KC))) $t = $n;
+    return preg_match(MTG_AGE_BARE, (string)preg_replace('/\p{Cf}+/u', '', $t)) !== 0;   // Treffer oder nicht prüfbar
+}
+
 /** Minderjährigenschutz für jeden Text dieser Quelle: ganz und jeder Hashtag für sich. Im Zweifel gesperrt – auch für die Besitzerin. */
 function mtg_blocked(string ...$texte): bool {
     foreach ($texte as $t) {
         if ($t === '') continue;
-        if (!mb_check_encoding($t, 'UTF-8') || mbx_blocked($t) || strip_text_blocked($t)) return true;
+        if (!mb_check_encoding($t, 'UTF-8') || mbx_blocked($t) || strip_text_blocked($t) || mtg_bare_age($t)) return true;
         if (preg_match_all('/#([\p{L}\p{M}\p{N}_]+)/u', $t, $m)) foreach ($m[1] as $tag) if (mbx_blocked($tag)) return true;
     }
     return false;

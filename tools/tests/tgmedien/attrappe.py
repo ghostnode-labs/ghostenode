@@ -35,6 +35,8 @@ NACHRICHTEN = [
     foto(12, "signiert", kanal=5, post_author="Shota"),
     foto(13, "aus anderem Kanal", kanal=5, forward=K("Forward", chat=K("Channel", title="Harmlos", username="lolicon_bilder"), sender=None)),
     foto(14, "Kanal-Adresse", kanal=5, chat=K("Channel", title="Harmlos", username="young_girls", noforwards=False)),
+    foto(17, "Mia ist 15", kanal=5),
+    foto(18, "Lena is 12 and sweet", kanal=5),
     foto(15, "Album mit Herkunft", gruppe=88, kanal=5),
     foto(16, gruppe=88, kanal=5, forward=K("Forward", chat=K("Channel", title="she is 15", username=None), sender=None)),
     foto(21, "Nachtbild", kanal=6),

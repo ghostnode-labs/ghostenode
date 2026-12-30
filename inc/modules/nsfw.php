@@ -71,13 +71,17 @@ const NSFW_MINOR_DEFR_PARTS = ['minder ?jae?hr', 'schul ?mae?d(?:chen|el)', 'sch
  * Altersangaben unter 18 mit Personenbezug – eigene Prüfung VOR dem Entfernen der Satzzeichen (nsfw_minor_scan), dieselben Muster auch in der
  * Suchsperre (searchblock.php → sperre.py; deshalb nur, was PCRE und Python gleich verstehen, „/“ immer als „\/“).
  * „15 yo/y/o“ und „15 Jahre alt“ stehen in NSFW_MINOR_DEFR_WORDS. Hier: Person + „is/ist/turned/wurde …“ + 10–17 (1–9 nur mit „years old/yo/y/o/
- * Jahre alt“), „im 15“ vor Satzzeichen/f/m/w/Textende, „15f/15 f/f15“, Angebote „15 videos in dm“. „ist 15“ ohne Person sperrt nicht („Skyrim is 14“).
+ * Jahre alt“; nach Kinder-/Jugendwort + „is/was/ist/war“ auch 1–9), „im 15“ vor Satzzeichen/f/m/w/Textende, „15f/15 f/f15“, Angebote
+ * „15 videos in dm“. „ist 15“ ohne Person sperrt hier nicht („Skyrim is 14“; strenger nur bei einzelnen Quellen, z. B. mtg_blocked).
  * Nicht: Mengen, Dauern, Maße, Preise, Uhrzeiten, „#15“, Prozent, Ordnungszahlen („3. geworden“), „15 Jahre älter“. Im Zweifel gesperrt.
  */
 const NSFW_MINOR_AGE_UNITS = '(?:years? (?:of|in|into|on|with|since|as|ago|older|younger)|jahre?n? (?:bei|in|mit|dabei|auf|als|her|ae?lter|jue?nger)|min(?:ute[ns]?|s)?|hours?|h|stunden?|uhr|days?|tage?n?|weeks?|wochen?|months?|monate?n?|seconds?|secs?|sekunden?|km|cm|mm|kg|lbs|pounds?|ft|feet|foot|inch(?:es)?|meters?|metres?|points?|punkte?n?|steps?|episodes?|euros?|eur|usd|bucks|dollars?|percent|prozent|times|mal|level|lvl|fps|gb|mb|of|von|out)';
 /** was hinter der Zahl stehen darf, damit sie KEIN Alter ist */
 const NSFW_MINOR_AGE_END = '(?!\d)(?![.,:\x27’]\d)(?! \d)(?! ?%)(?!(?:th|st|nd|rd)(?![a-z]))(?! ?' . NSFW_MINOR_AGE_UNITS . '(?![a-z]))(?! ?m (?:tall|gross|hoch)(?![a-z]))';
 const NSFW_MINOR_AGE_RX = [
+    // Kinder-/Jugendwort + „is/ist/was/war“: jede Zahl 1–17, außer eine Maß-Ausnahme folgt direkt
+    '(?<![a-z])(?:girl|boy|daughter|son|kid|teen|sister|brother)[ _\-]+(?:is|was)[ _\-]+(?:1[0-7]|[1-9])' . NSFW_MINOR_AGE_END,
+    '(?<![a-z])(?:maedchen|madchen|junge|tochter|sohn|schwester|bruder|kind)[ _\-]+(?:ist|war)[ _\-]+(?:1[0-7]|[1-9])' . NSFW_MINOR_AGE_END . '(?!\. +[a-z])',
     // englisch
     '(?<![a-z])(?:(?:she|he|i|girl|boy|daughter|son|teen)[ _\-]+(?:is|am|was|turned|just[ _\-]+turned|s)|(?:she|he)[\x27’]s|i[\x27’ _\-]m|shes|hes|theyre|they[\x27’ _\-]re|they[ _\-]+(?:are|were|turned))[ _\-]+(?:(?:only|just|now|still)[ _\-]+)?1[0-7]' . NSFW_MINOR_AGE_END,
     // deutsch (Punkt + Wort dahinter = Ordnungszahl)

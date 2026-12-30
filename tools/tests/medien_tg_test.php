@@ -118,7 +118,7 @@ $search = fn(int $id, array $in = []) => mtg_search_api($u($id), $G($u($id)), $i
 $ids = fn(array $r) => array_column($r['posts'], 'id');
 foreach ([$oid, $F] as $who) {
     $r = $search($who, ['folder' => 'c5']);
-    t($ids($r) === ['c5_9', 'c5_1'] && $r['hidden'] === 12 && !preg_match('/loli|shota|young|12yo/iu', json_encode($r, JSON_UNESCAPED_UNICODE)),
+    t($ids($r) === ['c5_9', 'c5_1'] && $r['hidden'] === 14 && !preg_match('/loli|shota|young|12yo/iu', json_encode($r, JSON_UNESCAPED_UNICODE)),
         ($who === $oid ? 'Besitzerin' : 'Freigeschaltete') . ': Filter auf Beschriftung (Homoglyph), Hashtag, Dateiname, Album, Kanaltitel, Weiterleitung, Autor, @Name');
 }
 $r = $search($F, ['folder' => 'c5']);
@@ -132,6 +132,11 @@ $before = $calls();
 t(err(fn() => $search($F, ['folder' => 'c6'])) === 'Nicht gefunden.' && err(fn() => $search($F, ['folder' => 'c7'])) === 'Nicht gefunden.' && err(fn() => $search($F, ['folder' => 'c99'])) === 'Nicht gefunden.'
     && err(fn() => $search($F, ['folder' => '../status'])) === 'Nicht gefunden.' && $calls() === $before, 'SFW: 18er, verbotener, unbekannter Kanal gibt es nicht – keine Abfrage');
 t($search($V) === null && $search($SU) === null, 'ohne Recht: keine Antwort');
+
+$pos = ['Mia ist 15', 'Mia ist 15.', 'mia is 12!', 'Lena ist 10, neu', 'sie heißt Mia und ist 17 aber', 'Mia ist 14 und lieb', "Mia is 13\nmehr", 'Mia ist 16 but', '#mia_ist_15', 'ＭＩＡ ｉｓｔ １５'];
+$neg = ['Mia ist 18', 'Mia ist 9.', 'Folge 3 ist 15 Minuten lang', 'Mia ist 15 km weit', 'der Akku ist 15 % voll', 'Version is 15.2', 'Liste 15', 'Christ 15.', 'ist 150.', 'Windows 11 ist da', 'since 15'];
+$x = array_values(array_filter($pos, fn($s) => !mtg_blocked($s))); $y = array_values(array_filter($neg, 'mtg_blocked'));
+t($x === [] && $y === [] && !nsfw_minor_defr('Mia ist 15'), 'nur hier: „ist/is 10–17“ ohne Personenwort' . ($x ? ' – offen: ' . implode(', ', $x) : '') . ($y ? ' – gesperrt: ' . implode(', ', $y) : ''));
 
 // ---------------------------------------------------------------- Ausliefern
 $serve = function (int $id, string $ref, string $k, string $range = '') use ($u, $G): array {
@@ -152,7 +157,7 @@ t($x['status'] === 416 && str_contains($x['h'], 'bytes */700000'), 'Range außer
 $x = $serve($F, 'c5_1', 't');
 t($x['status'] === 200 && str_contains($x['h'], 'image/jpeg') && $x['body'] !== '', 'Vorschau');
 $bad = [];
-foreach (['c5_2', 'c5_3', 'c5_4', 'c5_5', 'c5_10', 'c5_11', 'c5_12', 'c5_13', 'c5_14', 'c5_15', 'c5_16', 'c7_31', 'c6_21', 'g8_50', 'g8_1', 'c5_999', 'c5_0', 'c5_9/../status', 'x5_1'] as $ref) foreach (['v', 't'] as $k) if ($serve($F, $ref, $k)['status'] !== 404) $bad[] = $ref . $k;
+foreach (['c5_2', 'c5_3', 'c5_4', 'c5_5', 'c5_10', 'c5_11', 'c5_12', 'c5_13', 'c5_14', 'c5_15', 'c5_16', 'c5_17', 'c5_18', 'c7_31', 'c6_21', 'g8_50', 'g8_1', 'c5_999', 'c5_0', 'c5_9/../status', 'x5_1'] as $ref) foreach (['v', 't'] as $k) if ($serve($F, $ref, $k)['status'] !== 404) $bad[] = $ref . $k;
 t($bad === [], 'gesperrt, verboten, 18er im SFW-Modus, fremde Nummern: 404 ' . implode(' ', $bad));
 t($serve($oid, 'c5_2', 'v')['status'] === 404 && $serve($oid, 'c7_31', 'v')['status'] === 404, 'auch die Besitzerin sieht Gesperrtes nicht');
 t($serve($V, 'c5_1', 'v')['status'] === 404 && $serve($SU, 'c5_1', 'v')['status'] === 404, 'ohne Recht: 404');
