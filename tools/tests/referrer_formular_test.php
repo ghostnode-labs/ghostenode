@@ -23,4 +23,8 @@ foreach (['antrag.php', 'alter18.php', 'labels.php'] as $f) {
 }
 t(str_contains((string)file_get_contents("$root/ghostsearch.php"), "header('Referrer-Policy: same-origin')"), 'ghostsearch.php: Formularseite sendet same-origin');
 t(str_contains((string)file_get_contents("$root/l.php"), 'same-origin'), 'l.php: Ausnahme setzt same-origin fürs Formular');
+t(!str_contains((string)file_get_contents("$root/inc/modules/medien_nsfw.php"), '<meta name="referrer" content="no-referrer">'), 'Medien-Seite: Formulare mit eigener Herkunft');
+foreach (['darkroom.php', 'chatadmin.php'] as $f) {
+    t(str_contains((string)file_get_contents("$root/inc/modules/$f"), "str_replace('Referrer-Policy: no-referrer', 'Referrer-Policy: same-origin', \$base)"), "$f: Abmelde-Seite sendet same-origin");
+}
 echo "$ok ok, $bad Fehler\n"; exit($bad ? 1 : 0);
