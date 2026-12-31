@@ -214,6 +214,45 @@ const wait = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 20000 }
         t(await mp.evaluate(() => document.documentElement.scrollWidth) <= 390, 'Handy: kein Querlauf mit offenem Kasten');
         if (shots) await mp.screenshot({ path: path.join(shots, 'handy-kasten.png') });
         await m.ctx.close();
+        // ---------- weitere Zielarten: anlegen, Kennzeichen, Sende-Fenster (PC und Handy)
+        for (const [name, vp] of [['pc', { viewport: { width: 1600, height: 1000 } }], ['handy', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]]) {
+            const z = await open(vp), zp = z.page, f = zp.locator('#mwhForm'), li = zp.locator('#mwhList li');
+            await reiter(zp, '#mdTabs [data-tab=mysettings]');
+            await f.waitFor();
+            if (name === 'pc') {
+                const art = f.locator('select[name=art]');
+                t(await art.locator('option').count() === 4 && await f.locator('[name=url]').isVisible() && await f.locator('[name=token]').isHidden(), 'vier Zielarten, Discord-Felder zuerst');
+                const anlegen = async (wert, felder, titel) => {
+                    await art.selectOption(wert);
+                    await f.locator('[name=name]').fill(titel);
+                    for (const [k, v] of Object.entries(felder)) k === 'raum' ? await f.locator('select[name=raum]').selectOption(v) : await f.locator('[name=' + k + ']').fill(v);
+                    const n0 = await li.count();
+                    await f.locator('button[type=submit]').click();
+                    return wait(zp, c => document.querySelectorAll('#mwhList li').length > c, n0);
+                };
+                t(await anlegen('telegram', { token: '123456:' + 'Ab1_'.repeat(9), chat: '-1001234567890' }, 'Meine Gruppe'), 'Telegram angelegt');
+                t(await anlegen('web', { url: 'https://hooks.example.org/in/abc', geheim: 'ein-langer-schluessel-123' }, 'Mein Server'), 'eigene Adresse angelegt');
+                t(await anlegen('chat', { raum: '!' + 'a'.repeat(43) }, 'Chatraum'), 'GhostChat-Raum angelegt');
+                const texte = await li.allInnerTexts();
+                t(texte.some(x => /Telegram/.test(x) && !/US-Anbieter/.test(x)) && texte.some(x => /GhostChat/.test(x) && /Kunstraum/.test(x) && !/US-Anbieter/.test(x)) && texte.filter(x => /US-Anbieter/.test(x)).length === 2, 'Liste: Art je Eintrag, US-Hinweis nur bei Discord');
+                await art.selectOption('telegram');
+                t(await f.locator('[name=token]').isVisible() && await f.locator('[name=url]').isHidden() && await f.locator('[name=absender]').isHidden(), 'Telegram: passende Felder');
+            }
+            await zp.locator('#mwhCard').scrollIntoViewIfNeeded();
+            t(await zp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), name + ': Karte ohne Querlauf');
+            if (shots) await zp.locator('#mwhCard').screenshot({ path: path.join(shots, name + '-ziele-karte.png') });
+            await reiter(zp, '#mdTabs [data-tab=search]');
+            await zp.locator('#mdResults .mdw-tick').first().waitFor();
+            await zp.locator('#mdResults .mdw-tick').nth(0).click();
+            if (name === 'handy') await zp.locator('.mdw-bar [data-akt=senden]').click(); else await zp.locator('#mdwBox [data-akt=senden]').click();
+            const d = zp.locator('.mwh-dlg'), pick = d.locator('.mwh-pick li');
+            t(await pick.count() === 5 && /Telegram/.test(await d.innerText()) && /GhostChat/.test(await d.innerText()), name + ': Auswahl-Kasten kennzeichnet die Art');
+            await pick.filter({ hasText: 'Chatraum' }).locator('input').check();
+            t(await d.getByLabel('Als Spoiler').isDisabled() && /kennt keinen Spoiler/.test(await d.innerText()), name + ': GhostChat ohne Spoiler');
+            await pick.filter({ hasText: 'Meine Gruppe' }).locator('input').check();
+            if (shots) await zp.screenshot({ path: path.join(shots, name + '-ziele-senden.png') });
+            await z.ctx.close();
+        }
         t(errors.length === 0, 'keine Skript-Fehler ' + errors.join(' | '));
     } finally {
         await browser.close();

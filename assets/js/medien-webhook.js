@@ -71,6 +71,10 @@
         },
     });
 
+    // Zielarten: Anzeigename; nur Discord ist als US-Anbieter gekennzeichnet
+    const ARTEN = { discord: 'Discord', chat: 'GhostChat', telegram: 'Telegram', web: 'Eigene Adresse' };
+    const artText = a => a === 'discord' ? 'Discord · US-Anbieter (US CLOUD Act)' : ARTEN[a] || a;
+
     // ---------- Dialog
     let dlg = null, back = null;
     function closeDialog() {
@@ -148,7 +152,8 @@
             const c = el('input', { type: 'checkbox', value: h.id, disabled: (limited && !h.n) || (sfwOnly && h.n) });
             boxes.push(c);
             const lab = el('label', { className: 'mwh-check' }, [c, own('b', h.name)]);
-            const us = el('small', { textContent: 'Discord · US-Anbieter (US CLOUD Act)' });   // Hinweis beim einzelnen Ziel (heute sind alle Ziele Discord)
+            c.dataset.art = h.art;
+            const us = el('small', { textContent: artText(h.art) });   // Zielart (und US-Hinweis) beim einzelnen Ziel
             if (h.n) lab.append(el('span', { className: 'mwh-tag', textContent: D.tag }));
             lab.append(us);
             if (c.disabled) lab.append(el('small', { textContent: 'Für diese Auswahl nicht möglich.' }));
@@ -162,6 +167,12 @@
         const parts = el('p', { className: 'mwh-note mwh-parts', hidden: posts.length <= D.proMsg });
         parts.setAttribute('role', 'status');
         const count = () => setText(parts, posts.length + ' Bilder, das werden ' + Math.ceil(posts.length / D.proMsg) + ' Nachrichten' + (boxes.filter(c => c.checked).length > 1 ? ' je Webhook.' : '.'));
+        const spoilHint = el('p', { className: 'mwh-note', textContent: 'GhostChat kennt keinen Spoiler.', hidden: true });
+        const artCheck = () => {
+            const chat = boxes.some(c => c.checked && c.dataset.art === 'chat');
+            spoil.disabled = chat; if (chat) spoil.checked = false;
+            spoilHint.hidden = !chat;
+        };
         const send = el('button', { type: 'submit', className: 'btn btn-gold', textContent: 'Senden' });
         const form = el('form', { className: 'mwh-dlgbox' }, [
             el('h2', { id: 'mwhDlgT', textContent: 'An Webhook senden' }),
@@ -172,10 +183,11 @@
             el('label', { className: 'mwh-field' }, [el('span', { textContent: 'Text (freiwillig)' }), text]),
             el('label', { className: 'mwh-check' }, [src, el('span', { textContent: 'Quelle und Urheber mitsenden' })]),
             el('label', { className: 'mwh-check' }, [spoil, el('span', { textContent: 'Als Spoiler' })]),
+            spoilHint,
             info,
             el('div', { className: 'mwh-acts' }, [send, btn('Liste verwalten', '', () => { closeDialog(); manage(); }), btn('Abbrechen', '', closeDialog)])]);
         send.disabled = !active.length;
-        list.addEventListener('change', count);
+        list.addEventListener('change', () => { count(); artCheck(); });
         count();
         form.addEventListener('submit', e => {
             e.preventDefault();
@@ -257,20 +269,37 @@
         if (!$('#mdaLog')) { manage(); box.scrollIntoView({ block: 'start' }); $('summary', box).focus({ preventScroll: true }); }
         box.open = true;
     });
+    /** nur die Felder der gewählten Zielart zeigen; Verstecktes wird nicht mitgeschickt und blockiert nicht */
+    function felder() {
+        const art = form.elements.art.value, neu = !form.elements.id.value;
+        $$('#mwhCard [data-art]').forEach(n => {
+            n.hidden = !n.dataset.art.split(' ').includes(art);
+            $$('input, select', n).forEach(i => { i.disabled = n.hidden; });
+        });
+        form.elements.url.required = neu && (art === 'discord' || art === 'web');
+        ['token', 'chat'].forEach(k => { form.elements[k].required = neu && art === 'telegram'; });
+        if (form.elements.raum) form.elements.raum.required = neu && art === 'chat';
+        if (age) area();
+    }
     function edit(h) {
-        form.elements.id.value = h ? h.id : '';
-        form.elements.name.value = h ? h.name : '';
-        form.elements.url.value = '';
-        form.elements.url.placeholder = h ? 'leer lassen = behalten (' + h.maske + ')' : '';
-        form.elements.url.required = !h;
-        form.elements.absender.value = h ? h.absender : '';
-        form.elements.aktiv.checked = h ? h.aktiv : true;
-        if (age) { form.elements.bereich.value = h && h.n ? 'nsfw' : 'sfw'; form.elements.alter_ok.checked = false; area(); }
+        const f = form.elements;
+        f.id.value = h ? h.id : '';
+        f.art.value = h ? h.art : 'discord';
+        f.art.disabled = !!h;   // die Art eines Eintrags bleibt
+        f.name.value = h ? h.name : '';
+        ['url', 'token', 'chat', 'thema', 'geheim'].forEach(k => { f[k].value = ''; f[k].placeholder = h ? 'leer lassen = behalten' : ''; });
+        if (h && h.art === 'discord') f.url.placeholder = 'leer lassen = behalten (' + h.maske + ')';
+        f.ohne_sig.checked = false;
+        if (f.raum) f.raum.value = '';
+        f.absender.value = h ? h.absender : '';
+        f.aktiv.checked = h ? h.aktiv : true;
+        if (age) { f.bereich.value = h && h.n ? 'nsfw' : 'sfw'; f.alter_ok.checked = false; }
+        felder();
         setText($('#mwhFormT'), h ? 'Webhook bearbeiten' : 'Neuer Webhook');
         reset.hidden = !h;
-        if (h) form.elements.name.focus();
+        if (h) f.name.focus();
     }
-    function area() { age.hidden = form.elements.bereich.value !== 'nsfw'; }
+    function area() { age.hidden = form.elements.art.value !== 'discord' || form.elements.bereich.value !== 'nsfw'; }
     function act(name, data) {
         return api(name, data).then(r => { if (r.hooks) { hooks = r.hooks; renderList(); } if (r.msg) say(r.msg, r.bad, cardMsg); return r; }).catch(x => say(x.message, true, cardMsg));
     }
@@ -278,9 +307,10 @@
         if (!ul) return;
         ul.replaceChildren(...(hooks.length ? hooks.map((h, i) => {
             const li = el('li', { className: h.aktiv ? '' : 'mwh-off' });
-            const head = el('div', { className: 'mwh-head' }, [own('b', h.name), el('span', { className: 'mwh-tag', textContent: h.n ? D.tag : 'SFW' }), own('code', h.maske)]);
+            const head = el('div', { className: 'mwh-head' }, [own('b', h.name), el('span', { className: 'mwh-tag', textContent: h.n ? D.tag : 'SFW' }), h.maske ? own('code', h.maske) : '']);
+            const art = el('small', { textContent: artText(h.art) });
             const meta = el('small', { textContent: (h.aktiv ? 'An' : 'Aus') + ' · Zuletzt benutzt: ' + when(h.used) });
-            li.append(head, meta);
+            li.append(head, art, meta);
             if (h.fehler) li.append(el('small', { className: 'mwh-err', textContent: h.fehler }));
             const up = el('button', { type: 'button', className: 'btn btn-sm', disabled: i === 0 }, ['↑']), down = el('button', { type: 'button', className: 'btn btn-sm', disabled: i === hooks.length - 1 }, ['↓']);
             up.setAttribute('aria-label', 'Nach oben'); down.setAttribute('aria-label', 'Nach unten');
@@ -295,11 +325,14 @@
         form.addEventListener('submit', e => {
             e.preventDefault();
             const f = form.elements;
-            act('wh_save', { id: f.id.value, name: f.name.value, url: f.url.value, absender: f.absender.value, aktiv: f.aktiv.checked ? 1 : '', bereich: f.bereich.value,
-                alter_ok: f.alter_ok && f.alter_ok.checked ? 1 : '' }).then(r => { if (r) edit(null); });
+            const v = k => f[k] && !f[k].disabled ? f[k].value : '';
+            act('wh_save', { id: f.id.value, art: f.art.value, name: f.name.value, url: v('url'), token: v('token'), chat: v('chat'), thema: v('thema'), geheim: v('geheim'),
+                ohne_sig: f.ohne_sig.checked && !f.ohne_sig.disabled ? 1 : '', raum: v('raum'), absender: v('absender'), aktiv: f.aktiv.checked ? 1 : '',
+                bereich: f.art.value === 'discord' ? f.bereich.value : 'sfw', alter_ok: f.alter_ok && f.alter_ok.checked ? 1 : '' }).then(r => { if (r) edit(null); });
         });
         reset.addEventListener('click', () => edit(null));
         if (age) form.elements.bereich.addEventListener('change', area);
+        form.elements.art.addEventListener('change', felder);
         edit(null);
         const logBox = $('#mwhLogBox'), log = $('#mwhLog');
         logBox.addEventListener('toggle', () => {

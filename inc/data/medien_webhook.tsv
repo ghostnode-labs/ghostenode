@@ -4,7 +4,6 @@
 // Alles nach der Zeile „//18+“ nur bei offenem 18+-Tor, alles nach „//besitzerin“ nur für die Besitzerin (darin wieder „//18+“).
 Liste verwalten	Manage list	Gérer la liste	リストを管理
 Meine Webhooks	My webhooks	Mes webhooks	自分のWebhook
-Discord ist ein US-Anbieter: Nach dem US CLOUD Act und FISA können US-Behörden auf Daten dieser Firma zugreifen. Bilder gehen nur dorthin, wenn du sie selbst sendest.	Discord is a US provider: under the US CLOUD Act and FISA, US authorities can access this company's data. Images only go there when you send them yourself.	Discord est un fournisseur américain : en vertu du CLOUD Act et de la FISA, les autorités américaines peuvent accéder aux données de cette entreprise. Les images n’y partent que lorsque vous les envoyez vous-même.	Discordは米国の事業者です。米国のCLOUD法とFISAにより、米国当局がこの企業のデータにアクセスできます。画像は自分で送信した場合にのみ送られます。
 Neuer Webhook	New webhook	Nouveau webhook	新しいWebhook
 Webhook bearbeiten	Edit webhook	Modifier le webhook	Webhookを編集
 Webhook-Adresse	Webhook address	Adresse du webhook	WebhookのURL
@@ -96,6 +95,32 @@ Durch den Not-Aus gestoppt.	Stopped by the emergency switch.	Arrêté par l’ar
 Gestoppt, weil das Recht entzogen wurde.	Stopped because the permission was withdrawn.	Arrêté car l’autorisation a été retirée.	権限が取り消されたため停止しました。
 Nicht bestätigt – nichts gesendet.	Not confirmed – nothing sent.	Non confirmé – rien n’a été envoyé.	未確認のため、何も送信していません。
 Wird gesendet	Sending	Envoi en cours	送信中
+Bilder gehen nur dorthin, wenn du sie selbst sendest.	Images only go there when you send them yourself.	Les images n’y partent que lorsque vous les envoyez vous-même.	画像は自分で送信した場合にのみ送られます。
+Discord ist ein US-Anbieter: Nach dem US CLOUD Act und FISA können US-Behörden auf Daten dieser Firma zugreifen.	Discord is a US provider: under the US CLOUD Act and FISA, US authorities can access this company's data.	Discord est un fournisseur américain : en vertu du CLOUD Act et de la FISA, les autorités américaines peuvent accéder aux données de cette entreprise.	Discordは米国の事業者です。米国のCLOUD法とFISAにより、米国当局がこの企業のデータにアクセスできます。
+Zielart	Destination type	Type de destination	送信先の種類
+Eigene Adresse	Own address	Adresse personnelle	独自のURL
+Diese Zielart ist nur für SFW-Bilder.	This destination type is for SFW images only.	Ce type de destination est réservé aux images SFW.	この送信先の種類はSFW画像専用です。
+Bot-Token	Bot token	Jeton du bot	ボットトークン
+Chat-ID oder @Kanalname	Chat ID or @channel name	ID de discussion ou @nom du canal	チャットIDまたは@チャンネル名
+Themen-Nummer (freiwillig)	Topic number (optional)	Numéro du sujet (facultatif)	トピック番号（任意）
+Signatur-Schlüssel (freiwillig, ab 16 Zeichen)	Signing secret (optional, at least 16 characters)	Secret de signature (facultatif, 16 caractères minimum)	署名用シークレット（任意、16文字以上）
+Ohne Signatur senden	Send without signature	Envoyer sans signature	署名なしで送信
+Bei @BotFather einen Bot anlegen und den Token kopieren.	Create a bot with @BotFather and copy its token.	Créez un bot auprès de @BotFather et copiez son jeton.	@BotFatherでボットを作成し、トークンをコピーします。
+Den Bot in die Gruppe holen oder als Admin in den Kanal setzen.	Add the bot to the group, or make it an admin of the channel.	Ajoutez le bot au groupe ou nommez-le administrateur du canal.	ボットをグループに追加するか、チャンネルの管理者にします。
+Token und Chat-ID hier eintragen. Der Token wird verschlüsselt gespeichert und nie wieder angezeigt.	Enter the token and chat ID here. The token is stored encrypted and never shown again.	Saisissez ici le jeton et l’ID de discussion. Le jeton est enregistré chiffré et n’est plus jamais affiché.	トークンとチャットIDを入力します。トークンは暗号化して保存され、二度と表示されません。
+Die Adresse bekommt je Nachricht einen POST (multipart): die Bilddateien „files[…]“ und den Teil „payload_json“.	The address receives one POST (multipart) per message: the image files “files[…]” and the part “payload_json”.	L’adresse reçoit une requête POST (multipart) par message : les fichiers image « files[…] » et la partie « payload_json ».	メッセージごとに画像ファイル「files[…]」と「payload_json」を含むPOST（multipart）が送られます。
+Mit Schlüssel: Kopfzeile „X-GhostNode-Signatur: v1=…“ ist HMAC-SHA256 über Zeit aus „X-GhostNode-Zeit“, Punkt und Rumpf.	With a secret: the header “X-GhostNode-Signatur: v1=…” is HMAC-SHA256 over the time from “X-GhostNode-Zeit”, a dot and the body.	Avec un secret : l’en-tête « X-GhostNode-Signatur: v1=… » est un HMAC-SHA256 de l’heure de « X-GhostNode-Zeit », d’un point et du corps.	シークレットがある場合、ヘッダー「X-GhostNode-Signatur: v1=…」は「X-GhostNode-Zeit」の時刻、ピリオド、本文に対するHMAC-SHA256です。
+Testnachricht abgelegt – der Server sendet sie innerhalb einer Minute.	Test message queued – the server sends it within a minute.	Message test déposé – le serveur l’envoie dans la minute.	テストメッセージを登録しました。サーバーが1分以内に送信します。
+Bitte das Ziel vollständig eintragen.	Please enter the destination completely.	Veuillez saisir complètement la destination.	送信先をすべて入力してください。
+Telegram bremst – es wird später erneut versucht.	Telegram is rate limiting – it will be retried later.	Telegram limite le débit – nouvel essai plus tard.	Telegramが制限しています。後で再試行します。
+Telegram ist gerade nicht erreichbar.	Telegram cannot be reached right now.	Telegram est momentanément injoignable.	現在Telegramに接続できません。
+Telegram: Bot oder Chat nicht mehr erreichbar – das Ziel ist jetzt ausgeschaltet.	Telegram: bot or chat no longer reachable – the destination is now switched off.	Telegram : bot ou discussion injoignable – la destination est désactivée.	Telegram：ボットまたはチャットに到達できないため、送信先を無効にしました。
+Die Adresse ist nicht (mehr) erlaubt – nicht gesendet.	The address is not (or no longer) allowed – not sent.	L’adresse n’est pas (ou plus) autorisée – rien n’a été envoyé.	このURLは使用できない（できなくなった）ため、送信していません。
+Das Ziel bremst – es wird später erneut versucht.	The destination is rate limiting – it will be retried later.	La destination limite le débit – nouvel essai plus tard.	送信先が制限しています。後で再試行します。
+Das Ziel ist gerade nicht erreichbar.	The destination cannot be reached right now.	La destination est momentanément injoignable.	現在送信先に接続できません。
+Das Ziel hat umgeleitet – abgebrochen.	The destination redirected – cancelled.	La destination a redirigé – envoi annulé.	送信先がリダイレクトしたため中止しました。
+Die Adresse gibt es nicht mehr – das Ziel ist jetzt ausgeschaltet.	The address no longer exists – the destination is now switched off.	L’adresse n’existe plus – la destination est désactivée.	URLが存在しないため、送信先を無効にしました。
+Diese Adresse ist nicht erlaubt (nur öffentliche https-Adressen mit Namen, Port 443, nicht auf GhostNode selbst).	This address is not allowed (only public https addresses with a name, port 443, not on GhostNode itself).	Cette adresse n’est pas autorisée (uniquement des adresses https publiques avec un nom, port 443, pas sur GhostNode).	このURLは使用できません（名前を持つ公開httpsアドレス、ポート443のみ。GhostNode自体は不可）。
 //18+
 Der Kanal ist altersbeschränkt und nur geprüfte Erwachsene haben Zugriff.	The channel is age-restricted and only verified adults have access.	Le salon est soumis à une limite d’âge et seuls des adultes vérifiés y ont accès.	このチャンネルは年齢制限があり、確認済みの成人のみがアクセスできます。
 Der Kanal ist nicht altersbeschränkt – nicht gesendet.	The channel is not age-restricted – not sent.	Le salon n’est pas soumis à une limite d’âge – rien n’a été envoyé.	チャンネルに年齢制限がないため、送信しませんでした。
@@ -107,6 +132,15 @@ Der Kanal ist nicht altersbeschränkt.	The channel is not age-restricted.	Le sal
 Discord nennt den Kanal gerade nicht – bitte später noch einmal speichern.	Discord does not name the channel right now – please save again later.	Discord n’indique pas le salon pour le moment – réenregistrez plus tard.	現在Discordがチャンネルを返しません。後でもう一度保存してください。
 Ich bestätige: Alle abgebildeten Personen sind erwachsen, sie sind mit der Weitergabe einverstanden und es sind keine heimlichen Aufnahmen.	I confirm: all people shown are adults, they agree to it being shared and these are not covert recordings.	Je confirme : toutes les personnes visibles sont adultes, elles acceptent le partage et il ne s’agit pas de prises de vue clandestines.	確認します：写っている全員が成人で、共有に同意しており、隠し撮りではありません。
 //besitzerin
+GhostChat kennt keinen Spoiler.	GhostChat has no spoiler option.	GhostChat ne propose pas de spoiler.	GhostChatにはスポイラー機能がありません。
+Raum	Room	Salon	ルーム
+Bitte wählen	Please choose	Veuillez choisir	選択してください
+Das Systemkonto von GhostChat in den Raum einladen. Nur normale, unverschlüsselte Räume ohne Brücke erscheinen in der Liste.	Invite the GhostChat system account into the room. Only regular, unencrypted rooms without a bridge appear in the list.	Invitez le compte système de GhostChat dans le salon. Seuls les salons ordinaires, non chiffrés et sans passerelle apparaissent dans la liste.	GhostChatのシステムアカウントをルームに招待します。暗号化やブリッジのない通常のルームのみ一覧に表示されます。
+Der Server holt die Sendung ab und postet sie innerhalb einer Minute.	The server picks up the delivery and posts it within a minute.	Le serveur récupère l’envoi et le publie dans la minute.	サーバーが受け取り、1分以内に投稿します。
+Der Server hat den Auftrag nicht abgeholt – nicht gesendet.	The server did not pick up the job – not sent.	Le serveur n’a pas récupéré la tâche – rien n’a été envoyé.	サーバーがジョブを受け取らなかったため、送信していません。
+GhostChat hat das Bild nicht angenommen – nicht gesendet.	GhostChat did not accept the image – not sent.	GhostChat n’a pas accepté l’image – rien n’a été envoyé.	GhostChatが画像を受け付けなかったため、送信していません。
+Der Raum ist gerade nicht wählbar – nicht gesendet.	The room cannot be selected right now – not sent.	Le salon n’est pas disponible pour le moment – rien n’a été envoyé.	現在このルームは選択できないため、送信していません。
+GhostChat ist gerade nicht verfügbar.	GhostChat is not available right now.	GhostChat est momentanément indisponible.	現在GhostChatは利用できません。
 Ich bestätige: Ich darf diese Bilder weitergeben und bin dafür verantwortlich.	I confirm: I am allowed to share these images and I am responsible for it.	Je confirme : j’ai le droit de partager ces images et j’en suis responsable.	確認します：これらの画像を共有する権利があり、その責任を負います。
 Der Kanal ist nicht mehr ausgewählt oder inzwischen anders eingestuft.	The channel is no longer selected or has been rated differently in the meantime.	Le salon n’est plus sélectionné ou a entre-temps été classé différemment.	チャンネルは選択されていないか、区分が変更されました。
 Der Beitrag ist nicht (mehr) verfügbar.	The post is not available (any more).	La publication n’est pas (ou plus) disponible.	投稿は利用できません。

@@ -24,7 +24,9 @@ set_setting('nsfw_age_' . $uid, date('c'));
 ma_cfg_store(['uid' => roles_owner_id(), 'host' => 'u1-sub1.your-storagebox.de', 'user' => 'u1-sub1', 'pw' => crypto_encrypt('medien_ablage', 'attrappe'), 'known' => 'x', 'ok' => 1, 'msg' => '', 'wait' => '']);
 file_put_contents($tmp . '/mock.php', <<<'MOCK'
 <?php
-$GLOBALS['__net_resolve'] = fn(string $h) => ['93.184.216.34'];
+if (!defined('CA_ROOMS_FILE')) define('CA_ROOMS_FILE', __DIR__ . '/raeume.json');
+if (!defined('MWH_CHAT_SPOOL')) define('MWH_CHAT_SPOOL', __DIR__ . '/spool');
+$GLOBALS['__net_resolve'] = fn(string $h) => [str_ends_with($h, 'ghostnode-labs.dev') ? '198.41.0.4' : '93.184.216.34'];
 $GLOBALS['__ma_sftp'] = fn(array $c) => ['rc' => 0, 'out' => '', 'err' => ''];
 $GLOBALS['__net_http'] = function (string $m, string $url, string $ip = '', array $hd = [], string $b = '') {
     $S = 'https://static1.e621.net/data/';
@@ -54,6 +56,9 @@ $GLOBALS['__net_http'] = function (string $m, string $url, string $ip = '', arra
 };
 MOCK);
 require $tmp . '/mock.php';
+set_setting('matrix_host', 'matrix.ghostnode-labs.dev');
+mkdir($tmp . '/spool', 0700);
+file_put_contents($tmp . '/raeume.json', json_encode(['v' => 1, 'zeit' => time(), 'raeume' => [['id' => '!' . str_repeat('a', 43), 'name' => 'Kunstraum']]]));
 $tok = str_repeat('Ab1_-x', 11);
 $own = user_load($uid);
 foreach ([['Kunstkanal', '111111111111111111'], ['Zweitkanal', '222222222222222222']] as [$name, $id])

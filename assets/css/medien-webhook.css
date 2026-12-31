@@ -20,6 +20,7 @@
 .mwh-list small { font-size: .75rem; color: var(--text-muted); }
 .mwh-tag { font-size: .75rem; font-weight: 700; border: 1px solid var(--border-color); border-radius: 6px; padding: 0 6px; }
 .mwh-card form { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.mwh-f { display: flex; flex-direction: column; gap: 8px; }
 .mwh-card h3 { margin: 0; font-size: .85rem; }
 .mwh-card label:not(.mwh-check) { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--text-muted); }
 .mwh-card input:not([type=checkbox]), .mwh-card select { min-height: 36px; width: 100%; box-sizing: border-box; }
