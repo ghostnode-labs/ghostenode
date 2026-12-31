@@ -271,6 +271,8 @@ function lbl_put(string $did, string $val, string $source, string $set, array $p
  * ausgelieferte Zeile ganz löschen.
  */
 function lbl_off(string $did, string $val, string $actor, string $action): bool {
+    // länger „an“ und nie abgeholt: Dienst steht – oder die Datenbank wurde zurückgespielt und das Abzeichen ist doch öffentlich
+    if (lbl_row("SELECT val FROM lbl_badge WHERE did = ? AND val = ? AND state <> 'off' AND sent_at = 0 AND changed_at < ?", [$did, $val, time() - 60])) lbl_nachtragen($did);
     $ms = lbl_ms();
     if (lbl_q("UPDATE lbl_badge SET state = 'off', changed_at = ?, invite_expires = NULL, " . LBL_SEIT . " WHERE did = ? AND val = ? AND state <> 'off'",
         [time(), $ms, $ms, $did, $val])->rowCount() !== 1) return false;
@@ -280,10 +282,41 @@ function lbl_off(string $did, string $val, string $actor, string $action): bool 
 }
 /** „alles entfernen“: alle Abzeichen aus, Verknüpfung, Einwilligungsdetails und Protokoll löschen; (did, val, aus) bleibt nur für schon ausgelieferte */
 function lbl_forget(string $did): void {
+    lbl_nachtragen($did);
     $ms = lbl_ms();
     lbl_q("UPDATE lbl_badge SET state = 'off', source = '', granted_by = NULL, consent_version = '', consented_at = 0, changed_at = 0, invite_expires = NULL, " . LBL_SEIT . " WHERE did = ?", [$ms, $ms, $did]);
     lbl_q('DELETE FROM lbl_badge WHERE did = ? AND sent_at = 0', [$did]);
     foreach (['lbl_person', 'lbl_log', 'lbl_state'] as $t) lbl_q('DELETE FROM ' . $t . ' WHERE did = ?', [$did]);
+}
+
+/**
+ * Nach einem Rückspiel der Datenbank kann ein veröffentlichtes Abzeichen hier fehlen – die Person sähe es nicht und könnte es nicht abwählen.
+ * Fragt nur den eigenen Labeler (öffentliches queryLabels) und trägt nach: fehlende Zeile als „an“ (abwählbar), vorhandene als ausgeliefert.
+ * Ohne $did für alle Konten (tägliches Aufräumen). Nicht erreichbar oder unklar = nichts ändern. → Zahl der nachgetragenen Zeilen
+ */
+function lbl_nachtragen(?string $did = null, float $sec = 5): int {
+    if (!$c = lbl_conf()) return 0;
+    $n = 0; $cursor = ''; $dl = microtime(true) + $sec; $tail = '/app.bsky.actor.profile/self'; $defs = lbl_defs();
+    for ($page = 0; $page < 1000; $page++) {
+        if ($page) usleep(120000);   // unter der Bremse des Labelers (10 je Sekunde)
+        $r = atp_fetch('GET', 'https://' . $c['host'] . '/xrpc/com.atproto.label.queryLabels?' . http_build_query(['uriPatterns' => $did === null ? 'at://*' : 'at://' . $did . $tail, 'limit' => 100]
+            + ($cursor !== '' ? ['cursor' => $cursor] : []), '', '&', PHP_QUERY_RFC3986), [], '', $dl);
+        $j = $r['code'] === 200 ? json_decode($r['body'], true) : null;
+        if (!is_array($j) || !is_array($j['labels'] ?? null) || !$j['labels']) break;
+        foreach ($j['labels'] as $l) {
+            if (!is_array($l) || ($l['src'] ?? '') !== $c['did'] || !empty($l['neg']) || !is_string($l['uri'] ?? null) || !is_string($l['val'] ?? null)) continue;
+            $d = str_starts_with($l['uri'], 'at://') && str_ends_with($l['uri'], $tail) ? substr($l['uri'], 5, -strlen($tail)) : '';
+            if (!atp_valid_did($d) || ($did !== null && $d !== $did) || !preg_match('/^[a-z][a-z-]{0,62}[a-z]$/D', $l['val'])) continue;
+            $ms = lbl_ms(); $at = is_string($l['cts'] ?? null) ? (int)strtotime($l['cts']) : 0;
+            if (lbl_q("INSERT OR IGNORE INTO lbl_badge (did, val, state, sent_at, seit, source, consent_version, consented_at, changed_at) VALUES (?, ?, 'on', ?, ?, ?, '', ?, ?)",
+                [$d, $l['val'], $ms, $ms, ($defs[$l['val']]['art'] ?? 'selbst') === 'vergabe' ? 'grant' : 'self', $at, $at])->rowCount() === 1) { $n++; lbl_log('system', $d, $l['val'], 'nachgetragen'); }
+            else lbl_q('UPDATE lbl_badge SET sent_at = ? WHERE did = ? AND val = ? AND sent_at = 0', [$ms, $d, $l['val']]);
+        }
+        $next = $j['cursor'] ?? '';
+        if ($did !== null || !is_string($next) || !preg_match('/^\d{1,15}$/D', $next) || $next === $cursor) break;
+        $cursor = $next;
+    }
+    return $n;
 }
 
 // ---------- GhostID (freiwillig) ----------
@@ -359,6 +392,7 @@ function lbl_revoke(array $u, string $did, string $val): string {
 function lbl_revoke_all(array $u, string $val): int {
     if (!lbl_may_manage($u) && !lbl_is_owner($u)) throw new LblError('Dafür fehlt das Recht.');
     $n = 0;
+    lbl_nachtragen(null, 15);
     foreach (lbl_all("SELECT did FROM lbl_badge WHERE val = ? AND state <> 'off'", [$val]) as $r) if (lbl_off((string)$r['did'], $val, 'u:' . (int)$u['id'], 'entzogen')) $n++;
     audit('labels.alle_entzogen', $val . ' · ' . $n . ' Konten', 'info', $u);
     return $n;
@@ -369,6 +403,7 @@ function lbl_block(array $u, string $who, string $reason, bool $removeAll): stri
     $who = trim($who);
     $did = atp_valid_did($who) ? $who : atp_identity($who, microtime(true) + ATP_DEADLINE)['did'];
     lbl_q('INSERT OR REPLACE INTO lbl_block (did, reason, by_user, at) VALUES (?, ?, ?, ?)', [$did, mb_substr(trim($reason), 0, 200), (int)$u['id'], time()]);
+    lbl_nachtragen($did);
     foreach (lbl_badges($did) as $val => $r) if ($removeAll || $r['state'] === 'invited') lbl_off($did, (string)$val, 'u:' . (int)$u['id'], 'entzogen');
     lbl_log('u:' . (int)$u['id'], $did, '', 'gesperrt');
     audit('labels.gesperrt', lbl_kurz($did), 'security', $u);

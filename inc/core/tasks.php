@@ -302,7 +302,7 @@ function tasks_cleanup(): string {
         if (fh_db_present()) { $st = fh_db()->prepare('DELETE FROM rate WHERE minute < ?'); $st->execute([(int)floor(time() / 60) - 60]); $n['Zähler'] = $st->rowCount(); }
     } catch (Throwable $e) { /* egal */ }
     try { require_once APP_ROOT . '/inc/modules/medien_yt.php'; $n['YouTube-Kanallisten'] = yt_sweep(); } catch (Throwable $e) { error_log('cleanup (yt): ' . get_class($e)); }   // auch bei abgeschalteter Quelle
-    try { require_once APP_ROOT . '/inc/modules/ghostlabels.php'; $n['GhostLabels'] = lbl_cleanup(); } catch (Throwable $e) { error_log('cleanup (ghostlabels): ' . get_class($e)); }   // Einladungen, state, Nonces, Protokoll 12 Monate
+    try { require_once APP_ROOT . '/inc/modules/ghostlabels.php'; $n['GhostLabels'] = lbl_cleanup() + lbl_nachtragen(null, 20); } catch (Throwable $e) { error_log('cleanup (ghostlabels): ' . get_class($e)); }   // Einladungen, state, Nonces, Protokoll 12 Monate
     try { require_once APP_ROOT . '/inc/modules/roadmapvote.php'; $n['Roadmap-Stimmen'] = rv_cleanup(); } catch (Throwable $e) { /* 9.4 */ }
     try { require_once __DIR__ . '/logs.php'; $n['Ereignis-Log'] = log_cleanup(); } catch (Throwable $e) { /* 9.6 – das Audit-Log wird nie gekürzt */ }
     foreach (glob(DATA_DIR . '/cache/*.tmp') ?: [] as $f) if (filemtime($f) < time() - 3600) @unlink($f);

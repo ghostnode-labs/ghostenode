@@ -43,6 +43,18 @@ if ($job) {   // Kindprozess
         if ($c === 200) foreach (json_decode($b, true)['liste'] as $l) if ($l['soll'] === 'an') $o[$l['did']] = 1;
         usleep(3000);
     }
+    elseif ($job['art'] === 'wippe') { $o = [0]; while (microtime(true) < $job['start'] + 3) { $k = random_int(0, 4); lbl_q('DELETE FROM lbl_rate'); try { lbl_enable($did($k), 'dj', true); $o[0]++; } catch (LblError $e) { } usleep(random_int(0, 4000)); if (random_int(0, 9)) lbl_off($did($k), 'dj', 'self', 'aus'); else lbl_forget($did($k)); } }
+    elseif ($job['art'] === 'verlauf') {   // Folge der Antworten prüfen: „seit“ je Paar nie kleiner, bei Wechsel größer; ausgeliefertes „an“ verschwindet nie wieder
+        $last = []; $o = ['abrufe' => 0, 'an' => 0, 'fehler' => []];
+        while (microtime(true) < $job['start'] + 3.3) {
+            [$c, , $b] = $req('', bin2hex(random_bytes(16))); if ($c !== 200) continue;
+            $o['abrufe']++; $now = [];
+            foreach (json_decode($b, true)['liste'] as $l) $now[$l['did']] = $l;
+            foreach ($last as $d => $l) if (!isset($now[$d])) $o['fehler'][] = 'weg'; elseif ($now[$d]['seit'] < $l['seit'] || ($now[$d]['soll'] !== $l['soll'] && $now[$d]['seit'] === $l['seit'])) $o['fehler'][] = 'seit';
+            foreach ($now as $d => $l) { if (!isset($last[$d]) && $l['soll'] === 'aus') $o['aus_zuerst'] = ($o['aus_zuerst'] ?? 0) + 1; if ($l['soll'] === 'an') $o['an']++; }
+            $last = $now + $last;
+        }
+    }
     elseif ($job['art'] === 'aendern') { $i = 0; while (microtime(true) < $job['start'] + 3) { $k = $i++ % 1200; if ($k % 2) lbl_off($did($k), 'dj', 'self', 'aus'); else lbl_enable($did(1200 + $i), 'furry', true); } $o = [$i]; }
     echo json_encode($o);
     exit;
@@ -88,6 +100,16 @@ for ($i = 0; $i < 120; $i++) lbl_q("INSERT INTO lbl_badge (did, val, state, sour
 $weg = array_filter(array_keys($sent), fn($d) => !isset(lbl_badges((string)$d)['flauschbande']));
 $rest = lbl_all("SELECT did FROM lbl_badge WHERE state = 'off' AND sent_at = 0");
 t(!$weg && !$rest && count($an) > 0, count($an) . ' angenommen, ' . count($sent) . ' als „an“ ausgeliefert, ' . count($weg) . ' Zeilen verloren, ' . count($rest) . ' Reste');
+
+// Schnelles An/Aus aus drei Prozessen gegen den Abgleich
+lbl_q('DELETE FROM lbl_badge');
+[$a1, $a2, $a3, $v] = $wait($start([['art' => 'wippe'], ['art' => 'wippe'], ['art' => 'wippe'], ['art' => 'verlauf']]));
+t(($v['fehler'] ?? ['?']) === [] && ($v['an'] ?? 0) > 0, 'An/Aus im Wechsel: ' . ($a1[0] + $a2[0] + $a3[0]) . ' Wechsel, ' . json_encode($v));
+// Uhr springt zurück: „seit“ steigt trotzdem
+$X = $did(900); $hi = lbl_ms() + 86400000;
+lbl_q("INSERT INTO lbl_badge (did, val, state, sent_at, seit) VALUES (?, 'dj', 'on', 1, ?)", [$X, $hi]);
+lbl_off($X, 'dj', 'self', 'aus'); $s1 = (int)lbl_badges($X)['dj']['seit']; lbl_enable($X, 'dj', true); $s2 = (int)lbl_badges($X)['dj']['seit'];
+t($s1 === $hi + 1 && $s2 === $hi + 2, 'zurückgestellte Uhr: „seit“ steigt um 1');
 
 // Blättern, während Abzeichen dazukommen und ausgehen
 lbl_q('DELETE FROM lbl_badge');

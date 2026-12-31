@@ -48,6 +48,7 @@ if ($conf && $method === 'GET' && isset($_GET['cb'])) {
         }
         $_SESSION['labels'] = ['did' => $r['did'], 'handle' => $r['handle'], 'until' => time() + LBL_SESSION];
         unset($_SESSION['labels_flow']);
+        lbl_nachtragen($r['did']);   // nach einem Datenbank-Rückspiel: alles Veröffentlichte muss sichtbar und abwählbar sein
         $flash('ok', 'Angemeldet. Die Sitzung gilt 30 Minuten.');
     } catch (AtpError | LblError $e) { $flash('err', $e->getMessage()); }
     catch (CryptoUnavailable $e) { $flash('err', 'Die Anmeldung ist gerade nicht möglich.'); }
@@ -107,6 +108,7 @@ $handle = $who ? ($who['handle'] !== '' ? '@' . $who['handle'] : $who['did']) : 
 $defs = $conf ? lbl_defs() : [];
 $badges = $who ? lbl_badges($did) : [];
 $invites = $who ? lbl_invites($did) : [];
+foreach ($badges as $val => $r) if ($r['state'] === 'on' && !isset($defs[$val])) $defs[$val] = ['val' => $val, 'art' => '', 'zustand' => 'stillgelegt', 'name_de' => $val, 'text_de' => '', 'eigen' => true];   // Definition verloren: trotzdem abwählbar
 $paused = $conf && lbl_paused();
 $blocked = $who && lbl_blocked($did);
 $linked = $who ? lbl_linked_uid($did) : 0;

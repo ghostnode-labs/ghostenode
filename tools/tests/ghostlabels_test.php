@@ -273,6 +273,32 @@ t((int)$one('SELECT COUNT(*) FROM lbl_badge WHERE granted_by = ?', [$fla]) === 0
 lbl_forget($F);
 t(!lbl_badges($F) || !array_filter(lbl_badges($F), fn($r) => $r['state'] !== 'off'), '„alles entfernen“: keine Einladung bleibt');
 
+// ---------- Datenbank zurückgespielt: Veröffentlichtes bleibt sichtbar und abwählbar ----------
+lbl_q('DELETE FROM lbl_badge'); lbl_q('DELETE FROM lbl_block');
+$R = 'did:plc:' . str_repeat('r', 24); $me = $ENV['GN_LABELS_DID'];
+$lab = fn(string $val, array $o = []) => $o + ['ver' => 1, 'src' => $me, 'uri' => "at://$R/app.bsky.actor.profile/self", 'val' => $val, 'cts' => '2026-12-31T01:02:03.000Z', 'sig' => ['$bytes' => 'x']];
+$url = 'https://labels.beispiel.de/xrpc/com.atproto.label.queryLabels?uriPatterns=' . rawurlencode("at://$R/app.bsky.actor.profile/self") . '&limit=100';
+$say = function (array $labels, int $code = 200) use ($set, $url) { $set(['http' => [$url => ['code' => $code, 'headers' => [], 'body' => json_encode(['labels' => $labels, 'cursor' => '5'])]]]); };
+$say([$lab('furry'), $lab('dj', ['neg' => true]), $lab('artist', ['src' => 'did:plc:' . str_repeat('x', 24)]), $lab('convention', ['uri' => 'at://' . $B . '/app.bsky.actor.profile/self']), $lab('fursuiter', ['uri' => "at://$R"]), $lab('Sch-Lecht'), 'kaputt', $lab('weg-definiert')]);
+t(lbl_nachtragen($R) === 2 && array_keys(lbl_badges($R)) === ['furry', 'weg-definiert'] && !lbl_badges($B) && (int)$row($R, 'furry')['sent_at'] > 0 && (int)$row($R, 'furry')['seit'] > 1e12 && (int)$row($R, 'furry')['consented_at'] === strtotime('2026-12-31T01:02:03Z'), 'nur eigene, noch gültige Labels dieses Kontos werden nachgetragen');
+t(lbl_nachtragen($R) === 0, 'zweimal ändert nichts');
+lbl_off($R, 'furry', 'self', 'aus');
+t($row($R, 'furry')['state'] === 'off', 'danach abwählbar, „aus“ bleibt für den Dienst');
+$say([$lab('furry'), $lab('dj')]); lbl_forget($R);
+t($row($R, 'furry')['state'] === 'off' && $row($R, 'dj')['state'] === 'off' && (int)$row($R, 'dj')['consented_at'] === 0, '„alles entfernen“ erfasst auch Fehlendes; „aus“ bleibt „aus“');
+lbl_q('DELETE FROM lbl_badge');
+lbl_enable($R, 'furry', true); lbl_q('UPDATE lbl_badge SET changed_at = ?', [time() - 7200]);
+$say([$lab('furry')]); lbl_off($R, 'furry', 'self', 'aus');
+t(($row($R, 'furry')['state'] ?? '') === 'off', 'Vermerk „ausgeliefert“ verloren: beim Abwählen nachgefragt, „aus“ bleibt');
+lbl_enable($R, 'dj', true); $say([$lab('dj')]); $GLOBALS['FAKE_CALLS'] = []; lbl_off($R, 'dj', 'self', 'aus');
+t($row($R, 'dj') === null && $GLOBALS['FAKE_CALLS'] === [], 'schnelles An/Aus: keine Nachfrage, keine Spur');
+lbl_enable($R, 'dj', true); lbl_q("UPDATE lbl_badge SET changed_at = ? WHERE val = 'dj'", [time() - 7200]);
+foreach ([500, 200] as $code) { $say([], $code); t(lbl_nachtragen($R) === 0, "Labeler antwortet $code ohne Labels: nichts geändert"); }
+lbl_off($R, 'dj', 'self', 'aus'); t($row($R, 'dj') === null, 'nie veröffentlicht (Dienst stand): keine Spur');
+lbl_q('DELETE FROM lbl_badge'); $say([$lab('artist')]); lbl_block($as($owner), $R, 'Test', true);
+t($row($R, 'artist')['state'] === 'off', 'Sperre mit Entziehen erfasst auch Fehlendes');
+lbl_q('DELETE FROM lbl_badge'); lbl_q('DELETE FROM lbl_block'); $set();
+
 // ---------- Aufräumen ----------
 lbl_q('DELETE FROM lbl_log');
 lbl_q("INSERT INTO lbl_log (at, actor, did, val, action) VALUES (?, 'self', ?, 'dj', 'an'), (?, 'self', ?, 'dj', 'aus')", [time() - 366 * 86400, $B, time() - 86400, $B]);
