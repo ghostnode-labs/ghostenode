@@ -99,6 +99,9 @@ foreach (['ab' => 'zu kurz', 'code2' => 'Ziffern', '-code' => 'Strich vorn', 'Co
 foreach (['name_de' => 'NSFW Fan', 'name_en' => 'Adult club', 'text_de' => 'Nur ab 18+', 'text_en' => 'Fetish friends', 'name_de ' => '   '] as $k => $v)
     t($why(fn() => lbl_def_save($o, [trim($k) => $v, 'val' => 'test-wert'] + $def, true)) !== '', 'Text abgelehnt: ' . json_encode($v));
 t($why(fn() => lbl_def_save($o, ['text_de' => str_repeat('ä', 301), 'val' => 'test-wert'] + $def, true)) !== '' && $why(fn() => lbl_def_save($o, ['art' => 'admin', 'val' => 'test-wert'] + $def, true)) !== '', 'zu lang / unbekannte Art');
+foreach (["Pro\u{200B}be" => 'Null-Breite', "Probe\u{202E}xet" => 'Schreibrichtung', "Pro\u{00AD}be" => 'weiches Trennzeichen', "\u{FEFF}" => 'nur unsichtbar', "po\u{200D}rn" => 'Verbinder im Wort'] as $v => $label)
+    t($why(fn() => lbl_def_save($o, ['name_de' => $v, 'val' => 'test-wert'] + $def, true)) !== '', 'Text abgelehnt: ' . $label);
+t(lbl_adult_word('ｐｏｒｎ') && lbl_adult_word('𝗇𝗌𝖿𝗐') && lbl_def_why(['name_de' => "Technik \u{1F469}\u{200D}\u{1F4BB}", 'zustand' => 'aktiv', 'val' => 'test-wert'] + $def) === '', 'Ersatzschreibweisen erkannt, Emojis mit Verbinder erlaubt');
 t(!lbl_adult_word('Essex Sussex Document') && lbl_adult_word('Murrsuits') && lbl_adult_word('18 +') && !lbl_adult_word('118+'), 'Sperrliste: ganze Wörter und Wortanfänge');
 lbl_def_save($o, ['name_de' => 'Code-Füchsin', 'art' => 'vergabe', 'zustand' => 'aktiv'] + $def, false);
 $d = lbl_defs()['code-fuchs'];
@@ -335,6 +338,31 @@ $post(['action' => 'off', 'val' => 'dj']);
 t(lbl_badges(FK_DID)['dj']['state'] === 'off', 'abgewählt');
 [$c, $h, $b] = $get('/labels.php?export=1', ['jar' => 'm']);
 t($c === 200 && str_contains($h['content-disposition'] ?? '', 'ghostlabels.json') && json_decode($b, true)['did'] === FK_DID, 'Auskunft als Datei');
+
+// Wartungsmodus: Widerruf und „alles entfernen“ gehen, sonst nichts; andere Seiten bleiben zu
+$post(['action' => 'on', 'val' => 'dj', 'consent' => '1']); $post(['action' => 'on', 'val' => 'furry', 'consent' => '1']);
+lbl_invite($o, FK_HANDLE, 'flauschbande');
+set_setting('maintenance', '1');
+[$c, , $b] = $get('/labels.php');
+t($c === 200 && $clean($b) && str_contains($b, 'name="handle"') && str_contains($b, 'Wartungsmodus') && $get('/datenschutz.php')[0] === 503, 'Wartung: labels.php zum Widerrufen offen, andere Seiten 503');
+[$c, , $b] = $get('/labels.php', ['jar' => 'm']);
+t($c === 200 && $clean($b) && substr_count($b, 'value="off"') === 2 && !str_contains($b, 'value="on"') && !str_contains($b, 'value="accept"') && str_contains($b, 'value="decline"') && str_contains($b, 'value="delete"') && !str_contains($b, 'name="consent"') && !str_contains($b, 'export=1'), 'Wartung: nur Abwählen, Ablehnen, alles entfernen');
+foreach ([['action' => 'on', 'val' => 'artist', 'consent' => '1'], ['action' => 'accept', 'val' => 'flauschbande', 'consent' => '1'], ['action' => 'link'], ['action' => 'unlink']] as $p)
+    t(str_contains($post($p), 'Gerade gehen nur Abwählen'), 'Wartung: gesperrt: ' . $p['action']);
+t(($row(FK_DID, 'artist')) === null && $row(FK_DID, 'flauschbande')['state'] === 'invited' && !str_starts_with($get('/labels.php?export=1', ['jar' => 'm'])[1]['content-type'], 'application/json'), 'Wartung: nichts Neues, keine Datei');
+$post(['action' => 'off', 'val' => 'dj']); $post(['action' => 'decline', 'val' => 'flauschbande']);
+t($row(FK_DID, 'dj')['state'] === 'off' && $row(FK_DID, 'flauschbande') === null, 'Wartung: abgewählt und abgelehnt');
+$post(['action' => 'delete', 'sure' => '1']);
+t($row(FK_DID, 'furry')['state'] === 'off' && lbl_row('SELECT did FROM lbl_person WHERE did = ?', [FK_DID]) === null, 'Wartung: alles entfernt');
+$post(['action' => 'logout']);
+[$c, $h] = $get('/labels.php', ['jar' => 'm', 'csrf' => true, 'post' => ['action' => 'login', 'handle' => FK_HANDLE], 'headers' => ['Origin: http://site-test.de']]);
+$get('/labels.php?cb=1&state=' . rawurlencode(fk_state()['par']['state']) . '&iss=' . rawurlencode(FK_AS) . '&code=CODE-OK', ['jar' => 'm']);
+t($c === 303 && str_contains($get('/labels.php', ['jar' => 'm'])[2], 'Angemeldet als'), 'Wartung: Anmelden geht');
+touch($tmp . '/aus');
+t($get('/labels.php')[0] === 503, 'Wartung ohne Einrichtung: 503 wie überall');
+unlink($tmp . '/aus');
+set_setting('maintenance', '0');
+$post(['action' => 'on', 'val' => 'dj', 'consent' => '1']);
 $b = $post(['action' => 'delete']);
 t(str_contains($b, 'Häkchen zur Bestätigung') && lbl_row('SELECT did FROM lbl_person WHERE did = ?', [FK_DID]) !== null, 'Löschen nur mit Bestätigung');
 $post(['action' => 'delete', 'sure' => '1']);

@@ -3,17 +3,19 @@
 /**
  * GhostLabels – freiwillige Abzeichen für das eigene Bluesky-Konto (Logik: inc/modules/ghostlabels.php).
  * Anmeldung per AT-Protokoll-OAuth, ohne GhostID; danach 30 Minuten eigene Sitzung. Kein JavaScript nötig.
+ * Im Wartungsmodus gehen (ohne Admin-Zugang) nur Anmelden, Abwählen, Ablehnen, „Alles entfernen“ und Abmelden – ein Widerruf muss immer möglich sein.
  * <title>GhostLabels</title>
  */
 require_once __DIR__ . '/inc/core/auth.php';
 require_once __DIR__ . '/inc/core/pages.php';
-auth_require_setup();
 require_once __DIR__ . '/inc/modules/ghostlabels.php';
+$conf = lbl_conf();
+auth_require_setup($conf !== null);   // nicht eingerichtet: im Wartungsmodus wie jede andere Seite gesperrt
+$maint = $conf && site_settings()['maintenance'] && !can('admin.access');
 require_once __DIR__ . '/inc/core/uiicons.php';
 
 header('Cache-Control: no-store');
 header('Referrer-Policy: same-origin');   // nicht no-referrer: Chromium schickt sonst bei Formularen „Origin: null“ → abgelehnt; nach außen geht weiterhin nichts
-$conf = lbl_conf();
 $method = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $h = fn($v) => e((string)$v);
 $go = function (string $to = 'labels.php'): void { header('Location: ' . $to, true, 303); exit; };
@@ -70,6 +72,7 @@ if ($conf && $method === 'POST') {
             header('Location: ' . $url, true, 303);
             exit;
         }
+        if ($maint && !in_array($act, ['off', 'decline', 'delete', 'logout'], true)) throw new LblError('Wartungsmodus: Gerade gehen nur Abwählen und „Alles entfernen“.');
         if (!$who) throw new LblError('Deine Sitzung ist abgelaufen. Bitte neu anmelden.');
         $did = $who['did']; $val = $str('val'); $consent = $str('consent') === '1';
         if ($act === 'on') { lbl_enable($did, $val, $consent); $flash('ok', 'Gespeichert. Das Abzeichen erscheint meist innerhalb weniger Minuten.'); }
@@ -90,7 +93,7 @@ if ($conf && $method === 'POST') {
 }
 
 // Auskunft als Datei
-if ($conf && $who && isset($_GET['export'])) {
+if ($conf && $who && !$maint && isset($_GET['export'])) {
     header('Content-Type: application/json; charset=utf-8');
     header('Content-Disposition: attachment; filename="ghostlabels.json"');
     echo json_encode(lbl_export($who['did']), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -107,6 +110,7 @@ $invites = $who ? lbl_invites($did) : [];
 $paused = $conf && lbl_paused();
 $blocked = $who && lbl_blocked($did);
 $linked = $who ? lbl_linked_uid($did) : 0;
+$link = $me && empty($me['preview']) && !$maint;   // Karte „GhostID“
 $css = (int)@filemtime(__DIR__ . '/assets/css/labels.css');
 
 /** Formular mit einer Aktion */
@@ -131,7 +135,8 @@ $text = fn(array $d) => '<h2' . ($d['eigen'] ? ' data-no-i18n' : '') . '>' . $h(
 <?php if (!$conf): ?>
 <div class="lb-grid"><section class="lb-card sz-xl"><h2>Noch nicht eingerichtet</h2><p>GhostLabels ist auf diesem Server noch nicht eingerichtet.</p></section></div>
 <?php else: ?>
-<?php if ($paused): ?><p class="lb-msg" role="status">Gerade werden keine neuen Abzeichen vergeben. Abwählen geht weiterhin.</p><?php endif; ?>
+<?php if ($maint): ?><p class="lb-msg" role="status">Wartungsmodus: Gerade gehen nur Abwählen und „Alles entfernen“.</p>
+<?php elseif ($paused): ?><p class="lb-msg" role="status">Gerade werden keine neuen Abzeichen vergeben. Abwählen geht weiterhin.</p><?php endif; ?>
 <?php if (!$who): ?>
 <div class="lb-grid">
     <section class="lb-card sz-m">
@@ -155,11 +160,13 @@ $text = fn(array $d) => '<h2' . ($d['eigen'] ? ' data-no-i18n' : '') . '>' . $h(
         <div class="lb-row"><p><span>Angemeldet als</span> <b data-no-i18n><?php echo $h($handle); ?></b></p>
             <?php echo $form('logout', '', '<button type="submit" class="btn">Abmelden</button>'); ?></div>
     </section>
+<?php if (!$maint): ?>
     <section class="lb-card sz-xl">
         <h2>Bevor du zustimmst</h2>
         <p>Ein Abzeichen ist <b>weltweit öffentlich</b>. Jede Person und jeder Dienst kann abrufen, dass dein Konto es hat – auch als Teil einer Gesamtliste, und auch ohne Bluesky-Konto. Daraus können andere Schlüsse über dich ziehen. Du kannst es jederzeit abwählen; dann wird es in Bluesky entfernt. Kopien, die andere schon gespeichert haben, können wir nicht zurückholen, und in unserem Verzeichnis bleibt der Vermerk, dass es zurückgezogen wurde. Dabei gehen Daten in die USA (Bluesky) und an andere Stellen im Netzwerk.</p>
         <p class="lb-note"><span>Sichtbar ist es in Bluesky nur für Leute, die diesen Labeler abonnieren:</span> <a href="https://bsky.app/profile/<?php echo $h($conf['did']); ?>" rel="noopener noreferrer" target="_blank" data-no-i18n>@<?php echo $h($conf['host']); ?></a></p>
     </section>
+<?php endif; ?>
 <?php foreach ($invites as $val => $r): if (!isset($defs[$val])) continue; $d = $defs[$val]; ?>
     <section class="lb-card sz-m lb-invite">
         <p class="lb-state">Einladung für dich</p>
@@ -170,7 +177,7 @@ $text = fn(array $d) => '<h2' . ($d['eigen'] ? ' data-no-i18n' : '') . '>' . $h(
     </section>
 <?php endforeach; ?>
 <?php
-    $show = array_filter($defs, fn($d, $val) => ($badges[$val]['state'] ?? 'off') === 'on' || ($d['art'] === 'selbst' && $d['zustand'] === 'aktiv' && !$blocked), ARRAY_FILTER_USE_BOTH);
+    $show = array_filter($defs, fn($d, $val) => ($badges[$val]['state'] ?? 'off') === 'on' || ($d['art'] === 'selbst' && $d['zustand'] === 'aktiv' && !$blocked && !$maint), ARRAY_FILTER_USE_BOTH);
     $rest = (2 * count(array_intersect_key($invites, $defs)) + count($show)) % 4;   // 4er-Raster: die letzte Karte füllt die Zeile
     foreach ($show as $val => $d):
     $state = $badges[$val]['state'] ?? 'off'; ?>
@@ -182,13 +189,14 @@ $text = fn(array $d) => '<h2' . ($d['eigen'] ? ' data-no-i18n' : '') . '>' . $h(
     </section>
 <?php endforeach; ?>
 <?php if ($blocked): ?><section class="lb-card sz-xl"><p>Für dieses Konto werden keine neuen Abzeichen vergeben.</p></section><?php endif; ?>
-    <section class="lb-card <?php echo $me && empty($me['preview']) ? 'sz-m' : 'sz-xl'; ?>">
+    <section class="lb-card <?php echo $link ? 'sz-m' : 'sz-xl'; ?>">
         <h2>Deine Daten</h2>
-        <p><a class="btn" href="labels.php?export=1">Als Datei herunterladen</a></p>
+        <?php if (!$maint): ?><p><a class="btn" href="labels.php?export=1">Als Datei herunterladen</a></p><?php endif; ?>
         <?php echo $form('delete', '', '<label class="lb-check"><input type="checkbox" name="sure" value="1" required><span>Ja, alle Abzeichen abwählen und meine Daten löschen.</span></label><button type="submit" class="btn btn-danger">Alles entfernen</button>'); ?>
         <p class="lb-note">Übrig bleibt nur der Vermerk „zurückgezogen“, damit die Rücknahme ankommt.</p>
+        <?php if ($blocked): ?><p class="lb-note">Die Sperre für neue Abzeichen bleibt bestehen.</p><?php endif; ?>
     </section>
-<?php if ($me && empty($me['preview'])): ?>
+<?php if ($link): ?>
     <section class="lb-card sz-m">
         <h2>GhostID</h2>
         <?php if ($linked === (int)$me['id']): ?>

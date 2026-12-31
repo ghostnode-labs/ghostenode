@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/auth.php';
 require_once __DIR__ . '/inc/modules/landing.php';
+require_once __DIR__ . '/inc/modules/ghostlabels.php';
 auth_require_setup();
 
 // Projekte wie auf der Startseite und in docs/third-party.md. Bei GhostGames ist Wikidata die Datenquelle.
@@ -21,6 +22,8 @@ $services = [
     ['GhostGames', 'Spiele entdecken', 'Eigene Software mit Daten aus Wikidata'],
     ['GhostBot', 'Bot für Matrix, Discord und Telegram', 'Eigene Software'],
 ];
+$labels = lbl_conf() !== null;   // nur wenn eingerichtet
+if ($labels) $services[] = ['GhostLabels', 'Freiwillige Abzeichen für Bluesky', 'Eigene Software'];
 ?><!doctype html>
 <html lang="de">
 <head>
@@ -65,6 +68,7 @@ $services = [
             <h2>Optionale US-Anbieter</h2>
             <p>Für GhostChat brauchst du kein Discord-Konto. Wenn du GhostBot auf Discord nutzt, verarbeitet Discord deine Eingaben.</p>
             <p>GitHub gehört zu Microsoft. Dort veröffentlichen wir Quellcode und App-Downloads. Beim Besuch oder Download erhält GitHub Verbindungsdaten.</p>
+            <?php if ($labels): ?><p>Wählst du bei GhostLabels ein Abzeichen, ist es weltweit öffentlich und geht an Bluesky. Beim Anmelden fragt unser Server das Namensverzeichnis plc.directory nach deinem Konto. Betreiber ist jeweils die Bluesky Social, PBC (USA).</p><?php endif; ?>
             <p>Nach dem US CLOUD Act können US-Behörden diese Anbieter unter bestimmten Voraussetzungen zur Herausgabe von Daten verpflichten, auch wenn die Daten in der EU liegen.</p>
         </section>
         <section class="sz-m">

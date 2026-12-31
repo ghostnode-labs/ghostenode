@@ -669,8 +669,9 @@ function render_notice_page(int $code, string $icon, string $title, string $text
 /**
  * Bei jedem Seitenaufruf: Ersteinrichtung, Wartungsmodus und Zugriffsstufe der Seite prüfen.
  * Startet außerdem die Sitzung, bevor HTML ausgegeben wird.
+ * $ownMaint = true: die Seite behandelt den Wartungsmodus selbst (nur labels.php: Widerruf und Löschen müssen immer gehen) – alle anderen Prüfungen bleiben.
  */
-function auth_require_setup(): void {
+function auth_require_setup(bool $ownMaint = false): void {
     if (!auth_configured()) {
         header('Location: admin.php');
         exit;
@@ -684,7 +685,7 @@ function auth_require_setup(): void {
         header('Location: admin.php?tab=account&must=1');
         exit;
     }
-    if (site_settings()['maintenance'] && !can('admin.access')) {
+    if (site_settings()['maintenance'] && !$ownMaint && !can('admin.access')) {
         require_once __DIR__ . '/errors.php';
         $st = site_settings(); $until = $st['maintenance_until'] !== '' ? strtotime($st['maintenance_until']) : false;
         render_error_page(503, (string)$st['maintenance_message'], ['maintenance' => true, 'login' => !is_logged_in(), 'retry' => $until && $until > time() ? min(86400, $until - time()) : 300]);
