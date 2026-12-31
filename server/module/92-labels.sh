@@ -38,7 +38,8 @@ lb_did() { lb_val LABELS_DID; }
 lb_health() { curl -s -m 5 "http://127.0.0.1:$LB_PORT/xrpc/_health" 2>/dev/null | grep -q 'ghostnode-labels'; }
 lb_wait() { local i=0; while [ "$i" -lt "$LB_WAIT" ] && ! lb_health; do sleep 1; i=$((i + 1)); done; lb_health; }
 lb_src() { echo "${LB_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/labels}"; }
-lb_tool() { node "$LB_DIR/tool.js" "$@"; }        # Geheimnisse nur über stdin
+lb_tool() { local d=$LB_DIR; [ -f "$d/tool.js" ] || d=$(lb_src); node "$d/tool.js" "$@"; }   # Geheimnisse nur über stdin; nach „remove“ aus dem Quellordner (Rückweg)
+lb_wechsel_offen() { [ -s "$LB_KEY.neu" ]; }      # abgebrochener Schlüsselwechsel: der neue Schlüssel kann schon im Verzeichnis stehen
 lb_didkey() { lb_tool didkey < "$1"; }            # lb_didkey SCHLÜSSELDATEI
 lb_opt() { local a v=''; for a in "${ARGS[@]}"; do [[ "$a" == "--$1="* ]] && v=${a#--"$1"=}; done; printf '%s' "$v"; }
 lb_flag() { local a; for a in "${ARGS[@]}"; do [ "$a" = "--$1" ] && return 0; done; return 1; }
@@ -70,7 +71,7 @@ lb_need_sky() {
     sky_health || die "GhostSky antwortet nicht – ghostnode sky status"
 }
 lb_host_ok() {   # lb_host_ok HOST – eigene Adresse, nirgends sonst belegt
-    local h=$1 f
+    local h=$1 f LC_ALL=C
     [[ "$h" =~ ^labels\.([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || die "Die Adresse muss labels.<deine-kurz-domain> sein (nicht: $h)."
     [ "$h" != "${DOMAIN:-}" ] && [ "$h" != "$(sky_host)" ] || die "Die Labeler-Adresse muss eine eigene sein."
     for f in "$LB_NGINX_DIR"/sites-enabled/* "$LB_NGINX_DIR"/conf.d/*.conf; do
@@ -92,7 +93,7 @@ lb_secrets() {   # Schlüssel und Sync-Geheimnis behalten; neu nur, solange noch
     fi
     [ ! -s "$LB_DATA/labels.jsonl" ] || die "GhostLabels: Labels sind da, aber $LB_KEY fehlt – aus dem Backup zurückholen (ROOTSERVER.md). NICHTS neu erzeugt (sonst: ghostnode labels schluessel-wechsel nach dem Zurückholen)."
     k=$(lb_new_key) || die "GhostLabels: Signierschlüssel ließ sich nicht erzeugen (openssl)."
-    printf '%s\n' "$k" | sky_write "$LB_KEY" 0600 root:root
+    printf '%s\n' "$k" | sky_write "$LB_KEY" 0600 root:root || die "GhostLabels: $LB_KEY nicht geschrieben – nichts weiter geändert."
 }
 lb_new_key() {   # secp256k1, die 32 Byte nach dem DER-Kopf (wie beim PLC-Schlüssel von GhostSky)
     local k
@@ -180,7 +181,7 @@ WantedBy=multi-user.target
 UNIT
 }
 lb_timer_units() {   # veröffentlicht neue Abzeichen selbsttätig (nur wenn sich etwas geändert hat; läuft ghostnode gerade, übersprungen)
-    sky_write "$LB_UNIT_DIR/$LB_UNIT-werte.service" 0644 root:root <<UNIT
+    sky_write "$LB_UNIT_DIR/$LB_UNIT-werte.service" 0644 root:root <<UNIT || return 1
 # erzeugt von ghostnode-root.sh – GhostLabels: Abzeichen-Definitionen veröffentlichen
 [Unit]
 Description=GhostLabels: Abzeichen veröffentlichen
@@ -252,6 +253,7 @@ lb_nginx_conf() {   # lb_nginx_conf an|aus HOST DID → vhost; ohne Zertifikat n
     if [ "$1" != an ]; then echo "    location / { return 503; }"; echo "}"; return 0; fi
     echo "    location = /xrpc/com.atproto.label.subscribeLabels {"
     echo "        limit_except GET { deny all; }"
+    echo "        limit_req zone=gn_labels burst=30 nodelay;"; echo "        limit_req_status 429;"
     lb_nginx_proxy
     echo "        proxy_set_header Upgrade \$http_upgrade;"
     echo "        proxy_set_header Connection \"upgrade\";"
@@ -309,6 +311,7 @@ lb_install() {
     ghostnode sky konto name labels $host"
     [ -z "$(lb_did)" ] || [ "$(lb_did)" = "$did" ] || die "Der Handle $host gehört jetzt zu einer anderen DID als bisher – nichts geändert."
     n=$(lb_mail_problem "$did"); [ -z "$n" ] || warn "Vor „labels einrichten“ beheben: $n"
+    lb_wechsel_offen && warn "Ein Schlüsselwechsel ist offen – ghostnode labels schluessel-wechsel"
     install_node
     command -v node >/dev/null || die "Node.js fehlt – nichts eingerichtet."
     svc_user "$LB_USER"
@@ -318,12 +321,12 @@ lb_install() {
     lb_secrets
     lb_install_code
     need_port "$LB_PORT" node
-    lb_env_text "$host" "$did" | sky_write "$LB_ENV" 0600 root:root
-    printf "# erzeugt von ghostnode-root.sh – GhostLabels, keine Geheimnisse\nLABELS_HOST='%s'\nLABELS_DID='%s'\nLABELS_URL='https://%s'\n" "$host" "$did" "$host" | sky_write "$LB_PUBLIC" 0640 "root:$APP_USER"
+    lb_env_text "$host" "$did" | sky_write "$LB_ENV" 0600 root:root || return 1   # „|| return“: in „lb_install || …“ greift set -e nicht
+    printf "# erzeugt von ghostnode-root.sh – GhostLabels, keine Geheimnisse\nLABELS_HOST='%s'\nLABELS_DID='%s'\nLABELS_URL='https://%s'\n" "$host" "$did" "$host" | sky_write "$LB_PUBLIC" 0640 "root:$APP_USER" || return 1
     chown "root:$APP_USER" "$CONF_DIR" 2>/dev/null || true; chmod 750 "$CONF_DIR"
-    lb_unit_text "$did" | sky_write "$LB_UNIT_DIR/$LB_UNIT.service" 0644 root:root
-    lb_timer_units
-    lb_hook_text | sky_write "$LB_HOOK" 0640 root:root
+    lb_unit_text "$did" | sky_write "$LB_UNIT_DIR/$LB_UNIT.service" 0644 root:root || return 1
+    lb_timer_units || return 1
+    lb_hook_text | sky_write "$LB_HOOK" 0640 root:root || return 1
     lb_web_env an
     rm -f "${LB_DIR:?}/aus"
     systemctl daemon-reload
@@ -426,7 +429,7 @@ lb_plc_zeigen() { printf '%s' "$1" | python3 -I -c 'import json, sys
 for c in json.load(sys.stdin)["changes"]:
     print("    %s\n        bisher: %s\n        neu:    %s" % (c["name"], json.dumps(c["vorher"]), json.dumps(c["nachher"])))'; }
 # lb_plc_aendern DID PLAN – bestätigen, Code aus der Mail, signieren, prüfen, senden, nachsehen. LB_PLCDATA = Stand vorher.
-# Rückgabe 0 = steht im Verzeichnis, 1 = nicht geändert
+# Rückgabe 0 = steht im Verzeichnis, 1 = nicht geändert, 2 = gesendet, aber noch nicht zu sehen (Ausgang unklar)
 lb_plc_aendern() {
     local did=$1 plan=$2 ans='' code='' signed op i neu
     echo "  Änderung im Namensverzeichnis (PLC) für $did – alles andere bleibt, wie es ist:"
@@ -460,11 +463,11 @@ x = json.load(sys.stdin); a = x["a"]; b = x["b"]["body"]
 print("ja" if a["verificationMethods"] == b["verificationMethods"] and a["services"] == b["services"] else "nein")')
             [ "$neu" != ja ] || { ok "Namensverzeichnis geändert und geprüft"; return 0; }
         fi
-        [ "$rc" = 200 ] || [ "$rc" = 000 ] || break
+        case "$rc" in 4??) warn "Der Dienst hat die Änderung abgelehnt (HTTP $rc)."; return 1 ;; esac
         sleep 3
     done
-    warn "Das Verzeichnis zeigt die Änderung nicht (Antwort HTTP $rc) – später prüfen: ghostnode labels check"
-    return 1
+    warn "Das Verzeichnis zeigt die Änderung (noch) nicht (Antwort HTTP $rc) – später prüfen: ghostnode labels check"
+    return 2
 }
 lb_einrichten() {
     local did didkey host n plan
@@ -474,6 +477,7 @@ lb_einrichten() {
     step "🏷 GhostLabels einrichten"
     host=$(lb_host); did=$(lb_did)
     [ "$(lb_konto_did "$host")" = "$did" ] || die "Das GhostSky-Konto mit dem Handle $host passt nicht zur DID $did – ghostnode sky konto liste"
+    lb_wechsel_offen && die "Ein Schlüsselwechsel ist offen – zuerst: ghostnode labels schluessel-wechsel"
     didkey=$(lb_didkey "$LB_KEY") || die "Signierschlüssel nicht lesbar."
     lb_plc_data "$did" || die "plc.directory nicht erreichbar oder Antwort unbrauchbar – nichts geändert."
     plan=$(printf '%s' "$LB_PLCDATA" | lb_tool plc-plan "$didkey" "https://$host") || die "PLC-Plan nicht möglich – nichts geändert."
@@ -486,8 +490,8 @@ lb_einrichten() {
     echo "  Weiter: ghostnode labels check · ghostnode backup · in Bluesky @$host öffnen und abonnieren."
     echo "  Rückweg: ghostnode labels remove --eintrag"
 }
-lb_schluessel_wechsel() {
-    local did host didkey plan neu=$LB_KEY.neu k
+lb_schluessel_wechsel() {   # der Dienst läuft weiter: was er bis zum Tausch noch mit dem alten Schlüssel signiert, signiert er danach neu
+    local did host didkey plan neu=$LB_KEY.neu k rc=0
     lb_installed || die "GhostLabels ist nicht eingerichtet."
     lb_off && die "GhostLabels ist abgeschaltet – zuerst: ghostnode labels an"
     lb_need_sky; lb_need_tty
@@ -497,32 +501,29 @@ lb_schluessel_wechsel() {
     if [ -s "$neu" ]; then   # ein früherer Wechsel brach ab: steht der neue Schlüssel schon im Verzeichnis?
         if [ "$(printf '%s' "$LB_PLCDATA" | lb_json verificationMethods.atproto_label)" = "$(lb_didkey "$neu")" ]; then
             lb_key_tausch "$neu"; return 0
-        fi
-        rm -f "${neu:?}"
+        fi   # sonst denselben weiterverwenden: eine späte Anzeige im Verzeichnis passt dann trotzdem
+    else
+        k=$(lb_new_key) || die "Schlüssel ließ sich nicht erzeugen – nichts geändert."
+        printf '%s\n' "$k" | sky_write "$neu" 0600 root:root; k=''
     fi
-    k=$(lb_new_key) || die "Schlüssel ließ sich nicht erzeugen – nichts geändert."
-    printf '%s\n' "$k" | sky_write "$neu" 0600 root:root; k=''
     didkey=$(lb_didkey "$neu") || { rm -f "${neu:?}"; die "Schlüssel nicht lesbar – nichts geändert."; }
     plan=$(printf '%s' "$LB_PLCDATA" | lb_tool plc-plan "$didkey" "https://$host") || { rm -f "${neu:?}"; die "PLC-Plan nicht möglich – nichts geändert."; }
-    svc stop "$LB_UNIT" || true   # während des Wechsels wird nichts mit dem alten Schlüssel signiert
-    if ! lb_plc_aendern "$did" "$plan"; then
-        if lb_plc_data "$did" && [ "$(printf '%s' "$LB_PLCDATA" | lb_json verificationMethods.atproto_label)" != "$didkey" ]; then
-            rm -f "${neu:?}"; svc start "$LB_UNIT" || true; die "Alter Schlüssel bleibt."
-        fi
-        die "Ausgang unklar – Dienst bleibt angehalten. Denselben Befehl noch einmal ausführen."
-    fi
+    lb_plc_aendern "$did" "$plan" || rc=$?
+    [ "$rc" != 1 ] || { rm -f "${neu:?}"; die "Alter Schlüssel bleibt."; }
+    # nie löschen, solange der neue Schlüssel schon im Verzeichnis stehen könnte
+    [ "$rc" = 0 ] || die "Ausgang unklar – der neue Schlüssel bleibt unter $neu. In einigen Minuten denselben Befehl noch einmal ausführen."
     lb_key_tausch "$neu"
 }
 lb_key_tausch() {   # der neue Schlüssel steht im Verzeichnis: einsetzen, Dienst signiert beim Start alles neu
     cp -p "$LB_KEY" "$LB_KEY.alt" 2>/dev/null || true
     mv -f "$1" "$LB_KEY" || die "Neuen Schlüssel nicht eingesetzt – $1 nach $LB_KEY verschieben."
-    svc start "$LB_UNIT" || warn "Dienst nicht gestartet."
+    svc restart "$LB_UNIT" || warn "Dienst nicht gestartet."
     lb_wait && ok "Neuer Schlüssel aktiv, alle Labels neu signiert" || warn "Dienst antwortet nicht – journalctl -u $LB_UNIT -n 30"
 }
 
 # ---- Zustand, Prüfung, an/aus, entfernen
 lb_state() {   # lb_state FELD – aus dem letzten Abgleich (gelesen als Dienst-Benutzer)
-    ( cd / && runuser -u "$LB_USER" -- cat "$LB_DATA/abgleich.json" 2>/dev/null ) | lb_json "$1"
+    ( cd / && runuser -u "$LB_USER" -- cat "$LB_DATA/abgleich.json" 2>/dev/null ) | lb_json "$1" | LC_ALL=C tr -d '\000-\037\177' | head -c 300   # Inhalt vom Dienst: ohne Steuerzeichen
 }
 lb_status() {
     local host did n
@@ -530,6 +531,7 @@ lb_status() {
     lb_installed || { warn "nicht eingerichtet – ghostnode labels install --domain=labels.<kurz>"; return 0; }
     host=$(lb_host); did=$(lb_did)
     ok "Adresse: $host · $did"
+    lb_wechsel_offen && warn "Ein Schlüsselwechsel ist offen – ghostnode labels schluessel-wechsel"
     if lb_off; then warn "abgeschaltet – ghostnode labels an (gesetzte Abzeichen bleiben sichtbar)"; return 0; fi
     is_active "$LB_UNIT" && ok "Dienst aktiv" || warn "Dienst nicht aktiv – ghostnode labels install"
     lb_health && ok "antwortet auf 127.0.0.1:$LB_PORT" || warn "antwortet nicht – journalctl -u $LB_UNIT -n 30"
@@ -537,7 +539,7 @@ lb_status() {
     [ -f "$LB_NGINX_DIR/sites-enabled/$LB_NAME.conf" ] && ok "nginx-Block aktiv" || warn "nginx-Block fehlt – ghostnode labels install"
     case "$(lb_state ok)" in
         true) ok "Abgleich mit der Webseite: in Ordnung (zurückgehalten: $(lb_state held), Tagesdeckel: $(lb_state capped), offen: $(lb_state pending))" ;;
-        false) warn "Abgleich mit der Webseite fehlgeschlagen: $(lb_state fehler | tr -cd 'A-Za-zÄÖÜäöüß0-9 .:_-')" ;;
+        false) warn "Abgleich mit der Webseite fehlgeschlagen: $(lb_state fehler)" ;;
         *) warn "noch kein Abgleich" ;;
     esac
     if sky_health && lb_record_plan "$did"; then
@@ -632,7 +634,7 @@ lb_remove() {
     rm -f "${LB_NGINX_DIR:?}/sites-enabled/${LB_NAME:?}.conf" "${LB_NGINX_DIR:?}/sites-available/${LB_NAME:?}.conf"
     nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
     [ -z "$host" ] || SKY_LE_LIVE=$LB_LE_LIVE SKY_NGINX_DIR=$LB_NGINX_DIR sky_cert_remove "$host"
-    rm -rf "${LB_DIR:?}"
+    rm -rf "${LB_DIR:?}" "${LB_DIR:?}.neu" "${LB_DIR:?}.alt"
     if [ "$daten" = 1 ]; then
         rm -f "${LB_HOOK:?}" "${LB_ENV:?}" "${LB_KEY:?}" "${LB_KEY:?}.alt" "${LB_KEY:?}.neu"
         [ "$(basename "$LB_DATA")" != ghostnode-labels ] || rm -rf "${LB_DATA:?}"

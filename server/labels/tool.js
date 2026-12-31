@@ -37,6 +37,7 @@ function plcPlan(data, didKey, endpoint, remove = false) {
 function plcSigned({ vorher, plan, operation }) {
   if (!vorher || !plan || !plan.body || !operation) throw new Error('unvollständig');
   const same = (a, b, was) => { if (canon(a) !== canon(b)) throw new Error('die signierte Änderung weicht ab: ' + was); };
+  same(operation.type, 'plc_operation', 'type');
   same(operation.rotationKeys, vorher.rotationKeys, 'rotationKeys');
   same(operation.alsoKnownAs, vorher.alsoKnownAs, 'alsoKnownAs');
   same(operation.verificationMethods, plan.body.verificationMethods, 'verificationMethods');

@@ -32,9 +32,9 @@ test('PLC: nur ergänzen, alles Vorhandene bleibt', () => {
 
 test('PLC: signierte Änderung darf nur dem Plan entsprechen', () => {
   const d = data(), plan = plcPlan(d, vectors.didKey, EP);
-  const operation = { ...d, ...plan.body, sig: 'x', prev: 'y' };
+  const operation = { ...d, ...plan.body, type: 'plc_operation', sig: 'x', prev: 'y' };
   assert.equal(plcSigned({ vorher: d, plan, operation }), 'ok');
-  for (const bad of [{ rotationKeys: ['did:key:zFremd'] }, { alsoKnownAs: [] }, { services: d.services }, { verificationMethods: { ...plan.body.verificationMethods, atproto: 'x' } }]) {
+  for (const bad of [{ rotationKeys: ['did:key:zFremd'] }, { alsoKnownAs: [] }, { type: 'plc_tombstone' }, { services: d.services }, { verificationMethods: { ...plan.body.verificationMethods, atproto: 'x' } }]) {
     assert.throws(() => plcSigned({ vorher: d, plan, operation: { ...operation, ...bad } }), /weicht ab/);
   }
 });

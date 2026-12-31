@@ -1044,6 +1044,7 @@ case "$CMD" in
         want tls  && setup_tls
         want web && [ "$RUN_MODE" = systemd ] && { gch_auto || true; }   # 💬 Browser-Chat (dm.<domain>): nur, wenn der DNS passt; sonst ein Hinweis – bricht nie ab
         want web && [ "$RUN_MODE" = systemd ] && { lnk_auto || true; }   # 🔗 GhostLinks: nur wenn eingerichtet
+        want web && { lb_web_sync || true; }   # 🏷 GhostLabels: Werte der Webseite erhalten (Pool wurde neu geschrieben)
         want web && [ "$RUN_MODE" = systemd ] && { ms_auto || true; }   # ✉️ Mail-Startseiten nachziehen (nur eingeschaltete)
         want web && [ "$RUN_MODE" = systemd ] && { lo_auto || true; }   # eigene Domain der persönlichen Seite nachziehen (nur eingeschaltet)
         want fw   && setup_firewall

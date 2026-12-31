@@ -23,7 +23,8 @@ eval "$(root_block sky)"
 eval "$(root_block labels)"
 eval "$(root_func rand)"
 eval "$(root_func kv_upsert)"
-lb_tool() { [ "$1" != ws ] || return "${WS_RC:-0}"; node "$LB_DIR/tool.js" "$@"; }   # „ws“ ginge ins Netz (dafür: npm test)
+eval "$(declare -f lb_tool | sed '1s/lb_tool/lb_tool_echt/')"
+lb_tool() { [ "$1" != ws ] || return "${WS_RC:-0}"; lb_tool_echt "$@"; }   # „ws“ ginge ins Netz (dafür: npm test)
 declare -F cmd_labels lb_install lb_nginx_conf lb_einrichten lb_werte kv_upsert >/dev/null; t $(( $? == 0 )) "gn-labels-Block gefunden"
 
 OUT=$T/out.log; LOG=$T/cmd.log; BODIES=$T/bodies.log; AUTH=$T/auth.log; : > "$OUT"; : > "$LOG"; : > "$BODIES"; : > "$AUTH"
@@ -79,13 +80,13 @@ curl() {   # Attrappe: lokaler PDS, plc.directory, öffentliche Adressen
             code=${SIGN_CODE:-200}
             resp=$(printf '%s' "$body" | TAMPER=${TAMPER:-} py 'import json, os, sys
 d = json.load(open(sys.argv[1])); b = json.load(sys.stdin); b.pop("token")
-d.update(b); d.pop("did"); d["sig"] = "x"; d["prev"] = "y"
+d.update(b); d.pop("did"); d["sig"] = "x"; d["prev"] = "y"; d["type"] = "plc_operation"
 if os.environ["TAMPER"]: d["rotationKeys"] = ["did:key:zFremd"]
 print(json.dumps({"operation": d}))' "$PLC") ;;
         */com.atproto.identity.submitPlcOperation)
             code=${SUBMIT_CODE:-200}
             [ "$code" != 200 ] && [ -z "${SUBMIT_APPLIES:-}" ] || printf '%s' "$body" | py 'import json, sys
-op = json.load(sys.stdin)["operation"]; op.pop("sig"); op.pop("prev"); op["did"] = sys.argv[2]; json.dump(op, open(sys.argv[1], "w"))' "$PLC" "$DID" ;;
+op = json.load(sys.stdin)["operation"]; op.pop("sig"); op.pop("prev"); op.pop("type"); op["did"] = sys.argv[2]; json.dump(op, open(sys.argv[1], "w"))' "$PLC" "$DID" ;;
         https://plc.directory/*/data) [ "${PLC_DOWN:-0}" = 0 ] || return 22; resp=$(cat "$PLC") ;;
         */com.atproto.repo.getRecord\?*) if [ -f "$REC" ]; then resp="{\"value\":$(cat "$REC")}"; else code=400; resp='{"error":"RecordNotFound"}'; fi ;;
         */com.atproto.repo.putRecord) printf '%s' "$body" | py 'import json, sys; json.dump(json.load(sys.stdin)["record"], open(sys.argv[1], "w"))' "$REC" ;;
@@ -125,6 +126,7 @@ printf 'server { server_name %s; }\n' "$H" > "$LB_NGINX_DIR/sites-enabled/fremd.
 run lb install --domain=$H; t $(( $? != 0 )) "belegte Adresse abgelehnt"; rm -f "$LB_NGINX_DIR/sites-enabled/fremd.conf"
 
 # ---- 2. Installation
+: > "$LOG"; ( sky_write() { case "$1" in "$K") cat >/dev/null; return 1 ;; esac; command cat > "$1"; }; run lb install --domain=$H; exit $? ); t $(( $? != 0 )) "Schlüssel nicht schreibbar: Abbruch"; [ ! -e "$LB_UNIT_DIR/ghostnode-labels.service" ]; t $(( $? == 0 )) "… nichts gestartet"
 : > "$LOG"; run lb install --domain=$H; t $(( $? == 0 )) "install ($(tail -n 3 "$OUT" | tr '\n' ' '))"
 KEY=$(cat "$K" 2>/dev/null); SEC=$(sed -n "s/^LABELS_SYNC_SECRET='\(.*\)'/\1/p" "$E")
 [[ "$KEY" =~ ^[0-9a-f]{64}$ && "$SEC" =~ ^[0-9a-f]{64}$ ]]; t $(( $? == 0 )) "Schlüssel und Geheimnis erzeugt"
@@ -227,9 +229,14 @@ printf 'ja\nABCDE-FGHIJ\n' > "$LB_TTY"; SUBMIT_CODE=400 run lb schluessel-wechse
 : > "$LOG"; printf 'ja\nABCDE-FGHIJ\n' > "$LB_TTY"; run lb schluessel-wechsel; t $(( $? == 0 )) "Wechsel ($(tail -n 3 "$OUT" | tr '\n' ' '))"
 [ "$(cat "$K")" != "$OLD" ] && [ "$(cat "$K.alt")" = "$OLD" ] && [ "$(stat -c %a "$K")" = 600 ]; t $(( $? == 0 )) "… neuer Schlüssel, alter als .alt"
 [ "$(py 'import json,sys; print(json.load(open(sys.argv[1]))["verificationMethods"]["atproto_label"])' "$PLC")" = "$(lb_didkey "$K")" ]; t $(( $? == 0 )) "… passt zum Verzeichnis"
-has "$LOG" 'svc stop ghostnode-labels' && has "$LOG" 'svc start ghostnode-labels'; t $(( $? == 0 )) "… Dienst währenddessen angehalten"
+! has "$LOG" 'svc stop ghostnode-labels' && has "$LOG" 'svc restart ghostnode-labels'; t $(( $? == 0 )) "… Dienst läuft bis zum Tausch weiter, dann Neustart"
 ! grep -qF "$(cat "$K")" "$LOG" "$OUT" "$T/stdout"; t $(( $? == 0 )) "… nie ausgegeben"
 OLD=$(cat "$K"); printf 'ja\nABCDE-FGHIJ\n' > "$LB_TTY"; SUBMIT_CODE=000 SUBMIT_APPLIES=1 run lb schluessel-wechsel; t $(( $? == 0 )) "verlorene Antwort: im Verzeichnis nachgesehen"; [ "$(cat "$K")" != "$OLD" ]; t $(( $? == 0 )) "… neuer Schlüssel"
+OLD=$(cat "$K"); cp "$PLC" "$T/plc.vor"; printf 'ja\nABCDE-FGHIJ\n' > "$LB_TTY"; SUBMIT_CODE=500 run lb schluessel-wechsel; t $(( $? != 0 )) "Ausgang unklar"; NEU=$(cat "$K.neu" 2>/dev/null)
+[ "$(cat "$K")" = "$OLD" ] && [ -n "$NEU" ] && ! grep -qF "$NEU" "$OUT" "$T/stdout" "$LOG"; t $(( $? == 0 )) "… alter Schlüssel bleibt aktiv, der neue geht nicht verloren"
+printf 'ja\nABCDE-FGHIJ\n' > "$LB_TTY"; run lb einrichten; t $(( $? != 0 )) "einrichten bei offenem Wechsel abgelehnt"; cmp -s "$PLC" "$T/plc.vor"; t $(( $? == 0 )) "… Verzeichnis unverändert"
+run lb status; has "$OUT" 'Schlüsselwechsel ist offen'; t $(( $? == 0 )) "status nennt den offenen Wechsel"
+printf 'ja\nABCDE-FGHIJ\n' > "$LB_TTY"; run lb schluessel-wechsel; t $(( $? == 0 )) "zweiter Versuch"; [ "$(cat "$K")" = "$NEU" ] && [ ! -e "$K.neu" ]; t $(( $? == 0 )) "… mit demselben neuen Schlüssel"
 
 # ---- 11. aus / an / entfernen
 run lb aus; t $(( $? == 0 )) "aus"; has "$N" 'return 503' && ! has "$N" 'proxy_pass'; t $(( $? == 0 )) "… nur 503"
@@ -238,7 +245,8 @@ run lb an; t $(( $? == 0 )) "an"; has "$N" 'proxy_pass'; t $(( $? == 0 )) "… w
 run lb remove; t $(( $? != 0 )) "remove ohne Bestätigung"; [ -f "$E" ]; t $(( $? == 0 )) "… nichts geändert"
 run lb remove --ja; t $(( $? == 0 )) "remove"
 [ ! -e "$U" ] && [ ! -e "$N" ] && [ ! -e "$LB_DIR" ] && [ -f "$K" ] && [ -f "$E" ] && [ -f "$LB_DATA/labels.jsonl" ] && ! has "$LB_POOL" GN_LABELS; t $(( $? == 0 )) "… Dienst weg, Schlüssel und Protokoll bleiben"
-run lb install --domain=$H; t $(( $? == 0 )) "wieder einrichten"; [ "$(cat "$K")" = "$(cat "$K")" ] && grep -qF "$SEC" "$E"; t $(( $? == 0 )) "… gleiches Geheimnis"
+OLD=$(cat "$K"); run lb install --domain=$H; t $(( $? == 0 )) "wieder einrichten"; [ "$(cat "$K")" = "$OLD" ] && grep -qF "$SEC" "$E"; t $(( $? == 0 )) "… gleiches Geheimnis"
+run lb remove --ja   # Rückweg muss auch gehen, wenn der Dienst schon entfernt ist
 : > "$BODIES"; printf 'ja\nABCDE-FGHIJ\n' > "$LB_TTY"; run lb remove --eintrag --daten-loeschen --ja; t $(( $? == 0 )) "Rückweg + Daten löschen ($(tail -n 3 "$OUT" | tr '\n' ' '))"
 py 'import json, sys
 d = json.load(open(sys.argv[1]))
