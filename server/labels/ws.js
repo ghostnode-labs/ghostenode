@@ -22,7 +22,7 @@ const closeFrame = (code) => { const b = Buffer.alloc(2); b.writeUInt16BE(code);
 
 // je Anschluss: IPv6 auf /64 zusammenfassen
 function ipGroup(ip) {
-  const s = String(ip || '').trim().toLowerCase();
+  const s = String(ip || '').trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, '');
   if (!s.includes(':')) return s;
   const [a, b = ''] = s.split('::');
   const left = a ? a.split(':') : [], right = b ? b.split(':') : [];
@@ -32,6 +32,7 @@ function ipGroup(ip) {
 
 function refuse(socket, status, extra = '') {
   socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n${extra}\r\n`);
+  socket.destroySoon();   // auch schließen, wenn die Gegenseite offen lässt
 }
 
 function createStream(store, options = {}) {

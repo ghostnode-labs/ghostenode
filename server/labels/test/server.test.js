@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -17,7 +18,7 @@ async function start(t, opts, ctxOpts) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   t.after(() => { stream.closeAll(); server.closeAllConnections(); server.close(); });
-  return { ...ctx, stream, port, base: 'http://127.0.0.1:' + port };
+  return { ...ctx, server, stream, port, base: 'http://127.0.0.1:' + port };
 }
 const seqs = (c) => c.messages.map((m) => m[1].seq);
 const labelsOf = (c) => c.messages.map((m) => m[1].labels[0]);
@@ -102,6 +103,31 @@ test('falsche Upgrade-Anfragen', async (t) => {
   assert.equal(other, 404);
 });
 
+test('abgelehnte Verbindungen bleiben nicht offen, auch wenn die Gegenseite nicht schließt', async (t) => {
+  const s = await start(t);
+  const sock = net.connect({ port: s.port, host: '127.0.0.1', allowHalfOpen: true });
+  t.after(() => sock.destroy());
+  sock.on('error', () => {}); sock.resume();
+  sock.write('GET /anders HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+  await new Promise((r) => sock.on('end', r));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(await new Promise((r) => s.server.getConnections((e, n) => r(n))), 0);
+});
+
+test('Riesenrahmen, reservierte und zerstückelte Rahmen: Trennung ohne Speicherwachstum', async (t) => {
+  const s = await start(t);
+  for (const raw of [[0x89, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff], [0x82, 0xff, 0, 0, 0, 0, 0x7f, 0xff, 0xff, 0xff], [0x09, 0x80, 1, 2, 3, 4], [0x00, 0x80, 1, 2, 3, 4], [0x81, 0xfe, 0xff, 0xff]]) {
+    const c = await connect(s.port); c.sock.write(Buffer.from(raw)); await c.wait((x) => x.closed);
+  }
+  const c = await connect(s.port);
+  c.sock.write(Buffer.from([0x89]));   // halber Rahmen: wartet nur, Rest folgt byteweise
+  for (const b of [0x82, 0, 0, 0, 0, 0x68, 0x69]) { await new Promise((r) => setTimeout(r, 5)); c.sock.write(Buffer.from([b])); }
+  await c.wait((x) => x.control.some((y) => y.op === 10 && y.p.toString() === 'hi'));
+  c.sock.destroy();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(s.stream.clients.size, 0);
+});
+
 test('Ping/Pong, Schließen, Daten und unmaskierte Rahmen beenden', async (t) => {
   const s = await start(t, { pingMs: 60 });
   const a = await connect(s.port);
@@ -126,6 +152,7 @@ test('Grenzen je IP und gesamt', async (t) => {
   a.sock.destroy();
   await new Promise((r) => setTimeout(r, 100));
   assert.equal((await from('192.0.2.3')).status, 101);
+  assert.equal(ipGroup('::ffff:192.0.2.1'), '192.0.2.1');
   assert.equal(ipGroup('2001:db8:1:2:3:4:5:6'), ipGroup('2001:0db8:0001:0002::9'));
 });
 
