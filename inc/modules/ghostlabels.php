@@ -113,7 +113,9 @@ function lbl_custom(): array {
 }
 function lbl_fassung(): int { return lbl_row('SELECT val FROM lbl_badge_def LIMIT 1') ? max(1, (int)setting('lbl_fassung', '0')) : 0; }
 function lbl_adult_word(string $text): bool {
-    $t = mb_strtolower($text);
+    $t = str_replace("\u{200D}", '', $text);   // Verbinder in Emojis; Ersatzschreibweisen (z. B. breite Buchstaben) auf normale zurückführen
+    if (class_exists('Normalizer')) $t = Normalizer::normalize($t, Normalizer::FORM_KC) ?: $t;
+    $t = mb_strtolower($t);
     if (preg_match('/(^|[^0-9])18\s*\+|\+\s*18($|[^0-9])/u', $t)) return true;
     foreach (preg_split('/[^\p{L}0-9]+/u', $t, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $w) {
         if (in_array($w, LBL_ADULT_WORDS, true)) return true;
@@ -132,6 +134,7 @@ function lbl_def_why(array $d): string {
         $s = (string)($d[$k] ?? '');
         if (!mb_check_encoding($s, 'UTF-8') || preg_match('/^\s*$/u', $s) || mb_strlen($s) > $max || preg_match('/[\x00-\x08\x0b-\x1f\x7f]/', $s))
             return 'Name (höchstens 64 Zeichen) und Beschreibung (höchstens 300) in Deutsch und Englisch ausfüllen.';
+        if (preg_match('/(?!\x{200D})[\p{Cc}\p{Cf}\p{Co}]/u', $s)) return 'Name oder Beschreibung enthält unsichtbare Zeichen. Bitte neu eintippen.';   // Null-Breite, Schreibrichtung …
     }
     foreach (['val', 'name_de', 'name_en', 'text_de', 'text_en'] as $k) if (lbl_adult_word((string)$d[$k])) return 'Keine 18+-Abzeichen: Bitte Wortwahl ändern.';
     return '';
@@ -153,21 +156,25 @@ function lbl_def_save(array $u, array $in, bool $new): string {
     $line = fn(string $k) => trim((string)preg_replace('/[\s]+/u', ' ', is_string($in[$k] ?? null) ? $in[$k] : ''));
     $val = $line('val');
     $db = site_db();
-    $old = lbl_row('SELECT * FROM lbl_badge_def WHERE val = ?', [$val]);
-    if ($new && $old) throw new LblError('Dieses Kürzel ist schon vergeben und bleibt es.');
-    if (!$new && !$old) throw new LblError('Dieses Abzeichen gibt es nicht.');
-    $d = ['val' => $val, 'art' => $old ? (string)$old['art'] : $line('art'), 'zustand' => $new ? 'aktiv' : $line('zustand'),
-        'name_de' => $line('name_de'), 'name_en' => $line('name_en'), 'text_de' => $line('text_de'), 'text_en' => $line('text_en')];
-    if ($why = lbl_def_why($d)) throw new LblError($why);
-    if ($new && (int)$db->query('SELECT COUNT(*) FROM lbl_badge_def')->fetchColumn() >= LBL_MAX_CUSTOM) throw new LblError('Mehr als ' . LBL_MAX_CUSTOM . ' eigene Abzeichen gehen nicht.');
-    $now = time();
+    lbl_q("INSERT OR IGNORE INTO settings (key, value) VALUES ('lbl_fassung', '0')");
     $db->beginTransaction();
     try {
+        // Sperre auf die Fassung: gleichzeitige Änderungen laufen nacheinander – Obergrenze und Fassung gelten auch dann
+        lbl_q("UPDATE settings SET value = value WHERE key = 'lbl_fassung'");
+        $last = (int)lbl_row("SELECT value FROM settings WHERE key = 'lbl_fassung'")['value'];
+        $old = lbl_row('SELECT * FROM lbl_badge_def WHERE val = ?', [$val]);
+        if ($new && $old) throw new LblError('Dieses Kürzel ist schon vergeben und bleibt es.');
+        if (!$new && !$old) throw new LblError('Dieses Abzeichen gibt es nicht.');
+        $d = ['val' => $val, 'art' => $old ? (string)$old['art'] : $line('art'), 'zustand' => $new ? 'aktiv' : $line('zustand'),
+            'name_de' => $line('name_de'), 'name_en' => $line('name_en'), 'text_de' => $line('text_de'), 'text_en' => $line('text_en')];
+        if ($why = lbl_def_why($d)) throw new LblError($why);
+        if ($new && (int)$db->query('SELECT COUNT(*) FROM lbl_badge_def')->fetchColumn() >= LBL_MAX_CUSTOM) throw new LblError('Mehr als ' . LBL_MAX_CUSTOM . ' eigene Abzeichen gehen nicht.');
+        $now = time();
         if ($new) lbl_q('INSERT INTO lbl_badge_def (val, art, zustand, angelegt, name_de, name_en, text_de, text_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [$d['val'], $d['art'], $d['zustand'], $now, $d['name_de'], $d['name_en'], $d['text_de'], $d['text_en']]);
         else lbl_q('UPDATE lbl_badge_def SET zustand = ?, name_de = ?, name_en = ?, text_de = ?, text_en = ? WHERE val = ?',
             [$d['zustand'], $d['name_de'], $d['name_en'], $d['text_de'], $d['text_en'], $val]);
-        set_setting('lbl_fassung', (string)max($now, (int)setting('lbl_fassung', '0') + 1));   // nie kleiner als früher
+        set_setting('lbl_fassung', (string)max($now, $last + 1));   // immer größer als früher, auch in derselben Sekunde
         $db->commit();
     } catch (Throwable $e) { $db->rollBack(); throw $e; }
     audit('labels.definition', ($new ? 'angelegt: ' : 'geändert: ') . $val . ' (' . $d['zustand'] . ')', 'info', $u);
@@ -244,10 +251,9 @@ function lbl_accept(string $did, string $val, bool $consent): void {
 }
 /** abwählen, ablehnen oder entziehen – geht immer. War das Paar nie „an“, verschwindet die Zeile. */
 function lbl_off(string $did, string $val, string $actor, string $action): bool {
-    $r = lbl_row('SELECT state, ever_on FROM lbl_badge WHERE did = ? AND val = ?', [$did, $val]);
-    if (!$r || $r['state'] === 'off') return false;
-    if ((int)$r['ever_on']) lbl_q("UPDATE lbl_badge SET state = 'off', changed_at = ?, invite_expires = NULL WHERE did = ? AND val = ?", [time(), $did, $val]);
-    else lbl_q('DELETE FROM lbl_badge WHERE did = ? AND val = ?', [$did, $val]);
+    // je Anweisung mit Bedingung: nimmt die Person gerade an, darf die Zeile nicht verschwinden (sonst fehlte die Rücknahme)
+    $off = fn(): int => lbl_q("UPDATE lbl_badge SET state = 'off', changed_at = ?, invite_expires = NULL WHERE did = ? AND val = ? AND ever_on = 1 AND state <> 'off'", [time(), $did, $val])->rowCount();
+    if (!$off() && !lbl_q("DELETE FROM lbl_badge WHERE did = ? AND val = ? AND ever_on = 0 AND state <> 'off'", [$did, $val])->rowCount() && !$off()) return false;
     lbl_log($actor, $did, $val, $action);
     return true;
 }
@@ -314,9 +320,9 @@ function lbl_invite(array $u, string $who, string $val): string {
     if (lbl_blocked($did)) throw new LblError('Dieses Konto ist für neue Abzeichen gesperrt.');
     $now = time();
     lbl_q("INSERT OR IGNORE INTO lbl_badge (did, val, state, ever_on, source, consent_version, consented_at, changed_at) VALUES (?, ?, 'off', 0, 'grant', '', 0, ?)", [$did, $val, $now]);
-    if ((lbl_badges($did)[$val]['state'] ?? '') === 'on') throw new LblError('Dieses Konto hat das Abzeichen schon.');
-    lbl_q("UPDATE lbl_badge SET state = 'invited', source = 'grant', granted_by = ?, consent_version = '', consented_at = 0, changed_at = ?, invite_expires = ? WHERE did = ? AND val = ?",
+    lbl_q("UPDATE lbl_badge SET state = 'invited', source = 'grant', granted_by = ?, consent_version = '', consented_at = 0, changed_at = ?, invite_expires = ? WHERE did = ? AND val = ? AND state <> 'on'",
         [(int)$u['id'], $now, $now + LBL_INVITE_DAYS * 86400, $did, $val]);
+    if ((lbl_badges($did)[$val]['state'] ?? '') === 'on') throw new LblError('Dieses Konto hat das Abzeichen schon.');
     lbl_log('u:' . (int)$u['id'], $did, $val, 'eingeladen');
     audit('labels.eingeladen', $val . ' · ' . lbl_kurz($did), 'info', $u);
     return 'Einladung für @' . $id['handle'] . ' angelegt. Sichtbar wird das Abzeichen erst, wenn die Person unter labels.php zustimmt.';
