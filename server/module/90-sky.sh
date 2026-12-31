@@ -106,9 +106,16 @@ sky_appview() {   # setzt SKY_AV_URL und SKY_AV_DID (nur gemeinsam änderbar)
     SKY_AV_URL=$u; SKY_AV_DID=$d
 }
 sky_urlenc() { GN_SKY_V=$1 python3 -I -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["GN_SKY_V"], safe=""), end="")'; }   # Wert nie in argv
-sky_mail() {   # Mailversand wie die übrigen Dienste (SMTP_* der Einrichtung) → SKY_SMTP_URL, SKY_SMTP_FROM (beide leer = ohne Mail)
-    local host=${SMTP_HOST:-} port=${SMTP_PORT:-587} from auth=''
+sky_mail() {   # Mailversand wie die übrigen Dienste: eigene Mailcow (umgeschaltet, no-reply@), sonst SMTP_* der Einrichtung → SKY_SMTP_URL, SKY_SMTP_FROM (beide leer = ohne Mail)
+    local host=${SMTP_HOST:-} port=${SMTP_PORT:-587} from auth='' hd pw
     SKY_SMTP_URL=''; SKY_SMTP_FROM=''
+    if declare -F mcow_live >/dev/null && mcow_live && declare -F mcow_env_get >/dev/null; then
+        pw=$(mcow_env_get MCOW_NOREPLY_PASS); hd=$( mcow_load; printf '%s %s' "$MCOW_HOST" "$MCOW_DOMAIN" )
+        if [[ "$pw" =~ ^[A-Za-z0-9]{24,128}$ && "$hd" =~ ^[A-Za-z0-9.-]+\ [A-Za-z0-9.-]+$ ]]; then
+            SKY_SMTP_FROM="no-reply@${hd#* }"; SKY_SMTP_URL="smtp://$(sky_urlenc "$SKY_SMTP_FROM"):$pw@${hd%% *}:587/?requireTLS=true"
+            return 0
+        fi
+    fi
     [ -n "$host" ] || return 0
     case "$host" in localhost|127.*|::1) warn "GhostSky: Mailserver „$host“ ist aus dem Container nicht erreichbar – ohne Mail (kein „Passwort vergessen“)."; return 0 ;; esac
     [[ "$host" =~ ^[A-Za-z0-9.-]+$ && "$port" =~ ^[0-9]{1,5}$ ]] || { warn "GhostSky: SMTP-Angaben ungültig – ohne Mail."; return 0; }

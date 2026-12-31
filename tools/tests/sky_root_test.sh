@@ -147,6 +147,12 @@ done
 ! grep -qE 'UNSAFE|PDS_DEV_MODE|DISABLE_SSRF' "$E"; t $(( $? == 0 )) "sky.env: keine unsicheren Schalter"
 grep -qxF "PDS_EMAIL_SMTP_URL='smtp://no-reply%40example.org:p%40ss%3Aw%2Frd%20%24x@mail.example.org:587/?requireTLS=true'" "$E" && grep -qxF "PDS_EMAIL_FROM_ADDRESS='noreply@example.org'" "$E"; t $(( $? == 0 )) "Mail: Zugang maskiert, Absender"
 ! has "$LOG" 'p%40ss|p@ss'; t $(( $? == 0 )) "… Mail-Passwort nie in Argumenten"
+# Mailcow umgeschaltet: GhostSky verschickt darüber (wie Nextcloud/Pixelfed) – auch ohne SMTP_* der Einrichtung; parallel laufend oder ohne Passwort nicht
+sky_mail_probe() { ( . "$GN_MOD_DIR/44-mailcow.sh"; declare -F conf_source_ok >/dev/null || conf_source_ok() { return 0; }; MCOW_CONF=$T/mc.conf; MCOW_ENV=$T/mc.env; printf "MCOW_STAGE='%s'\nMCOW_HOST='mail.example.org'\nMCOW_DOMAIN='example.org'\n" "$1" > "$MCOW_CONF"; printf "MCOW_NOREPLY_PASS='%s'\n" "$2" > "$MCOW_ENV"; SMTP_HOST=${3:-}; unset MCOW_HOST MCOW_DOMAIN MCOW_STAGE; sky_mail; printf '%s|%s' "$SKY_SMTP_URL" "$SKY_SMTP_FROM" ); }
+MCPW=$(printf 'A1b2%.0s' {1..12})
+[ "$(sky_mail_probe live "$MCPW")" = "smtp://no-reply%40example.org:$MCPW@mail.example.org:587/?requireTLS=true|no-reply@example.org" ]; t $(( $? == 0 )) "Mail: umgeschaltete Mailcow ohne SMTP-Angaben"
+[ "$(sky_mail_probe parallel "$MCPW")" = '|' ] && [ "$(sky_mail_probe live kurz)" = '|' ]; t $(( $? == 0 )) "Mail: Mailcow nur parallel oder ohne gültiges Passwort → aus"
+[[ "$(sky_mail_probe parallel "$MCPW" smtp.example.net)" == smtp://*@smtp.example.net:587/* ]]; t $(( $? == 0 )) "Mail: sonst weiter SMTP der Einrichtung"
 grep -qxF "    image: $(sky_image)" "$C"; t $(( $? == 0 )) "Compose: Abbild mit Digest"
 [ "$(grep -cE "^ +- '?[0-9.]*:?[0-9]+:3000'?$" "$C")" = 1 ] && grep -qxF "      - '127.0.0.1:18180:3000'" "$C"; t $(( $? == 0 )) "Compose: nur 127.0.0.1"
 ! grep -qE 'docker\.sock|caddy|watchtower|network_mode|privileged' "$C"; t $(( $? == 0 )) "Compose: kein Socket, Caddy, Watchtower, Host-Netz"
