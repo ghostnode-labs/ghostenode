@@ -299,6 +299,8 @@ final class FakeImapIo implements McowIo {
         if (preg_match('/^UID SEARCH UID (\d+):\*$/', $cmd, $m)) { $ids = array_filter(array_keys($in), fn($i) => $i >= (int)$m[1]); if (!$ids && $in) $ids = [max(array_keys($in))]; $this->out[] = '* SEARCH ' . implode(' ', $ids); $this->out[] = $tag . ' OK'; return; }
         if (preg_match('/^UID SEARCH SINCE /', $cmd)) { $this->out[] = '* SEARCH ' . implode(' ', array_keys($in)); $this->out[] = $tag . ' OK'; return; }
         if (preg_match('/^UID SEARCH HEADER Message-ID "<(.*)>"$/', $cmd, $m)) { $ids = array_keys(array_filter($in, fn($x) => stripos($x['raw'], 'Message-ID: <' . $m[1] . '>') !== false)); $this->out[] = '* SEARCH ' . implode(' ', $ids); $this->out[] = $tag . ' OK'; return; }
+        if ($cmd === 'UID SEARCH UNSEEN') { $this->out[] = '* SEARCH ' . implode(' ', array_keys(array_filter($in, fn($x) => !in_array('\\Seen', $x['flags'], true)))); $this->out[] = $tag . ' OK'; return; }
+        if (preg_match('/^UID SEARCH SEEN HEADER Message-ID "<(.*)>"$/', $cmd, $m)) { $this->out[] = '* SEARCH ' . implode(' ', array_keys(array_filter($in, fn($x) => in_array('\\Seen', $x['flags'], true) && stripos($x['raw'], 'Message-ID: <' . $m[1] . '>') !== false))); $this->out[] = $tag . ' OK'; return; }
         if (preg_match('/^UID FETCH (\d+) \(RFC822\.SIZE\)$/', $cmd, $m)) { if (isset($this->msgs[(int)$m[1]])) $this->out[] = '* 1 FETCH (UID ' . $m[1] . ' RFC822.SIZE ' . ($this->msgs[(int)$m[1]]['size'] ?? strlen($this->msgs[(int)$m[1]]['raw'])) . ')'; $this->out[] = $tag . ' OK'; return; }
         if (preg_match('/^UID FETCH (\d+) \(BODY\.PEEK\[\]\)$/', $cmd, $m)) { if (isset($this->msgs[(int)$m[1]])) { $r = $this->msgs[(int)$m[1]]['raw']; $this->out[] = '* 1 FETCH (UID ' . $m[1] . ' BODY[] {' . strlen($r) . '}'; $this->out[] = ['lit', $r]; $this->out[] = ')'; } $this->out[] = $tag . ' OK'; return; }
         if (preg_match('/^UID STORE (\d+) ([+-])FLAGS \((.*)\)$/', $cmd, $m)) { $f = &$this->msgs[(int)$m[1]]['flags']; $f = $m[2] === '+' ? array_values(array_unique(array_merge($f, [$m[3]]))) : array_values(array_diff($f, [$m[3]])); $this->out[] = $tag . ' OK'; return; }
@@ -342,6 +344,17 @@ t(mcow_pull($UH, $now, new FakeImapIo($box, $MPW)) === 0 && $cnt($UH) === 0, 'ge
 t(mcow_mirror($UA, 'm5@x', 'seen', new FakeImapIo($box, $MPW)) && $box[5]['flags'] === ['\\Seen'] && mcow_mirror($UA, 'm5@x', 'unseen', new FakeImapIo($box, $MPW)) && $box[5]['flags'] === [], 'gelesen/ungelesen wird nach Mailcow gespiegelt');
 t(mcow_mirror($UA, 'm4@x', 'trash', new FakeImapIo($box, $MPW)) && !isset($box[4]) && count(array_filter($box, fn($x) => $x['box'] === 'Trash')) === 1, 'Papierkorb: Mail wandert in Mailcow nach „Trash“');
 t(!mcow_mirror($UA, 'gibt-es-nicht@x', 'seen', new FakeImapIo($box, $MPW)) && !mcow_mirror($UA, 'bö"se', 'seen', new FakeImapIo($box, $MPW)) && !mcow_mirror($UA, 'm5@x', 'loeschen', new FakeImapIo($box, $MPW)), 'spiegeln: unbekannte Mail/ungültige Message-ID/unbekannte Aktion → nichts');
+// Zähler aus Mailcow + dort Gelesenes in der Übersicht (Besitzerin 2026-12-31)
+$rd = fn(string $mid) => $one('SELECT read_at FROM inbox_mail WHERE user_id = ? AND message_id = ?', [$UA, $mid]);
+$soll = count(array_filter($box, fn($x) => $x['box'] === 'INBOX' && !in_array('\\Seen', $x['flags'], true)));
+mcow_pull($UA, $now + 60, new FakeImapIo($box, $MPW, 99));
+t($soll > 1 && mcow_unseen($UA, $now + 60) === $soll && $rd('m5@x') === null, 'Zähler: Ungelesene kommen aus Mailcow (' . $soll . '), Ungelesenes bleibt ungelesen');
+$box[5]['flags'] = ['\\Seen'];
+mcow_pull($UA, $now + 70, new FakeImapIo($box, $MPW, 99));
+t(mcow_unseen($UA, $now + 70) === $soll - 1 && (int)$rd('m5@x') === $now + 70, 'in Mailcow gelesen → Zähler sinkt, Mail auch in der Übersicht gelesen');
+mcow_pull($UA, $now + 80, new FakeImapIo($box, 'falsch', 99));
+t(mcow_unseen($UA, $now + 80) === $soll - 1 && mcow_unseen($UA, $now + 70 + 86401) === null && mcow_unseen($UH) === null, 'Zähler: bei Fehler der letzte Stand, nach einem Tag oder ohne Zählung keiner');
+$box[5]['flags'] = []; $db->prepare('UPDATE inbox_mail SET read_at = NULL WHERE user_id = ? AND message_id = ?')->execute([$UA, 'm5@x']);   // zurück für die Tests darunter
 // 📮 Team-Postfach contact@ (Nummer < 0): Mails landen in team_mail, Stand in mailcow_imap unter derselben (negativen) Nummer, Spiegeln geht
 $TC = TEAM_BOXES['contact'];
 $tb = [11 => ['raw' => $mail('t11@x', 'Team'), 'flags' => [], 'box' => 'INBOX']];

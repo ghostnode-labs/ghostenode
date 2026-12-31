@@ -764,12 +764,37 @@ function mcow_pull(int $uid, ?int $now = null, ?McowIo $io = null, int $max = MC
             mcow_imap_state_save($uid, $imap->uidvalidity, $last, $now);
             $q = site_db()->prepare("SELECT COUNT(*) FROM $T WHERE $C = ? AND id > ?"); $q->execute([$V, $before]);   // doppelte (gleiche Message-ID) zählen nicht
             $n = (int)$q->fetchColumn(); $q->closeCursor();
+            if ($uid > 0) mcow_unseen_note($uid, $imap, $now);
             return $n;
         } finally { $imap->logout(); }
     } catch (McowError $e) {
         mcow_imap_state_save($uid, $s['uidvalidity'], $s['last_uid'], $now, $s['fails'] + 1, $e->getMessage());
         return 0;
     }
+}
+const MCOW_SEEN_SYNC = 15;   // höchstens so viele Mails der Übersicht je Durchgang auf „in Mailcow gelesen“ prüfen
+/**
+ * Ungelesene im Posteingang von Mailcow zählen und merken (user_pref „mcow_unseen“ = Anzahl:Zeit) und in Mailcow Gelesenes auch in der Übersicht
+ * der Webseite als gelesen markieren (sonst bliebe der Zähler stehen). INBOX ist schon gewählt. Fehler stören das Holen nie.
+ */
+function mcow_unseen_note(int $uid, McowImap $imap, int $now): void {
+    try {
+        $n = count($imap->uidSearch('UNSEEN'));
+        user_pref_set($uid, 'mcow_unseen', $n . ':' . $now);
+        $st = site_db()->prepare("SELECT id, message_id FROM inbox_mail WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL AND trashed_at IS NULL AND message_id <> '' ORDER BY id DESC LIMIT 500");
+        $st->execute([$uid]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC); shuffle($rows);   // bei vielen Ungelesenen kommt jede irgendwann dran
+        foreach (array_slice($rows, 0, MCOW_SEEN_SYNC) as $r) {
+            $mid = (string)$r['message_id'];
+            if (!preg_match('/^[\x21-\x3b\x3d\x3f-\x7e]{3,250}$/', $mid) || strpbrk($mid, '"\\') !== false) continue;
+            if ($imap->uidSearch('SEEN HEADER Message-ID ' . McowImap::q('<' . $mid . '>'))) inbox_mark($uid, (int)$r['id'], true, $now);
+        }
+    } catch (Throwable $e) { error_log('mailcow: Zähler – ' . $e->getMessage()); }
+}
+/** zuletzt in Mailcow gezählte ungelesene Mails des eigenen Posteingangs; null = nie gezählt oder älter als ein Tag */
+function mcow_unseen(int $uid, ?int $now = null): ?int {
+    if (!preg_match('/^(\d{1,9}):(\d{1,12})$/', user_pref($uid, 'mcow_unseen', ''), $m)) return null;
+    return ($now ?? time()) - (int)$m[2] > 86400 ? null : (int)$m[1];
 }
 /** beim Öffnen des Postfachs: holen, wenn der letzte Blick älter als 30 s ist (nie ein Fehler nach außen) */
 function mcow_pull_maybe(int $uid, ?int $now = null): int {

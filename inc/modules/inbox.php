@@ -291,8 +291,10 @@ function team_send_denied(?array $u, string $box): string {
  *   Postfach (mailcow_box Stand 1), sonst der Webmailer der Mail-Programme (mp_webmail_url, Einstellung „webmail_url“, nur mit
  *   mailprog_on). Nie während „Ansicht als Rolle“, nie mit Team-Recht, nie auf den eigenen Host (keine Schleife).
  */
-function postfach_webmail_redirect(?array $u, string $selfHost = ''): string {
-    if (!$u || empty($u['id']) || (int)$u['id'] <= 0 || !empty($u['preview']) || team_mail_any($u)) return '';
+function postfach_webmail_redirect(?array $u, string $selfHost = ''): string { return team_mail_any($u) ? '' : postfach_webmail_url($u, $selfHost); }
+/** Adresse des Webmailers für das EIGENE Postfach, auch mit Team-Recht (Link „Neue Mails in deinem eigenen Postfach“, Besitzerin 2026-12-31) – '' = keiner */
+function postfach_webmail_url(?array $u, string $selfHost = ''): string {
+    if (!$u || empty($u['id']) || (int)$u['id'] <= 0 || !empty($u['preview'])) return '';
     if (!in_array('mail.webmail', (array)($u['permissions'] ?? []), true) || !mail_enabled()) return '';
     $url = '';
     try {

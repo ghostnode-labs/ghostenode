@@ -190,7 +190,8 @@ set_setting('mail_domain', '');
 t(postfach_webmail_redirect($u($UWEB), 'site.test') === '', 'Webmail: Mailserver aus → hier bleiben');
 set_setting('mail_domain', 'example.org');
 // Mailcow umgeschaltet: GhostMail (mcow_urls) – nur mit bestätigtem Postfach
-file_put_contents(MCOW_ENV_FILE, "MCOW_API_URL='http://127.0.0.1:18097'\nMCOW_API_KEY='" . str_repeat('k', 32) . "'\nMCOW_HOST='mail.example.org'\nMCOW_LIVE='1'\nMCOW_IMAP='127.0.0.1:10993'\nMCOW_SMTP='127.0.0.1:10587'\nMCOW_MASTER_USER='gnmaster'\nMCOW_MASTER_PASS='" . str_repeat('p', 32) . "'\n");
+$mcowEnv = "MCOW_API_URL='http://127.0.0.1:18097'\nMCOW_API_KEY='" . str_repeat('k', 32) . "'\nMCOW_HOST='mail.example.org'\nMCOW_LIVE='1'\nMCOW_IMAP='127.0.0.1:10993'\nMCOW_SMTP='127.0.0.1:10587'\nMCOW_MASTER_USER='gnmaster'\nMCOW_MASTER_PASS='" . str_repeat('p', 32) . "'\n";
+file_put_contents(MCOW_ENV_FILE, $mcowEnv);
 mcow_env(true);
 $w1 = postfach_webmail_redirect($u($UWEB), 'site.test');
 $db->prepare('INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (?, ?, 1, ?, ?)')->execute([$UWEB, 'wela' . $sfx . '@example.org', $now, $now]);
@@ -288,6 +289,17 @@ try {
     $jO = $tmp . '/jO'; req('/__testlogin2fa/' . roles_owner_id(), $jO);
     $r = req('/postfach.php', $jO);
     t(roles_owner_id() > 0 && !str_contains($r['body'], 'value="mein"') && str_contains($r['body'], 'contact@'), 'HTTP Besitzerin: eigenes Postfach ist von Anfang an ausgeblendet');
+    // Besitzerin 2026-12-31: Hinweis auf das eigene Postfach führt mit Mailcow dorthin, die Zahl kommt von dort
+    $OW = roles_owner_id();
+    file_put_contents(MCOW_ENV_FILE, $mcowEnv);
+    $db->prepare('INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (?, ?, 1, ?, ?)')->execute([$OW, 'ow' . $sfx . '@example.org', time(), time()]);
+    user_pref_set($OW, 'mcow_unseen', '127:' . time());
+    $r = req('/postfach.php', $jO);
+    t(preg_match('~data-pf-own><a href="https://mail\.example\.org/" rel="noreferrer">Neue Mails in deinem eigenen Postfach</a> <span class="pf-n">127<~', $r['body']) === 1 && !str_contains($r['body'], 'value="mein"'), 'HTTP Besitzerin mit Mailcow: Hinweis öffnet Mailcow, Zahl aus Mailcow, Auswahl nur contact@');
+    user_pref_set($OW, 'mcow_unseen', '0:' . time());
+    t(!str_contains(req('/postfach.php', $jO)['body'], 'data-pf-own>'), 'HTTP mit Mailcow: nichts Ungelesenes → kein Hinweis');
+    $db->prepare('DELETE FROM mailcow_box WHERE user_id = ?')->execute([$OW]); user_pref_delete($OW, 'mcow_unseen');
+    unlink(MCOW_ENV_FILE);
     req('/postfach.php?box=info', $jR);
 
     // 🛡️ nur mail.admin (Besitzerin 2026-12-20): Team-Postfach lesen inkl. Lese-Aktionen (wie admin.mail.read), nie schreiben
