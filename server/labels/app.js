@@ -81,8 +81,12 @@ async function cycle({ fetchDesired, published, store, defs, memory, signer, sle
   const rejected = defs.merge(want.fassung, want.abzeichen);
   for (const r of rejected) console.warn(`[labels] Definition abgelehnt: ${r.val} (${r.why})`);
   const pub = await published();
-  const { todo, held, unknown, stale } = sync.diff(store, defs, pub, want.liste, memory);
-  const done = await sync.apply(todo, { store, defs, sign: (t) => signer.sign(t), sleep, now });
+  const { todo, marks, held, unknown, stale } = sync.diff(store, defs, pub, want.liste, memory);
+  // Merkung nicht speicherbar (Platte voll): Entzüge gehen trotzdem (ihr „seit“ steht auch im Protokoll), neue Abzeichen nicht
+  let memoryError = null;
+  try { memory.raise(marks); } catch (e) { memoryError = e; }
+  const done = await sync.apply(memoryError ? todo.filter((t) => t.neg) : todo, { store, defs, sign: (t) => signer.sign(t), sleep, now });
+  if (memoryError) throw new Error('Merkdatei der Rücknahmen nicht gespeichert (' + (memoryError.code || memoryError.message) + ') – nur Entzüge ausgeführt');
   return { rejected: rejected.length, held, unknown, stale, ...done };
 }
 
@@ -102,7 +106,7 @@ function main() {
   const data = env.LABELS_DATA || '/var/lib/ghostnode-labels';
   const store = new LabelStore(path.join(data, 'labels.jsonl'), did);
   const defs = new Definitions(path.join(data, 'definitionen.json'));
-  const memory = new SeitMemory(path.join(data, 'ruecknahmen.json'));
+  const memory = new SeitMemory(path.join(data, 'ruecknahmen.json'), store);
   const signer = makeSigner(store, key);
   const n = signer.resign();
   if (n) console.warn(`[labels] ${n} Labels mit dem neuen Schlüssel signiert`);

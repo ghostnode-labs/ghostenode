@@ -93,37 +93,46 @@ class LabelStore {
 
 // Je Paar dauerhaft: höchstes „seit“ einer „aus“-Zeile. Ein „an“ wird nur mit größerem „seit“ signiert – so bringt ein zurückgespielter
 // Stand der Webseite nichts Widerrufenes zurück. Ganze Datei neu schreiben, fsync, dann umbenennen (Absturz: alter oder neuer Stand).
+// Jede signierte Negation trägt ihr „seit“ auch im Label-Protokoll: Fehlt die Merkdatei oder ist sie beschädigt, wird sie daraus
+// wiederhergestellt – der Dienst bleibt weder stehen noch vergisst er Widerrufe.
 class SeitMemory {
-  constructor(file) {
+  constructor(file, store) {
     this.file = file; this.map = new Map();
-    let raw;
-    try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
-    let j;
-    try { j = JSON.parse(raw); } catch { j = null; }   // beschädigt → Start bricht ab (nie raten: Widerrufe wären vergessen)
-    if (!j || !Array.isArray(j.aus) || j.aus.some((e) => !Array.isArray(e) || typeof e[0] !== 'string' || !Number.isSafeInteger(e[1]))) {
-      throw new Error('Merkdatei der Rücknahmen beschädigt – aus dem Backup zurückholen');
+    this.dirty = false;             // im Speicher neuer als auf der Platte
+    let raw = null;
+    try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') this.#broken(e.code); }
+    if (raw !== null) {
+      let j;
+      try { j = JSON.parse(raw); } catch { j = null; }
+      if (j && Array.isArray(j.aus) && j.aus.every((e) => Array.isArray(e) && typeof e[0] === 'string' && Number.isSafeInteger(e[1]))) this.map = new Map(j.aus);
+      else this.#broken('Inhalt');
     }
-    this.map = new Map(j.aus);
+    for (const r of store.list) if (r.neg && r.seit) this.#raise(key(r.uri, r.val), r.seit);
   }
+
+  #broken(why) {
+    console.warn(`[labels] Merkdatei der Rücknahmen unlesbar (${why}) – aus dem Label-Protokoll wiederhergestellt, alte Datei liegt als .defekt daneben`);
+    try { fs.renameSync(this.file, this.file + '.defekt'); } catch { /* wird beim nächsten Speichern ersetzt */ }
+  }
+
+  #raise(k, seit) { if (seit > (this.map.get(k) || 0)) { this.map.set(k, seit); this.dirty = true; } }
 
   get(uri, val) { return this.map.get(key(uri, val)) || 0; }
 
-  // [[uri, val, seit], …] – nur Erhöhungen; erst gespeichert, dann gemerkt
+  // [[uri, val, seit], …] – nur Erhöhungen. Wirft, wenn nicht gespeichert werden konnte; gemerkt ist es dann trotzdem (nächster Versuch speichert)
   raise(entries) {
-    const next = new Map(this.map);
-    let changed = false;
-    for (const [uri, val, seit] of entries) {
-      if (seit > (next.get(key(uri, val)) || 0)) { next.set(key(uri, val), seit); changed = true; }
-    }
-    if (!changed) return;
+    for (const [uri, val, seit] of entries) this.#raise(key(uri, val), seit);
+    if (!this.dirty) return;
     fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
     const tmp = this.file + '.neu';
     const fd = fs.openSync(tmp, 'w', 0o600);
-    try { fs.writeFileSync(fd, JSON.stringify({ aus: [...next] }) + '\n'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    fs.renameSync(tmp, this.file);
+    try {
+      try { fs.writeFileSync(fd, JSON.stringify({ aus: [...this.map] }) + '\n'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      fs.renameSync(tmp, this.file);
+    } catch (e) { try { fs.unlinkSync(tmp); } catch { /* egal */ } throw e; }   // volle Platte: den halben Rest nicht liegen lassen
     const dir = fs.openSync(path.dirname(this.file), 'r');
     try { fs.fsyncSync(dir); } finally { fs.closeSync(dir); }
-    this.map = next;
+    this.dirty = false;
   }
 }
 

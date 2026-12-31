@@ -15,7 +15,7 @@ function makeSigner(store, key, now = Date.now) {
       const prev = store.get(uri, val);
       // cts muss neuer sein als beim Vorgänger (auch bei zurückgestellter Uhr)
       const t = Math.max(now(), prev ? Date.parse(prev.cts) + 1 : 0);
-      return append(uri, val, neg, new Date(t).toISOString(), !neg && seit ? { seit } : {});   // „seit“ bleibt intern, nicht im Label
+      return append(uri, val, neg, new Date(t).toISOString(), seit ? { seit } : {});   // „seit“ bleibt intern, nicht im Label
     },
     // Schlüssel gewechselt: je Paar das neueste Label neu signieren (cts unverändert, neue seq), nur anhängend
     resign() {

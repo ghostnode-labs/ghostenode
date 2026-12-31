@@ -698,6 +698,8 @@ ghostnode backup
 **Wiederherstellen:** `/etc/ghostnode` und aus dem Backup `labels-labels.jsonl` / `labels-definitionen.json` /
 `labels-ruecknahmen.json` nach `/var/lib/ghostnode-labels/labels.jsonl` / `definitionen.json` / `ruecknahmen.json` (Besitzer `gn-labels`, Modus 0600), dann `ghostnode labels install`.
 Nie den Schlüssel neu erzeugen, solange ein Protokoll da ist. Fehlende Negationen holt der Abgleich selbst nach.
+Nach dem Rückspiel **nur der Webseiten-Datenbank** die drei Dateien des Dienstes **nicht** mit zurückspielen: Er kennt die Widerrufe seither und
+verhindert, dass sie wieder erscheinen. Sind beide verloren, fehlen die Widerrufe seit dem Backup – betroffene Personen müssen neu abwählen.
 
 ## GhostCode (🗃️ `ghostnode code`, eigener Git-Dienst)
 

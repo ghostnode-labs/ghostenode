@@ -227,24 +227,44 @@ test('Neustart, halbe letzte Zeile und Backup-Rückspiel des Dienst-Speichers', 
   await run(ctx, one('aus', 200));
   assert.deepEqual(active(ctx), []);
   assert.equal((await run(ctx, one('an', 100))).stale, 1);
-  // halb geschriebene Merkdatei (nur .neu) stört nicht; beschädigte Merkdatei bricht den Start ab
+  // halb geschriebene Merkdatei (nur .neu) stört nicht
   fs.writeFileSync(mem + '.neu', '{"aus":[');
-  assert.equal(new SeitMemory(mem).get(sync.profileUri(DID), 'furry'), 200);
-  fs.writeFileSync(mem, '{"aus":[');
-  assert.throws(() => new SeitMemory(mem), /beschädigt/);
+  assert.equal(new SeitMemory(mem, ctx.store).get(sync.profileUri(DID), 'furry'), 200);
 });
 
-test('Merkung kommt vor dem Signieren: ohne speicherbare Merkung wird nichts signiert', async () => {
-  const ctx = setup();
+test('Merkdatei beschädigt, leer oder weg: Start klappt, Widerrufe kommen aus dem Protokoll', async () => {
+  let ctx = setup();
+  const dir = ctx.dir, mem = path.join(dir, 'ruecknahmen.json');
+  await run(ctx, one('an', 100)); await run(ctx, one('aus', 200));
+  for (const kaputt of ['{"aus":[', '', '\0\0\0', '{"aus":[["x","y"]]}', '[]', null]) {
+    ctx.store.close();
+    if (kaputt === null) fs.rmSync(mem); else fs.writeFileSync(mem, kaputt);
+    ctx = setup({ dir });
+    const r = await run(ctx, one('an', 100));
+    assert.deepEqual([r.stale, r.signed, active(ctx)], [1, 0, []], String(kaputt));
+    assert.deepEqual(JSON.parse(fs.readFileSync(mem, 'utf8')).aus, [[sync.profileUri(DID) + ' furry', 200]]);
+    assert.equal(fs.statSync(mem).mode & 0o777, 0o600);
+  }
+  // auch nach einem Schlüsselwechsel (Negation neu signiert)
+  const { loadKey } = require('../sign');
+  const { makeSigner } = require('../labeler');
+  assert.equal(makeSigner(ctx.store, loadKey('11'.repeat(32))).resign(), 1);
+  assert.equal(new SeitMemory(path.join(dir, 'neu.json'), { list: [ctx.store.list.at(-1)] }).get(sync.profileUri(DID), 'furry'), 200);
+});
+
+test('Merkdatei nicht speicherbar: Entzüge gehen, neue Abzeichen nicht; danach wird nachgeholt', async () => {
+  const ctx = setup(), mem = path.join(ctx.dir, 'ruecknahmen.json');
   await run(ctx, one('an', 100));
-  const n = ctx.store.list.length;
-  fs.mkdirSync(path.join(ctx.dir, 'ruecknahmen.json.neu'));
-  await assert.rejects(run(ctx, one('aus', 200)));
-  assert.equal(ctx.store.list.length, n);
-  assert.equal(ctx.memory.get(sync.profileUri(DID), 'furry'), 0);
-  fs.rmdirSync(path.join(ctx.dir, 'ruecknahmen.json.neu'));
-  await run(ctx, one('aus', 200));
+  fs.mkdirSync(mem + '.neu');
+  const both = [page({ liste: [row(DID, 'furry', 'aus', 200), row(did('c'), 'dj', 'an', 5)] })];
+  await assert.rejects(run(ctx, both), /nur Entzüge/);
   assert.deepEqual(active(ctx), []);
+  assert.equal(ctx.store.get(sync.profileUri(did('c')), 'dj'), undefined);
+  await assert.rejects(run(ctx, both), /nur Entzüge/);         // bleibt ein Fehler, solange nichts gespeichert ist
+  fs.rmdirSync(mem + '.neu');
+  await run(ctx, both);
+  assert.deepEqual(active(ctx), ['dj']);
+  assert.equal(JSON.parse(fs.readFileSync(mem, 'utf8')).aus[0][1], 200);
 });
 
 test('Schlüsselwechsel behält „seit“', async () => {

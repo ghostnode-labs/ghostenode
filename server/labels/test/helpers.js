@@ -21,7 +21,7 @@ const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gnl-')); di
 function setup({ dir = tmp(), now, key = loadKey(vectors.key) } = {}) {
   const store = new LabelStore(path.join(dir, 'labels.jsonl'), SRC, now);
   const defs = new Definitions(path.join(dir, 'definitionen.json'));
-  const memory = new SeitMemory(path.join(dir, 'ruecknahmen.json'));
+  const memory = new SeitMemory(path.join(dir, 'ruecknahmen.json'), store);
   return { dir, store, defs, memory, key, signer: makeSigner(store, key, now) };
 }
 

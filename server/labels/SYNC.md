@@ -132,6 +132,14 @@ hentai yiff sexual sexuell murrsuit onlyfans`, außerdem `18+`. Das Formular (L4
   `seit` **größer** ist; sonst wird es abgelehnt (ein noch aktives Label wird negiert) und nur als Zahl `stale` in Status und Protokoll
   gezählt. Ein `aus` entzieht immer, auch mit älterem `seit`. Verglichen werden nur `seit`-Werte untereinander, nie mit der Signierzeit.
   Wählt die Person danach neu, ist das neue `seit` größer und das Abzeichen kommt normal.
+  Jede signierte Negation trägt ihr `seit` auch im Label-Protokoll. Fehlt `ruecknahmen.json` oder ist sie beschädigt, baut der Dienst sie
+  daraus neu auf (Rest: `ruecknahmen.json.defekt`). Lässt sie sich nicht speichern, führt er nur Entzüge aus, bis es wieder geht.
+- **Fehlende Zeilen nach einem Rückspiel:** Die Webseite fragt nach der Anmeldung einer Person, vor „alles entfernen“, Sperre, „ganz
+  zurückziehen“ und einmal täglich für alle Konten das öffentliche `queryLabels` des eigenen Labelers ab. Noch gültige Labels ohne Zeile
+  trägt sie als `an` mit neuem `seit` nach (sichtbar und abwählbar), vorhandene Zeilen gelten dann als ausgeliefert.
+- **Bekannte Grenzen:** (1) Werden Webseite **und** Dienst auf denselben alten Stand zurückgespielt, sind Widerrufe seit diesem Stand bei
+  beiden vergessen. (2) Steht der Dienst, während jemand nach einem Rückspiel ein noch nicht nachgetragenes Abzeichen abwählt, erscheint es
+  nach dem nächsten Nachtragen wieder als „Angezeigt“ und muss noch einmal abgewählt werden.
 - Signiert werden nur Unterschiede, Entzüge zuerst, höchstens 4 je Sekunde; neue Vergaben je Tag (UTC): `vergabe`-Abzeichen 25,
   `ghostnode-team` 5.
 - Das Label hängt am Profil: `at://<did>/app.bsky.actor.profile/self`.

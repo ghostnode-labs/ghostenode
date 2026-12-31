@@ -81,27 +81,27 @@ const profileUri = (did) => `at://${did}/app.bsky.actor.profile/self`;
 
 // Unterschiede zum Protokoll; Entzüge zuerst. published = Set der im Datensatz veröffentlichten Werte.
 // „seit“ wird nur mit „seit“ verglichen, nie mit der Signierzeit. Ein „aus“ entzieht immer (auch ein älteres); was dabei wegfällt, wird
-// in memory vermerkt – dauerhaft und VOR dem Signieren. Ein „an“ zählt nur, wenn es neuer ist als jede Rücknahme des Paars.
+// als marks zurückgegeben – der Aufrufer speichert sie VOR dem Signieren. Ein „an“ zählt nur, wenn es neuer ist als jede Rücknahme des Paars.
 function diff(store, defs, published, rows, memory) {
   const off = [], on = [], marks = []; let held = 0, unknown = 0, stale = 0;
   for (const r of rows) {
     const uri = profileUri(r.did), cur = store.get(uri, r.val);
-    if (r.soll === 'aus') marks.push([uri, r.val, Math.max(r.seit, (cur && !cur.neg && cur.seit) || 0)]);
+    const mark = Math.max(r.soll === 'aus' ? r.seit : 0, memory.get(uri, r.val), (r.soll === 'aus' && cur && !cur.neg && cur.seit) || 0);
+    if (r.soll === 'aus') marks.push([uri, r.val, mark]);
     const d = defs.get(r.val);
     if (!d) { unknown++; continue; }
     if (r.soll === 'aus') {
-      if (!cur || !cur.neg) off.push({ uri, val: r.val, neg: true });   // auch nach Rückspiel: verlorene Negationen nachholen
+      if (!cur || !cur.neg) off.push({ uri, val: r.val, neg: true, seit: mark });   // auch nach Rückspiel: verlorene Negationen nachholen
     } else if (r.seit <= memory.get(uri, r.val)) {
       stale++;                                                          // veralteter Stand der Webseite: nie (wieder) signieren
-      if (cur && !cur.neg) off.push({ uri, val: r.val, neg: true });
+      if (cur && !cur.neg) off.push({ uri, val: r.val, neg: true, seit: mark });
     } else if (!cur || cur.neg) {
       if (d.zustand !== 'aktiv') continue;                             // stillgelegt: keine neuen Vergaben
       if (!published || !published.has(r.val)) { held++; continue; }   // erst die Definition, dann das Abzeichen
       on.push({ uri, val: r.val, neg: false, seit: r.seit });
     }
   }
-  memory.raise(marks);
-  return { todo: [...off, ...on], held, unknown, stale };
+  return { todo: [...off, ...on], marks, held, unknown, stale };
 }
 
 // Zähler aus dem Protokoll (überlebt Neustarts); Neu-Signaturen nach Schlüsselwechsel (re) zählen nicht

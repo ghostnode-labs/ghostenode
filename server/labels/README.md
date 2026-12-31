@@ -8,7 +8,7 @@ Einrichtung nur über `ghostnode labels …` (siehe `server/ROOTSERVER.md`). Sch
 - Hört nur auf `127.0.0.1:18200`; nginx reicht genau drei Wege weiter: `subscribeLabels` (WebSocket, nur Senden), `queryLabels`,
   `_health`. Es gibt keinen schreibenden Endpunkt.
 - Holt alle 10 s den Soll-Stand von der Webseite und signiert nur die Unterschiede (secp256k1, low-S, DRISL-CBOR).
-- Speicher: `labels.jsonl` (nur anhängend, fsync), `definitionen.json` (eigene Abzeichen), `ruecknahmen.json` (je Paar das höchste „seit“ eines Widerrufs, siehe `SYNC.md`),
+- Speicher: `labels.jsonl` (nur anhängend, fsync), `definitionen.json` (eigene Abzeichen), `ruecknahmen.json` (je Paar das höchste „seit“ eines Widerrufs, siehe `SYNC.md`; fehlt sie oder ist sie beschädigt, entsteht sie aus `labels.jsonl` neu),
   `abgleich.json` (letzter Abgleich).
 - Geheimnisse nur über systemd `LoadCredential=` (`key` = Signierschlüssel, `env` = Sync-Geheimnis).
 
