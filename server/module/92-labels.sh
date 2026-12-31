@@ -312,7 +312,8 @@ lb_install() {
     install_node
     command -v node >/dev/null || die "Node.js fehlt – nichts eingerichtet."
     svc_user "$LB_USER"
-    install -d -m 0750 "$CONF_DIR" "$CONF_DIR/backup.d"; install -d -m 0755 "$(dirname "$LB_DIR")"
+    install -d -m 0755 "$(dirname "$LB_DIR")"   # /opt/ghostnode teilen sich alle Dienste
+    install -d -m 0750 "$CONF_DIR" "$CONF_DIR/backup.d"
     install -d -m 0700 "$LB_DATA"; chown -R "$LB_USER:$LB_USER" "$LB_DATA" 2>/dev/null || true
     lb_secrets
     lb_install_code
