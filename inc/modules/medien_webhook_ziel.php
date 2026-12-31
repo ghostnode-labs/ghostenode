@@ -1,29 +1,89 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * GhostMedia-Webhooks: Ziel-Treiber (eigene Umsetzung). Eine kleine Schnittstelle, damit später weitere Ziele (z. B. GhostChat) dazukommen.
- * Bisher nur Discord-Webhooks (Aufbau nach der öffentlichen Doku https://discord.com/developers/docs/resources/webhook – nur gelesen).
- * Discord ist ein US-Anbieter (US CLOUD Act/FISA) – die Oberfläche kennzeichnet das.
+ * GhostMedia-Webhooks: Ziel-Treiber (eigene Umsetzung). Je Zielart ein schmaler Adapter mit gleicher Schnittstelle: prüfen, senden, Grenzen.
+ *  discord  Discord-Webhook (hier; Aufbau nach https://discord.com/developers/docs/resources/webhook – nur gelesen). US-Anbieter (US CLOUD Act/FISA).
+ *  telegram Telegram-Bot, eigener Token je Ziel (medien_webhook_netz.php)
+ *  web      freie HTTPS-Adresse (medien_webhook_netz.php)
+ *  chat     GhostChat-Raum über die Auftrags-Ablage des Servers (medien_webhook_chat.php)
+ * Nur „discord“ kennt 18+-Ziele (dort lässt sich die Altersbeschränkung des Kanals prüfen); alle anderen sind ausschließlich SFW.
  *
- * Alle Abrufe nur über net_fetch (inc/core/netguard.php): nur https, Port 443, feste Rechner, KEINE Weiterleitung.
- * Die Adresse ist ein Geheimnis: sie erscheint in keiner Meldung, keinem Protokoll und keiner Ausnahme.
+ * Ergebnis von send(): 'ok' · nochmal: 'bremse' (sicher nicht angekommen), 'nicht' (sicher nicht abgeschickt) · endgültig: 'weg', 'fehler',
+ * 'gross' (mit mehreren Dateien: einzeln versuchen) · unklar: 'spaeter' (nie von selbst wiederholt) · 'abgegeben' (Ergebnis folgt, nur chat).
+ *
+ * Alle Abrufe nur über net_fetch (inc/core/netguard.php): nur https, Port 443, KEINE Weiterleitung.
+ * Adressen, Token und Geheimnisse erscheinen in keiner Meldung, keinem Protokoll und keiner Ausnahme.
  */
 require_once __DIR__ . '/../core/netguard.php';
 
 interface MwhZiel {
+    public function art(): string;
     public function name(): string;
-    /** streng zerlegen → ['url' (neu aufgebaut), 'id', 'thread'] oder null */
-    public function parse(string $url): ?array;
-    /** Angaben zum Ziel → ['st' => 'ok'|'weg'|'unklar', 'channel' => '', 'guild' => ''] */
+    /** Formular → Ziel; null = nichts Neues eingegeben (beim Bearbeiten: behalten). Ungültig: NsfwError */
+    public function eingabe(array $in, ?array $alt): ?array;
+    /** entschlüsselter Speicherwert → Ziel oder null */
+    public function laden(string $plain): ?array;
+    /** Ziel → Speicherwert (wird verschlüsselt) */
+    public function speichern(array $z): string;
+    /** Angaben zum Ziel → ['st' => 'ok'|'weg'|'unklar', 'channel' => '', 'guild' => '', 'maske' => Anzeige ohne Geheimnis] */
     public function info(array $z): array;
-    /** $files: [['name','mime','data']] → ['st' => 'ok'|'bremse'|'weg'|'gross'|'nicht'|'spaeter'|'fehler', 'warten' => Sekunden, 'global' => bool, 'text' => fester Text] */
+    /** ['text' => Zeichen Zusatztext, 'spoiler' => möglich?, 'takte' => [[Sekunden, Nachrichten]]] */
+    public function grenzen(): array;
+    /** darf $file zu $files in dieselbe Nachricht? */
+    public function passt(array $files, array $file): bool;
+    /** Nachricht bauen; $quellen sind leer, wenn keine Quelle mitgehen soll */
+    public function nachricht(string $text, array $quellen, string $absender, bool $spoiler, array &$files): array;
+    /** $files: [['name','mime','data']] → ['st' => …, 'warten' => Sekunden, 'global' => bool, 'text' => fester Text, 'ref' => bei 'abgegeben'] */
     public function send(array $z, array $payload, array $files): array;
+    /** Testnachricht (nur Text) */
+    public function test(array $z, string $absender): array;
+}
+
+/** „Quelle: …“-Zeilen an den Text hängen, ohne $max zu überschreiten ($klammern = false: ohne die <> für Discord) */
+function mwh_mit_quellen(string $text, array $quellen, int $max, bool $klammern = false): string {
+    foreach ($quellen as $s) {
+        if (!$klammern) $s = str_replace(['<', '>'], '', $s);
+        $line = ($text === '' ? '' : "\n") . 'Quelle: ' . $s;
+        if (mb_strlen($text . $line) <= $max) $text .= $line;
+    }
+    return $text;
+}
+/** ein Teil eines multipart/form-data-Rumpfs */
+function mwh_teil(string $b, string $feld, string $daten, string $datei = '', string $mime = ''): string {
+    return '--' . $b . "\r\nContent-Disposition: form-data; name=\"" . $feld . '"' . ($datei !== '' ? '; filename="' . preg_replace('/[^A-Za-z0-9_.-]/', '_', $datei) . '"' : '')
+        . ($mime !== '' ? "\r\nContent-Type: " . $mime : '') . "\r\n\r\n" . $daten . "\r\n";
+}
+/** feste Ergebnis-Form */
+function mwh_erg(string $st, string $text = '', float $warten = 0, bool $global = false): array {
+    return ['st' => $st, 'text' => $text, 'warten' => (int)ceil($warten), 'global' => $global];
 }
 
 final class MwhDiscord implements MwhZiel {
     public const HOSTS = ['discord.com', 'discordapp.com', 'ptb.discord.com', 'canary.discord.com'];
 
+    public function art(): string { return 'discord'; }
     public function name(): string { return 'Discord'; }
+
+    public function eingabe(array $in, ?array $alt): ?array {
+        $url = trim((string)($in['url'] ?? ''));
+        if ($url === '') return null;
+        return $this->parse($url) ?? throw new NsfwError('Das ist keine gültige Discord-Webhook-Adresse (https://discord.com/api/webhooks/…).');
+    }
+    public function laden(string $plain): ?array { return $this->parse($plain); }
+    public function speichern(array $z): string { return self::full($z); }
+    public function grenzen(): array { return ['text' => 1500, 'spoiler' => true, 'takte' => MWH_RATE]; }
+    public function passt(array $files, array $file): bool { return true; }
+
+    public function nachricht(string $text, array $quellen, string $absender, bool $spoiler, array &$files): array {
+        $content = mwh_mit_quellen($text, $quellen, 2000, true);
+        if ($spoiler) foreach ($files as &$f) $f['name'] = 'SPOILER_' . $f['name'];
+        unset($f);
+        return ($content !== '' ? ['content' => $content] : []) + ($absender !== '' ? ['username' => $absender] : []);
+    }
+
+    public function test(array $z, string $absender): array {
+        return $this->send($z, ['content' => 'Testnachricht von GhostMedia.'] + ($absender !== '' ? ['username' => $absender] : []), []);
+    }
 
     public function parse(string $url): ?array {
         $url = trim($url);
@@ -94,4 +154,13 @@ final class MwhDiscord implements MwhZiel {
     }
 }
 
+require_once __DIR__ . '/medien_webhook_netz.php';
+require_once __DIR__ . '/medien_webhook_chat.php';
+
+const MWH_ARTEN = ['discord' => 'Discord', 'chat' => 'GhostChat', 'telegram' => 'Telegram', 'web' => 'Eigene Adresse'];
+
+/** Adapter je Zielart; unbekannte Art → null */
+function mwh_adapter(string $art): ?MwhZiel {
+    return match ($art) { 'discord' => new MwhDiscord(), 'chat' => new MwhChat(), 'telegram' => new MwhTelegram(), 'web' => new MwhWeb(), default => null };
+}
 function mwh_ziel(): MwhZiel { return new MwhDiscord(); }

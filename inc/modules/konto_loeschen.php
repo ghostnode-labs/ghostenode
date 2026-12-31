@@ -581,6 +581,7 @@ function kl_schritte(): array {
         'ghostdrop' => $mod('upload.php', 'upl_delete_user'),
         'ghostlinks' => $mod('ghostlinks.php', 'gl_delete_user'),
         'ghosttranslate' => $mod('ghosttranslate.php', 'gt_delete_user'),
+        'medienziele' => $mod('medien_webhook.php', 'mwh_delete_user'),   // Wartendes beenden, abgelegte GhostChat-Aufträge zurückholen (vor „tabellen“)
         'bahn' => $mod('bahn.php', 'bahn_delete_user'),
         'ghostlive' => $mod('ghostlive.php', 'glive_delete_user'),
         'ghostgames' => $mod('gamehub.php', 'gh_delete_user'),

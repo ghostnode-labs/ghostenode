@@ -63,6 +63,7 @@ function net_target(string $url, array $o = []): array {
     }
     if (!$ips) throw new NetGuardError('Host nicht auflösbar.');
     if (empty($o['allow_local'])) foreach ($ips as $ip) if (!net_ip_public((string)$ip)) throw new NetGuardError('Interne Adressen sind nicht erlaubt.');
+    if (isset($o['ip_ok']) && is_callable($o['ip_ok'])) foreach ($ips as $ip) if (!($o['ip_ok'])((string)$ip)) throw new NetGuardError('Dieses Ziel ist nicht erlaubt.');   // z. B. die eigenen Adressen des Servers
     return [$scheme, $host, $port, (string)$ips[0]];
 }
 /** Kurzform: ist die Adresse ein erlaubtes, öffentliches Ziel? */
@@ -71,7 +72,7 @@ function net_url_ok(string $url, array $o = []): bool { try { net_target($url, $
 /**
  * Sicherer Abruf → ['code', 'headers' (Kleinbuchstaben), 'body', 'error', 'url' (letztes Ziel), 'type'].
  * Optionen: method (GET|HEAD|POST), headers, body, max (Byte, Standard 5 MB), timeout (s), connect (s), redirects (Standard 3),
- * deadline (microtime, ab hier kein Abruf mehr; begrenzt die Zeit nach der Namensauflösung), agent, allow_local, ports, schemes, host_ok (fn(host): bool, gilt für jeden Sprung). Fehler stehen in 'error' (code 0), es wird nichts geworfen.
+ * deadline (microtime, ab hier kein Abruf mehr; begrenzt die Zeit nach der Namensauflösung), agent, allow_local, ports, schemes, host_ok (fn(host): bool), ip_ok (fn(ip): bool) – beide gelten für jeden Sprung. Fehler stehen in 'error' (code 0), es wird nichts geworfen.
  */
 function net_fetch(string $url, array $o = []): array {
     $method = strtoupper((string)($o['method'] ?? 'GET'));
