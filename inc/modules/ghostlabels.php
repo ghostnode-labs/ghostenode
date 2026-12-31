@@ -371,7 +371,7 @@ function lbl_sync(array $srv): array {
     $nonce = (string)($srv['HTTP_X_GN_LABELS_NONCE'] ?? '');
     $sig = (string)($srv['HTTP_X_GN_LABELS_SIGNATUR'] ?? '');
     $query = (string)($srv['QUERY_STRING'] ?? '');
-    $now = time();
+    $now = (int)($GLOBALS['__lbl_now'] ?? time());   // Test-Haken: fester Zeitpunkt für den Test-Vektor
     if (!preg_match('/^\d{1,12}$/D', $zeit) || abs($now - (int)$zeit) > LBL_SKEW || !preg_match('/^[0-9a-f]{32}$/D', $nonce)
         || !hash_equals(hash_hmac('sha256', implode("\n", ['GNLS1-REQ', 'GET', '/labelsync.php', $query, $zeit, $nonce]), $c['secret']), $sig)) return [403, [], ''];
     lbl_q('DELETE FROM lbl_nonce WHERE at < ?', [$now - LBL_NONCE_TTL]);
