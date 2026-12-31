@@ -1,7 +1,7 @@
 /* ==UserStyle==
 @name         GhostNode für Bluesky
 @namespace    ghostnode-labs.dev
-@version      1.1.0
+@version      1.1.1
 @description  Dunkles GhostNode-Theme für Bluesky: Nachtblau, Cyan und Gold, mit Furry-Hintergrund zum Austauschen.
 @author       GhostNode Labs
 @homepageURL  https://ghostnode-labs.dev/
@@ -19,6 +19,11 @@
 
 /* Gilt für die Bluesky-Modi „Abgedunkelt“ und „Dunkel“. Der helle Modus bleibt, wie er ist. */
 @-moz-document domain("bsky.app") {
+  /* Standardwerte, falls der Stil nicht als UserCSS angelegt ist; die Einstellungen von Stylus (:root) gehen vor */
+  :where(:root) {
+    --gn-hg: var(--gn-wolf);  --gn-eigen: none;  --gn-dunkel: 25%;  --gn-deckung: 90%;
+    --gn-accent: #38d5e6;  --gn-btn: #0a7c8c;  --gn-gold: #f3c262;
+  }
   :root {
     --gn-bg: #070b13;  --gn-bg1: #0e1522;  --gn-bg2: #182335;
     --gn-line: #1d3646;  --gn-line2: #2a5061;  --gn-line3: #3a6878;
