@@ -1,0 +1,101 @@
+// Wörterbuch GhostLabels – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch. Bauen: php tools/i18n-build.php
+Freiwillige, rein informative Abzeichen für dein Bluesky-Konto. Sie blenden nie Beiträge aus.	Voluntary, purely informative badges for your Bluesky account. They never hide any posts.	Des badges facultatifs et purement informatifs pour votre compte Bluesky. Ils ne masquent jamais de messages.	Blueskyアカウント向けの任意で情報表示だけのバッジです。投稿が非表示になることはありません。
+GhostLabels ist auf diesem Server noch nicht eingerichtet.	GhostLabels is not set up on this server yet.	GhostLabels n’est pas encore configuré sur ce serveur.	このサーバーではGhostLabelsはまだ設定されていません。
+Gerade werden keine neuen Abzeichen vergeben. Abwählen geht weiterhin.	No new badges are being given out right now. You can still remove badges.	Aucun nouveau badge n’est attribué pour le moment. Vous pouvez toujours en retirer.	現在、新しいバッジは付与されていません。取り外しは引き続き可能です。
+Mit Bluesky anmelden	Sign in with Bluesky	Se connecter avec Bluesky	Blueskyでログイン
+Du meldest dich bei deinem Bluesky-Anbieter an. Wir erfahren nur, dass das Konto dir gehört – kein Passwort, kein Zugriff auf Beiträge.	You sign in at your Bluesky provider. We only learn that the account is yours – no password, no access to posts.	Vous vous connectez chez votre fournisseur Bluesky. Nous apprenons seulement que le compte est le vôtre : pas de mot de passe, aucun accès aux messages.	Blueskyの提供元でログインします。私たちが知るのはアカウントがあなたのものであることだけです。パスワードや投稿へのアクセスはありません。
+Dein Handle	Your handle	Votre identifiant	あなたのハンドル
+So geht's	How it works	Comment faire	使い方
+Anmelden und das Abzeichen wählen.	Sign in and pick the badge.	Connectez-vous et choisissez le badge.	ログインしてバッジを選びます。
+Den Labeler in Bluesky öffnen und abonnieren. Sichtbar sind Abzeichen nur für Leute, die ihn abonnieren.	Open the labeler in Bluesky and subscribe to it. Badges are only visible to people who subscribe.	Ouvrez le labeler dans Bluesky et abonnez-vous. Les badges ne sont visibles que pour les abonnés.	Blueskyでラベラーを開いて購読します。バッジは購読している人にだけ表示されます。
+Abwählen geht jederzeit.	You can remove them at any time.	Vous pouvez les retirer à tout moment.	いつでも取り外せます。
+Bevor du zustimmst	Before you agree	Avant d’accepter	同意する前に
+Ein Abzeichen ist	A badge is	Un badge est	バッジは
+weltweit öffentlich	public worldwide	public dans le monde entier	世界中に公開されます
+. Jede Person und jeder Dienst kann abrufen, dass dein Konto es hat – auch als Teil einer Gesamtliste, und auch ohne Bluesky-Konto. Daraus können andere Schlüsse über dich ziehen. Du kannst es jederzeit abwählen; dann wird es in Bluesky entfernt. Kopien, die andere schon gespeichert haben, können wir nicht zurückholen, und in unserem Verzeichnis bleibt der Vermerk, dass es zurückgezogen wurde. Dabei gehen Daten in die USA (Bluesky) und an andere Stellen im Netzwerk.	. Any person and any service can look up that your account has it – also as part of a complete list, and without a Bluesky account. Others may draw conclusions about you from it. You can remove it at any time; it is then removed in Bluesky. We cannot recall copies others have already saved, and our directory keeps a note that it was withdrawn. Data goes to the USA (Bluesky) and to other parties in the network.	. Toute personne et tout service peuvent voir que votre compte le porte, aussi dans une liste complète et sans compte Bluesky. D’autres peuvent en tirer des conclusions sur vous. Vous pouvez le retirer à tout moment ; il est alors supprimé dans Bluesky. Nous ne pouvons pas récupérer les copies déjà enregistrées par d’autres, et notre registre garde la mention du retrait. Des données sont envoyées aux États-Unis (Bluesky) et à d’autres acteurs du réseau.	。誰でも、どのサービスでも、あなたのアカウントがそのバッジを持つことを確認できます。全体の一覧の一部としても、Blueskyアカウントなしでも可能です。そこから他の人があなたについて推測することがあります。いつでも取り外せ、Blueskyからも消えます。他の人がすでに保存したコピーは回収できず、私たちの台帳には取り下げた記録が残ります。データは米国（Bluesky）やネットワーク内の他の場所へ送られます。
+Sichtbar ist es in Bluesky nur für Leute, die diesen Labeler abonnieren:	In Bluesky it is only visible to people who subscribe to this labeler:	Dans Bluesky, il n’est visible que pour les abonnés de ce labeler :	Blueskyでは、このラベラーを購読している人にだけ表示されます：
+Einladung für dich	Invitation for you	Invitation pour vous	あなたへの招待
+Angezeigt	Shown	Affiché	表示中
+Nicht angezeigt	Not shown	Non affiché	非表示
+Abwählen	Remove	Retirer	取り外す
+Ich bin mindestens 16 und willige ausdrücklich ein, dass dieses Abzeichen für mein Konto veröffentlicht wird:	I am at least 16 and expressly agree that this badge is published for my account:	J’ai au moins 16 ans et je consens expressément à la publication de ce badge pour mon compte :	私は16歳以上で、このバッジが自分のアカウントに公開されることに明示的に同意します：
+Für dieses Konto werden keine neuen Abzeichen vergeben.	No new badges are given to this account.	Aucun nouveau badge n’est attribué à ce compte.	このアカウントには新しいバッジは付与されません。
+Deine Daten	Your data	Vos données	あなたのデータ
+Als Datei herunterladen	Download as a file	Télécharger en fichier	ファイルとしてダウンロード
+Ja, alle Abzeichen abwählen und meine Daten löschen.	Yes, remove all badges and delete my data.	Oui, retirer tous les badges et supprimer mes données.	はい、すべてのバッジを外して私のデータを削除します。
+Alles entfernen	Remove everything	Tout supprimer	すべて削除
+Übrig bleibt nur der Vermerk „zurückgezogen“, damit die Rücknahme ankommt.	Only the note “withdrawn” remains, so that the removal gets through.	Seule la mention « retiré » reste, pour que le retrait soit pris en compte.	取り下げが反映されるように「取り下げ済み」の記録だけが残ります。
+Dieses Bluesky-Konto ist mit deiner GhostID verknüpft.	This Bluesky account is linked to your GhostID.	Ce compte Bluesky est lié à votre GhostID.	このBlueskyアカウントはあなたのGhostIDと連携しています。
+Freiwillig: Verknüpft erscheinen die Angaben auch in deinem Datenexport und werden mit deinem GhostNode-Konto gelöscht.	Optional: once linked, the data also appears in your data export and is deleted with your GhostNode account.	Facultatif : une fois lié, les données figurent aussi dans votre export et sont supprimées avec votre compte GhostNode.	任意：連携するとデータはデータ書き出しにも含まれ、GhostNodeアカウントと一緒に削除されます。
+Mit meiner GhostID verknüpfen	Link with my GhostID	Lier à mon GhostID	自分のGhostIDと連携
+US-Anbieter:	US provider:	Fournisseur américain :	米国の事業者：
+Bluesky ist ein US-Unternehmen (CLOUD Act). Die Anmeldung und angezeigte Abzeichen laufen über Bluesky bzw. deinen Anbieter im Netzwerk. Alles ist freiwillig.	Bluesky is a US company (CLOUD Act). Sign-in and displayed badges go through Bluesky or your provider in the network. Everything is voluntary.	Bluesky est une entreprise américaine (CLOUD Act). La connexion et les badges affichés passent par Bluesky ou votre fournisseur du réseau. Tout est facultatif.	Blueskyは米国企業です（CLOUD Act）。ログインと表示されるバッジはBlueskyまたはネットワーク内の提供元を経由します。すべて任意です。
+Angemeldet. Die Sitzung gilt 30 Minuten.	Signed in. The session lasts 30 minutes.	Connecté. La session dure 30 minutes.	ログインしました。セッションは30分間有効です。
+Die Anmeldung ist gerade nicht möglich.	Signing in is not possible right now.	La connexion n’est pas possible pour le moment.	現在ログインできません。
+Zu viele Anmeldeversuche. Bitte in ein paar Minuten noch einmal.	Too many sign-in attempts. Please try again in a few minutes.	Trop de tentatives de connexion. Réessayez dans quelques minutes.	ログインの試行が多すぎます。数分後にもう一度お試しください。
+Deine Sitzung ist abgelaufen. Bitte neu anmelden.	Your session has expired. Please sign in again.	Votre session a expiré. Veuillez vous reconnecter.	セッションの期限が切れました。もう一度ログインしてください。
+Gespeichert. Das Abzeichen erscheint meist innerhalb weniger Minuten.	Saved. The badge usually appears within a few minutes.	Enregistré. Le badge apparaît généralement en quelques minutes.	保存しました。バッジは通常数分以内に表示されます。
+Einladung angenommen. Das Abzeichen erscheint meist innerhalb weniger Minuten.	Invitation accepted. The badge usually appears within a few minutes.	Invitation acceptée. Le badge apparaît généralement en quelques minutes.	招待を承認しました。バッジは通常数分以内に表示されます。
+Abgewählt. Die Rücknahme wird meist innerhalb weniger Minuten sichtbar.	Removed. The removal usually becomes visible within a few minutes.	Retiré. Le retrait est généralement visible en quelques minutes.	取り外しました。通常数分以内に反映されます。
+Einladung abgelehnt.	Invitation declined.	Invitation refusée.	招待を辞退しました。
+Bitte zuerst das Häkchen zur Bestätigung setzen.	Please tick the confirmation box first.	Cochez d’abord la case de confirmation.	先に確認のチェックを入れてください。
+Alle Abzeichen wurden abgewählt und deine Daten gelöscht.	All badges were removed and your data deleted.	Tous les badges ont été retirés et vos données supprimées.	すべてのバッジを外し、データを削除しました。
+Mit deiner GhostID verknüpft.	Linked with your GhostID.	Lié à votre GhostID.	GhostIDと連携しました。
+Verknüpfung gelöst.	Unlinked.	Dissocié.	連携を解除しました。
+Abgemeldet.	Signed out.	Déconnecté.	ログアウトしました。
+Die Anmeldung ist abgelaufen. Bitte noch einmal beginnen.	The sign-in has expired. Please start again.	La connexion a expiré. Veuillez recommencer.	ログインの期限が切れました。最初からやり直してください。
+Die Anmeldung wurde abgebrochen.	The sign-in was cancelled.	La connexion a été annulée.	ログインは中止されました。
+Die Anmeldung ist fehlgeschlagen.	The sign-in failed.	La connexion a échoué.	ログインに失敗しました。
+Die Antwort kam nicht vom erwarteten Anmeldeserver.	The response did not come from the expected sign-in server.	La réponse ne venait pas du serveur de connexion attendu.	想定した認証サーバーからの応答ではありません。
+Angemeldet wurde ein anderes Konto als angegeben.	A different account than the one entered was signed in.	Un autre compte que celui indiqué a été connecté.	入力したものとは別のアカウントでログインされました。
+Dieser Anmeldeserver gehört nicht zu deinem Konto.	This sign-in server does not belong to your account.	Ce serveur de connexion n’appartient pas à votre compte.	この認証サーバーはあなたのアカウントのものではありません。
+Der Anmeldeserver hat die Anfrage abgelehnt.	The sign-in server rejected the request.	Le serveur de connexion a refusé la demande.	認証サーバーがリクエストを拒否しました。
+Bitte deinen Handle angeben, z. B. name.bsky.social.	Please enter your handle, e.g. name.bsky.social.	Indiquez votre identifiant, p. ex. name.bsky.social.	ハンドルを入力してください（例：name.bsky.social）。
+Diesen Handle gibt es nicht oder er lässt sich nicht auflösen.	This handle does not exist or cannot be resolved.	Cet identifiant n’existe pas ou ne peut pas être résolu.	このハンドルは存在しないか、解決できません。
+Der Handle dieses Kontos passt nicht zur Kennung.	The handle of this account does not match its ID.	L’identifiant de ce compte ne correspond pas à son ID.	このアカウントのハンドルはIDと一致しません。
+Das Namensverzeichnis ist nicht abrufbar.	The name directory cannot be reached.	L’annuaire des noms est inaccessible.	名前ディレクトリにアクセスできません。
+Der Bluesky-Server ist nicht abrufbar.	The Bluesky server cannot be reached.	Le serveur Bluesky est inaccessible.	Blueskyサーバーにアクセスできません。
+Der Anmeldeserver ist nicht abrufbar.	The sign-in server cannot be reached.	Le serveur de connexion est inaccessible.	認証サーバーにアクセスできません。
+Dieses Abzeichen gibt es nicht.	This badge does not exist.	Ce badge n’existe pas.	このバッジは存在しません。
+Dieses Abzeichen wird nicht mehr vergeben.	This badge is no longer given out.	Ce badge n’est plus attribué.	このバッジはもう付与されません。
+Ohne deine Einwilligung (und mindestens 16 Jahre) wird nichts veröffentlicht.	Nothing is published without your consent (and an age of at least 16).	Rien n’est publié sans votre consentement (et au moins 16 ans).	同意（および16歳以上）がなければ何も公開されません。
+Zu viele Änderungen heute. Bitte morgen noch einmal.	Too many changes today. Please try again tomorrow.	Trop de modifications aujourd’hui. Réessayez demain.	今日の変更が多すぎます。明日もう一度お試しください。
+Diese Einladung gibt es nicht mehr.	This invitation no longer exists.	Cette invitation n’existe plus.	この招待はもうありません。
+Selbst gewählt, nicht geprüft.	Self-selected, not verified.	Choisi par la personne, non vérifié.	本人が選択したもので、確認されていません。
+Convention-Gast	Convention attendee	Participant à des conventions	コンベンション参加者
+Mit Einwilligung von GhostNode vergeben.	Granted by GhostNode with consent.	Attribué par GhostNode avec consentement.	本人の同意を得てGhostNodeが付与しました。
+Gehört zum GhostNode-Team.	Member of the GhostNode team.	Fait partie de l’équipe GhostNode.	GhostNodeチームのメンバーです。
+Abzeichen vergeben	Give out badges	Attribuer des badges	バッジを付与
+Für dich gibt es gerade kein Vergabe-Abzeichen.	There is no badge you can give out right now.	Il n’y a aucun badge que vous puissiez attribuer.	現在付与できるバッジはありません。
+Handle oder Kennung (DID)	Handle or ID (DID)	Identifiant ou ID (DID)	ハンドルまたはID（DID）
+Einladen	Invite	Inviter	招待する
+Die Person muss zustimmen. Ohne Antwort verfällt die Einladung nach 30 Tagen.	The person has to agree. Without an answer the invitation expires after 30 days.	La personne doit accepter. Sans réponse, l’invitation expire après 30 jours.	本人の同意が必要です。返答がなければ招待は30日で失効します。
+Pause einschalten	Turn on pause	Activer la pause	一時停止する
+Pause beenden	End pause	Terminer la pause	一時停止を解除
+Pause ist an	Pause is on	La pause est active	一時停止中
+Abzeichen und Einladungen (höchstens 200)	Badges and invitations (at most 200)	Badges et invitations (200 au maximum)	バッジと招待（最大200件）
+Zurücknehmen	Withdraw	Annuler	取り消す
+Sperren (keine neuen Abzeichen)	Blocks (no new badges)	Blocages (aucun nouveau badge)	ブロック（新しいバッジなし）
+Vorhandene Abzeichen entziehen	Revoke existing badges	Retirer les badges existants	既存のバッジを剥奪
+Ein Abzeichen ganz zurückziehen	Withdraw a badge completely	Retirer un badge partout	バッジを全員から取り下げる
+Ja, bei allen Konten	Yes, on all accounts	Oui, sur tous les comptes	はい、すべてのアカウントから
+Noch keine eigenen Abzeichen.	No custom badges yet.	Aucun badge personnalisé.	独自のバッジはまだありません。
+Neues Abzeichen	New badge	Nouveau badge	新しいバッジ
+Name (Deutsch)	Name (German)	Nom (allemand)	名前（ドイツ語）
+Name (Englisch)	Name (English)	Nom (anglais)	名前（英語）
+Beschreibung (Deutsch)	Description (German)	Description (allemand)	説明（ドイツ語）
+Beschreibung (Englisch)	Description (English)	Description (anglais)	説明（英語）
+Kürzel (a–z und „-“, bleibt für immer)	Code (a–z and “-”, permanent)	Code (a–z et « - », définitif)	コード（a–zと「-」、変更不可）
+Art (bleibt)	Type (permanent)	Type (définitif)	種類（変更不可）
+selbst wählbar	self-selectable	au choix	自分で選択
+wird vergeben	given out	attribué	付与制
+stillgelegt	retired	désactivé	停止中
+Keine 18+-Abzeichen. Die Darstellung bei Bluesky ist immer nur ein Hinweis.	No 18+ badges. In Bluesky it is always shown as a notice only.	Pas de badges 18+. Dans Bluesky, l’affichage reste toujours une simple mention.	18+のバッジは作れません。Blueskyでは常に情報表示のみです。
+Eine neue Bedeutung braucht ein neues Abzeichen – Name und Beschreibung nur berichtigen.	A new meaning needs a new badge – only correct name and description.	Un nouveau sens exige un nouveau badge : ne corrigez que le nom et la description.	意味を変える場合は新しいバッジを作ってください。名前と説明は修正のみにしてください。
+Beim Stilllegen auch bestehende Abzeichen entfernen	Also remove existing badges when retiring	Retirer aussi les badges existants lors de la désactivation	停止する際に既存のバッジも削除
+Protokoll (letzte 50)	Log (last 50)	Journal (50 derniers)	ログ（最新50件）
+Noch leer.	Still empty.	Encore vide.	まだありません。
+GhostLabels moderieren	Moderate GhostLabels	Modérer GhostLabels	GhostLabelsを管理
+GhostLabels: Flauschbande vergeben	GhostLabels: give out Flauschbande	GhostLabels : attribuer Flauschbande	GhostLabels：Flauschbandeを付与
+Abzeichen für Bluesky	Badges for Bluesky	Badges pour Bluesky	Bluesky用バッジ
+Freiwillige Abzeichen für dein Bluesky-Konto – selbst wählen und jederzeit abwählen	Voluntary badges for your Bluesky account – pick them yourself and remove them at any time	Badges facultatifs pour votre compte Bluesky : à choisir et à retirer à tout moment	Blueskyアカウント向けの任意バッジ。自分で選び、いつでも外せます
