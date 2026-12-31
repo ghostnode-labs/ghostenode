@@ -703,7 +703,7 @@ function page_always_public(array $p): bool {
 }
 
 /** Besitzerin 2026-12-30: auch für Gäste offen, selbst wenn die Kategorie „Nur für Angemeldete“ ist – über den Zugriff der einzelnen Seite weiter schließbar */
-const PAGE_GUEST_OPEN = ['medien.php', 'fdroid.php', 'design.php', 'linkcheck.php'];
+const PAGE_GUEST_OPEN = ['medien.php', 'fdroid.php', 'design.php', 'linkcheck.php', 'labels.php'];
 
 /** Zugriffsstufe einer registrierten Seite prüfen */
 function page_access_ok(array $page): bool {
