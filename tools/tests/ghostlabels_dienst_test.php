@@ -27,10 +27,10 @@ $abc = 'abcdefghijklmnopqrstuvwxyz234567';
 $db->beginTransaction();
 for ($i = 0; $i < 601; $i++) {
     $did = 'did:plc:' . str_repeat('a', 22) . $abc[intdiv($i, 32)] . $abc[$i % 32];
-    lbl_q("INSERT INTO lbl_badge (did, val, state, ever_on) VALUES (?, 'code-fuchs', 'on', 1)", [$did]);
-    lbl_q("INSERT INTO lbl_badge (did, val, state, ever_on) VALUES (?, 'furry', 'off', 1)", [$did]);
+    lbl_q("INSERT INTO lbl_badge (did, val, state, seit) VALUES (?, 'code-fuchs', 'on', 2000)", [$did]);
+    lbl_q("INSERT INTO lbl_badge (did, val, state, sent_at, seit) VALUES (?, 'furry', 'off', 1, 2000)", [$did]);
 }
-lbl_q("INSERT INTO lbl_badge (did, val, state, ever_on) VALUES ('did:web:beispiel.de', 'dj', 'on', 1)");
+lbl_q("INSERT INTO lbl_badge (did, val, state, seit) VALUES ('did:web:beispiel.de', 'dj', 'on', 2000)");
 $db->commit();
 
 $router = $tmp . '/router.php';
@@ -48,22 +48,30 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const [svc, url, secret, dir] = process.argv.slice(2);
 const load = (f) => require(path.join(svc, f));
-const sync = load('sync'), { LabelStore } = load('store'), { Definitions } = load('defs'), { makeSigner } = load('labeler'), { loadKey } = load('sign'), { cycle } = load('app');
+const sync = load('sync'), { LabelStore, SeitMemory } = load('store'), { Definitions } = load('defs'), { makeSigner } = load('labeler'), { loadKey } = load('sign'), { cycle } = load('app');
 (async () => {
   const want = await sync.fetchDesired(url, secret);
   const store = new LabelStore(path.join(dir, 'labels.jsonl'), 'did:plc:llllllllllllllllllllllll');
   const defs = new Definitions(path.join(dir, 'definitionen.json'));
+  const memory = new SeitMemory(path.join(dir, 'ruecknahmen.json'));
   const signer = makeSigner(store, loadKey(crypto.randomBytes(32).toString('hex')));
   const published = async () => new Set(['furry', 'dj', 'code-fuchs']);
   let r, signed = 0, rounds = 0, clock = Date.now();
   do {
-    r = await cycle({ fetchDesired: async () => want, published, store, defs, signer, sleep: async () => {}, now: () => clock });
+    r = await cycle({ fetchDesired: async () => want, published, store, defs, memory, signer, sleep: async () => {}, now: () => clock });
     signed += r.signed; rounds++;
   } while (r.signed && rounds < 100);
+  // zurückgespielte Webseite: alle „an“-Zeilen älter als ein Widerruf
+  const before = signed;
+  const gone = { ...want, liste: want.liste.map((x) => ({ ...x, soll: 'aus', seit: 3000 })) };
+  const drain = async (w) => { let c, i = 0; do { c = await cycle({ fetchDesired: async () => w, published, store, defs, memory, signer, sleep: async () => {}, now: () => clock }); clock += 3600000; } while (c.signed && ++i < 100); return c; };
+  await drain(gone);
+  const old = await drain(want);
+  const alt = { stale: old.stale, on: [...store.latest.values()].filter((x) => !x.neg && x.val === 'dj').length, before };
   let badSecret = '';
   try { await sync.fetchDesired(url, '00'.repeat(32)); } catch (e) { badSecret = e.message; }
   console.log(JSON.stringify({ rows: want.liste.length, fassung: want.fassung, defs: want.abzeichen.length, rejected: r.rejected, unknown: r.unknown, held: r.held, signed,
-    neg: store.list.filter((x) => x.neg).length, dj: !!store.get('at://did:web:beispiel.de/app.bsky.actor.profile/self', 'dj'), badSecret }));
+    neg: store.list.slice(0, signed).filter((x) => x.neg).length, dj: !!store.get('at://did:web:beispiel.de/app.bsky.actor.profile/self', 'dj'), badSecret, alt }));
 })().catch((e) => { console.log(JSON.stringify({ fehler: String(e.message || e) })); process.exit(1); });
 JS);
 $out = (string)shell_exec(escapeshellarg($node) . ' ' . escapeshellarg($tmp . '/dienst.js') . ' ' . escapeshellarg(realpath($svc)) . ' http://127.0.0.1:' . $port . '/labelsync.php ' . escapeshellarg($secret) . ' ' . escapeshellarg($tmp) . ' 2>&1');
@@ -74,6 +82,7 @@ function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? 
 t(($r['rows'] ?? 0) === 1203, 'Dienst liest alle Seiten (1203 Zeilen)' . (isset($r['rows']) ? '' : ': ' . trim($out)));
 t(($r['defs'] ?? 0) === 1 && ($r['fassung'] ?? 0) === lbl_fassung() && ($r['rejected'] ?? -1) === 0, 'Definition mit Umlauten angenommen, Fassung gleich');
 t(($r['signed'] ?? 0) === 1203 && ($r['neg'] ?? 0) === 601 && ($r['dj'] ?? false) && ($r['unknown'] ?? -1) === 0 && ($r['held'] ?? -1) === 0, 'Dienst signiert: 602 an, 601 Rücknahmen');
+t(($r['alt']['stale'] ?? 0) === 602 && ($r['alt']['on'] ?? -1) === 0, 'alter Stand der Webseite: 602 „an“ abgelehnt, nichts kommt wieder');
 t(($r['badSecret'] ?? '') === 'HTTP 403', 'falsches Geheimnis: 403');
 echo $fails ? "$fails von $n fehlgeschlagen\n" : "Alle $n Tests bestanden\n";
 exit($fails ? 1 : 0);

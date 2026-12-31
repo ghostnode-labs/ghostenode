@@ -91,4 +91,40 @@ class LabelStore {
   close() { fs.closeSync(this.fd); }
 }
 
-module.exports = { LabelStore };
+// Je Paar dauerhaft: höchstes „seit“ einer „aus“-Zeile. Ein „an“ wird nur mit größerem „seit“ signiert – so bringt ein zurückgespielter
+// Stand der Webseite nichts Widerrufenes zurück. Ganze Datei neu schreiben, fsync, dann umbenennen (Absturz: alter oder neuer Stand).
+class SeitMemory {
+  constructor(file) {
+    this.file = file; this.map = new Map();
+    let raw;
+    try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+    let j;
+    try { j = JSON.parse(raw); } catch { j = null; }   // beschädigt → Start bricht ab (nie raten: Widerrufe wären vergessen)
+    if (!j || !Array.isArray(j.aus) || j.aus.some((e) => !Array.isArray(e) || typeof e[0] !== 'string' || !Number.isSafeInteger(e[1]))) {
+      throw new Error('Merkdatei der Rücknahmen beschädigt – aus dem Backup zurückholen');
+    }
+    this.map = new Map(j.aus);
+  }
+
+  get(uri, val) { return this.map.get(key(uri, val)) || 0; }
+
+  // [[uri, val, seit], …] – nur Erhöhungen; erst gespeichert, dann gemerkt
+  raise(entries) {
+    const next = new Map(this.map);
+    let changed = false;
+    for (const [uri, val, seit] of entries) {
+      if (seit > (next.get(key(uri, val)) || 0)) { next.set(key(uri, val), seit); changed = true; }
+    }
+    if (!changed) return;
+    fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
+    const tmp = this.file + '.neu';
+    const fd = fs.openSync(tmp, 'w', 0o600);
+    try { fs.writeFileSync(fd, JSON.stringify({ aus: [...next] }) + '\n'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, this.file);
+    const dir = fs.openSync(path.dirname(this.file), 'r');
+    try { fs.fsyncSync(dir); } finally { fs.closeSync(dir); }
+    this.map = next;
+  }
+}
+
+module.exports = { LabelStore, SeitMemory };

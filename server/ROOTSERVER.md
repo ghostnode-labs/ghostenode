@@ -689,13 +689,14 @@ ghostnode backup
 - **Abzeichen veröffentlichen:** `ghostnode labels werte`; ein Zeitschalter macht das alle 5 Minuten selbst, wenn sich etwas geändert hat.
   Vor der Veröffentlichung signiert der Dienst ein neues Abzeichen nicht.
 - **Dateien:** `/etc/ghostnode/labels.key` (Signierschlüssel) und `labels.env` (Sync-Geheimnis), beide 0600 root, per systemd
-  `LoadCredential` an den Dienst; `/var/lib/ghostnode-labels/` (Protokoll `labels.jsonl`, `definitionen.json`).
+  `LoadCredential` an den Dienst; `/var/lib/ghostnode-labels/` (Protokoll `labels.jsonl`, `definitionen.json`,
+  `ruecknahmen.json` = Merkung der Widerrufe).
 - **Schlüssel wechseln** (auch bei Verdacht auf Diebstahl): `ghostnode labels schluessel-wechsel`. Bricht er mittendrin ab, liegt der neue
   Schlüssel in `labels.key.neu` – nicht löschen, denselben Befehl noch einmal ausführen (macht mit diesem Schlüssel weiter).
 - **Abschalten** (`labels aus`) entfernt kein Abzeichen: dafür muss die Webseite „aus“ melden, solange der Dienst läuft.
 
-**Wiederherstellen:** `/etc/ghostnode` und aus dem Backup `labels-labels.jsonl` / `labels-definitionen.json` nach
-`/var/lib/ghostnode-labels/labels.jsonl` / `definitionen.json` (Besitzer `gn-labels`, Modus 0600), dann `ghostnode labels install`.
+**Wiederherstellen:** `/etc/ghostnode` und aus dem Backup `labels-labels.jsonl` / `labels-definitionen.json` /
+`labels-ruecknahmen.json` nach `/var/lib/ghostnode-labels/labels.jsonl` / `definitionen.json` / `ruecknahmen.json` (Besitzer `gn-labels`, Modus 0600), dann `ghostnode labels install`.
 Nie den Schlüssel neu erzeugen, solange ein Protokoll da ist. Fehlende Negationen holt der Abgleich selbst nach.
 
 ## GhostCode (🗃️ `ghostnode code`, eigener Git-Dienst)

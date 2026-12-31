@@ -118,9 +118,9 @@ t($why(fn() => lbl_enable($A, 'furry', false)) !== '' && $row($A, 'furry') === n
 t($why(fn() => lbl_enable($A, 'flauschbande', true)) !== '' && $why(fn() => lbl_enable($A, 'gibt-es-nicht', true)) !== '', 'Vergabe-Abzeichen nicht selbst wählbar');
 lbl_enable($A, 'furry', true);
 $r = $row($A, 'furry');
-t($r['state'] === 'on' && (int)$r['ever_on'] === 1 && $r['consent_version'] === LBL_CONSENT_VERSION && (int)$r['consented_at'] > time() - 5, 'Einwilligung mit Fassung und Zeitpunkt gespeichert');
+t($r['state'] === 'on' && (int)$r['sent_at'] === 0 && (int)$r['seit'] > 0 && $r['consent_version'] === LBL_CONSENT_VERSION && (int)$r['consented_at'] > time() - 5, 'Einwilligung mit Fassung und Zeitpunkt gespeichert');
 set_setting('lbl_pause', '1');
-t($why(fn() => lbl_enable($A, 'dj', true)) !== '' && lbl_off($A, 'furry', 'self', 'aus') && $row($A, 'furry')['state'] === 'off', 'Pause: nichts Neues, Abwählen geht');
+t($why(fn() => lbl_enable($A, 'dj', true)) !== '' && lbl_off($A, 'furry', 'self', 'aus') && $row($A, 'furry') === null, 'Pause: nichts Neues, Abwählen geht (nie ausgeliefert: Zeile weg)');
 set_setting('lbl_pause', '0');
 lbl_enable($A, 'furry', true);
 set_setting('maintenance', '1');
@@ -139,7 +139,7 @@ $set(); $F = FK_DID;
 t($why(fn() => admin_lbl_post('lbl_invite', ['who' => FK_HANDLE, 'val' => 'ghostnode-team'], $as($rootU))) !== '' && $why(fn() => admin_lbl_post('lbl_invite', ['who' => FK_HANDLE, 'val' => 'furry'], $as($owner))) !== '', 'RootAdmin vergibt kein Team; Selbstwahl wird nie vergeben');
 t($why(fn() => admin_lbl_post('lbl_invite', ['who' => FK_HANDLE, 'val' => 'flauschbande'], $as($fla))) === '', 'Flausch-Recht lädt ein');
 $r = $row($F, 'flauschbande');
-t($r['state'] === 'invited' && (int)$r['ever_on'] === 0 && (int)$r['granted_by'] === $fla && abs((int)$r['invite_expires'] - time() - 30 * 86400) < 10, 'Einladung 30 Tage, noch nichts an');
+t($r['state'] === 'invited' && (int)$r['sent_at'] === 0 && (int)$r['granted_by'] === $fla && abs((int)$r['invite_expires'] - time() - 30 * 86400) < 10, 'Einladung 30 Tage, noch nichts an');
 t((int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'labels.eingeladen' AND detail LIKE ?", ['%' . lbl_kurz($F)]) === 1 && (int)$one('SELECT COUNT(*) FROM audit_log WHERE detail LIKE ?', ['%' . $F . '%']) === 0, 'Audit mit gekürzter DID');
 t($why(fn() => lbl_accept($F, 'flauschbande', false)) !== '' && $row($F, 'flauschbande')['state'] === 'invited', 'Annehmen nur mit Einwilligung');
 set_setting('lbl_pause', '1');
@@ -154,8 +154,10 @@ t($row($F, 'flauschbande') === null, 'Aufräumen entfernt sie');
 lbl_invite($o, FK_HANDLE, 'flauschbande'); lbl_accept($F, 'flauschbande', true);
 t($row($F, 'flauschbande')['state'] === 'on' && $why(fn() => lbl_invite($o, FK_HANDLE, 'flauschbande')) !== '', 'angenommen; keine zweite Einladung');
 t($why(fn() => admin_lbl_post('lbl_revoke', ['did' => $F, 'val' => 'flauschbande'], $as($anna))) !== '' && $why(fn() => admin_lbl_post('lbl_revoke', ['did' => $A, 'val' => 'furry'], $as($fla))) !== '', 'Entziehen nur mit Recht');
+$sent = fn() => lbl_q("UPDATE lbl_badge SET sent_at = 1 WHERE state = 'on'");   // wie nach einem Abgleich
+$sent();
 admin_lbl_post('lbl_revoke', ['did' => $F, 'val' => 'flauschbande'], $as($fla));
-t($row($F, 'flauschbande')['state'] === 'off' && (int)$row($F, 'flauschbande')['ever_on'] === 1, 'entzogen: Zeile „aus“ bleibt');
+t($row($F, 'flauschbande')['state'] === 'off' && (int)$row($F, 'flauschbande')['sent_at'] > 0, 'entzogen: Zeile „aus“ bleibt');
 lbl_invite($o, FK_HANDLE, 'flauschbande'); lbl_q('UPDATE lbl_badge SET invite_expires = 1 WHERE did = ?', [$F]); lbl_cleanup();
 t($row($F, 'flauschbande')['state'] === 'off', 'verfallene Neu-Einladung nach „an“: wieder „aus“, nicht weg');
 lbl_invite($o, FK_HANDLE, 'ghostnode-team');
@@ -168,11 +170,13 @@ admin_lbl_post('lbl_unblock', ['did' => $F], $as($admin));
 t(!lbl_blocked($F), 'Sperre aufgehoben');
 lbl_enable($B, 'artist', true);
 t($why(fn() => admin_lbl_post('lbl_revoke_all', ['val' => 'artist'], $as($admin))) !== '', 'alle zurückziehen nur mit Häkchen');
+$sent();
 admin_lbl_post('lbl_revoke_all', ['val' => 'artist', 'sure' => '1'], $as($admin));
 t($row($B, 'artist')['state'] === 'off', 'ganzes Abzeichen zurückgezogen');
 lbl_enable($A, 'code-fuchs', true);
 admin_lbl_post('lbl_def_save', ['zustand' => 'stillgelegt'] + $def, $as($owner));
 t($row($A, 'code-fuchs')['state'] === 'on', 'Stilllegen allein entfernt nichts');
+$sent();
 admin_lbl_post('lbl_def_save', ['zustand' => 'stillgelegt', 'remove' => '1'] + $def, $as($owner));
 t($row($A, 'code-fuchs')['state'] === 'off', 'Stilllegen mit „entfernen“');
 
@@ -188,7 +192,7 @@ t(hash_hmac('sha256', $VEC['anfrage'], $sec) === $VEC['anfrageSignatur'] && hash
 foreach (['lbl_badge', 'lbl_badge_def', 'lbl_nonce'] as $tb) lbl_q('DELETE FROM ' . $tb);
 lbl_q('INSERT INTO lbl_badge_def (val, art, zustand, angelegt, name_de, name_en, text_de, text_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', ['code-fuchs', 'selbst', 'aktiv', 1767139200, 'Code-Fuchs', 'Code fox', 'Selbst gewählt, nicht geprüft.', 'Self-selected, not verified.']);
 set_setting('lbl_fassung', '1767139200');
-foreach ([['furry', 'on'], ['code-fuchs', 'off']] as [$v, $s]) lbl_q('INSERT INTO lbl_badge (did, val, state, ever_on) VALUES (?, ?, ?, 1)', [$A, $v, $s]);
+foreach ([['furry', 'on', 1767225000123], ['code-fuchs', 'off', 1767225000456]] as [$v, $s, $seit]) lbl_q('INSERT INTO lbl_badge (did, val, state, sent_at, seit) VALUES (?, ?, ?, 1, ?)', [$A, $v, $s, $seit]);
 $GLOBALS['__lbl_now'] = (int)$VEC['zeit'];
 [[$c, $hd, $body]] = $req('', ['nonce' => $VEC['nonce'], 'sig' => $VEC['anfrageSignatur']]);
 $got = json_decode($body, true); $want = json_decode($VEC['antwort'], true);
@@ -213,16 +217,34 @@ foreach (['x=1', 'nach=', 'nach=***', 'nach=' . atp_b64('nur-ein-teil'), 'nach='
 // nur Zustimmung: Einladungen und nie-„an“ gehören nicht hinein
 foreach (['lbl_badge', 'lbl_nonce'] as $tb) lbl_q('DELETE FROM ' . $tb);
 lbl_invite($o, FK_HANDLE, 'flauschbande');
-lbl_q("INSERT INTO lbl_badge (did, val, state, ever_on) VALUES (?, 'dj', 'off', 0)", [$A]);
+lbl_q("INSERT INTO lbl_badge (did, val, state, sent_at, seit) VALUES (?, 'dj', 'off', 0, 1)", [$A]);
 t(json_decode($req()[0][2], true)['liste'] === [], 'Einladung und nie-an nicht in der Liste');
-lbl_accept($F, 'flauschbande', true); lbl_off($F, 'flauschbande', 'self', 'aus'); lbl_invite($o, FK_HANDLE, 'flauschbande');
-t(json_decode($req()[0][2], true)['liste'] === [['did' => $F, 'val' => 'flauschbande', 'soll' => 'aus']], 'früher an, neu eingeladen: „aus“');
+$list = fn() => json_decode($req()[0][2], true)['liste'];
+// schnelles An/Aus zwischen zwei Abrufen: nichts bleibt, die DID taucht nie auf
+for ($i = 0; $i < 3; $i++) { lbl_enable($A, 'fursuiter', true); lbl_off($A, 'fursuiter', 'self', 'aus'); }
+lbl_accept($F, 'flauschbande', true); lbl_off($F, 'flauschbande', 'self', 'aus');
+t($list() === [] && $row($A, 'fursuiter') === null && $row($F, 'flauschbande') === null, 'schnelles An/Aus: keine Zeile, nichts veröffentlicht');
+lbl_enable($A, 'fursuiter', true); lbl_enable($A, 'convention', true); lbl_forget($A);
+t($list() === [] && lbl_badges($A) === [], '„alles entfernen“ vor dem ersten Abgleich: nichts bleibt');
+lbl_invite($o, FK_HANDLE, 'flauschbande'); lbl_accept($F, 'flauschbande', true);
+$l = $list();
+t(count($l) === 1 && $l[0]['soll'] === 'an' && abs($l[0]['seit'] - lbl_ms()) < 60000 && (int)$row($F, 'flauschbande')['sent_at'] > 0, 'ausgeliefertes „an“ wird vermerkt, „seit“ in Millisekunden');
+$s1 = $l[0]['seit'];
+lbl_off($F, 'flauschbande', 'self', 'aus'); $s2 = $list()[0];
+t($s2['soll'] === 'aus' && $s2['seit'] > $s1, 'danach bleibt „aus“, „seit“ größer');
+lbl_q('UPDATE lbl_badge SET seit = ? WHERE did = ?', [lbl_ms() + 3600000, $F]); $hi = (int)$row($F, 'flauschbande')['seit'];   // Uhr sprang zurück
+lbl_invite($o, FK_HANDLE, 'flauschbande');
+t($list() === [['did' => $F, 'val' => 'flauschbande', 'soll' => 'aus', 'seit' => $hi + 1]], 'früher an, neu eingeladen: „aus“; „seit“ steigt auch bei Uhr-Rücksprung');
+lbl_accept($F, 'flauschbande', true);
+t($list()[0] === ['did' => $F, 'val' => 'flauschbande', 'soll' => 'an', 'seit' => $hi + 2], 'wieder „an“ mit größerem „seit“');
+lbl_off($F, 'flauschbande', 'self', 'aus'); lbl_forget($F);
+t($list() === [['did' => $F, 'val' => 'flauschbande', 'soll' => 'aus', 'seit' => $hi + 4]], '„alles entfernen“ nach Auslieferung: „aus“ bleibt');
 
 // Seiten
 foreach (['lbl_badge', 'lbl_nonce'] as $tb) lbl_q('DELETE FROM ' . $tb);
 $db->beginTransaction();
 $abc = 'abcdefghijklmnopqrstuvwxyz234567';
-for ($i = 0; $i < 401; $i++) { $did = 'did:plc:' . str_repeat('a', 22) . $abc[intdiv($i, 32)] . $abc[$i % 32]; foreach (['furry', 'dj', 'artist'] as $v) lbl_q("INSERT INTO lbl_badge (did, val, state, ever_on) VALUES (?, ?, 'on', 1)", [$did, $v]); }
+for ($i = 0; $i < 401; $i++) { $did = 'did:plc:' . str_repeat('a', 22) . $abc[intdiv($i, 32)] . $abc[$i % 32]; foreach (['furry', 'dj', 'artist'] as $v) lbl_q("INSERT INTO lbl_badge (did, val, state, seit) VALUES (?, ?, 'on', 1)", [$did, $v]); }
 $db->commit();
 $q = ''; $pages = 0; $seen = []; $tokens = []; $defsOn = []; $fass = [];
 do {
@@ -242,6 +264,7 @@ lbl_invite($o, FK_HANDLE, 'ghostnode-team');
 $x = lbl_export($A);
 t($x['person']['mit_ghostid_verknuepft'] && $x['abzeichen'][0]['einwilligung_fassung'] === LBL_CONSENT_VERSION && $x['protokoll'] !== [], 'Auskunft mit Einwilligung und Protokoll');
 t((me_export($U($anna))['ghostlabels'][0]['did'] ?? '') === $A, 'GhostID-Datenexport enthält die Abzeichen');
+lbl_q("UPDATE lbl_badge SET sent_at = 1 WHERE did = ? AND val = 'furry'", [$A]);
 konto_loeschen($U($anna));
 $r = $row($A, 'furry');
 t($r['state'] === 'off' && $r['consent_version'] === '' && (int)$r['consented_at'] === 0 && !lbl_row('SELECT 1 AS x FROM lbl_person WHERE did = ?', [$A]) && (int)$one('SELECT COUNT(*) FROM lbl_log WHERE did = ?', [$A]) === 0, 'Kontolöschung: nur (did, val, aus) bleibt');
@@ -334,6 +357,7 @@ $b = $post(['action' => 'on', 'val' => 'dj']);
 t(str_contains($b, 'Ohne deine Einwilligung') && !lbl_badges(FK_DID), 'ohne Häkchen nichts');
 $b = $post(['action' => 'on', 'val' => 'dj', 'consent' => '1']);
 t((lbl_badges(FK_DID)['dj']['state'] ?? '') === 'on' && str_contains($b, 'Angezeigt'), 'angewählt');
+lbl_q("UPDATE lbl_badge SET sent_at = 1 WHERE did = ?", [FK_DID]);
 $post(['action' => 'off', 'val' => 'dj']);
 t(lbl_badges(FK_DID)['dj']['state'] === 'off', 'abgewählt');
 [$c, $h, $b] = $get('/labels.php?export=1', ['jar' => 'm']);
@@ -352,6 +376,7 @@ foreach ([['action' => 'on', 'val' => 'artist', 'consent' => '1'], ['action' => 
 t(($row(FK_DID, 'artist')) === null && $row(FK_DID, 'flauschbande')['state'] === 'invited' && !str_starts_with($get('/labels.php?export=1', ['jar' => 'm'])[1]['content-type'], 'application/json'), 'Wartung: nichts Neues, keine Datei');
 $post(['action' => 'off', 'val' => 'dj']); $post(['action' => 'decline', 'val' => 'flauschbande']);
 t($row(FK_DID, 'dj')['state'] === 'off' && $row(FK_DID, 'flauschbande') === null, 'Wartung: abgewählt und abgelehnt');
+lbl_q("UPDATE lbl_badge SET sent_at = 1 WHERE did = ? AND val = 'furry'", [FK_DID]);   // wie nach einem Abgleich
 $post(['action' => 'delete', 'sure' => '1']);
 t($row(FK_DID, 'furry')['state'] === 'off' && lbl_row('SELECT did FROM lbl_person WHERE did = ?', [FK_DID]) === null, 'Wartung: alles entfernt');
 $post(['action' => 'logout']);

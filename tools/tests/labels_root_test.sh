@@ -219,8 +219,9 @@ DOWN=1 run lb_check_kurz; has "$OUT" 'FAIL'; t $(( $? == 0 )) "… meldet Ausfal
 WS_RC=1 run lb check; t $(( $? != 0 )) "check meldet fehlenden Datenstrom"; FAILS=0
 
 # ---- 9. Backup-Haken
-W=$T/w; mkdir -p "$W"; echo '{"seq":1}' > "$LB_DATA/labels.jsonl"
+W=$T/w; mkdir -p "$W"; echo '{"seq":1}' > "$LB_DATA/labels.jsonl"; echo '{"aus":[]}' > "$LB_DATA/ruecknahmen.json"
 ( . "$CONF_DIR/backup.d/labels.sh" ); [ "$(cat "$W/labels-labels.jsonl")" = '{"seq":1}' ] && [ "$(stat -c %a "$W/labels-labels.jsonl")" = 600 ]; t $(( $? == 0 )) "Backup-Haken"
+[ "$(cat "$W/labels-ruecknahmen.json")" = '{"aus":[]}' ]; t $(( $? == 0 )) "… mit den Rücknahmen"
 
 # ---- 10. Schlüsselwechsel
 OLD=$(cat "$K")

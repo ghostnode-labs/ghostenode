@@ -60,8 +60,8 @@ Ohne gültige Antwort-Signatur verwirft der Dienst alles.
 {"ok":true,"v":1,"stand":1767225600,"fassung":1767139200,"vollstaendig":true,
  "abzeichen":[{"val":"code-fuchs","art":"selbst","zustand":"aktiv","angelegt":1767139200,
    "name_de":"Code-Fuchs","name_en":"Code fox","text_de":"Selbst gewählt, nicht geprüft.","text_en":"Self-selected, not verified."}],
- "liste":[{"did":"did:plc:bbbbbbbbbbbbbbbbbbbbbbbb","val":"furry","soll":"an"},
-          {"did":"did:plc:bbbbbbbbbbbbbbbbbbbbbbbb","val":"code-fuchs","soll":"aus"}]}
+ "liste":[{"did":"did:plc:bbbbbbbbbbbbbbbbbbbbbbbb","val":"furry","soll":"an","seit":1767225000123},
+          {"did":"did:plc:bbbbbbbbbbbbbbbbbbbbbbbb","val":"code-fuchs","soll":"aus","seit":1767225000456}]}
 ```
 
 | Feld | Bedeutung |
@@ -82,9 +82,13 @@ nicht nach Position.
 
 - `did`: `did:plc:` + 24 Zeichen `a–z2–7` oder `did:web:…`.
 - `soll:"an"`: das Abzeichen soll bestehen. Nur mit Einwilligung; Einladungen ohne Zustimmung gehören **nicht** in die Liste.
-- `soll:"aus"`: das Abzeichen war einmal `an` und soll weg. **Die Zeile bleibt für immer in der Liste** (auch nach „alles löschen“).
-  So holt der Dienst verlorene Negationen nach einem Backup-Rückspiel nach. Paare, die nie `an` waren, nicht als `aus` nennen:
-  der Dienst veröffentlicht für jede `aus`-Zeile eine Negation, auch wenn er das Label selbst nicht (mehr) kennt.
+- `soll:"aus"`: das Abzeichen soll weg. **Nur für Paare, die mindestens einmal als `an` ausgeliefert wurden**; diese Zeile bleibt dann für
+  immer in der Liste (auch nach „alles löschen“). So holt der Dienst verlorene Negationen nach einem Backup-Rückspiel nach. Nie
+  ausgelieferte, abgewählte Paare löscht die Webseite ganz – sonst würde schnelles An/Aus die DID veröffentlichen (der Dienst
+  veröffentlicht für jede `aus`-Zeile eine Negation, auch wenn er das Label selbst nicht kennt).
+  Die Webseite vermerkt „ausgeliefert“ **vor** dem Lesen der Antwort; im Zweifel (abgebrochener Abruf) zählt eine Zeile als ausgeliefert.
+- `seit` (**Pflicht**): ganze Zahl > 0, Unixzeit in Millisekunden der letzten Änderung des Paars durch die Webseite. Je Paar streng
+  steigend, auch wenn die Uhr zurückspringt (`max(jetzt, bisher + 1)`).
 - Eine **fehlende** Zeile bedeutet nie „entfernen“.
 
 ### Definitionen eigener Abzeichen
@@ -116,13 +120,18 @@ hentai yiff sexual sexuell murrsuit onlyfans`, außerdem `18+`. Das Formular (L4
 ## Was der Dienst damit macht
 
 - Er wendet erst an, wenn **alle** Seiten bis `vollstaendig:true` fehlerfrei gelesen sind. Bei HTTP ≠ 200, falscher Signatur,
-  kaputtem JSON, fehlendem Feld, ungültiger Zeile (DID/`soll`), doppeltem Paar, wechselnder `fassung` oder Zeitüberschreitung
+  kaputtem JSON, fehlendem Feld, ungültiger Zeile (DID/`soll`/`seit`), doppeltem Paar, wechselnder `fassung` oder Zeitüberschreitung
   ändert sich **nichts**; neuer Versuch mit wachsendem Abstand (20 s … 5 min).
 - Zeilen mit unbekanntem `val` (keine Definition) werden übergangen.
 - Eine abgelehnte oder fehlende Definition lässt den bisherigen Stand stehen. Eine kleinere `fassung` als die bekannte
   übernimmt keine Definitionen.
 - Ein Abzeichen wird erst signiert, wenn sein Wert im veröffentlichten Datensatz `app.bsky.labeler.service` steht
   (Negationen gehen immer).
+- **Zurückgespielte Webseiten-Datenbank:** Der Dienst merkt sich je Paar dauerhaft (`ruecknahmen.json`, vor dem Signieren geschrieben)
+  das höchste `seit` einer `aus`-Zeile (beim Entzug mindestens das `seit` des weggefallenen `an`). Ein `an` wird nur signiert, wenn sein
+  `seit` **größer** ist; sonst wird es abgelehnt (ein noch aktives Label wird negiert) und nur als Zahl `stale` in Status und Protokoll
+  gezählt. Ein `aus` entzieht immer, auch mit älterem `seit`. Verglichen werden nur `seit`-Werte untereinander, nie mit der Signierzeit.
+  Wählt die Person danach neu, ist das neue `seit` größer und das Abzeichen kommt normal.
 - Signiert werden nur Unterschiede, Entzüge zuerst, höchstens 4 je Sekunde; neue Vergaben je Tag (UTC): `vergabe`-Abzeichen 25,
   `ghostnode-team` 5.
 - Das Label hängt am Profil: `at://<did>/app.bsky.actor.profile/self`.

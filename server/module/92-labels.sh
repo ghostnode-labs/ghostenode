@@ -208,7 +208,7 @@ lb_hook_text() {   # eingebunden von ghostnode-backup; Schlüssel und Einstellun
     cat <<HOOK
 # erzeugt von ghostnode-root.sh – Teil von ghostnode-backup: GhostLabels (Label-Protokoll + Definitionen), gelesen als Dienst-Benutzer
 if [ -d $LB_DATA ]; then
-    for lb_f in labels.jsonl definitionen.json; do
+    for lb_f in labels.jsonl definitionen.json ruecknahmen.json; do
         ( cd / && runuser -u $LB_USER -- test -f $LB_DATA/\$lb_f ) || continue
         ( cd / && runuser -u $LB_USER -- cat $LB_DATA/\$lb_f ) > "\$W/labels-\$lb_f" && chmod 600 "\$W/labels-\$lb_f" \\
             || { echo "GhostLabels-Backup fehlgeschlagen" >&2; LB_BACKUP_FEHLER=1; }
@@ -538,7 +538,7 @@ lb_status() {
     [ -s "$LB_LE_LIVE/$host/fullchain.pem" ] && ok "Zertifikat vorhanden" || warn "kein Zertifikat für $host – ghostnode labels install"
     [ -f "$LB_NGINX_DIR/sites-enabled/$LB_NAME.conf" ] && ok "nginx-Block aktiv" || warn "nginx-Block fehlt – ghostnode labels install"
     case "$(lb_state ok)" in
-        true) ok "Abgleich mit der Webseite: in Ordnung (zurückgehalten: $(lb_state held), Tagesdeckel: $(lb_state capped), offen: $(lb_state pending))" ;;
+        true) ok "Abgleich mit der Webseite: in Ordnung (zurückgehalten: $(lb_state held), Tagesdeckel: $(lb_state capped), veraltet abgelehnt: $(lb_state stale), offen: $(lb_state pending))" ;;
         false) warn "Abgleich mit der Webseite fehlgeschlagen: $(lb_state fehler)" ;;
         *) warn "noch kein Abgleich" ;;
     esac

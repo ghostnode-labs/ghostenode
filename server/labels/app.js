@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { loadKey } = require('./sign');
-const { LabelStore } = require('./store');
+const { LabelStore, SeitMemory } = require('./store');
 const { Definitions } = require('./defs');
 const { makeSigner, toLabel } = require('./labeler');
 const { createStream } = require('./ws');
@@ -76,14 +76,14 @@ function writeState(file, state) {
 }
 
 // Ein Abgleich: holen → Definitionen → Unterschiede → signieren. Wirft, wenn die Antwort nicht brauchbar ist.
-async function cycle({ fetchDesired, published, store, defs, signer, sleep, now }) {
+async function cycle({ fetchDesired, published, store, defs, memory, signer, sleep, now }) {
   const want = await fetchDesired();
   const rejected = defs.merge(want.fassung, want.abzeichen);
   for (const r of rejected) console.warn(`[labels] Definition abgelehnt: ${r.val} (${r.why})`);
   const pub = await published();
-  const { todo, held, unknown } = sync.diff(store, defs, pub, want.liste);
+  const { todo, held, unknown, stale } = sync.diff(store, defs, pub, want.liste, memory);
   const done = await sync.apply(todo, { store, defs, sign: (t) => signer.sign(t), sleep, now });
-  return { rejected: rejected.length, held, unknown, ...done };
+  return { rejected: rejected.length, held, unknown, stale, ...done };
 }
 
 function credential(name) {
@@ -102,6 +102,7 @@ function main() {
   const data = env.LABELS_DATA || '/var/lib/ghostnode-labels';
   const store = new LabelStore(path.join(data, 'labels.jsonl'), did);
   const defs = new Definitions(path.join(data, 'definitionen.json'));
+  const memory = new SeitMemory(path.join(data, 'ruecknahmen.json'));
   const signer = makeSigner(store, key);
   const n = signer.resign();
   if (n) console.warn(`[labels] ${n} Labels mit dem neuen Schlüssel signiert`);
@@ -114,10 +115,12 @@ function main() {
   const published = publishedValues(env.LABELS_RECORD_URL || 'http://127.0.0.1:18180/xrpc/com.atproto.repo.getRecord', did);
   const stateFile = path.join(data, 'abgleich.json');
   const base = Math.max(10, Number(env.LABELS_SYNC_SECONDS) || 10) * 1000;
-  let wait = base, lastOk = 0;
+  let wait = base, lastOk = 0, stale = 0;
   const run = async () => {
     try {
-      const r = await cycle({ fetchDesired: () => sync.fetchDesired(env.LABELS_SYNC_URL, secret), published, store, defs, signer });
+      const r = await cycle({ fetchDesired: () => sync.fetchDesired(env.LABELS_SYNC_URL, secret), published, store, defs, memory, signer });
+      if (r.stale !== stale && r.stale) console.warn(`[labels] ${r.stale} veraltete „an“-Zeilen abgelehnt (Stand der Webseite zurückgespielt?)`);   // nur die Zahl
+      stale = r.stale;
       lastOk = Date.now(); wait = base;
       writeState(stateFile, { ok: true, zeit: lastOk, ...r });
     } catch (e) {

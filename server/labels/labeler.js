@@ -11,16 +11,16 @@ function makeSigner(store, key, now = Date.now) {
     return store.append(rec);
   };
   return {
-    sign({ uri, val, neg }) {
+    sign({ uri, val, neg, seit }) {
       const prev = store.get(uri, val);
       // cts muss neuer sein als beim Vorgänger (auch bei zurückgestellter Uhr)
       const t = Math.max(now(), prev ? Date.parse(prev.cts) + 1 : 0);
-      return append(uri, val, neg, new Date(t).toISOString());
+      return append(uri, val, neg, new Date(t).toISOString(), !neg && seit ? { seit } : {});   // „seit“ bleibt intern, nicht im Label
     },
     // Schlüssel gewechselt: je Paar das neueste Label neu signieren (cts unverändert, neue seq), nur anhängend
     resign() {
       const old = [...store.latest.values()].filter((r) => r.kid !== key.didKey).sort((a, b) => a.seq - b.seq);
-      for (const r of old) append(r.uri, r.val, !!r.neg, r.cts, { re: 1 });
+      for (const r of old) append(r.uri, r.val, !!r.neg, r.cts, r.seit ? { re: 1, seit: r.seit } : { re: 1 });
       return old.length;
     },
   };

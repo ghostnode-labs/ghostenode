@@ -6,7 +6,7 @@ const path = require('node:path');
 const net = require('node:net');
 const crypto = require('node:crypto');
 const { loadKey } = require('../sign');
-const { LabelStore } = require('../store');
+const { LabelStore, SeitMemory } = require('../store');
 const { Definitions } = require('../defs');
 const { makeSigner } = require('../labeler');
 const vectors = require('./vectors.json');
@@ -21,7 +21,8 @@ const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gnl-')); di
 function setup({ dir = tmp(), now, key = loadKey(vectors.key) } = {}) {
   const store = new LabelStore(path.join(dir, 'labels.jsonl'), SRC, now);
   const defs = new Definitions(path.join(dir, 'definitionen.json'));
-  return { dir, store, defs, key, signer: makeSigner(store, key, now) };
+  const memory = new SeitMemory(path.join(dir, 'ruecknahmen.json'));
+  return { dir, store, defs, memory, key, signer: makeSigner(store, key, now) };
 }
 
 const custom = (val, extra = {}) => ({ val, art: 'selbst', zustand: 'aktiv', angelegt: 1767139200, name_de: 'Code-Fuchs', name_en: 'Code fox', text_de: 'Nicht geprüft.', text_en: 'Not verified.', ...extra });

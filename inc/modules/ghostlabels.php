@@ -4,7 +4,9 @@
  * GhostLabels – freiwillige Abzeichen für Bluesky-Konten (eigener Labeler). Eigene Umsetzung.
  * Die Webseite speichert NUR Wünsche und Einwilligungen; signiert wird vom Dienst ghostnode-labels, der den Soll-Stand über
  * labelsync.php abholt. Verbindlich: server/labels/SYNC.md (Format, Regeln und Sperrlisten – defs.js des Dienstes prüft dasselbe).
- * Ohne GN_LABELS_* ist alles aus. Zeilen „aus“ bleiben dauerhaft, aber nur, wenn das Paar je „an“ war (ever_on).
+ * Ohne GN_LABELS_* ist alles aus. Zeilen „aus“ bleiben dauerhaft, aber nur, wenn das Paar je als „an“ an den Dienst ausgeliefert wurde (sent_at);
+ * sonst wird die Zeile gelöscht (schnelles An/Aus macht kein Konto öffentlich). „seit“ (ms) steigt je Paar mit jeder Änderung streng –
+ * daran erkennt der Dienst nach einem zurückgespielten Datenbank-Stand veraltete „an“-Zeilen.
  */
 require_once __DIR__ . '/../core/site.php';
 require_once __DIR__ . '/../core/crypto.php';
@@ -34,7 +36,7 @@ const LBL_BASE = [
     'vrchat-creator' => ['selbst', 'VRChat Creator', 'VRChat creator', LBL_SELF_DE, LBL_SELF_EN],
     'artist' => ['selbst', 'Artist', 'Artist', LBL_SELF_DE, LBL_SELF_EN],
     'convention' => ['selbst', 'Convention-Gast', 'Convention attendee', LBL_SELF_DE, LBL_SELF_EN],
-    'flauschbande' => ['vergabe', 'Flauschbande', 'Flauschbande', 'Mit Einwilligung von GhostNode vergeben.', 'Granted by GhostNode with consent.'],
+    'flauschbande' => ['vergabe', 'Flauschbande', 'Flauschbande', 'Von GhostNode vergeben, mit Einwilligung der Person.', "Granted by GhostNode with the person's consent."],
     'ghostnode-team' => ['vergabe', 'GhostNode Team', 'GhostNode team', 'Gehört zum GhostNode-Team.', 'Member of the GhostNode team.'],
 ];
 const LBL_RESERVED = ['porn', 'sexual', 'nudity', 'graphic-media', 'sexual-figurative', 'gore', 'corpse', 'self-harm', 'nsfl', 'spam', 'impersonation', 'bot', 'scam',
@@ -233,9 +235,7 @@ function lbl_enable(string $did, string $val, bool $consent): void {
     lbl_consent_check($did, $val, $consent, 'selbst');
     $now = time();
     lbl_person_touch($did);
-    lbl_q("INSERT OR IGNORE INTO lbl_badge (did, val, state, ever_on, source, consent_version, consented_at, changed_at) VALUES (?, ?, 'off', 0, 'self', '', 0, ?)", [$did, $val, $now]);
-    lbl_q("UPDATE lbl_badge SET state = 'on', ever_on = 1, source = 'self', granted_by = NULL, consent_version = ?, consented_at = ?, changed_at = ?, invite_expires = NULL WHERE did = ? AND val = ?",
-        [LBL_CONSENT_VERSION, $now, $now, $did, $val]);
+    lbl_put($did, $val, 'self', "state = 'on', source = 'self', granted_by = NULL, consent_version = ?, consented_at = ?, changed_at = ?, invite_expires = NULL", [LBL_CONSENT_VERSION, $now, $now]);
     lbl_log('self', $did, $val, 'an');
 }
 /** Einladung annehmen */
@@ -243,24 +243,46 @@ function lbl_accept(string $did, string $val, bool $consent): void {
     if (!isset(lbl_invites($did)[$val])) throw new LblError('Diese Einladung gibt es nicht mehr.');
     lbl_consent_check($did, $val, $consent, 'vergabe');
     $now = time();
-    $n = lbl_q("UPDATE lbl_badge SET state = 'on', ever_on = 1, consent_version = ?, consented_at = ?, changed_at = ?, invite_expires = NULL WHERE did = ? AND val = ? AND state = 'invited' AND invite_expires > ?",
-        [LBL_CONSENT_VERSION, $now, $now, $did, $val, $now])->rowCount();
+    $ms = lbl_ms();
+    $n = lbl_q("UPDATE lbl_badge SET state = 'on', consent_version = ?, consented_at = ?, changed_at = ?, invite_expires = NULL, " . LBL_SEIT . " WHERE did = ? AND val = ? AND state = 'invited' AND invite_expires > ?",
+        [LBL_CONSENT_VERSION, $now, $now, $ms, $ms, $did, $val, $now])->rowCount();
     if ($n !== 1) throw new LblError('Diese Einladung gibt es nicht mehr.');
     lbl_person_touch($did);
     lbl_log('self', $did, $val, 'angenommen');
 }
-/** abwählen, ablehnen oder entziehen – geht immer. War das Paar nie „an“, verschwindet die Zeile. */
+/** SQL für „seit“: jetzt in ms, aber immer größer als bisher (auch bei zurückgestellter Uhr); zwei Werte: [ms, ms] */
+const LBL_SEIT = 'seit = CASE WHEN seit >= ? THEN seit + 1 ELSE ? END';
+function lbl_ms(): int { return (int)floor(microtime(true) * 1000); }
+/**
+ * Zeile neu anlegen bzw. ändern. Eine gleichzeitige Rücknahme kann die noch nicht ausgelieferte Zeile dazwischen löschen – dann noch einmal.
+ * $where begrenzt die Änderung (z. B. nie ein vorhandenes „an“ überschreiben).
+ */
+function lbl_put(string $did, string $val, string $source, string $set, array $p, string $where = ''): void {
+    for ($try = 0; $try < 3; $try++) {
+        lbl_q("INSERT OR IGNORE INTO lbl_badge (did, val, state, sent_at, seit, source, consent_version, consented_at, changed_at) VALUES (?, ?, 'off', 0, 0, ?, '', 0, ?)", [$did, $val, $source, time()]);
+        $ms = lbl_ms();
+        if (lbl_q('UPDATE lbl_badge SET ' . $set . ', ' . LBL_SEIT . ' WHERE did = ? AND val = ?' . $where, array_merge($p, [$ms, $ms, $did, $val]))->rowCount() === 1) return;
+        if ($where !== '' && lbl_row('SELECT val FROM lbl_badge WHERE did = ? AND val = ?', [$did, $val])) return;
+    }
+    throw new LblError('Gerade wurde das Abzeichen woanders geändert. Bitte noch einmal.');
+}
+/**
+ * abwählen, ablehnen oder entziehen – geht immer. Erst „aus“ setzen (ab da markiert der Abgleich nichts mehr), dann die nie
+ * ausgelieferte Zeile ganz löschen.
+ */
 function lbl_off(string $did, string $val, string $actor, string $action): bool {
-    // je Anweisung mit Bedingung: nimmt die Person gerade an, darf die Zeile nicht verschwinden (sonst fehlte die Rücknahme)
-    $off = fn(): int => lbl_q("UPDATE lbl_badge SET state = 'off', changed_at = ?, invite_expires = NULL WHERE did = ? AND val = ? AND ever_on = 1 AND state <> 'off'", [time(), $did, $val])->rowCount();
-    if (!$off() && !lbl_q("DELETE FROM lbl_badge WHERE did = ? AND val = ? AND ever_on = 0 AND state <> 'off'", [$did, $val])->rowCount() && !$off()) return false;
+    $ms = lbl_ms();
+    if (lbl_q("UPDATE lbl_badge SET state = 'off', changed_at = ?, invite_expires = NULL, " . LBL_SEIT . " WHERE did = ? AND val = ? AND state <> 'off'",
+        [time(), $ms, $ms, $did, $val])->rowCount() !== 1) return false;
+    lbl_q("DELETE FROM lbl_badge WHERE did = ? AND val = ? AND state = 'off' AND sent_at = 0", [$did, $val]);
     lbl_log($actor, $did, $val, $action);
     return true;
 }
-/** „alles entfernen“: alle Abzeichen aus, Verknüpfung, Einwilligungsdetails und Protokoll löschen; (did, val, aus) bleibt für die Rücknahme */
+/** „alles entfernen“: alle Abzeichen aus, Verknüpfung, Einwilligungsdetails und Protokoll löschen; (did, val, aus) bleibt nur für schon ausgelieferte */
 function lbl_forget(string $did): void {
-    lbl_q('DELETE FROM lbl_badge WHERE did = ? AND ever_on = 0', [$did]);
-    lbl_q("UPDATE lbl_badge SET state = 'off', source = '', granted_by = NULL, consent_version = '', consented_at = 0, changed_at = 0, invite_expires = NULL WHERE did = ?", [$did]);
+    $ms = lbl_ms();
+    lbl_q("UPDATE lbl_badge SET state = 'off', source = '', granted_by = NULL, consent_version = '', consented_at = 0, changed_at = 0, invite_expires = NULL, " . LBL_SEIT . " WHERE did = ?", [$ms, $ms, $did]);
+    lbl_q('DELETE FROM lbl_badge WHERE did = ? AND sent_at = 0', [$did]);
     foreach (['lbl_person', 'lbl_log', 'lbl_state'] as $t) lbl_q('DELETE FROM ' . $t . ' WHERE did = ?', [$did]);
 }
 
@@ -297,8 +319,9 @@ function lbl_delete_user(int $uid): void {
 /** abgelaufene Einladungen, state, Nonces, Zähler und Protokoll nach 12 Monaten */
 function lbl_cleanup(?int $now = null): int {
     $now = $now ?? time();
-    $n = lbl_q("UPDATE lbl_badge SET state = 'off', changed_at = ?, invite_expires = NULL WHERE state = 'invited' AND invite_expires < ? AND ever_on = 1", [$now, $now])->rowCount();
-    $n += lbl_q("DELETE FROM lbl_badge WHERE state = 'invited' AND invite_expires < ? AND ever_on = 0", [$now])->rowCount();
+    $ms = lbl_ms();
+    $n = lbl_q("UPDATE lbl_badge SET state = 'off', changed_at = ?, invite_expires = NULL, " . LBL_SEIT . " WHERE state = 'invited' AND invite_expires < ?", [$now, $ms, $ms, $now])->rowCount();
+    lbl_q("DELETE FROM lbl_badge WHERE state = 'off' AND sent_at = 0");
     $n += lbl_q('DELETE FROM lbl_state WHERE expires < ?', [$now])->rowCount();
     $n += lbl_q('DELETE FROM lbl_nonce WHERE at < ?', [$now - LBL_NONCE_TTL])->rowCount();
     $n += lbl_q('DELETE FROM lbl_rate WHERE bis < ?', [$now])->rowCount();
@@ -319,9 +342,8 @@ function lbl_invite(array $u, string $who, string $val): string {
     $did = $id['did'];
     if (lbl_blocked($did)) throw new LblError('Dieses Konto ist für neue Abzeichen gesperrt.');
     $now = time();
-    lbl_q("INSERT OR IGNORE INTO lbl_badge (did, val, state, ever_on, source, consent_version, consented_at, changed_at) VALUES (?, ?, 'off', 0, 'grant', '', 0, ?)", [$did, $val, $now]);
-    lbl_q("UPDATE lbl_badge SET state = 'invited', source = 'grant', granted_by = ?, consent_version = '', consented_at = 0, changed_at = ?, invite_expires = ? WHERE did = ? AND val = ? AND state <> 'on'",
-        [(int)$u['id'], $now, $now + LBL_INVITE_DAYS * 86400, $did, $val]);
+    lbl_put($did, $val, 'grant', "state = 'invited', source = 'grant', granted_by = ?, consent_version = '', consented_at = 0, changed_at = ?, invite_expires = ?",
+        [(int)$u['id'], $now, $now + LBL_INVITE_DAYS * 86400], " AND state <> 'on'");
     if ((lbl_badges($did)[$val]['state'] ?? '') === 'on') throw new LblError('Dieses Konto hat das Abzeichen schon.');
     lbl_log('u:' . (int)$u['id'], $did, $val, 'eingeladen');
     audit('labels.eingeladen', $val . ' · ' . lbl_kurz($did), 'info', $u);
@@ -368,6 +390,25 @@ function lbl_pause_set(array $u, bool $on): string {
 
 // ---------- Abgleich mit dem Signier-Dienst (SYNC.md) ----------
 /**
+ * Eine Seite ab dem Paar $after → [Zeilen, weitere?, letztes Paar der Seite]. Reihenfolge ist wichtig: ERST „ausgeliefert“ vermerken
+ * (eigene, sofort gültige Änderung), DANN lesen und nur vermerkte Zeilen nennen. So steht nie ein „an“ in der Antwort, dessen Zeile eine
+ * gleichzeitige Rücknahme noch löschen könnte; bricht der Abruf ab, zählt die Zeile im Zweifel als ausgeliefert.
+ */
+function lbl_sync_rows(array $after): array {
+    $from = '(did > ? OR (did = ? AND val > ?))'; $p = [$after[0], $after[0], $after[1]];
+    $where = "(state = 'on' OR sent_at > 0) AND " . $from;
+    $keys = lbl_all('SELECT did, val FROM lbl_badge WHERE ' . $where . ' ORDER BY did, val LIMIT ' . (LBL_PAGE + 1), $p);
+    $more = count($keys) > LBL_PAGE;
+    $to = ''; $tp = []; $last = null;
+    if ($more) { $k = $keys[LBL_PAGE - 1]; $last = [$k['did'], $k['val']]; $to = ' AND (did < ? OR (did = ? AND val <= ?))'; $tp = [$k['did'], $k['did'], $k['val']]; }
+    lbl_q("UPDATE lbl_badge SET sent_at = ? WHERE state = 'on' AND sent_at = 0 AND " . $from . $to, array_merge([lbl_ms()], $p, $tp));
+    $rows = lbl_all('SELECT did, val, state, seit FROM lbl_badge WHERE sent_at > 0 AND ' . $from . $to . ' ORDER BY did, val LIMIT ' . (LBL_PAGE + 1), array_merge($p, $tp));
+    if (count($rows) > LBL_PAGE) {   // zwischendurch dazugekommen: Rest auf die nächste Seite
+        array_pop($rows); $k = $rows[LBL_PAGE - 1]; $last = [$k['did'], $k['val']]; $more = true;
+    }
+    return [$rows, $more, $last];
+}
+/**
  * Anfrage prüfen und beantworten. $srv = $_SERVER → [Status, Kopfzeilen, Körper]. Bei jedem Fehler nur Status, leerer Körper.
  */
 function lbl_sync(array $srv): array {
@@ -391,15 +432,12 @@ function lbl_sync(array $srv): array {
         if (count($p) !== 2 || !atp_valid_did($p[0]) || !preg_match('/^[a-z-]{1,64}$/D', $p[1])) return [400, [], ''];
         $after = $p;
     }
-    $rows = lbl_all("SELECT did, val, state FROM lbl_badge WHERE (state = 'on' OR ever_on = 1) AND (did > ? OR (did = ? AND val > ?)) ORDER BY did, val LIMIT " . (LBL_PAGE + 1),
-        [$after[0], $after[0], $after[1]]);
-    $more = count($rows) > LBL_PAGE;
-    if ($more) array_pop($rows);
+    [$rows, $more, $last] = lbl_sync_rows($after);
     $fassung = lbl_fassung();   // vor den Definitionen lesen
     $out = ['ok' => true, 'v' => 1, 'stand' => $now, 'fassung' => $fassung, 'vollstaendig' => !$more];
-    if ($more) { $last = end($rows); $out['weiter'] = atp_b64($last['did'] . ' ' . $last['val']); }
+    if ($more) $out['weiter'] = atp_b64($last[0] . ' ' . $last[1]);
     if ($query === '') $out['abzeichen'] = lbl_custom();
-    $out['liste'] = array_map(fn($r) => ['did' => (string)$r['did'], 'val' => (string)$r['val'], 'soll' => $r['state'] === 'on' ? 'an' : 'aus'], $rows);
+    $out['liste'] = array_map(fn($r) => ['did' => (string)$r['did'], 'val' => (string)$r['val'], 'soll' => $r['state'] === 'on' ? 'an' : 'aus', 'seit' => (int)$r['seit']], $rows);
     $body = json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     if ($query === '' && (int)setting('lbl_last_sync', '0') < $now - 60) set_setting('lbl_last_sync', (string)$now);
     return [200, ['Content-Type: application/json', 'X-GN-Labels-Signatur: ' . hash_hmac('sha256', "GNLS1-RES\n" . $nonce . "\n" . hash('sha256', $body), $c['secret'])], $body];

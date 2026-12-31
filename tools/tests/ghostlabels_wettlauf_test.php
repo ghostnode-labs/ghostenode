@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * GhostLabels unter Gleichzeitigkeit (mehrere PHP-Prozesse, eine Datenbank): Nonce nur einmal, Obergrenze 40, Fassung streng steigend,
- * Annehmen gegen Zurücknehmen (die Rücknahme-Zeile darf nie fehlen), Blättern während Änderungen ohne doppelte oder fehlende Paare.
+ * Annehmen gegen Zurücknehmen gegen Abgleich
+ * (was je als „an“ ausgeliefert wurde, behält seine Zeile), Blättern während Änderungen ohne doppelte oder fehlende Paare.
  *   php tools/tests/ghostlabels_wettlauf_test.php     php tools/ci/my.php tools/tests/ghostlabels_wettlauf_test.php
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -37,6 +38,11 @@ if ($job) {   // Kindprozess
     elseif ($job['art'] === 'fassung') { $u = user_load($job['uid']); for ($k = 0; $k < 5; $k++) { lbl_def_save($u, ['val' => 'eigen-a', 'name_de' => 'P' . $job['i'] . '-' . $k] + $DEF, false); } }
     elseif ($job['art'] === 'annehmen') for ($k = 0; $k < 120; $k++) { $slot($k); try { lbl_accept($did($k), 'flauschbande', true); $o[] = $k; } catch (LblError $e) { } }
     elseif ($job['art'] === 'zurueck') for ($k = 0; $k < 120; $k++) { $slot($k); usleep($job['i']); lbl_off($did($k), 'flauschbande', 'u:1', 'entzogen'); }
+    elseif ($job['art'] === 'abgleich') while (microtime(true) < $job['start'] + 3) {
+        [$c, , $b] = $req('', bin2hex(random_bytes(16)));
+        if ($c === 200) foreach (json_decode($b, true)['liste'] as $l) if ($l['soll'] === 'an') $o[$l['did']] = 1;
+        usleep(3000);
+    }
     elseif ($job['art'] === 'aendern') { $i = 0; while (microtime(true) < $job['start'] + 3) { $k = $i++ % 1200; if ($k % 2) lbl_off($did($k), 'dj', 'self', 'aus'); else lbl_enable($did(1200 + $i), 'furry', true); } $o = [$i]; }
     echo json_encode($o);
     exit;
@@ -76,16 +82,17 @@ $r = $wait($start(array_map(fn($i) => ['art' => 'fassung', 'i' => $i, 'uid' => $
 $f2 = (int)$db->query("SELECT value FROM settings WHERE key = 'lbl_fassung'")->fetchColumn();
 t($f1 > $f0 && $f2 >= $f1 + 40 && $r === array_fill(0, 8, []), "Fassung steigt je Änderung ($f0 → $f1 → $f2)" . ($r === array_fill(0, 8, []) ? '' : json_encode($r)));
 
-// Annehmen gegen Zurücknehmen: war das Abzeichen je „an“, bleibt die Zeile
-for ($i = 0; $i < 120; $i++) lbl_q("INSERT INTO lbl_badge (did, val, state, ever_on, source, changed_at, invite_expires) VALUES (?, 'flauschbande', 'invited', 0, 'grant', ?, ?)", [$did($i), time(), time() + 9999]);
-[$an] = $wait($start([['art' => 'annehmen'], ['art' => 'zurueck', 'i' => 600], ['art' => 'zurueck', 'i' => 1500]]));
-$weg = array_filter($an, fn($k) => !isset(lbl_badges($did((int)$k))['flauschbande']));
-t(!$weg && count($an) > 0, count($an) . ' angenommen, keine Zeile verloren');
+// Annehmen gegen Zurücknehmen gegen Abgleich: was je als „an“ ausgeliefert wurde, behält seine Zeile (sonst käme nie ein „aus“)
+for ($i = 0; $i < 120; $i++) lbl_q("INSERT INTO lbl_badge (did, val, state, source, changed_at, invite_expires) VALUES (?, 'flauschbande', 'invited', 'grant', ?, ?)", [$did($i), time(), time() + 9999]);
+[$an, , , $sent] = $wait($start([['art' => 'annehmen'], ['art' => 'zurueck', 'i' => 2000], ['art' => 'zurueck', 'i' => 9000], ['art' => 'abgleich']]));
+$weg = array_filter(array_keys($sent), fn($d) => !isset(lbl_badges((string)$d)['flauschbande']));
+$rest = lbl_all("SELECT did FROM lbl_badge WHERE state = 'off' AND sent_at = 0");
+t(!$weg && !$rest && count($an) > 0, count($an) . ' angenommen, ' . count($sent) . ' als „an“ ausgeliefert, ' . count($weg) . ' Zeilen verloren, ' . count($rest) . ' Reste');
 
 // Blättern, während Abzeichen dazukommen und ausgehen
 lbl_q('DELETE FROM lbl_badge');
 $db->beginTransaction();
-for ($i = 0; $i < 1200; $i++) lbl_q("INSERT INTO lbl_badge (did, val, state, ever_on) VALUES (?, 'dj', 'on', 1)", [$did($i)]);
+for ($i = 0; $i < 1200; $i++) lbl_q("INSERT INTO lbl_badge (did, val, state, sent_at, seit) VALUES (?, 'dj', 'on', 1, 1)", [$did($i)]);
 $db->commit();
 $ps = $start([['art' => 'aendern'], ['art' => 'aendern']]);
 usleep(1300000);

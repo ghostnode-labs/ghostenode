@@ -17,7 +17,7 @@ const BASE = [
   base('vrchat-creator', 'selbst', 'VRChat Creator', 'VRChat creator', SELF_DE, SELF_EN),
   base('artist', 'selbst', 'Artist', 'Artist', SELF_DE, SELF_EN),
   base('convention', 'selbst', 'Convention-Gast', 'Convention attendee', SELF_DE, SELF_EN),
-  base('flauschbande', 'vergabe', 'Flauschbande', 'Flauschbande', 'Mit Einwilligung von GhostNode vergeben.', 'Granted by GhostNode with consent.'),
+  base('flauschbande', 'vergabe', 'Flauschbande', 'Flauschbande', 'Von GhostNode vergeben, mit Einwilligung der Person.', "Granted by GhostNode with the person's consent."),
   base('ghostnode-team', 'vergabe', 'GhostNode Team', 'GhostNode team', 'Gehört zum GhostNode-Team.', 'Member of the GhostNode team.'),
 ];
 const BASE_VALS = new Set(BASE.map((d) => d.val));

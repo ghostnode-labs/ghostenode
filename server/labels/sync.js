@@ -39,7 +39,7 @@ function parsePage(body) {
   if (!j.vollstaendig && !(typeof j.weiter === 'string' && /^[A-Za-z0-9_-]{1,400}$/.test(j.weiter))) throw new Error('Fortsetzung fehlt');
   for (const r of j.liste) {
     if (!r || typeof r.did !== 'string' || !DID_RE.test(r.did) || typeof r.val !== 'string' || r.val.length > 64
-      || (r.soll !== 'an' && r.soll !== 'aus')) throw new Error('Zeile ungültig');
+      || (r.soll !== 'an' && r.soll !== 'aus') || !Number.isSafeInteger(r.seit) || r.seit <= 0) throw new Error('Zeile ungültig');
   }
   return j;
 }
@@ -68,7 +68,7 @@ async function fetchDesired(url, secret, { fetchImpl = fetch, now = Date.now } =
     for (const r of j.liste) {
       const k = r.did + ' ' + r.val;
       if (seen.has(k)) throw new Error('Zeile doppelt');
-      seen.add(k); rows.push({ did: r.did, val: r.val, soll: r.soll });
+      seen.add(k); rows.push({ did: r.did, val: r.val, soll: r.soll, seit: r.seit });
     }
     if (j.vollstaendig) return { fassung, abzeichen: defs, liste: rows };
     if (cursors.has(j.weiter)) throw new Error('Fortsetzung wiederholt sich');
@@ -79,22 +79,29 @@ async function fetchDesired(url, secret, { fetchImpl = fetch, now = Date.now } =
 
 const profileUri = (did) => `at://${did}/app.bsky.actor.profile/self`;
 
-// Unterschiede zum Protokoll; Entzüge zuerst. published = Set der im Datensatz veröffentlichten Werte
-function diff(store, defs, published, rows) {
-  const off = [], on = []; let held = 0, unknown = 0;
+// Unterschiede zum Protokoll; Entzüge zuerst. published = Set der im Datensatz veröffentlichten Werte.
+// „seit“ wird nur mit „seit“ verglichen, nie mit der Signierzeit. Ein „aus“ entzieht immer (auch ein älteres); was dabei wegfällt, wird
+// in memory vermerkt – dauerhaft und VOR dem Signieren. Ein „an“ zählt nur, wenn es neuer ist als jede Rücknahme des Paars.
+function diff(store, defs, published, rows, memory) {
+  const off = [], on = [], marks = []; let held = 0, unknown = 0, stale = 0;
   for (const r of rows) {
+    const uri = profileUri(r.did), cur = store.get(uri, r.val);
+    if (r.soll === 'aus') marks.push([uri, r.val, Math.max(r.seit, (cur && !cur.neg && cur.seit) || 0)]);
     const d = defs.get(r.val);
     if (!d) { unknown++; continue; }
-    const uri = profileUri(r.did), cur = store.get(uri, r.val);
     if (r.soll === 'aus') {
       if (!cur || !cur.neg) off.push({ uri, val: r.val, neg: true });   // auch nach Rückspiel: verlorene Negationen nachholen
+    } else if (r.seit <= memory.get(uri, r.val)) {
+      stale++;                                                          // veralteter Stand der Webseite: nie (wieder) signieren
+      if (cur && !cur.neg) off.push({ uri, val: r.val, neg: true });
     } else if (!cur || cur.neg) {
       if (d.zustand !== 'aktiv') continue;                             // stillgelegt: keine neuen Vergaben
       if (!published || !published.has(r.val)) { held++; continue; }   // erst die Definition, dann das Abzeichen
-      on.push({ uri, val: r.val, neg: false });
+      on.push({ uri, val: r.val, neg: false, seit: r.seit });
     }
   }
-  return { todo: [...off, ...on], held, unknown };
+  memory.raise(marks);
+  return { todo: [...off, ...on], held, unknown, stale };
 }
 
 // Zähler aus dem Protokoll (überlebt Neustarts); Neu-Signaturen nach Schlüsselwechsel (re) zählen nicht

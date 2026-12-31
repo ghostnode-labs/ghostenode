@@ -9,7 +9,7 @@ const vector = require('./sync-vector.json');
 const SECRET = vector.secret;
 const URL_ = 'https://example.org/labelsync.php';
 const page = (extra = {}) => ({ ok: true, v: 1, stand: 1, fassung: 0, vollstaendig: true, abzeichen: [], liste: [], ...extra });
-const row = (d, val, soll = 'an') => ({ did: d, val, soll });
+const row = (d, val, soll = 'an', seit = 1000) => ({ did: d, val, soll, seit });
 
 // Attrappe der Webseite: prüft die Anfrage wie in SYNC.md und signiert die Antwort
 function site(pages, o = {}) {
@@ -31,7 +31,7 @@ function site(pages, o = {}) {
 const get = (pages, o) => sync.fetchDesired(URL_, SECRET, { fetchImpl: site(pages, o) });
 const run = (ctx, pages, pub, o) => cycle({
   fetchDesired: () => get(pages, o), published: async () => pub ?? new Set(ctx.defs.all().map((d) => d.val)),
-  store: ctx.store, defs: ctx.defs, signer: ctx.signer, sleep: async () => {},
+  store: ctx.store, defs: ctx.defs, memory: ctx.memory, signer: ctx.signer, sleep: async () => {},
 });
 const active = (ctx) => [...ctx.store.latest.values()].filter((r) => !r.neg).map((r) => r.val).sort();
 
@@ -62,7 +62,8 @@ test('kaputte, leere oder unvollständige Antwort ändert nichts', async () => {
     [page({ liste: off }), { sig: '0'.repeat(64) }], [page({ liste: off }), { nonce: 'f'.repeat(32) }],
     [page({ abzeichen: undefined, liste: off }), {}], [page({ fassung: -1, liste: off }), {}],
     [page({ liste: [...off, row('did:plc:x', 'dj')] }), {}], [page({ liste: [...off, row(did('c'), 'dj', 'weg')] }), {}],
-    [page({ liste: [...off, ...off] }), {}], [page({ vollstaendig: false, liste: off }), {}],
+    [page({ liste: [...off, ...off] }), {}], [page({ liste: [...off, { did: did('c'), val: 'dj', soll: 'an' }] }), {}],
+    [page({ liste: [...off, row(did('c'), 'dj', 'an', 0)] }), {}], [page({ liste: [...off, row(did('c'), 'dj', 'aus', 1.5)] }), {}], [page({ liste: [...off, row(did('c'), 'dj', 'an', '5')] }), {}], [page({ vollstaendig: false, liste: off }), {}],
     [new Error('Netz'), {}], [page({ liste: off, x: 'y'.repeat(sync.MAX_BODY) }), {}],
   ];
   for (const [p, o] of bad) await assert.rejects(run(ctx, [p], undefined, o), undefined, JSON.stringify(p).slice(0, 80));
@@ -92,7 +93,7 @@ test('Label vor veröffentlichter Definition wird zurückgehalten, Entzug nie', 
   const pages = () => [page({ fassung: 10, abzeichen: [custom('code-fuchs')], liste: [row(DID, 'code-fuchs')] })];
   let r = await run(ctx, pages(), new Set(['furry']));
   assert.equal(r.held, 1); assert.equal(ctx.store.list.length, 0);
-  r = await cycle({ fetchDesired: () => get(pages()), published: async () => null, store: ctx.store, defs: ctx.defs, signer: ctx.signer });
+  r = await cycle({ fetchDesired: () => get(pages()), published: async () => null, store: ctx.store, defs: ctx.defs, memory: ctx.memory, signer: ctx.signer });
   assert.equal(r.held, 1); assert.equal(ctx.store.list.length, 0, 'Datensatz nicht lesbar → zurückhalten');
   r = await run(ctx, pages(), new Set(['code-fuchs']));
   assert.equal(r.signed, 1);
@@ -121,7 +122,7 @@ test('Drossel 4/s und höchstens 40 je Durchlauf', async () => {
   const ctx = setup();
   const sleeps = [];
   const rows = Array.from({ length: 60 }, (_, i) => row('did:web:n' + i + '.example', 'furry'));
-  const r = await cycle({ fetchDesired: () => get([page({ liste: rows })]), published: async () => new Set(['furry']), store: ctx.store, defs: ctx.defs, signer: ctx.signer, sleep: async (ms) => sleeps.push(ms) });
+  const r = await cycle({ fetchDesired: () => get([page({ liste: rows })]), published: async () => new Set(['furry']), store: ctx.store, defs: ctx.defs, memory: ctx.memory, signer: ctx.signer, sleep: async (ms) => sleeps.push(ms) });
   assert.equal(r.signed, 40); assert.equal(r.pending, 20);
   assert.equal(sleeps.length, 39); assert.ok(sleeps.every((ms) => ms >= 250));
 });
@@ -132,7 +133,7 @@ test('Tagesdeckel: ghostnode-team 5, Vergabe-Abzeichen 25, selbst ohne; Entzug i
   const many = (val, n) => Array.from({ length: n }, (_, i) => row('did:web:p' + i + '.example', val));
   const defs = [custom('helferlein', { art: 'vergabe' })];
   const rows = [...many('ghostnode-team', 8), ...many('flauschbande', 30), ...many('helferlein', 30), ...many('furry', 30)];
-  const step = () => cycle({ fetchDesired: () => get([page({ fassung: 10, abzeichen: defs, liste: rows })]), published: async () => new Set(ctx.defs.all().map((d) => d.val)), store: ctx.store, defs: ctx.defs, signer: ctx.signer, sleep: async () => {}, now: () => t });
+  const step = () => cycle({ fetchDesired: () => get([page({ fassung: 10, abzeichen: defs, liste: rows })]), published: async () => new Set(ctx.defs.all().map((d) => d.val)), store: ctx.store, defs: ctx.defs, memory: ctx.memory, signer: ctx.signer, sleep: async () => {}, now: () => t });
   for (let i = 0; i < 5; i++) await step();
   const count = () => { const c = {}; for (const r of ctx.store.latest.values()) if (!r.neg) c[r.val] = (c[r.val] || 0) + 1; return c; };
   assert.deepEqual(count(), { 'ghostnode-team': 5, flauschbande: 25, helferlein: 25, furry: 30 });
@@ -165,4 +166,92 @@ test('veröffentlichte Werte: nur gültige Antwort zählt', async () => {
   const ok = async (u) => { assert.match(u, /collection=app\.bsky\.labeler\.service/); assert.ok(u.includes(encodeURIComponent(SRC))); return new Response(JSON.stringify({ value: { policies: { labelValues: ['dj'] } } })); };
   assert.deepEqual(await publishedValues('http://127.0.0.1:1/xrpc/com.atproto.repo.getRecord', SRC, ok)(), new Set(['dj']));
   for (const f of [async () => new Response('', { status: 400 }), async () => new Response('{}'), async () => { throw new Error('x'); }]) assert.equal(await publishedValues('http://127.0.0.1:1/', SRC, f)(), null);
+});
+
+const { SeitMemory } = require('../store');
+const fs = require('node:fs');
+const path = require('node:path');
+const one = (soll, seit) => [page({ liste: [row(DID, 'furry', soll, seit)] })];
+
+test('zurückgespielte Webseite: Widerrufenes kommt nicht wieder; neu wählen und abwählen geht', async () => {
+  const ctx = setup();
+  await run(ctx, one('an', 100));
+  await run(ctx, one('aus', 200));
+  let r = await run(ctx, one('an', 100));                 // alter Stand: „an“ von vor dem Widerruf
+  assert.deepEqual([r.stale, r.signed, active(ctx)], [1, 0, []]);
+  r = await run(ctx, one('an', 200));                     // gleich alt reicht nicht
+  assert.deepEqual([r.stale, r.signed], [1, 0]);
+  await run(ctx, one('an', 300));                         // neu gewählt
+  assert.deepEqual(active(ctx), ['furry']);
+  await run(ctx, one('aus', 400));
+  assert.deepEqual(active(ctx), []);
+  await run(ctx, one('an', 500));
+  assert.deepEqual(active(ctx), ['furry']);
+});
+
+test('„aus“ mit älterem „seit“ entzieht trotzdem und sperrt auch das weggefallene „an“', async () => {
+  const ctx = setup();
+  await run(ctx, one('an', 900));
+  await run(ctx, one('aus', 50));
+  assert.deepEqual(active(ctx), []);
+  const r = await run(ctx, one('an', 900));
+  assert.deepEqual([r.stale, r.signed], [1, 0]);
+  await run(ctx, one('an', 901));
+  assert.deepEqual(active(ctx), ['furry']);
+});
+
+test('„seit“ wird nie mit der Signierzeit verglichen', async () => {
+  const ctx = setup({ now: () => Date.parse('2030-01-01T00:00:00Z') });
+  await run(ctx, one('an', 1));
+  await run(ctx, one('aus', 2));
+  await run(ctx, one('an', 3));
+  assert.deepEqual(active(ctx), ['furry']);
+});
+
+test('Neustart, halbe letzte Zeile und Backup-Rückspiel des Dienst-Speichers', async () => {
+  let ctx = setup();
+  const dir = ctx.dir, file = path.join(dir, 'labels.jsonl'), mem = path.join(dir, 'ruecknahmen.json');
+  await run(ctx, one('an', 100));
+  const backup = fs.readFileSync(file);                   // Stand vor dem Widerruf (noch ohne Merkdatei)
+  await run(ctx, one('aus', 200));
+  ctx.store.close(); ctx = setup({ dir });                // Neustart: Merkung bleibt
+  assert.equal(ctx.memory.get(sync.profileUri(DID), 'furry'), 200);
+  assert.equal((await run(ctx, one('an', 100))).stale, 1);
+  // Absturz beim Schreiben der Negation: Merkung steht schon, halbe Zeile wird abgeschnitten, alter „an“-Stand entzieht
+  ctx.store.close(); fs.writeFileSync(file, Buffer.concat([backup, Buffer.from('{"seq":99999999999999,"ur')])); ctx = setup({ dir });
+  assert.deepEqual(active(ctx), ['furry']);
+  let r = await run(ctx, one('an', 100));
+  assert.deepEqual([r.stale, r.signed, active(ctx)], [1, 1, []]);
+  // Speicher samt Merkdatei zurückgespielt (älter): die „aus“-Zeile der Webseite stellt beides wieder her
+  ctx.store.close(); fs.writeFileSync(file, backup); fs.rmSync(mem); ctx = setup({ dir });
+  await run(ctx, one('aus', 200));
+  assert.deepEqual(active(ctx), []);
+  assert.equal((await run(ctx, one('an', 100))).stale, 1);
+  // halb geschriebene Merkdatei (nur .neu) stört nicht; beschädigte Merkdatei bricht den Start ab
+  fs.writeFileSync(mem + '.neu', '{"aus":[');
+  assert.equal(new SeitMemory(mem).get(sync.profileUri(DID), 'furry'), 200);
+  fs.writeFileSync(mem, '{"aus":[');
+  assert.throws(() => new SeitMemory(mem), /beschädigt/);
+});
+
+test('Merkung kommt vor dem Signieren: ohne speicherbare Merkung wird nichts signiert', async () => {
+  const ctx = setup();
+  await run(ctx, one('an', 100));
+  const n = ctx.store.list.length;
+  fs.mkdirSync(path.join(ctx.dir, 'ruecknahmen.json.neu'));
+  await assert.rejects(run(ctx, one('aus', 200)));
+  assert.equal(ctx.store.list.length, n);
+  assert.equal(ctx.memory.get(sync.profileUri(DID), 'furry'), 0);
+  fs.rmdirSync(path.join(ctx.dir, 'ruecknahmen.json.neu'));
+  await run(ctx, one('aus', 200));
+  assert.deepEqual(active(ctx), []);
+});
+
+test('Schlüsselwechsel behält „seit“', async () => {
+  const ctx = setup();
+  await run(ctx, one('an', 700));
+  const { loadKey } = require('../sign');
+  const { makeSigner } = require('../labeler');
+  assert.equal(makeSigner(ctx.store, loadKey('11'.repeat(32))).resign(), 1);
+  assert.equal(ctx.store.get(sync.profileUri(DID), 'furry').seit, 700);
 });
