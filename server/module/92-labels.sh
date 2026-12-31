@@ -429,13 +429,15 @@ lb_plc_aendern() {
     local did=$1 plan=$2 ans='' code='' signed op i neu
     echo "  Änderung im Namensverzeichnis (PLC) für $did – alles andere bleibt, wie es ist:"
     lb_plc_zeigen "$plan"
-    read -r -p "  Ändern? (ja): " ans < "$LB_TTY" || true
+    exec 9< "$LB_TTY"   # einmal öffnen: Bestätigung und Code kommen nacheinander
+    read -r -p "  Ändern? (ja): " ans <&9 || true
     [ "$ans" = ja ] || { warn "Abgebrochen – nichts geändert."; return 1; }
     lb_plc_backup || return 1
     lb_login "$did" || { lb_logout "$did"; warn "Anmeldung am Labeler-Konto nicht möglich ($(sky_fehler))."; return 1; }
     lb_api POST com.atproto.identity.requestPlcOperationSignature "$LB_JWT"
     [ "$SKY_CODE" = 200 ] || { warn "Der Code ließ sich nicht verschicken ($(sky_fehler))."; lb_logout "$did"; return 1; }
-    read -r -p "  Code aus der E-Mail an das Labeler-Konto: " code < "$LB_TTY" || true
+    read -r -p "  Code aus der E-Mail an das Labeler-Konto: " code <&9 || true
+    exec 9<&-
     code=$(printf '%s' "$code" | tr -d ' \r')
     [[ "$code" =~ ^[A-Za-z0-9-]{5,40}$ ]] || { warn "Kein gültiger Code – nichts geändert."; lb_logout "$did"; return 1; }
     lb_api POST com.atproto.identity.signPlcOperation "$LB_JWT" < <(GN_LB_PLAN=$plan GN_LB_CODE=$code python3 -I -c 'import json, os
