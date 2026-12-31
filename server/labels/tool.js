@@ -5,6 +5,7 @@
 //   verify DIDKEY                        stdin: queryLabels-Antwort → prüft alle Signaturen
 //   plc-plan DIDKEY ENDPUNKT             stdin: PLC-Daten → was ergänzt würde (alles Vorhandene bleibt)
 //   plc-weg                              stdin: PLC-Daten → Plan ohne die zwei Labeler-Einträge (Rückweg)
+//   plc-signiert                         stdin: {vorher, plan, operation} → prüft, dass nichts anderes geändert wird
 //   record                               stdin: {"record":…|null,"definitionen":…|null,"jetzt":ISO} → Datensatz bei Änderung
 //   ws URL                               prüft Upgrade und Rahmen über einen Cursor in der Zukunft
 'use strict';
@@ -30,6 +31,17 @@ function plcPlan(data, didKey, endpoint, remove = false) {
   note('verificationMethods.' + LABEL_VM, vm[LABEL_VM], verificationMethods[LABEL_VM]);
   note('services.' + LABEL_SVC, sv[LABEL_SVC], services[LABEL_SVC]);
   return { aendern: changes.length > 0, changes, body: { verificationMethods, services } };
+}
+
+// Das vom PDS signierte Ergebnis muss genau dem Plan entsprechen und sonst nichts ändern
+function plcSigned({ vorher, plan, operation }) {
+  if (!vorher || !plan || !plan.body || !operation) throw new Error('unvollständig');
+  const same = (a, b, was) => { if (canon(a) !== canon(b)) throw new Error('die signierte Änderung weicht ab: ' + was); };
+  same(operation.rotationKeys, vorher.rotationKeys, 'rotationKeys');
+  same(operation.alsoKnownAs, vorher.alsoKnownAs, 'alsoKnownAs');
+  same(operation.verificationMethods, plan.body.verificationMethods, 'verificationMethods');
+  same(operation.services, plan.body.services, 'services');
+  return 'ok';
 }
 
 function canon(v) {
@@ -88,6 +100,7 @@ async function main([cmd, a, b]) {
   }
   if (cmd === 'plc-plan') return console.log(JSON.stringify(plcPlan(JSON.parse(await stdin()), a, b)));
   if (cmd === 'plc-weg') return console.log(JSON.stringify(plcPlan(JSON.parse(await stdin()), '', '', true)));
+  if (cmd === 'plc-signiert') return console.log(plcSigned(JSON.parse(await stdin())));
   if (cmd === 'record') return console.log(JSON.stringify(recordPlan(JSON.parse(await stdin()))));
   if (cmd === 'ws') { if (!(await wsCheck(a))) throw new Error('kein Datenstrom'); return console.log('ok'); }
   throw new Error('unbekannter Befehl');
@@ -95,4 +108,4 @@ async function main([cmd, a, b]) {
 
 if (require.main === module) main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exit(1); });
 
-module.exports = { plcPlan, recordPlan, wsCheck, canon };
+module.exports = { plcPlan, plcSigned, recordPlan, wsCheck, canon };

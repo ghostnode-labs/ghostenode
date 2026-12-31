@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { plcPlan, recordPlan, wsCheck } = require('../tool');
+const { plcPlan, plcSigned, recordPlan, wsCheck } = require('../tool');
 const { createServer } = require('../app');
 const { setup, custom, vectors, SRC } = require('./helpers');
 
@@ -28,6 +28,15 @@ test('PLC: nur ergänzen, alles Vorhandene bleibt', () => {
   const back = plcPlan({ ...d, ...p.body }, '', '', true);
   assert.deepEqual(back.body.verificationMethods, d.verificationMethods);
   assert.deepEqual(back.body.services, d.services);
+});
+
+test('PLC: signierte Änderung darf nur dem Plan entsprechen', () => {
+  const d = data(), plan = plcPlan(d, vectors.didKey, EP);
+  const operation = { ...d, ...plan.body, sig: 'x', prev: 'y' };
+  assert.equal(plcSigned({ vorher: d, plan, operation }), 'ok');
+  for (const bad of [{ rotationKeys: ['did:key:zFremd'] }, { alsoKnownAs: [] }, { services: d.services }, { verificationMethods: { ...plan.body.verificationMethods, atproto: 'x' } }]) {
+    assert.throws(() => plcSigned({ vorher: d, plan, operation: { ...operation, ...bad } }), /weicht ab/);
+  }
 });
 
 test('PLC: unvollständige Daten → Abbruch', () => {
