@@ -1,0 +1,15 @@
+
+  /* ---------- Flächen: Seite durchsichtig, Spalte in der Mitte fast deckend ---------- */
+  html:is(.theme--dim, .theme--dark) #root [style^="min-height: 100dvh; background-color"],
+  html:is(.theme--dim, .theme--dark) #root .r-13awgt0[style^="background-color: rgb("] { background-color: transparent !important; }
+  html:is(.theme--dim, .theme--dark) #root [style^="position: fixed; inset: 0px 0px 0px 50%"] { background-color: color-mix(in srgb, var(--gn-bg) var(--gn-deckung), transparent) !important; }
+  /* rechte Spalte: Karten (Trends, Feeds) lesbar über dem Bild */
+  html:is(.theme--dim, .theme--dark) [style*="position: fixed; left: 50%"] [style*="border-radius"][style*="border-width: 1px"] { background-color: color-mix(in srgb, var(--gn-bg) var(--gn-deckung), transparent) !important; }
+
+  /* ---------- Kleinigkeiten ---------- */
+  html:is(.theme--dim, .theme--dark) ::selection { background: var(--gn-accent); color: #04060b; }
+  html:is(.theme--dim, .theme--dark) :focus-visible { outline-color: var(--gn-gold) !important; }
+  html:is(.theme--dim, .theme--dark) [role="tab"] [style*="background-color: rgb(15, 115, 255)"],
+  html:is(.theme--dim, .theme--dark) [role="tab"] [style*="background-color: rgb(0, 106, 255)"],
+  html:is(.theme--dim, .theme--dark) [role="tablist"] [style*="height: 3px"] { background-color: var(--gn-gold) !important; }
+}
