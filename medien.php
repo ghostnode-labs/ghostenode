@@ -220,7 +220,7 @@ if ($G['member'] && medien_video_on('youtube')) { require_once __DIR__ . '/inc/m
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="<?php echo $index ? 'index, follow' : 'noindex, nofollow'; ?>">
-    <meta name="referrer" content="no-referrer">
+    <meta name="referrer" content="same-origin">
     <meta name="description" content="Bilder und GIFs aus offenen Bilder-Quellen durchsuchen – Furry-Kunst, Anime-Kunst, Wallpaper und Reaktions-GIFs.">
     <title>Medien · GhostNode</title>
     <?php echo emoji_favicon('medien'); ?>

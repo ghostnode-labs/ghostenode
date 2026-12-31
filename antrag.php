@@ -23,7 +23,7 @@ $me = current_user();
 $uid = $me ? (int)$me['id'] : 0;
 if (!$uid) { header('Location: admin.php?next=' . urlencode('antrag.php')); exit; }
 header('Cache-Control: no-store');
-header('Referrer-Policy: no-referrer');
+header('Referrer-Policy: same-origin');   // nicht no-referrer: Chromium schickt sonst bei Formularen „Origin: null“ → guard_post lehnt ab; nach außen geht weiterhin nichts
 header('X-Robots-Tag: noindex, nofollow');
 
 $ppOk = tt_pp_block($me) === '';   // 🔞 Tor: gültiges Verified 18+, kein Not-Aus – sonst existiert die Kategorie hier nicht
