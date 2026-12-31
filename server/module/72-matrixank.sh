@@ -12,10 +12,13 @@
 #                nie Spaces, nie verschlüsselte Räume, nie gesperrte, nie Räume mit Brücke (dev.ghostnode-labs.bridge – Text ginge nach außen), Name ohne
 #                18+-Merkmale. Ausschluss-Liste vorhanden, aber ungültig → nichts (fail closed). Liste der wählbaren Räume → $MXANK_ROOMS (0640 root:Web).
 #   Not-Aus      der Webseite (Marke $MX_HOME/panik-down) oder Wartung (safety.json) → nichts gesendet, Aufträge bleiben liegen (höchstens 24 h, danach verworfen).
+#   Bilder       GhostMedia → GhostChat: Auftrag + Bilddateien in $MXANK_MEDIEN (inc/modules/medien_webhook_chat.php), hier neu geprüft, gleiche
+#                Raum-Regeln; Upload auf den eigenen Homeserver, m.image als Systemkonto, Ergebnis je Bild als .res. Je Lauf höchstens 5 Aufträge.
 #   Grenzen      je Lauf höchstens 10 Mitteilungen, Aufträge älter als 24 h oder ungültig werden gelöscht, Fehler beim Senden (Synapse nicht erreichbar)
 #                lassen den Auftrag für den nächsten Lauf liegen. Nie Absturz der Timer: Fehler → Protokoll $MX_LOG.
 MXANK_SPOOL=${MXANK_SPOOL:-/var/lib/ghostnode/chatann-spool}
 MXANK_ROOMS=${MXANK_ROOMS:-/var/lib/ghostnode/matrix-raeume.json}
+MXANK_MEDIEN=${MXANK_MEDIEN:-/var/lib/ghostnode/medien-spool}   # 📤 Bilder aus GhostMedia (root:Web-Benutzer 0770)
 MXANK_LOCKF=${MXANK_LOCKF:-/run/ghostnode-matrix-ank.lock}
 MXANK_PY='import html as H, json, os, re, stat, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
 inp = json.load(sys.stdin)
@@ -129,6 +132,101 @@ for n in names:
         except OSError: pass
     elif st in (400, 403, 404): drop("Synapse lehnt ab (HTTP %d)" % st)
     else: out["offen"] += 1; print("GNANKLOG=Senden fehlgeschlagen (HTTP %d) - spaeter erneut" % st)
+# 📤 GhostMedia → GhostChat (inc/modules/medien_webhook_chat.php): Bilder als echte Datei. Gleiche Raum-Regeln wie oben (room_name): nie 🔞,
+# nie verschlüsselt, nie mit Brücke. Ergebnis je Bild: ok · nicht (sicher nicht gesendet) · fehler (endgültig) · unklar (nie wiederholen).
+med = inp.get("medien") or ""
+MAGIC = {"image/jpeg": lambda d: d[:3] == b"\xff\xd8\xff", "image/png": lambda d: d[:8] == b"\x89PNG\r\n\x1a\n", "image/gif": lambda d: d[:6] in (b"GIF87a", b"GIF89a"),
+         "image/webp": lambda d: d[:4] == b"RIFF" and d[8:12] == b"WEBP", "image/avif": lambda d: d[4:12] in (b"ftypavif", b"ftypavis")}
+def lesen(path, max_bytes):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        s = os.fstat(fd)
+        if not stat.S_ISREG(s.st_mode) or s.st_size > max_bytes: raise ValueError
+        with os.fdopen(fd, "rb", closefd=False) as f: return f.read(max_bytes + 1)
+    finally:
+        os.close(fd)
+def hochladen(data, mime, name):
+    req = urllib.request.Request(base + "/_matrix/media/v3/upload?filename=" + q(name), data=data, method="POST")
+    req.add_header("Authorization", "Bearer " + token); req.add_header("Content-Type", mime)
+    op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with op.open(req, timeout=60) as r: return r.status, json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e: return e.code, {}
+    except Exception: return 0, {}
+def senden_stand(st, r):
+    if st == 200 and isinstance(r.get("event_id"), str): return "ok"
+    if st == 429: return "nicht"
+    if st in (400, 403, 404, 413): return "fehler"
+    return "unklar"
+def medien_auftrag(d, jid):
+    n = len(d["bilder"])
+    if d["bis"] < time.time(): return ["fehler"] * n
+    text = d["text"]
+    if len(text) > 2000 or re.search(r"[\x00-\x09\x0b-\x1f\x7f]", text) or BODY_ADULT.search(text) or BODY_ADULT.search(urllib.parse.unquote(text)) or token in text: return ["fehler"] * n
+    rid = d["raum"]
+    if rid not in cache: cache[rid] = room_name(rid)
+    if cache[rid] is None: return ["fehler"] * n
+    base_path = "/_matrix/client/v3/rooms/%s/send/m.room.message/" % q(rid)
+    if text:
+        st, r = http("PUT", base_path + "gnmt" + jid, {"msgtype": "m.notice", "body": text})
+        e = senden_stand(st, r)
+        if e != "ok": return [e] * n
+    res, halt = [], False
+    for i, b in enumerate(d["bilder"]):
+        if halt: res.append("nicht"); continue
+        try:
+            if b["datei"] != "%s-%d.bin" % (jid, i) or b["typ"] not in MAGIC or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", b["name"]): raise ValueError
+            data = lesen(os.path.join(med, b["datei"]), 10485760)
+            if len(data) != b["groesse"] or not MAGIC[b["typ"]](data): raise ValueError
+            info = {"mimetype": b["typ"], "size": len(data)}
+            if type(b["w"]) is int and type(b["h"]) is int and b["w"] > 0 and b["h"] > 0: info["w"], info["h"] = b["w"], b["h"]
+        except Exception:
+            res.append("fehler"); continue
+        st, r = hochladen(data, b["typ"], b["name"])
+        mxc = r.get("content_uri") if st == 200 else None
+        if not (isinstance(mxc, str) and mxc.startswith("mxc://")):   # ohne Nachricht ist nichts zu sehen: gefahrlos wiederholbar
+            res.append("fehler" if st in (400, 403, 413) else "nicht"); halt = st == 429; continue
+        st, r = http("PUT", base_path + "gnm%s%d" % (jid, i), {"msgtype": "m.image", "body": b["name"], "url": mxc, "info": info})
+        e = senden_stand(st, r)
+        res.append(e); halt = e in ("nicht", "unklar")
+    return res
+if med and os.path.isdir(med) and not os.path.islink(med):
+    try: jobs = sorted(n for n in os.listdir(med) if re.fullmatch(r"[0-9]{14}-[0-9a-f]{24}\.json", n))[:200]
+    except OSError: jobs = []
+    done = 0
+    for n in jobs:
+        if not inp["senden"] or done >= 5: break
+        jid, stem = n[15:39], os.path.join(med, n[:-5])
+        try: os.rename(stem + ".json", stem + ".work")   # ab hier kann die Webseite den Auftrag nicht mehr zurücknehmen
+        except OSError: continue
+        done += 1
+        count = 1
+        try:
+            d = json.loads(lesen(stem + ".work", 65536).decode("utf-8"))
+            if not isinstance(d, dict) or set(d) != {"v", "id", "raum", "text", "bilder", "bis"} or d["v"] != 1 or d["id"] != jid or type(d["bis"]) is not int \
+               or not isinstance(d["raum"], str) or not isinstance(d["text"], str) or not isinstance(d["bilder"], list) or len(d["bilder"]) > 10 or not all(isinstance(b, dict) and set(b) == {"datei", "typ", "name", "groesse", "w", "h"} for b in d["bilder"]):
+                raise ValueError
+            count = len(d["bilder"])
+        except Exception:
+            d = None
+        try: res = medien_auftrag(d, jid) if d else ["fehler"] * count
+        except Exception: res = ["unklar"] * count
+        print("GNANKLOG=Medien %s: %s" % (jid, ",".join(res)))
+        try:
+            tmp = os.path.join(med, "." + jid + ".part")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
+            try:
+                try: os.fchown(fd, -1, os.stat(med).st_gid)
+                except OSError: pass
+                os.fchmod(fd, 0o640)
+                os.write(fd, json.dumps({"v": 1, "bilder": res}).encode())
+            finally: os.close(fd)
+            os.rename(tmp, stem + ".res")
+        except OSError:
+            print("GNANKLOG=Medien %s: Ergebnis nicht schreibbar" % jid)
+        for p in [stem + ".work"] + [os.path.join(med, "%s-%d.bin" % (jid, i)) for i in range(10)]:
+            try: os.unlink(p)
+            except OSError: pass
 print("GNANK=" + json.dumps(out))'
 
 mxank_write_rooms() {   # mxank_write_rooms < JSON – atomar, 0640 root:Web-Benutzer
@@ -142,7 +240,10 @@ mxank_wartung() {   # Wartung der Webseite an? (safety.json des Agents, höchste
 j = json.load(open(sys.argv[1]))
 sys.exit(0 if j.get("wartung") is True and time.time() - int(j.get("time", 0)) < 1800 else 1)' "${MX_SAFETY:-/var/lib/ghostnode/safety.json}" 2>/dev/null
 }
-mxank_spool_dir() { install -d -m 0770 -o root -g "${APP_USER:-root}" "$MXANK_SPOOL" 2>/dev/null || install -d -m 0770 "$MXANK_SPOOL"; }
+mxank_spool_dir() {
+    local d
+    for d in "$MXANK_SPOOL" "$MXANK_MEDIEN"; do install -d -m 0770 -o root -g "${APP_USER:-root}" "$d" 2>/dev/null || install -d -m 0770 "$d"; done
+}
 mxank_run() {   # mxank_run [liste] → Aufträge senden; Raumliste höchstens alle 4 Minuten (oder mit „liste“) neu
     mx_installed || return 0
     mx_load
@@ -154,8 +255,8 @@ mxank_run() {   # mxank_run [liste] → Aufträge senden; Raumliste höchstens a
     age=$(( $(date +%s) - $(stat -c %Y "$MXANK_ROOMS" 2>/dev/null || echo 0) ))
     { [ "${1:-}" = liste ] || [ "$age" -gt 240 ] || [ "$age" -lt 0 ]; } && list=1
     [ "$post" = 1 ] || list=0   # Not-Aus: keine Anfragen an Synapse außer dem Aufräumen
-    out=$(MX_J_B=$(mx_base) MX_J_T=$(mx_env_get MX_ADMIN_TOKEN) MX_J_K="${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}" MX_J_E=$MX_EXCLUDE MX_J_S=$MX_STRIP MX_J_P=$MXANK_SPOOL MX_J_N=$post MX_J_R=$list \
-        python3 -I -c 'import json,os; e=os.environ; print(json.dumps({"base": e["MX_J_B"], "token": e["MX_J_T"], "bot": e["MX_J_K"], "exclude": e["MX_J_E"], "strip": e["MX_J_S"], "spool": e["MX_J_P"], "senden": e["MX_J_N"]=="1", "raeume": e["MX_J_R"]=="1"}))' \
+    out=$(MX_J_B=$(mx_base) MX_J_T=$(mx_env_get MX_ADMIN_TOKEN) MX_J_K="${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}" MX_J_E=$MX_EXCLUDE MX_J_S=$MX_STRIP MX_J_P=$MXANK_SPOOL MX_J_M=$MXANK_MEDIEN MX_J_N=$post MX_J_R=$list \
+        python3 -I -c 'import json,os; e=os.environ; print(json.dumps({"base": e["MX_J_B"], "token": e["MX_J_T"], "bot": e["MX_J_K"], "exclude": e["MX_J_E"], "strip": e["MX_J_S"], "spool": e["MX_J_P"], "medien": e["MX_J_M"], "senden": e["MX_J_N"]=="1", "raeume": e["MX_J_R"]=="1"}))' \
         | python3 -I -c "$MXANK_PY" 2>>"$MX_LOG") || { warn "GhostChat-Ankündigungen: Lauf fehlgeschlagen (Protokoll: $MX_LOG)."; return 1; }
     r=$(sed -n 's/^GNANKRAUM=//p' <<<"$out" | tail -1)
     [ -z "$r" ] || printf '%s\n' "$r" | mxank_write_rooms || warn "GhostChat-Ankündigungen: Raumliste nicht geschrieben."

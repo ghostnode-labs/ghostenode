@@ -55,7 +55,14 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_PUT(self):
         n = int(self.headers.get("Content-Length", 0)); body = json.loads(self.rfile.read(n) or b"{}")
         log.write(json.dumps([self.path, self.headers.get("Authorization"), body]) + "\n"); log.flush()
+        if body.get("body") == "f429.png": return self.send(429, {})
+        if body.get("body") == "f500.png": return self.send(500, {})
         self.send(200, {"event_id": "$e"})
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0)); body = self.rfile.read(n)
+        if "f413" in self.path: return self.send(413, {})
+        log.write(json.dumps([self.path, self.headers.get("Authorization"), {"bytes": len(body), "typ": self.headers.get("Content-Type")}]) + "\n"); log.flush()
+        self.send(200, {"content_uri": "mxc://t/abc"})
 s = http.server.HTTPServer(("127.0.0.1", 0), H)
 open(sys.argv[1], "w").write(str(s.server_port)); s.serve_forever()
 PY
@@ -107,6 +114,39 @@ grep -q "m.notice" "$T/puts.log" && grep -q "gnank$(printf '%024x' 1)" "$T/puts.
 : > "$T/puts.log"
 for i in $(seq 20 34); do item "$i" "$(R a)" "Nr $i" "<b>Nr $i</b>"; done
 run 1 0 >/dev/null; [ "$(wc -l < "$T/puts.log")" = 10 ] && [ "$(ls "$SP"/*.json | wc -l)" = 5 ]; t $(( $? == 0 )) "höchstens 10 je Lauf, Rest bleibt"
+# ---- GhostMedia-Bilder (📤 Ablage medien-spool); eigene leere Text-Ablage, damit nichts von oben mitläuft
+: > "$T/puts.log"; MD="$T/medien"; LEER="$T/leer"; mkdir -p "$MD" "$LEER"
+runm() { python3 -I -c 'import json,sys; print(json.dumps({"base":"http://127.0.0.1:%s"%sys.argv[1],"token":sys.argv[2],"bot":"@gnsystem:t","exclude":sys.argv[3],"strip":sys.argv[3]+".nix","spool":sys.argv[4],"medien":sys.argv[5],"senden":sys.argv[6]=="1","raeume":False}))' \
+    "$PORT" "$TOKEN" "$T/ausschluss.json" "$LEER" "$MD" "$1" | python3 -I "$T/w.py"; }
+job() {   # job NR RAUM TEXT BIS NAME...
+    python3 -I - "$MD" "$@" <<'PY'
+import json, sys
+d, nr, room, text, bis, *names = sys.argv[1:]
+jid = "%024x" % int(nr); b = []
+for i, n in enumerate(names):
+    data = b"\x89PNG\r\n\x1a\nbild" if not n.startswith("kein") else b"<?php"
+    open("%s/%s-%d.bin" % (d, jid, i), "wb").write(data)
+    b.append({"datei": "%s-%d.bin" % (jid, i), "typ": "image/png", "name": n, "groesse": len(data), "w": 4, "h": 3})
+open("%s/20261230120000-%s.json" % (d, jid), "w").write(json.dumps({"v": 1, "id": jid, "raum": room, "text": text, "bilder": b, "bis": int(bis)}))
+PY
+}
+erg() { python3 -I -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["bilder"]))' "$MD/20261230120000-$(printf '%024x' "$1").res"; }
+LATER=$(($(date +%s) + 600))
+job 1 "$(R a)" "Schau" "$LATER" a.png b.png
+runm 0 >/dev/null; [ "$(wc -l < "$T/puts.log")" = 0 ] && ls "$MD"/*.json >/dev/null 2>&1; t $(( $? == 0 )) "Bilder bei Not-Aus: nichts gesendet, Auftrag bleibt"
+OUT=$(runm 1)
+[ "$(erg 1)" = ok,ok ] && [ "$(grep -c '_matrix/media/v3/upload' "$T/puts.log")" = 2 ] && grep -q '"m.image"' "$T/puts.log" && grep -q 'mxc://t/abc' "$T/puts.log" && grep -q '"body": "Schau"' "$T/puts.log"; t $(( $? == 0 )) "Text + zwei Bilder als echte Datei hochgeladen und gesendet"
+[ -z "$(ls "$MD"/*.bin "$MD"/*.work "$MD"/*.json 2>/dev/null)" ]; t $(( $? == 0 )) "Bilddateien und Auftrag danach gelöscht"
+! grep -q "$TOKEN" <<<"$OUT"; t $(( $? == 0 )) "Token nie in der Ausgabe (Bilder)"
+: > "$T/puts.log"
+job 2 "$(R b)" "" "$LATER" a.png; job 3 "$(R d)" "" "$LATER" a.png; job 4 "$(R e)" "" "$LATER" a.png; job 5 "$(R a)" "🔞 nsfw" "$LATER" a.png; job 6 "$(R a)" "" 1000 a.png
+runm 1 >/dev/null
+[ "$(erg 2)$(erg 3)$(erg 4)$(erg 5)$(erg 6)" = fehlerfehlerfehlerfehlerfehler ] && [ "$(wc -l < "$T/puts.log")" = 0 ]; t $(( $? == 0 )) "🔞-, verschlüsselter, Brücken-Raum, 18+-Text, abgelaufen: nichts gesendet"
+job 7 "$(R a)" "" "$LATER" kein.png f413.png ok.png f500.png rest.png; job 8 "$(R a)" "" "$LATER" f429.png rest.png
+runm 1 >/dev/null
+[ "$(erg 7)" = fehler,fehler,ok,unklar,nicht ]; t $(( $? == 0 )) "Teilfehler: kein Bild, zu groß, ok, unklar, Rest nicht versucht – $(erg 7)"
+[ "$(erg 8)" = nicht,nicht ]; t $(( $? == 0 )) "429: sicher nicht gesendet – $(erg 8)"
+ln -s /etc/passwd "$MD/20261230120000-$(printf '%024x' 9).json"; runm 1 >/dev/null; [ "$(erg 9)" = fehler ] && [ -s /etc/passwd ]; t $(( $? == 0 )) "Symlink als Auftrag: abgelehnt, Ziel unberührt"
 # ---- Wartung der Webseite (safety.json) hält den Root-Lauf an
 ( . "$MOD"; printf '{"wartung": true, "time": %s}' "$(date +%s)" > "$T/safety.json"; MX_SAFETY=$T/safety.json mxank_wartung ); t $(( $? == 0 )) "Wartung aktiv erkannt"
 ( . "$MOD"; printf '{"wartung": false, "time": %s}' "$(date +%s)" > "$T/safety.json"; ! MX_SAFETY=$T/safety.json mxank_wartung ); t $(( $? == 0 )) "keine Wartung → senden erlaubt"
