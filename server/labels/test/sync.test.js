@@ -145,6 +145,13 @@ test('Tagesdeckel: ghostnode-team 5, Vergabe-Abzeichen 25, selbst ohne; Entzug i
   assert.equal(count()['ghostnode-team'], 8);
 });
 
+test('Tagesdeckel gilt auch für Kürzel, die in JavaScript vorbelegt sind (constructor)', async () => {
+  const ctx = setup();
+  const rows = Array.from({ length: 30 }, (_, i) => row('did:web:p' + i + '.example', 'constructor'));
+  const r = await run(ctx, [page({ fassung: 10, abzeichen: [custom('constructor', { art: 'vergabe' })], liste: rows })]);
+  assert.deepEqual([r.signed, r.capped], [25, 5]);
+});
+
 test('Stundengrenze für neue Labels; Negationen gehen weiter', async () => {
   const ctx = setup();
   const list = [];

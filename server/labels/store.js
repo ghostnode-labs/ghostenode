@@ -13,6 +13,7 @@ class LabelStore {
     this.list = [];                 // alle Zeilen, seq streng steigend
     this.latest = new Map();        // (uri,val) → letzte Zeile
     this.lastSeq = 0;
+    this.dirty = false;             // Rest eines gescheiterten Schreibens liegt noch am Dateiende
     this.listeners = new Set();
     this.#load();
   }
@@ -57,12 +58,14 @@ class LabelStore {
   append(rec) {
     const r = { seq: this.nextSeq(), src: this.src, ...rec };
     const buf = Buffer.from(JSON.stringify(r) + '\n', 'utf8');
+    if (this.dirty) { fs.ftruncateSync(this.fd, this.size); this.dirty = false; }   // nie hinter einen halben Rest schreiben
     try {
       let off = 0;
       while (off < buf.length) off += fs.writeSync(this.fd, buf, off, buf.length - off);
       fs.fsyncSync(this.fd);
     } catch (e) {
-      try { fs.ftruncateSync(this.fd, this.size); } catch { /* beim nächsten Start abgeschnitten */ }
+      this.dirty = true;
+      try { fs.ftruncateSync(this.fd, this.size); this.dirty = false; } catch { /* vor dem nächsten Schreiben bzw. beim Start abgeschnitten */ }
       throw e;
     }
     this.size += buf.length;

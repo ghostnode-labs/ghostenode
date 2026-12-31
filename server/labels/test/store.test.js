@@ -64,6 +64,25 @@ test('halbe letzte Zeile wird abgeschnitten, Schaden davor bricht ab', () => {
   assert.throws(() => new LabelStore(file, did('z')), /andere/);
 });
 
+test('volle Platte mitten in der Zeile: nichts gemeldet, nächstes Schreiben räumt den Rest weg', () => {
+  const a = setup();
+  a.signer.sign({ uri: uri(DID), val: 'furry' });
+  const file = path.join(a.dir, 'labels.jsonl'), good = fs.readFileSync(file, 'utf8');
+  let told = 0; a.store.onAppend(() => told++);
+  const { writeSync, ftruncateSync } = fs;
+  try {
+    fs.writeSync = (fd, buf, off) => { writeSync(fd, buf, off, 20); throw Object.assign(new Error('voll'), { code: 'ENOSPC' }); };
+    fs.ftruncateSync = () => { throw new Error('auch das nicht'); };
+    assert.throws(() => a.signer.sign({ uri: uri(DID), val: 'dj' }), /voll/);
+    assert.throws(() => a.signer.sign({ uri: uri(DID), val: 'dj' }), /auch das nicht/, 'nie hinter den Rest');
+  } finally { fs.writeSync = writeSync; fs.ftruncateSync = ftruncateSync; }
+  assert.equal(told, 0); assert.equal(a.store.get(uri(DID), 'dj'), undefined);
+  assert.ok(fs.readFileSync(file, 'utf8').length > good.length);
+  a.signer.sign({ uri: uri(DID), val: 'dj' });
+  a.store.close();
+  assert.deepEqual(new LabelStore(file, SRC).list.map((r) => r.val), ['furry', 'dj']);
+});
+
 test('Schlüsselwechsel: neu signiert, cts gleich, nur angehängt, keine alte Signatur mehr ausgeliefert', () => {
   const a = setup();
   a.signer.sign({ uri: uri(DID), val: 'furry' });

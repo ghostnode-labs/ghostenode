@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 
 const MAX_BODY = 256 * 1024, MAX_PAGES = 200, MAX_PAGE_ROWS = 500, TIMEOUT_MS = 10000;
 const DID_RE = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?)$/;
-const CAPS = { 'ghostnode-team': 5 }, CAP_GRANT = 25;          // neue Vergaben je Wert und Tag (UTC)
+const CAPS = new Map([['ghostnode-team', 5]]), CAP_GRANT = 25; // neue Vergaben je Wert und Tag (UTC)
 const PER_HOUR = 9500, PER_HOUR_NEW = 8000, PER_DAY_NEW = 80000; // unter den Grenzen der AppView (10.000/h, 100.000/Tag)
 const BATCH = 40, PAUSE_MS = 250;                              // höchstens 4 je Sekunde
 
@@ -100,7 +100,7 @@ function diff(store, defs, published, rows) {
 // Zähler aus dem Protokoll (überlebt Neustarts); Neu-Signaturen nach Schlüsselwechsel (re) zählen nicht
 function counters(store, now) {
   const day = new Date(now).toISOString().slice(0, 10);
-  const c = { hour: 0, hourNew: 0, dayNew: 0, perVal: {} };
+  const c = { hour: 0, hourNew: 0, dayNew: 0, perVal: Object.create(null) };   // ohne Prototyp: „constructor“ ist ein gültiges Kürzel
   for (let i = store.list.length - 1; i >= 0; i--) {
     const r = store.list[i];
     if (r.seq < now - 86400000) break;
@@ -122,7 +122,7 @@ async function apply(todo, { store, defs, sign, now = Date.now, sleep = (ms) => 
     if (out.signed >= BATCH || c.hour >= PER_HOUR) { out.pending++; continue; }
     if (!t.neg) {
       if (c.hourNew >= PER_HOUR_NEW || c.dayNew >= PER_DAY_NEW) { out.pending++; continue; }
-      const cap = defs.get(t.val).art === 'vergabe' ? (CAPS[t.val] || CAP_GRANT) : Infinity;
+      const cap = defs.get(t.val).art === 'vergabe' ? (CAPS.get(t.val) || CAP_GRANT) : Infinity;
       if ((c.perVal[t.val] || 0) >= cap) { out.capped++; continue; }
     }
     if (out.signed) await sleep(PAUSE_MS);
