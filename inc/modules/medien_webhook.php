@@ -1072,8 +1072,8 @@ function mwh_run(?int $uid = null, int $budget = 20): int {
         $db = site_db();
         // wir halten die Sperre: alles, was noch „sendet“, stammt aus einem abgebrochenen Lauf
         $db->prepare("UPDATE mwh_items SET status = 'unklar', fehler = ?, done = ?, daten = CASE WHEN frei = 1 THEN '' ELSE daten END, frei = 0 WHERE status = 'sendet'")->execute([MWH_UNSURE, mwh_now()]);
+        mwh_chat_ergebnisse();   // vor dem Aufräumen: dort werden alte Dateien der Ablage gelöscht
         mwh_cleanup();
-        mwh_chat_ergebnisse();
         $end = time() + $budget; $skip = [];
         do {
             ma_refresh();
