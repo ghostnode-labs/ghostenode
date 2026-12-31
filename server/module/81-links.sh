@@ -358,6 +358,7 @@ lnk_name() {   # ghostnode links name [liste|setzen NAME --ziel=URL [--did=DID|a
     fi
     case "$sub" in setzen|entfernen|remove) ;; *) die "$use" ;; esac
     name=$(printf '%s' "${2:-}" | tr 'A-Z' 'a-z'); name=${name%".$host"}
+    [ "$sub" != setzen ] || [ "$name" != labels ] || die "Der Name „labels“ ist für GhostLabels reserviert (ghostnode labels install --domain=labels.$host) – nichts geändert."
     lnk_name_ok "$name" || die "Ungültiger Name – 1 bis 32 Zeichen: a–z, 0–9, Bindestrich (nicht am Rand); nicht www, mail, ns…, autodiscover."
     full=$name.$host
     [ "${FRONT:-nginx}" = nginx ] && command -v nginx >/dev/null || die "Namen brauchen nginx vorne."

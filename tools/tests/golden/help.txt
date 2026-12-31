@@ -261,6 +261,10 @@ Einstellungen
                     und „sky konto name NAME NEUER-HANDLE“ (Handle ändern, mit Nachweis);
                     (NAME.sky.<domain>, DNS: sky und *.sky; eigene Projekt-Namen mit --reserviert); --relay=URL|aus, --appview=URL --appview-did=DID;
                     „remove“ behält die Daten (außer --daten-loeschen); nicht startende Version: „update --erneut“
+  labels [status|install --domain=labels.NAME|einrichten|check|werte|an|aus|schluessel-wechsel|remove]  🏷 GhostLabels: eigener
+                    Bluesky-Labeler für freiwillige Abzeichen (Konto auf GhostSky), nur 127.0.0.1:18200, nginx https://labels.NAME mit
+                    den Lese-Wegen; „werte“ veröffentlicht neue Abzeichen (auch selbsttätig), „remove --eintrag“ nimmt den Eintrag
+                    aus dem Namensverzeichnis, „--daten-loeschen“ auch Protokoll und Schlüssel
   push [status|install|update [--neu]|check|test|remove [--ja]]  🔔 GhostPush: eigener Meldedienst (ntfy, fest geprüfte Version) nur auf 127.0.0.1:18140,
                     nginx https://push.<domain> (--host=NAME), Warnungen an die Besitzerin/RootAdmins aufs Handy; Geräte: Mein Bereich → GhostPush
   code [status|install|check|update|admin [neu]|logs|remove [--daten-loeschen]]  🗃️ GhostCode: eigener Git-Dienst (Forgejo 15 LTS,

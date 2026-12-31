@@ -163,3 +163,18 @@ jobs:
           node-version: 22
       # keine Abhängigkeiten und kein package-lock.json → kein npm ci nötig (nur Node-Bordmittel)
       - run: npm test
+
+  labels:
+    name: GhostLabels-Dienst (Node 22)
+    runs-on: ubuntu-24.04   # wie der Server (LTS, PHP 8.3) – ubuntu-latest wechselt still auf neue Versionen
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server/labels
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: 22
+      # keine Abhängigkeiten → kein npm ci nötig
+      - run: npm test

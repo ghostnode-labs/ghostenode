@@ -219,6 +219,8 @@ nm setzen fremdz --ziel=https://example.net/f; : > "$LOG"; nm entfernen fremdz; 
 : > "$LOG"; nm entfernen eins; has "$LOG" 'certbot delete .*[-]-cert-name eins\.kurz\.test' && ! grep -qx 'eins\.kurz\.test' "$CONF_DIR/links.certs"; t $(( $? == 0 )) "eigenes Zertifikat gelöscht und ausgetragen"
 nm entfernen zwei
 CMD=links; eval "$(root_func gn_lock_readonly)"; ARGS=(name liste); gn_lock_readonly; a=$?; ARGS=(name setzen x); gn_lock_readonly; b=$?; [ "$a" = 0 ] && [ "$b" != 0 ]; t $(( $? == 0 )) "name liste liest nur, name setzen nimmt die Sperre"
+: > "$OUT"; ( ARGS=(name setzen labels --ziel=https://example.net/); cmd_links ) >/dev/null 2>&1; t $(( $? != 0 )) "Name „labels“ ist für GhostLabels reserviert"
+grep -q 'für GhostLabels reserviert' "$OUT"; t $(( $? == 0 )) "… mit Hinweis"
 LNK_LE_LIVE=$T/le; ARGS=()
 
 # ---- 3. echtes nginx (nur 127.0.0.1), PHP durch einen FastCGI-Schein ersetzt
