@@ -630,7 +630,7 @@ t($c < 400 && in_array($c2, [302, 403], true), 'Abmelden geht in der Vorschau');
 // unsichtbar = gibt es für alle außer der Besitzerin nicht (auch in der Vorschau): Antwort wie eine fehlende Adresse, nichts geschrieben
 $klass = [
     'web' => $words('1linkseite 2VRchat Roadmap alter18 antrag api assets auszeit18 auth-telegram avatar avatarbasen botdash budget calendar chat18
-        bahn chatadmin-gate gchat-gate collab community contests countdown creator creatorboard d2nexus darkroom-gate dashboard daten18 dev discord event feed
+        bahn chatadmin-gate gchat-gate collab community labels contests countdown creator creatorboard d2nexus darkroom-gate dashboard daten18 dev discord event feed
         feedback furhub g18 g18api gamehub ghostmovie ghostsearch l linkcheck links live mailconfig market mcpconn me medien moderation newsletter nexus nexusacct nexuswarn
         nsfw oauth page pcbau planer pma poster postfach showcase socialbot spaces strip themes tutorials u uebersetzen uebersetzer upload webauthn widgets'),
     'unsichtbar' => $words('loona'),

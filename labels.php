@@ -55,7 +55,8 @@ if ($conf && $method === 'POST') {
     $act = $str('action');
     try {
         if ($act === 'login') {
-            $ip = substr(hash_hmac('sha256', client_ip(), crypto_key('labels')), 0, 32);
+            $bin = @inet_pton(client_ip());   // IPv6 je /64 – sonst ließe sich die Bremse durch Adresswechsel umgehen
+            $ip = substr(hash_hmac('sha256', $bin !== false && strlen($bin) === 16 ? substr($bin, 0, 8) : client_ip(), crypto_key('labels')), 0, 32);
             if (!lbl_rate('login:' . $ip, 10, 600) || !lbl_rate('login:*', 300, 600)) throw new LblError('Zu viele Anmeldeversuche. Bitte in ein paar Minuten noch einmal.');
             if (empty($_SESSION['labels_flow'])) $_SESSION['labels_flow'] = bin2hex(random_bytes(32));
             $flow = $_SESSION['labels_flow'];
@@ -164,11 +165,12 @@ $text = fn(array $d) => '<h2' . ($d['eigen'] ? ' data-no-i18n' : '') . '>' . $h(
         <?php echo $form('decline', $val, '<button type="submit" class="btn">Ablehnen</button>'); ?>
     </section>
 <?php endforeach; ?>
-<?php foreach ($defs as $val => $d):
-    $state = $badges[$val]['state'] ?? 'off';
-    $selectable = $d['art'] === 'selbst' && $d['zustand'] === 'aktiv';
-    if ($state !== 'on' && (!$selectable || $blocked)) continue; ?>
-    <section class="lb-card sz-s">
+<?php
+    $show = array_filter($defs, fn($d, $val) => ($badges[$val]['state'] ?? 'off') === 'on' || ($d['art'] === 'selbst' && $d['zustand'] === 'aktiv' && !$blocked), ARRAY_FILTER_USE_BOTH);
+    $rest = (2 * count(array_intersect_key($invites, $defs)) + count($show)) % 4;   // 4er-Raster: die letzte Karte füllt die Zeile
+    foreach ($show as $val => $d):
+    $state = $badges[$val]['state'] ?? 'off'; ?>
+    <section class="lb-card <?php echo $rest && $val === array_key_last($show) ? ['', 'sz-xl', 'sz-l', 'sz-m'][$rest] : 'sz-s'; ?>">
         <p class="lb-state<?php echo $state === 'on' ? ' on' : ''; ?>"><?php echo $state === 'on' ? gn_ui('haken') . ' <span>Angezeigt</span>' : '<span>Nicht angezeigt</span>'; ?></p>
         <?php echo $text($d); ?>
         <?php if ($state === 'on') echo $form('off', $val, '<button type="submit" class="btn">Abwählen</button>');
@@ -176,7 +178,7 @@ $text = fn(array $d) => '<h2' . ($d['eigen'] ? ' data-no-i18n' : '') . '>' . $h(
     </section>
 <?php endforeach; ?>
 <?php if ($blocked): ?><section class="lb-card sz-xl"><p>Für dieses Konto werden keine neuen Abzeichen vergeben.</p></section><?php endif; ?>
-    <section class="lb-card sz-m">
+    <section class="lb-card <?php echo $me && empty($me['preview']) ? 'sz-m' : 'sz-xl'; ?>">
         <h2>Deine Daten</h2>
         <p><a class="btn" href="labels.php?export=1">Als Datei herunterladen</a></p>
         <?php echo $form('delete', '', '<label class="lb-check"><input type="checkbox" name="sure" value="1" required><span>Ja, alle Abzeichen abwählen und meine Daten löschen.</span></label><button type="submit" class="btn btn-danger">Alles entfernen</button>'); ?>

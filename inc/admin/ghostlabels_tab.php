@@ -69,7 +69,7 @@ function admin_lbl_view(): void {
     // Vergaben
     $rows = lbl_all("SELECT did, val, state, source, changed_at, invite_expires FROM lbl_badge WHERE state <> 'off' ORDER BY (source = 'grant') DESC, changed_at DESC LIMIT 200");
     $rows = array_values(array_filter($rows, fn($r) => $manage || lbl_may_grant($me, (string)$r['val'])));
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Abzeichen und Einladungen (höchstens 200)</span></div>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Abzeichen und Einladungen</span></div>';
     if (!$rows) echo '<p>Noch keine.</p>';
     foreach ($rows as $r) echo '<div class="lba-row"><p>' . $name((string)$r['val']) . ' · ' . $profile((string)$r['did']) . ' · ' . ($r['state'] === 'on' ? 'angezeigt' : 'eingeladen') . ' · <span data-no-i18n>' . date('d.m.Y', (int)$r['changed_at']) . '</span></p>'
         . $form('lbl_revoke') . '<input type="hidden" name="did" value="' . $h($r['did']) . '"><input type="hidden" name="val" value="' . $h($r['val']) . '"><button class="btn btn-sm">' . ($r['state'] === 'on' ? 'Entziehen' : 'Zurücknehmen') . '</button></form></div>';
@@ -116,8 +116,8 @@ function admin_lbl_view(): void {
     if ($manage) {
         echo '<div class="panel sz-xl"><div class="panel-title"><span>// Protokoll (letzte 50)</span></div>';
         $log = lbl_all('SELECT at, actor, did, val, action FROM lbl_log ORDER BY id DESC LIMIT 50');
-        if (!$log) echo '<p>Noch leer.</p>';
-        foreach ($log as $l) echo '<div class="lba-row" data-no-i18n>' . date('d.m.Y H:i', (int)$l['at']) . ' · ' . $h($l['action']) . ' · ' . $h($l['val']) . ' · ' . $h(lbl_kurz((string)$l['did'])) . ' · ' . $h($l['actor'] === 'self' ? 'selbst' : $l['actor']) . '</div>';
+        if (!$log) echo '<p>Noch keine Einträge im Protokoll.</p>';
+        foreach ($log as $l) echo '<div class="lba-row" data-no-i18n>' . $h(implode(' · ', array_filter([date('d.m.Y H:i', (int)$l['at']), $l['action'], $l['val'], lbl_kurz((string)$l['did']), $l['actor'] === 'self' ? 'selbst' : $l['actor']], 'strlen'))) . '</div>';
         echo '</div>';
     }
     echo '</div>';

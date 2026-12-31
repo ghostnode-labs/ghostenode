@@ -73,7 +73,6 @@ Die Person muss zustimmen. Ohne Antwort verfällt die Einladung nach 30 Tagen.	T
 Pause einschalten	Turn on pause	Activer la pause	一時停止する
 Pause beenden	End pause	Terminer la pause	一時停止を解除
 Pause ist an	Pause is on	La pause est active	一時停止中
-Abzeichen und Einladungen (höchstens 200)	Badges and invitations (at most 200)	Badges et invitations (200 au maximum)	バッジと招待（最大200件）
 Zurücknehmen	Withdraw	Annuler	取り消す
 Sperren (keine neuen Abzeichen)	Blocks (no new badges)	Blocages (aucun nouveau badge)	ブロック（新しいバッジなし）
 Vorhandene Abzeichen entziehen	Revoke existing badges	Retirer les badges existants	既存のバッジを剥奪
@@ -94,8 +93,10 @@ Keine 18+-Abzeichen. Die Darstellung bei Bluesky ist immer nur ein Hinweis.	No 1
 Eine neue Bedeutung braucht ein neues Abzeichen – Name und Beschreibung nur berichtigen.	A new meaning needs a new badge – only correct name and description.	Un nouveau sens exige un nouveau badge : ne corrigez que le nom et la description.	意味を変える場合は新しいバッジを作ってください。名前と説明は修正のみにしてください。
 Beim Stilllegen auch bestehende Abzeichen entfernen	Also remove existing badges when retiring	Retirer aussi les badges existants lors de la désactivation	停止する際に既存のバッジも削除
 Protokoll (letzte 50)	Log (last 50)	Journal (50 derniers)	ログ（最新50件）
-Noch leer.	Still empty.	Encore vide.	まだありません。
 GhostLabels moderieren	Moderate GhostLabels	Modérer GhostLabels	GhostLabelsを管理
 GhostLabels: Flauschbande vergeben	GhostLabels: give out Flauschbande	GhostLabels : attribuer Flauschbande	GhostLabels：Flauschbandeを付与
 Abzeichen für Bluesky	Badges for Bluesky	Badges pour Bluesky	Bluesky用バッジ
 Freiwillige Abzeichen für dein Bluesky-Konto – selbst wählen und jederzeit abwählen	Voluntary badges for your Bluesky account – pick them yourself and remove them at any time	Badges facultatifs pour votre compte Bluesky : à choisir et à retirer à tout moment	Blueskyアカウント向けの任意バッジ。自分で選び、いつでも外せます
+Abzeichen und Einladungen	Badges and invitations	Badges et invitations	バッジと招待
+Neue eigene Abzeichen veröffentlicht der Server selbsttätig (alle 5 Minuten). Falls nicht:	The server publishes new custom badges automatically (every 5 minutes). If not:	Le serveur publie automatiquement les nouveaux badges (toutes les 5 minutes). Sinon :	新しい独自バッジはサーバーが自動で公開します（5分ごと）。公開されない場合：
+Noch keine Einträge im Protokoll.	No log entries yet.	Aucune entrée au journal.	ログはまだありません。
