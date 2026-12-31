@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 46;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto, 43: Kontolöschung in den Diensten, Sperrfrist für Namen, 44: GhostMedia-Webhooks, 45: GhostBuild-Setups, 46: zweite Mail-Adresse je Konto
+const SITE_SCHEMA_VERSION = 47;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto, 43: Kontolöschung in den Diensten, Sperrfrist für Namen, 44: GhostMedia-Webhooks, 45: GhostBuild-Setups, 46: zweite Mail-Adresse je Konto, 47: GhostLabels
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -46,6 +46,8 @@ const PERMISSIONS = [
     'linkcheck.run'          => ['Link-Check starten', 'Inhalte'],
     'widgets.manage'         => ['Startseiten-Widgets hinzufügen, anordnen & einstellen', 'Inhalte'],
     'ghostlinks.create'      => ['GhostLinks: eigene Kurzlinks anlegen und verwalten (links.php) – kommt nie von selbst über Systemrollen; Besitzerin/RootAdmin vergeben es einzeln oder je Rolle', 'Community'],
+    'labels.manage'          => ['GhostLabels moderieren (Zentrale): Pause, Konten für neue Abzeichen sperren, Abzeichen entziehen, Protokoll – nur mit Zwei-Faktor-Anmeldung, protokolliert', 'Community'],
+    'labels.flausch'         => ['GhostLabels: das Abzeichen „Flauschbande“ vergeben und entziehen (mit Zustimmung der Person) – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle', 'Community'],
     'ghosttranslate.use'     => ['GhostTranslate (uebersetzer.php): Texte übersetzen – nur, was man selbst abschickt; gemeinsames Zeichenkontingent mit Tagesgrenze', 'Community'],
     'ghosttranslate.manage'  => ['GhostTranslate verwalten (Zentrale): ein- und ausschalten, Monats- und Tagesgrenze, Zwischenspeicher, Verbrauch – nie der Schlüssel, protokolliert', 'Community'],
     'planer.use'             => ['GhostPlaner nutzen: eigene Pläne, Kosten, Aufgaben und Bahn-Suche', 'Community'],
@@ -181,6 +183,8 @@ const PERMISSION_META = [
     'media.browse' => ['inhalte', '🖼'],
     'ghostlinks.create' => ['dienste', '🔗'],
     'ghostlinks.manage' => ['moderation', '🔗'],
+    'labels.manage' => ['moderation', '🏷'],
+    'labels.flausch' => ['moderation', '🏷'],
     'ghosttranslate.use' => ['dienste', '🌍'],
     'ghosttranslate.manage' => ['dienste', '🌍'],
     'planer.use' => ['dienste', '🚆'],
@@ -1644,6 +1648,72 @@ function site_migrate(PDO $db): void {
                 updated INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_mailcow_zweit_user ON mailcow_zweit(user_id);
+        ");
+    }
+    if ($version < 47) {   // GhostLabels (inc/modules/ghostlabels.php): Wünsche und Einwilligungen, eigene Abzeichen, Anmelde-Zwischenstand – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS lbl_person (
+                did        VARCHAR(190) NOT NULL PRIMARY KEY,
+                user_id    INTEGER,
+                age_ok     INTEGER NOT NULL DEFAULT 0,
+                first_seen INTEGER NOT NULL DEFAULT 0,
+                updated    INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_lbl_person_user ON lbl_person(user_id);
+            CREATE TABLE IF NOT EXISTS lbl_badge (
+                did             VARCHAR(190) NOT NULL,
+                val             VARCHAR(64) NOT NULL,
+                state           VARCHAR(10) NOT NULL DEFAULT 'off',
+                ever_on         INTEGER NOT NULL DEFAULT 0,
+                source          VARCHAR(10) NOT NULL DEFAULT '',
+                granted_by      INTEGER,
+                consent_version VARCHAR(20) NOT NULL DEFAULT '',
+                consented_at    INTEGER NOT NULL DEFAULT 0,
+                changed_at      INTEGER NOT NULL DEFAULT 0,
+                invite_expires  INTEGER,
+                PRIMARY KEY (did, val)
+            );
+            CREATE TABLE IF NOT EXISTS lbl_badge_def (
+                val      VARCHAR(64) NOT NULL PRIMARY KEY,
+                art      VARCHAR(10) NOT NULL,
+                zustand  VARCHAR(20) NOT NULL DEFAULT 'aktiv',
+                angelegt INTEGER NOT NULL,
+                name_de  TEXT NOT NULL,
+                name_en  TEXT NOT NULL,
+                text_de  TEXT NOT NULL,
+                text_en  TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS lbl_block (
+                did     VARCHAR(190) NOT NULL PRIMARY KEY,
+                reason  TEXT NOT NULL,
+                by_user INTEGER NOT NULL DEFAULT 0,
+                at      INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS lbl_log (
+                id     INTEGER PRIMARY KEY AUTOINCREMENT,
+                at     INTEGER NOT NULL DEFAULT 0,
+                actor  VARCHAR(30) NOT NULL DEFAULT '',
+                did    VARCHAR(190) NOT NULL DEFAULT '',
+                val    VARCHAR(64) NOT NULL DEFAULT '',
+                action VARCHAR(30) NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_lbl_log_did ON lbl_log(did);
+            CREATE TABLE IF NOT EXISTS lbl_state (
+                state   VARCHAR(64) NOT NULL PRIMARY KEY,
+                sess    VARCHAR(64) NOT NULL,
+                did     VARCHAR(190) NOT NULL,
+                data    TEXT NOT NULL,
+                expires INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS lbl_nonce (
+                nonce VARCHAR(32) NOT NULL PRIMARY KEY,
+                at    INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS lbl_rate (
+                k   VARCHAR(200) NOT NULL PRIMARY KEY,
+                n   INTEGER NOT NULL DEFAULT 0,
+                bis INTEGER NOT NULL DEFAULT 0
+            );
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

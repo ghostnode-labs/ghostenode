@@ -58,7 +58,7 @@ const ROLE_OWNER_TOGGLE_PERMS = ['chat.create'];
  * Rechte, die es nur EINZELN je Konto gibt (user_permissions) – keine Rolle kann sie tragen, auch keine Systemrolle. Sagt NICHTS darüber,
  * wer sie vergibt oder sieht: „live.stream“ vergeben Besitzerin und RootAdmin (ROLE_ROOT_GRANT_PERMS), „search.use“ und die Video-Downloader-Rechte „media.dl_*“, „media.webhook“ und „medien.telegram“ nur die Besitzerin (ROLE_GREY_PERMS).
  */
-const ROLE_SINGLE_ONLY_PERMS = ['live.stream', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.admin', 'downloads.extra', 'medien.telegram'];
+const ROLE_SINGLE_ONLY_PERMS = ['live.stream', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.admin', 'downloads.extra', 'medien.telegram', 'labels.flausch'];
 /**
  * Grauzone (GhostSearch, Besitzerin 2026-12-23; Video-Downloader 2026-12-24): RootAdmin hat es nicht automatisch, für alle außer der Besitzerin unsichtbar, nur sie
  * vergibt und entzieht es, und Passwort/2FA eines freigeschalteten Kontos setzt nur sie zurück.
@@ -108,7 +108,7 @@ const ROLE_PERM_TITLES = [
     'social.access' => 'Mastodon', 'social.moderate' => 'Mastodon moderieren', 'federation.moderate' => 'Föderation moderieren', 'audit.view' => 'Protokoll ansehen', 'audit.export' => 'Protokoll exportieren',
     'announce.manage' => 'Ankündigungen', 'backup.download' => 'Backups', 'database.manage' => 'Datenbank', 'database.admin' => 'phpMyAdmin', 'server.actions' => 'Claude: Server-Aktionen', 'mail.mcp' => 'Claude: GhostMail',
     'security.manage' => 'Sicherheit', 'sessions.manage' => 'Sitzungen', 'settings.nsfw' => 'NSFW-Schalter', 'nsfw.view' => 'NSFW-Links sehen',
-    'links.edit' => 'Links bearbeiten', 'ghostlinks.create' => 'GhostLinks', 'ghostlinks.manage' => 'GhostLinks moderieren', 'live.stream' => 'GhostLive: senden', 'planer.use' => 'GhostPlaner', 'live.moderate' => 'GhostLive moderieren', 'ghosttranslate.use' => 'GhostTranslate', 'ghosttranslate.manage' => 'GhostTranslate verwalten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
+    'links.edit' => 'Links bearbeiten', 'ghostlinks.create' => 'GhostLinks', 'ghostlinks.manage' => 'GhostLinks moderieren', 'labels.manage' => 'GhostLabels moderieren', 'labels.flausch' => 'GhostLabels: Flauschbande vergeben', 'live.stream' => 'GhostLive: senden', 'planer.use' => 'GhostPlaner', 'live.moderate' => 'GhostLive moderieren', 'ghosttranslate.use' => 'GhostTranslate', 'ghosttranslate.manage' => 'GhostTranslate verwalten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
     'nsfw.browse' => '18+-Galerie', 'media.browse' => 'Medien', 'countdown.edit' => 'Countdowns', 'calendar.edit' => 'Termine bearbeiten', 'calendar.private' => 'Private Termine',
     'calendar.subscriptions' => 'Kalender-Abos', 'budget.access' => 'Budget', 'con.access' => 'Con-Rechner', 'vrcx.access' => 'VRC Nexus Web', 'community.use' => 'GhostCommunity', 'push.use' => 'GhostPush',
     'discord.manage' => 'Discord', 'furhub.moderate' => 'Furry Hub moderieren', 'posters.view' => 'Poster ansehen', 'posters.upload' => 'Poster hochladen',
@@ -559,6 +559,7 @@ function role_is_fixed(array $r): bool { return (int)$r['is_system'] === 1 || (i
 function roles_actor_all(array $actor): bool { return roles_is_owner($actor) || (!empty($actor['role_is_system']) && empty($actor['preview'])); }
 function roles_can_grant(array $actor, string $perm): bool {
     if (in_array($perm, ROLE_GREY_PERMS, true)) return roles_is_real_owner($actor);   // nur die Besitzerin selbst, nie RootAdmin
+    if ($perm === 'labels.flausch') return roles_is_real_owner($actor);   // GhostLabels: nur einzeln von der Besitzerin
     if (in_array($perm, ROLE_ROOT_GRANT_PERMS, true)) return roles_root_grant_ok($actor);   // 🔞 18+-Moderator: nur RootAdmin (und die Besitzerin)
     if ($perm === 'zentrale.vpn_pflicht') return roles_is_owner($actor) || in_array('roles.manage', (array)($actor['permissions'] ?? []), true);   // 🛡 Pflicht, kein Recht: wer Rollen verwalten darf
     if (in_array($perm, roles_owner_add_perms(), true)) return roles_is_owner($actor);   // 🔞 Darkroom und 💬 chat.create vergibt nur die Besitzerin (seit 2026-12-19 auch RootAdmin in eigener 2FA-Sitzung)
