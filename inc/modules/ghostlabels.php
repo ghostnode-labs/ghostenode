@@ -62,8 +62,9 @@ function lbl_site(): string {
 }
 function lbl_client_id(): string { return lbl_site() . '/labels-client.json'; }
 function lbl_redirect(): string { return lbl_site() . '/labels.php?cb=1'; }
+/** client_uri muss ein übergeordneter Pfad von client_id sein – sonst lehnt der Anmeldeserver von Bluesky jede Anmeldung ab (oauth-provider client-manager.ts) */
 function lbl_client_metadata(): array {
-    return ['client_id' => lbl_client_id(), 'client_name' => 'GhostLabels', 'client_uri' => lbl_site() . '/labels.php', 'application_type' => 'web',
+    return ['client_id' => lbl_client_id(), 'client_name' => 'GhostLabels', 'client_uri' => lbl_site() . '/', 'application_type' => 'web',
         'grant_types' => ['authorization_code'], 'response_types' => ['code'], 'scope' => 'atproto', 'redirect_uris' => [lbl_redirect()],
         'dpop_bound_access_tokens' => true, 'token_endpoint_auth_method' => 'none'];
 }

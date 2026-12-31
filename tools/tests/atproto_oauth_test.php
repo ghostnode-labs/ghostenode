@@ -82,6 +82,10 @@ t($start(['handle' => 'mallory.beispiel.de'], FK_DID) !== '', 'DID mit Handle, d
 t($start(['doc_id' => 'did:plc:cccccccccccccccccccccccc']) !== '', 'DID-Dokument für anderes Konto');
 t($start(['dns' => ['_atproto.' . FK_HANDLE => ['did=' . FK_DID, 'did=did:plc:cccccccccccccccccccccccc']]]) !== '', 'zwei verschiedene DNS-Einträge');
 t($start(['dns' => [], 'http' => ['https://' . FK_HANDLE . '/.well-known/atproto-did' => ['code' => 200, 'headers' => [], 'body' => FK_DID . "\n"]]]) === '', 'Handle über .well-known');
+$wk = 'https://' . FK_HANDLE . '/.well-known/atproto-did'; $to = fn(string $u) => ['code' => 301, 'headers' => ['location' => $u], 'body' => ''];
+t($start(['dns' => [], 'http' => [$wk => $to('https://www.beispiel.de/did'), 'https://www.beispiel.de/did' => ['code' => 200, 'headers' => [], 'body' => FK_DID]]]) === '', 'Handle über .well-known mit Weiterleitung (laut Spezifikation erlaubt)');
+foreach (['http://www.beispiel.de/did', 'https://www.beispiel.de:8443/did', 'https://intern.beispiel.de/did', 'https://[::1]/did', 'https://169.254.169.254/did'] as $u)
+    t($start(['dns' => [], 'ips' => ['intern.beispiel.de' => ['10.0.0.8']], 'http' => [$wk => $to($u), $u => ['code' => 200, 'headers' => [], 'body' => FK_DID]]]) !== '' && $calls($u) === 0, 'SSRF: Weiterleitung des Handle-Nachweises nicht nach ' . $u);
 t($start(['as_list' => [FK_AS, 'https://b.beispiel.de']]) !== '', 'mehrere Anmeldeserver abgelehnt');
 t($start(['meta' => ['issuer' => 'https://fremd.beispiel.de']]) !== '', 'issuer passt nicht zur Adresse');
 foreach (['code_challenge_methods_supported' => ['plain'], 'dpop_signing_alg_values_supported' => ['RS256'], 'require_pushed_authorization_requests' => false, 'authorization_response_iss_parameter_supported' => false, 'scopes_supported' => ['openid']] as $k => $v)

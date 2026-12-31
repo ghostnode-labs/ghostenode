@@ -302,6 +302,9 @@ session_write_close();
 $m = json_decode($b, true);
 t($c === 200 && str_starts_with($h['content-type'], 'application/json') && !isset($h['set-cookie']) && $m['client_id'] === 'https://site-test.de/labels-client.json' && $m['redirect_uris'] === ['https://site-test.de/labels.php?cb=1']
     && $m['scope'] === 'atproto' && $m['token_endpoint_auth_method'] === 'none' && $m['dpop_bound_access_tokens'] === true && $m['application_type'] === 'web', 'Client-Angaben');
+// Regel des Bluesky-Anmeldeservers (atproto, oauth-provider/client-manager.ts): gleicher Ursprung, Pfad von client_uri liegt über client_id
+$cu = parse_url($m['client_uri']); $ci = parse_url($m['client_id']);
+t($cu['scheme'] . $cu['host'] === $ci['scheme'] . $ci['host'] && str_ends_with($cu['path'], '/') && str_starts_with($ci['path'], $cu['path']), 'client_uri ist ein übergeordneter Pfad von client_id');
 $nonce = bin2hex(random_bytes(16)); $zeit = time();
 [$c, $h, $b] = $get('/labelsync.php', ['headers' => ["X-GN-Labels-Zeit: $zeit", "X-GN-Labels-Nonce: $nonce", 'X-GN-Labels-Signatur: ' . hash_hmac('sha256', "GNLS1-REQ\nGET\n/labelsync.php\n\n$zeit\n$nonce", $sec)]]);
 t($c === 200 && $h['x-gn-labels-signatur'] === hash_hmac('sha256', "GNLS1-RES\n$nonce\n" . hash('sha256', $b), $sec) && $h['cache-control'] === 'no-store' && !isset($h['set-cookie']) && json_decode($b, true)['ok'], 'labelsync.php über HTTP: signiert, ohne Cookie');
@@ -310,6 +313,7 @@ t($c === 403 && $b === '' && !isset($h['set-cookie']), 'ohne Signatur: 403, leer
 
 [$c, $h, $b] = $get('/labels.php', ['jar' => 'm']);
 t($c === 200 && $clean($b) && str_contains($b, 'name="handle"') && str_contains($b, 'CLOUD Act') && !preg_match('/<script(?![^>]*\bsrc=)|\son(click|load|submit|change)=/i', (string)file_get_contents($root . '/labels.php')), 'Gast: Anmeldeformular, US-Hinweis, keine Inline-Skripte');
+t(!str_contains($h['referrer-policy'], 'no-referrer'), 'Referrer-Policy: Formulare schicken im Browser ihre Herkunft mit (kein „Origin: null“)');
 t($get('/labels.php', ['host' => 'www.site-test.de'])[1]['location'] === 'https://site-test.de/labels.php', 'andere Adresse → Haupt-Adresse');
 t($get('/labels.php', ['jar' => 'm', 'post' => ['action' => 'login', 'handle' => FK_HANDLE]])[0] === 403 && $get('/labels.php', ['post' => ['action' => 'login', 'handle' => FK_HANDLE], 'headers' => ['Origin: http://boese.test']])[0] === 403, 'Anmeldung ohne/mit fremder Herkunft: 403');
 [$c, $h] = $get('/labels.php', ['jar' => 'm', 'post' => ['action' => 'login', 'handle' => FK_HANDLE], 'headers' => ['Origin: http://site-test.de']]);

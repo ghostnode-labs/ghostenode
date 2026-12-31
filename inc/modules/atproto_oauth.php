@@ -3,7 +3,7 @@
 /**
  * AT-Protokoll-OAuth als reiner Nachweis „dieses Bluesky-Konto gehört mir“ (GhostLabels, labels.php). Eigene Umsetzung.
  * Öffentlicher Client, Umfang nur „atproto“, PAR, PKCE S256, DPoP ES256 mit Nonce-Wiederholung. Das Token wird geprüft und sofort
- * verworfen – nie gespeichert, nie protokolliert. Alle Abrufe über net_fetch() (SSRF-Schutz), nur https, ohne Weiterleitungen, klein.
+ * verworfen – nie gespeichert, nie protokolliert. Alle Abrufe über net_fetch() (SSRF-Schutz), nur https, klein, ohne Weiterleitungen (Ausnahme: Handle-Nachweis, je Sprung geprüft).
  * Zum Verständnis gelesen: atproto.com/specs/oauth, /did, /handle (keine Code-Übernahme); RFC 7636, 9126, 9207, 9449.
  * Test-Haken: $GLOBALS['__net_http'], $GLOBALS['__net_resolve'] (netguard), $GLOBALS['__atp_dns'] = fn(string $name): array (TXT-Werte).
  */
@@ -24,9 +24,9 @@ function atp_valid_handle(string $h): bool {
         && !preg_match('/\.(alt|arpa|example|internal|invalid|local|localhost|onion)$/D', $h);
 }
 
-/** ein Abruf → ['code', 'headers', 'body']; Weiterleitungen werden nie verfolgt */
-function atp_fetch(string $method, string $url, array $headers = [], string $body = '', ?float $deadline = null): array {
-    $o = ['method' => $method, 'headers' => array_merge(['Accept: application/json'], $headers), 'body' => $body, 'redirects' => 0,
+/** ein Abruf → ['code', 'headers', 'body']; Weiterleitungen nur mit $hops > 0 (jeder Sprung wird neu geprüft, nur https/443) */
+function atp_fetch(string $method, string $url, array $headers = [], string $body = '', ?float $deadline = null, int $hops = 0): array {
+    $o = ['method' => $method, 'headers' => array_merge(['Accept: application/json'], $headers), 'body' => $body, 'redirects' => $hops,
         'max' => ATP_MAX, 'timeout' => 8, 'connect' => 5, 'schemes' => ['https'], 'ports' => [443]];
     if ($deadline !== null) $o['deadline'] = $deadline;
     $r = net_fetch($url, $o);
@@ -50,14 +50,14 @@ function atp_dns_txt(string $name): array {
     foreach ((array)@dns_get_record($name, DNS_TXT) as $r) if (isset($r['txt'])) $o[] = (string)$r['txt'];
     return $o;
 }
-/** Handle → DID (DNS-TXT _atproto.<handle>, sonst https://<handle>/.well-known/atproto-did) */
+/** Handle → DID (DNS-TXT _atproto.<handle>, sonst https://<handle>/.well-known/atproto-did; dort erlaubt die Spezifikation Weiterleitungen) */
 function atp_resolve_handle(string $handle, float $deadline): string {
     $dids = [];
     foreach (atp_dns_txt('_atproto.' . $handle) as $t) if (str_starts_with($t, 'did=')) $dids[substr($t, 4)] = true;
     if (count($dids) > 1) throw new AtpError('Der Handle zeigt auf mehrere Konten.');
     if ($dids) $did = (string)array_key_first($dids);
     else {
-        $r = atp_fetch('GET', 'https://' . $handle . '/.well-known/atproto-did', [], '', $deadline);
+        $r = atp_fetch('GET', 'https://' . $handle . '/.well-known/atproto-did', [], '', $deadline, 3);
         $did = $r['code'] === 200 ? trim($r['body']) : '';
     }
     if (!atp_valid_did($did)) throw new AtpError('Diesen Handle gibt es nicht oder er lässt sich nicht auflösen.');

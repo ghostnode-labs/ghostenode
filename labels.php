@@ -12,7 +12,7 @@ require_once __DIR__ . '/inc/modules/ghostlabels.php';
 require_once __DIR__ . '/inc/core/uiicons.php';
 
 header('Cache-Control: no-store');
-header('Referrer-Policy: no-referrer');
+header('Referrer-Policy: same-origin');   // nicht no-referrer: Chromium schickt sonst bei Formularen „Origin: null“ → abgelehnt; nach außen geht weiterhin nichts
 $conf = lbl_conf();
 $method = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $h = fn($v) => e((string)$v);
@@ -40,6 +40,10 @@ if ($conf && $method === 'GET' && isset($_GET['cb'])) {
     try {
         $r = lbl_login_finish($_GET, (string)($_SESSION['labels_flow'] ?? ''));
         session_regenerate_id(true);   // neue Sitzungs-ID nach der Anmeldung
+        if (!empty($_SESSION['auth']['remember'])) {   // „angemeldet bleiben“ der GhostID: Cookie behält sein Ablaufdatum (wie auth_start_session)
+            $p = session_get_cookie_params();
+            setcookie(session_name(), session_id(), ['expires' => time() + AUTH_REMEMBER, 'path' => $p['path'], 'httponly' => true, 'samesite' => 'Lax', 'secure' => $p['secure']]);
+        }
         $_SESSION['labels'] = ['did' => $r['did'], 'handle' => $r['handle'], 'until' => time() + LBL_SESSION];
         unset($_SESSION['labels_flow']);
         $flash('ok', 'Angemeldet. Die Sitzung gilt 30 Minuten.');
