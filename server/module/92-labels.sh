@@ -386,8 +386,9 @@ lb_record_plan() {   # lb_record_plan DID → LB_PLAN ({"aendern":…,"record":�
     LB_PLAN=$(printf '{"record":%s,"definitionen":%s,"jetzt":"%s"}' "$rec" "$defs" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" | lb_tool record) || return 1
 }
 lb_record_put() {   # lb_record_put DID – mit offener Sitzung
-    lb_api POST com.atproto.repo.putRecord "$LB_JWT" < <(GN_LB_PLAN=$LB_PLAN GN_LB_DID=$1 python3 -I -c 'import json, os
-print(json.dumps({"repo": os.environ["GN_LB_DID"], "collection": "app.bsky.labeler.service", "rkey": "self", "record": json.loads(os.environ["GN_LB_PLAN"])["record"]}))')
+    # der Datensatz kann über 128 KiB groß werden – über stdin, nie als Argument oder Umgebungswert
+    lb_api POST com.atproto.repo.putRecord "$LB_JWT" < <(printf '%s' "$LB_PLAN" | python3 -I -c 'import json, sys
+print(json.dumps({"repo": sys.argv[1], "collection": "app.bsky.labeler.service", "rkey": "self", "record": json.load(sys.stdin)["record"]}))' "$1")
     [ "$SKY_CODE" = 200 ]
 }
 lb_werte() {   # lb_werte [auto] – nur bei Änderung; „auto“ (Zeitschalter) veröffentlicht nie das erste Mal
