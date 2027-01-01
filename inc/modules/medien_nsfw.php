@@ -79,6 +79,11 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 $out = ['msg' => 'X-Einstellungen gespeichert.', 'x' => nsfw_x_cfg_save($uid, (string)($in['accounts'] ?? ''), (string)($in['block'] ?? ''),
                     isset($in['tags']) ? (string)$in['tags'] : null, isset($in['lang']) ? (string)$in['lang'] : null, isset($in['first']) ? (string)$in['first'] : null)];
                 break;
+            case 'bsky_save':   // Bluesky: eigene Liste + Sperrwörter (nur Besitzerin – sonst wie unbekannte Aktion)
+                if (!nsfw_provider_on('bluesky')) throw new NsfwError('Unbekannte Aktion.');
+                nsfw_bsky_cfg_save($uid, (string)($in['list'] ?? ''), (string)($in['block'] ?? ''));
+                $out = ['msg' => 'Liste gespeichert.'] + nsfw_bsky_view($uid);
+                break;
             case 'redgifs_play':   // 9.8: RedGIFs-Medien (auch für RedGIFs-Links in Reddit-Beiträgen) – der Browser lädt direkt von RedGIFs
                 if (!nsfw_provider_on('redgifs')) throw new NsfwError('RedGIFs ist für dich gerade nicht freigegeben – „Auf RedGIFs öffnen“ geht immer.');
                 $out = nsfw_redgifs_play((string)($in['id'] ?? ''));
@@ -228,6 +233,7 @@ function medien_nsfw_page(array $G, string $switch): void {
                            'auto' => in_array($P['fmt'], ['e621', 'danbooru', 'waifuim', 'waifupics', 'redgifs', 'pixiv'], true), 'cats' => NSFW_CATEGORIES[$id] ?? null,
                            'needs_key' => in_array($id, ['gelbooru', 'rule34'], true) && $k['key'] === '', 'user' => !empty($G['cfg_admin']) ? $k['user'] : '', 'has_key' => $k['key'] !== ''];   // Konto-Name nur für die Verwaltung
     }
+    if (isset($providers['bluesky'])) $providers['bluesky'] += nsfw_bsky_ui($uid);
     $gs = strip_gallery_source(current_user());   // 🔞 GhostStrip: nur mit vollem Tor – sonst steht die Quelle nirgends (Liste, JSON, Startkacheln)
     if ($gs !== null) $providers[STRIP_GALLERY_ID] = $gs + ['img' => quellbild_url(STRIP_GALLERY_ID)];
     require_once __DIR__ . '/medien_box.php';   // eigene Dateien: nur mit Recht und vollem Tor – sonst steht die Quelle nirgends
@@ -242,6 +248,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     $xsrc = isset($providers['x']) ? nsfw_x_view($uid) : null;               // 9.8
     $redgifs = isset($providers['redgifs']) ? nsfw_redgifs_view() : null;     // 9.8
     $pixiv = isset($providers['pixiv']) ? nsfw_pixiv_view() : null;           // Grauzone, nur Besitzerin
+    $bsky = isset($providers['bluesky']) ? nsfw_bsky_view($uid) : null;        // nur Besitzerin
     $owner = nsfw_social_owner();
     $startFavs = array_values(array_filter(nsfw_favs($uid), fn($p) => is_array($p) && isset($p['provider'], $p['tags']) && nsfw_allowed($p, 'all') && isset($providers[$p['provider']])));
     $startSaved = nsfw_saved($uid);
@@ -407,6 +414,19 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <?php if (!$pixiv['ready']): ?><p class="ns-diaghint"><?php echo e($pixiv['hint']); ?></p><?php else: ?><p class="ns-ok">Pixiv ist eingerichtet.</p><?php endif; ?>
             </div>
 <?php endif; ?>
+<?php if ($bsky !== null): ?>
+            <div class="panel sz-xl" id="bskyCard" aria-labelledby="bsTitle">
+                <div class="panel-title" id="bsTitle">Bluesky · nur für dich</div>
+                <p class="ns-small">Über die GhostSocial API, öffentliche Suche ohne Anmeldung. Bluesky ist ein US-Anbieter (CLOUD Act). Bilder und Videos laden direkt von Bluesky.
+                   Feste Sperrliste und deine Blacklist gelten auch hier. Keine Favoriten, keine gespeicherten Suchen, nie für den Bot, nicht nach Discord.</p>
+                <?php if (!$bsky['ready']): ?><p class="ns-diaghint"><?php echo e($bsky['hint']); ?></p><?php endif; ?>
+                <label class="field" for="bsList">Meine Hashtags und Konten (je Zeile ein Eintrag; höchstens <?php echo NSFW_BSKY_TAGS_MAX; ?> #Hashtags und <?php echo NSFW_BSKY_ACC_MAX; ?> @Konten)</label>
+                <textarea id="bsList" data-list rows="6" spellcheck="false" placeholder="#furryart&#10;@name.bsky.social"><?php echo e($bsky['list']); ?></textarea>
+                <label class="field" for="bsBlock">Sperrwörter für Bluesky (eine Zeile oder Komma je Eintrag) – gelten für Text, Hashtags und Konto</label>
+                <textarea id="bsBlock" data-block rows="3" placeholder="z. B. werbung"><?php echo e($bsky['block']); ?></textarea>
+                <button type="button" class="btn btn-gold" data-listsave="bsky_save" data-src="bluesky" style="margin-top: 12px;">Liste speichern</button>
+            </div>
+<?php endif; ?>
 <?php if ($xsrc !== null): ?>
             <div class="panel sz-xl" id="xCard" aria-labelledby="xTitle">
                 <div class="panel-title" id="xTitle">𝕏 X · deine Konten und Hashtags</div>
@@ -468,7 +488,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 </div>
 <script type="application/json" id="nsData"><?php echo json_encode(['age' => true, 'providers' => $providers, 'default' => $cfg['default'], 'blur' => (bool)$cfg['blur'], 'discord' => $discord, 'reddit' => $reddit, 'x' => $xsrc, 'redgifs' => $redgifs, 'pixiv' => $pixiv,
     'uid' => $uid, 'start' => ['saved' => $startSaved, 'owner' => $owner, 'texts' => $owner ? nsfw_start_export() : null],
-    'social' => NSFW_SOCIAL_SOURCES, 'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
+    'social' => array_values(array_filter(NSFW_SOCIAL_SOURCES, fn($s) => !in_array($s, NSFW_SOCIAL_OWNER_ONLY, true) || isset($providers[$s]))), 'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma || $wh) echo medien_auswahl_assets(); ?>
 <?php if ($ma) echo ma_assets_html($G, $uid); ?>
 <?php if ($wh) echo mwh_assets_html($me, true); ?>

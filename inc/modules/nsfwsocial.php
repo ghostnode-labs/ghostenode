@@ -18,7 +18,9 @@
 require_once __DIR__ . '/socialapi.php';
 
 /** Galerie-Quelle → Anbieter im Dienst, dessen Freigabe gilt */
-const NSFW_SOCIAL_SA = ['reddit' => 'arcticshift', 'redgifs' => 'redgifs', 'x' => 'fxtwitter', 'pixiv' => 'pixiv'];   // pixiv: immer nur Besitzerin (nsfwpixiv.php)
+const NSFW_SOCIAL_SA = ['reddit' => 'arcticshift', 'redgifs' => 'redgifs', 'x' => 'fxtwitter', 'pixiv' => 'pixiv', 'bluesky' => 'bluesky'];
+/** immer nur die Besitzerin – unabhängig von der Freigabe im Dienst (nsfwpixiv.php, nsfwbluesky.php) */
+const NSFW_SOCIAL_OWNER_ONLY = ['pixiv', 'bluesky'];
 
 /** Erlaubte Rechner je Quelle (genau diese Namen, nur https) – Bilder (Vorschau/Proxy) und Videos/GIFs (Abspielen im Browser) */
 const NSFW_SOCIAL_IMG_HOSTS = [
@@ -26,15 +28,17 @@ const NSFW_SOCIAL_IMG_HOSTS = [
     'redgifs' => ['media.redgifs.com'],
     'x'       => ['pbs.twimg.com'],
     'pixiv'   => ['i.pximg.net'],   // nur über den Bild-Proxy (Referer), nie direkt
+    'bluesky' => ['cdn.bsky.app', 'video.bsky.app'],   // video.bsky.app: nur die Vorschaubilder der Videos
 ];
 const NSFW_SOCIAL_VIDEO_HOSTS = [
     'reddit'  => ['v.redd.it', 'preview.redd.it', 'i.imgur.com', 'media.redgifs.com'],   // media.redgifs.com: RedGIFs-Links in Reddit-Beiträgen
     'redgifs' => ['media.redgifs.com'],
     'x'       => ['video.twimg.com'],
     'pixiv'   => [],                // keine Videos (Ugoira: nur erstes Bild + Link)
+    'bluesky' => ['video.bsky.app'],   // immer HLS-Listen
 ];
 /** HLS-Listen (mit Ton) nur von diesen Rechnern */
-const NSFW_SOCIAL_HLS_HOSTS = ['v.redd.it', 'video.twimg.com'];
+const NSFW_SOCIAL_HLS_HOSTS = ['v.redd.it', 'video.twimg.com', 'video.bsky.app'];
 
 function nsfw_social_is(string $p): bool { return isset(NSFW_SOCIAL_SA[$p]); }
 
@@ -118,7 +122,7 @@ function nsfw_social_access(string $p): string {
 function nsfw_social_on(string $p): bool {
     if (!nsfw_social_is($p) || nsfw_social_panic()) return false;
     if (nsfw_social_owner()) return true;
-    if ($p === 'pixiv') return false;   // Pixiv (Grauzone, Login der Besitzerin): nie für andere – unabhängig von der Freigabe im Dienst
+    if (in_array($p, NSFW_SOCIAL_OWNER_ONLY, true)) return false;   // nie für andere – unabhängig von der Freigabe im Dienst
     return (nsfw_social_access($p) === 'alle' || ($p === 'x' && nsfw_social_sa_access('x') === 'alle')) && nsfw_social_gate18();
 }
 
@@ -153,10 +157,11 @@ function nsfw_social_hls_ok(string $u): bool {
     return nsfw_social_url_ok($u, NSFW_SOCIAL_HLS_HOSTS) && preg_match('#\.m3u8$#', (string)parse_url($u, PHP_URL_PATH)) === 1;
 }
 
-/** alle Rechner für die CSP der Galerie (media-src) – genau diese, kein Platzhalter */
+/** alle Rechner für die CSP der Galerie (media-src) – genau diese, kein Platzhalter; Rechner nur der Besitzerin-Quellen stehen bei niemand anderem */
 function nsfw_social_media_hosts(): array {
     $h = NSFW_SOCIAL_HLS_HOSTS;
     foreach (NSFW_SOCIAL_VIDEO_HOSTS as $l) $h = array_merge($h, $l);
+    foreach (NSFW_SOCIAL_OWNER_ONLY as $p) if (!nsfw_social_on($p)) $h = array_diff($h, NSFW_SOCIAL_VIDEO_HOSTS[$p] ?? []);
     return array_values(array_unique($h));
 }
 

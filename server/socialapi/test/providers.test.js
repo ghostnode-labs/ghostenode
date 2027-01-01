@@ -68,6 +68,38 @@ test('Bluesky: Profil, Feed ohne Reposts, Beitrag, 18+-Label, Suche verweigert',
     assert.equal((await s.get('/v1/bluesky/feed/kein_handle')).status, 400);
 });
 
+test('Bluesky: Suche über eigenen Rechner mit Hashtag-Parameter und Cursor, „media“ filtert mit höchstens 3 Abrufen', async () => {
+    const author = { did: 'did:plc:abcdefghijklmnopqrstuvwx', handle: 'anna.bsky.social' };
+    const p = (rkey, embed) => ({ uri: 'at://' + author.did + '/app.bsky.feed.post/' + rkey, author, embed,
+        record: { text: 'Hallo', createdAt: '2026-12-01T10:00:00Z', tags: ['extra'], facets: [{ features: [{ $type: 'app.bsky.richtext.facet#tag', tag: 'furryart' }] }] } });
+    const video = { $type: 'app.bsky.embed.video#view', playlist: 'https://video.bsky.app/watch/x/playlist.m3u8', thumbnail: 'https://video.bsky.app/watch/x/thumbnail.jpg' };
+    const s = mk({ routes: [
+        [/searchPosts.*cursor=c4/, { json: { posts: [] } }],
+        [/searchPosts.*cursor=c1/, { json: { cursor: 'c2', posts: [p('3two', video)] } }],
+        [/searchPosts.*cursor=c2/, { json: { cursor: 'c3', posts: [p('3three')] } }],
+        [/searchPosts.*cursor=c3/, { json: { cursor: 'c4', posts: [p('3four', video)] } }],
+        [/searchPosts/, { json: { cursor: 'c1', posts: [p('3one')] } }],
+        [/getAuthorFeed/, { json: { cursor: 'f1', feed: [{ post: p('3img', video) }, { post: p('3txt') }] } }]] });
+    let r = await s.get('/v1/bluesky/search?type=media&q=' + encodeURIComponent('#furryart #fox') + '&limit=10');
+    assert.equal(r.status, 200);
+    assert.ok(s.calls[0].url.startsWith('https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?'));
+    assert.match(s.calls[0].url, /q=%23furryart%20%23fox&tag=furryart&tag=fox&limit=10&sort=latest$/);
+    assert.equal(s.calls.length, 3);   // höchstens 3 Abrufe, Cursor trotzdem weiter
+    assert.deepEqual([r.body.items.map(i => i.id.split('/')[1]), r.body.cursor], [['3two'], 'c3']);
+    assert.deepEqual([r.body.items[0].tags, r.body.items[0].media[0].hls], [['furryart', 'extra'], video.playlist]);
+    r = await s.get('/v1/bluesky/search?type=media&q=%23furryart&limit=10&cursor=c3');
+    assert.ok(s.calls[3].url.includes('cursor=c3'));
+    assert.deepEqual(r.body.items.map(i => i.id.split('/')[1]), ['3four']);
+    s.calls.length = 0;
+    r = await s.get('/v1/bluesky/feed/anna.bsky.social?type=media&limit=1');
+    assert.ok(s.calls[0].url.startsWith('https://public.api.bsky.app/') && s.calls[0].url.endsWith('filter=posts_with_media'));
+    assert.deepEqual([r.body.items.map(i => i.id.split('/')[1]), r.body.cursor], [['3img'], 'f1']);
+    const own = mk({ env: { SOCIALAPI_BLUESKY_SEARCH_HOST: 'suche.example.org' }, routes: [[/searchPosts/, { json: { posts: [] } }]] });
+    await own.get('/v1/bluesky/search?q=hallo');
+    assert.ok(own.calls[0].url.startsWith('https://suche.example.org/'));
+    assert.equal(mk({ env: { SOCIALAPI_BLUESKY_SEARCH_HOST: 'kein host/x' } }).cfg.bluesky.searchHost, 'api.bsky.app');
+});
+
 test('Mastodon: eigene und fremde Instanz, nur Öffentliches, Token nur an die eigene Instanz', async () => {
     const acct = { id: '109', username: 'anna', acct: 'anna', display_name: 'Anna', url: 'https://social.example.org/@anna', note: '<p>Bio <a href="https://x.example">Link</a></p>', avatar_static: 'https://social.example.org/a.png', followers_count: 5, following_count: 2, statuses_count: 12, created_at: '2024-01-01T00:00:00.000Z' };
     const st = (id, extra = {}) => Object.assign({ id, url: 'https://social.example.org/@anna/' + id, visibility: 'public', content: '<p>Hallo <strong>Welt</strong></p><script>x()</script>', account: acct, created_at: '2026-12-01T09:00:00.000Z', favourites_count: 3, replies_count: 1, reblogs_count: 2, language: 'de', sensitive: false, spoiler_text: '',

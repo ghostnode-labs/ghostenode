@@ -33,9 +33,10 @@ const NSFW_PROVIDERS = [
     'redgifs'   => ['RedGIFs', '🎬', 'https://api.redgifs.com', 'redgifs', true, false, 'Kurzvideos, GIFs und Bilder über die GhostSocial API (offizielle API); Suche, Tags, @Ersteller oder RedGIFs-Adresse', 'https://www.redgifs.com/watch/'],
     'x'         => ['X', '𝕏', 'https://x.com', 'x', true, true, 'Deine X-Konten über die GhostSocial API (FxTwitter – Grauzone); Fotos und Videos direkt von X', 'https://x.com/'],
     'pixiv'     => ['Pixiv', '🅿', 'https://www.pixiv.net', 'pixiv', true, true, 'Pixiv über die GhostSocial API mit deinem Pixiv-Login (Grauzone – nur du); Schlagwörter, leer = Rangliste, @Nutzer-Nr. oder Pixiv-Adresse', 'https://www.pixiv.net/artworks/'],
+    'bluesky'   => ['Bluesky', 'B', 'https://bsky.app', 'bluesky', true, false, 'Bluesky über die GhostSocial API (US-Anbieter, CLOUD Act) – nur du; #Hashtags, @handle, freier Text oder leer = deine Liste', 'https://bsky.app/'],
 ];
 /** Quellen über die GhostSocial API: nie für den Bot, nie nach Discord, keine gespeicherten Suchen (inc/modules/nsfwsocial.php) */
-const NSFW_SOCIAL_SOURCES = ['reddit', 'redgifs', 'x', 'pixiv'];   // pixiv: Grauzone, nur Besitzerin (inc/modules/nsfwpixiv.php)
+const NSFW_SOCIAL_SOURCES = ['reddit', 'redgifs', 'x', 'pixiv', 'bluesky'];   // pixiv, bluesky: nur Besitzerin (nsfwpixiv.php, nsfwbluesky.php)
 const IWARA_THUMB_BASE = 'https://i.iwara.tv/image/thumbnail/';
 
 /** Kategorien der Zufalls-APIs (statt Tags) */
@@ -352,6 +353,7 @@ function nsfw_provider_on(string $p): bool {
         require_once __DIR__ . '/nsfwredgifs.php';
         require_once __DIR__ . '/nsfwx.php';
         require_once __DIR__ . '/nsfwpixiv.php';
+        require_once __DIR__ . '/nsfwbluesky.php';
         return nsfw_social_on($p);
     }
     if ($p !== 'iwara' || setting('nsfw_iwara_erlaubt', '0') === '1') return true;
@@ -507,6 +509,7 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
     if ($P['fmt'] === 'redgifs') return nsfw_redgifs_search($P, $q, $rating, $order, $page, $limit, $kind);   // 9.8
     if ($P['fmt'] === 'x') return nsfw_x_search($P, $q, $rating, $page, $limit, $cursor);                    // 9.8: X-Konto statt Tags
     if ($P['fmt'] === 'pixiv') return nsfw_pixiv_search($P, $q, $rating, $order, $page, $limit, $cursor);    // Grauzone, nur Besitzerin
+    if ($P['fmt'] === 'bluesky') return nsfw_bsky_search($P, $q, $rating, $page, $limit, $cursor);          // nur Besitzerin
     $tags = nsfw_parse_tags($q);
     $neg = array_map(function ($t) { return '-' . $t; }, nsfw_blacklist());
     $k = nsfw_key($p);
@@ -932,7 +935,7 @@ function nsfw_post_from_input(string $json): array {
     if (!is_array($p) || !isset(NSFW_PROVIDERS[$p['provider'] ?? '']) || !preg_match('#^https?://#', (string)($p['url'] ?? ''))) throw new NsfwError('Ungültiger Beitrag.');
     if (in_array($p['provider'], NSFW_SOCIAL_SOURCES, true)) {   // 9.8: nur wenn die Quelle für diese Person an ist; Bilder/Medien nur von den erlaubten Rechnern
         $sp = $p['provider'];
-        if (!nsfw_provider_on($sp)) throw new NsfwError('Ungültiger Beitrag.');
+        if ($sp === 'bluesky' || !nsfw_provider_on($sp)) throw new NsfwError('Ungültiger Beitrag.');   // Bluesky: nie Favorit/Discord
         foreach (['url', 'sample', 'preview'] as $k) if (!nsfw_social_img_ok($sp, (string)($p[$k] ?? ''))) throw new NsfwError('Ungültiger Beitrag.');
         $pg = (string)($p['page'] ?? '');
         if (!($sp === 'reddit' ? nsfw_reddit_page_ok($pg) : ($sp === 'x' ? nsfw_x_page_ok($pg) : ($sp === 'pixiv' ? nsfw_pixiv_page_ok($pg) : preg_match('#^https://www\.redgifs\.com/watch/[a-z]{3,80}$#', $pg) === 1)))) throw new NsfwError('Ungültiger Beitrag.');

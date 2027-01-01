@@ -1675,6 +1675,7 @@ ghostnode socialapi remove      # Dienst, Code, Zwischenspeicher und Schlüssel 
   ghostnode webcache redditapis an|aus|status      # Dienst eines Dritten, bezahlt je Abruf (Vorgabe besitzerin, sobald REDDITAPIS_KEY gesetzt; Tagesbudget SOCIALAPI_REDDITAPIS_BUDGET, Vorgabe 500)
   ghostnode webcache zugang                        # REDDITAPIS_KEY eintragen (unsichtbar; nie Reddit-Passwörter)
   ```
+- **Bluesky-Suche:** `searchPosts` läuft über einen eigenen festen Rechner (`SOCIALAPI_BLUESKY_SEARCH_HOST`, Vorgabe `api.bsky.app`); alles andere bleibt auf `SOCIALAPI_BLUESKY_HOST` (`public.api.bsky.app`).
 - **Pixiv (Grauzone – nur du):** Pixiv verbietet automatisches Abrufen (Nutzungsbedingungen Art. 14) und kann das Konto sperren. Genutzt wird dein eigener Pixiv-Login – **empfohlen: ein zweites Pixiv-Konto**, in dessen Einstellungen „R-18-Werke anzeigen“ an ist (nicht dein Hauptkonto).
   ```bash
   ghostnode socialapi pixiv zugang              # Cookie PHPSESSID von www.pixiv.net eingeben (unsichtbar) → /etc/ghostnode/socialapi-pixiv.env (0600 root)

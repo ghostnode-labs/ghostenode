@@ -170,6 +170,7 @@ function nsfw_start_html(string $key, ?array $stored = null, string $tag = 'span
 /** Freigabe-Abzeichen einer Quelle: [Text, Art (all|own|grey)] – nur zur Anzeige */
 function nsfw_start_badge(string $id): array {
     if ($id === 'pixiv') return ['Grauzone · nur du', 'grey'];
+    if ($id === 'bluesky') return ['nur du · US', 'own'];
     if ($id === 'strip') return ['Darkroom · mit 2FA', 'own'];   // 🔞 GhostStrip (erscheint nur mit vollem Tor)
     if (in_array($id, ['reddit', 'x'], true)) return nsfw_social_access($id) === 'alle' ? ['Grauzone · für alle', 'grey'] : ['Grauzone · nur du', 'grey'];
     if ($id === 'redgifs') return nsfw_social_access('redgifs') === 'alle' ? ['für alle', 'all'] : ['nur du', 'own'];
@@ -232,6 +233,7 @@ function nsfw_start_render(array $providers, array $ctx): string {
     foreach (array_slice((array)($ctx['reddit']['subs'] ?? []), 0, 8) as $s) $chips[] = ['reddit', (string)$s['name'], 'r/' . $s['name']];
     foreach (array_slice((array)($ctx['x']['accounts'] ?? []), 0, 8) as $a) $chips[] = ['x', (string)$a['name'], '@' . $a['name']];
     if (!empty($ctx['x']['tags_on'])) foreach (array_slice((array)($ctx['x']['tags'] ?? []), 0, 8) as $t) $chips[] = ['x', '#' . $t, '#' . $t];
+    foreach ($providers as $id => $p) foreach (array_slice((array)($p['chips'] ?? []), 0, 8) as $c) $chips[] = [(string)$id, (string)$c, (string)$c];   // Quellen mit eigener Liste
     if ($chips) $h .= '<h4>Direkt los</h4><div class="nl-row">' . implode('', array_map(fn($c) => '<button type="button" class="ns-chip" data-quick="' . e($c[0]) . '" data-q="' . e($c[1]) . '">' . e($c[2]) . '</button>', $chips)) . '</div>';
     $h .= '</section>';
     // Einstellungen (M)
