@@ -169,6 +169,12 @@ uperm_grant(user_load($oid), $N, 'medien.ghostsky18', null, 'geheim', $web);
 $ex = json_encode(me_export(user_load($N))['einzelne_rechte'] ?? [], JSON_UNESCAPED_UNICODE);
 t(uperm_is_adult('medien.ghostsky18') && str_contains($ex, 'auf Anfrage') && !preg_match('/ghostsky|Bluesky|geheim/i', $ex), 'Export ohne 18+-Tor: neutral');
 
+// Reiter „Zugang“: verdeckte Rechte antworten wie unbekannte (kein eigener Fehler, kein Name im Protokoll)
+$zug = function (string $p) use ($A, $role): string { try { return 'n' . roles_set_access(user_load($A), $role, [$p]); } catch (Throwable $e) { return get_class($e) . ':' . $e->getMessage(); } };
+$soll = $zug('quatsch.recht'); $ab = [];
+foreach (roles_secret_perms() as $p) if ($zug($p) !== $soll) $ab[] = $p;
+t(!$ab, 'Zugang: verdeckte Rechte wie unbekannte (' . $soll . ($ab ? ' – abweichend: ' . implode(', ', $ab) : '') . ')');
+
 echo ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . ' (' . (db_is_mysql() ? 'MySQL' : 'SQLite') . ")\n";
 ob_end_flush();
 exit($fails ? 1 : 0);

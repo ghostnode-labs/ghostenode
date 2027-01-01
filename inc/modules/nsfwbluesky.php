@@ -214,6 +214,7 @@ function nsfw_bsky_search(array $P, string $q, string $rating, int $page, int $l
         [$code, $j] = nsfw_social_call('bluesky', $path, $query, true, 20);
         if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) {
             $errors[$label] = nsfw_bsky_err($code, $j);
+            if (($j['error']['code'] ?? '') === 'local_limit') { $wartet[$key] = $prev[$key] ?? '-'; continue; }   // eigene Bremse: auf der nächsten Seite noch einmal
             if (isset($prev[$key]) && ($code === 0 || $code === 429 || $code >= 500)) $next[$key] = $prev[$key];   // vorübergehend: diese Stelle bleibt erhalten
             continue;
         }

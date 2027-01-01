@@ -870,7 +870,7 @@ function roles_set_access(array $actor, int $rid, array $wanted): int {
     if (!$r) throw new RoleDenied('Rolle nicht gefunden.');
     if ($w = roles_manage_why($actor, $r)) roles_deny($actor, 'Zugang von „' . $r['name'] . '“', $w);
     $acc = array_keys(roles_access_perms());
-    $raw = array_map('strval', $wanted);
+    $raw = array_values(array_diff(array_map('strval', $wanted), roles_secret_perms()));   // Grauzone/verdeckt: wie ein unbekanntes Recht
     if ($nsfw = array_values(array_intersect($raw, ROLE_NSFW_PERMS))) roles_deny($actor, 'Zugang von „' . $r['name'] . '“', '18+-Rechte gibt es im Reiter „Zugang“ nie (' . $nsfw[0] . ').');
     $wanted = array_values(array_intersect($acc, $raw));
     $k = role_kind($r);
