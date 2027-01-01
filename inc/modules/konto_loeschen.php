@@ -130,6 +130,9 @@ const KL_REGELN = [
     'site.user_kv' => [['u', 'user_id', null]], 'site.user_prefs' => [['u', 'user_id', null]],
     'site.user_roles' => [['u', 'user_id', null], ['u', 'added_by', ['added_by' => 0]]],
     'site.user_permissions' => [['u', 'user_id', null], ['u', 'granted_by', ['granted_by' => 0]]],
+    // GhostLabels: verknüpfte Bluesky-Konten räumt lbl_delete_user (Abzeichen aus); hier nur das Netz darunter
+    'site.lbl_person' => [['u', 'user_id', ['user_id' => null]]], 'site.lbl_badge' => [['u', 'granted_by', ['granted_by' => 0]]],
+    'site.lbl_block' => [['u', 'by_user', ['by_user' => 0]]], 'site.lbl_log' => [['v', 'actor', ['actor' => '@']]],
     'site.gl_links' => [['u', 'user_id', null]], 'site.gl_quota' => [['u', 'user_id', null]], 'site.gl_reports' => [['u', 'handled_by', ['handled_by' => 0]]],
     'site.user_sessions' => [['u', 'user_id', null]],
     'site.voice_audit' => [['u', 'user_id', null]], 'site.voice_tokens' => [['u', 'user_id', null]], 'site.voice_vrcgroups' => [['u', 'user_id', null]],
@@ -316,7 +319,7 @@ const KL_EINSTELLUNGEN = ['vrc_cal_refresh_', 'vrc_ics_', 'push_prefs_', 'push_e
 
 /** Schritte, die ihre Dateien/Nebenwirkungen über Tabellen finden: scheitert einer, lässt der Durchlauf diese Tabellen bis zum Nachholen stehen */
 const KL_WEGWEISER = ['alben' => 'vrchat.album_', 'discord' => 'site.dcs_', 'creator' => 'site.creator_', 'avatarbasen' => 'site.ab_', 'rueckmeldungen' => 'site.feedback_',
-    'community_raeume' => 'site.cs_', 'profilbild' => 'site.user_avatar', 'ghostdrop' => 'site.upload_', 'ghostlinks' => 'site.gl_', 'ghostgames' => 'gamehub.', 'ausweis' => 'site.idcheck_', 'ghost18' => 'site.g18_'];
+    'community_raeume' => 'site.cs_', 'profilbild' => 'site.user_avatar', 'ghostdrop' => 'site.upload_', 'ghostlinks' => 'site.gl_', 'ghostlabels' => 'site.lbl_', 'ghostgames' => 'gamehub.', 'ausweis' => 'site.idcheck_', 'ghost18' => 'site.g18_'];
 
 function kl_pseudonym(int $uid): string { return 'geloeschte-' . $uid; }
 
@@ -580,6 +583,7 @@ function kl_schritte(): array {
         'profilbild' => $mod('avatar.php', 'av_delete_user'),
         'ghostdrop' => $mod('upload.php', 'upl_delete_user'),
         'ghostlinks' => $mod('ghostlinks.php', 'gl_delete_user'),
+        'ghostlabels' => $mod('ghostlabels.php', 'lbl_delete_user'),
         'ghosttranslate' => $mod('ghosttranslate.php', 'gt_delete_user'),
         'bahn' => $mod('bahn.php', 'bahn_delete_user'),
         'ghostlive' => $mod('ghostlive.php', 'glive_delete_user'),

@@ -77,8 +77,8 @@ Besitzerin, 2026-12-18 (#86): „nur Dienste, keine Server-Sachen“ – Dienste
 | `ghostnode update <dienst>` | genau **ein** Dienst, ohne Systempakete. Es läuft dieselbe Funktion wie bei `ghostnode <dienst> update` (also auf den im Script gepinnten Stand, mit Backup, Sicherungspunkt, Prüfungen und Rücknahme des Moduls) |
 | `ghostnode update server` | **nur Systempakete**: `apt update` + `apt upgrade` (unbeaufsichtigt, vorhandene Konfigurationen bleiben), Hinweis, wenn `/var/run/reboot-required` einen Neustart verlangt – keine Dienste, kein Git |
 
-**Dienste:** `webseite`, `bot`, `lavalink` (Musik; gehört zu `bot` – beide rufen dasselbe auf), `nexus-live`, `hyperate`, `mumble`, `pma`, `mastodon`, `pixelfed`, `darkroom`, `matrix`, `nextcloud`, `cryptpad`, `mailcow`, `pelican`, `wings`, `nitter`, `socialapi`, `mcp`, `instagram`, `fdroid`, `sylvan`, `dns`, `zweitdomain`, `webmail`, `postfach`, `freigabe`, `upload`, `videocheck`, `gamehub`, `push`, `code`, `translate`, `tts`.
-Groß/Klein ist egal, Ghost-Namen gehen auch: GhostSocials = `mastodon`, GhostPictures = `pixelfed`, GhostStrip = `darkroom`, GhostChat = `matrix`, GhostCloud = `nextcloud`, GhostPad = `cryptpad`, GhostMail = `mailcow`, GhostServers = `pelican`, GhostVoice = `mumble`, GhostX = `nitter`, GhostBot = `bot`, GhostSky = `sky`, GhostDrop = `upload`, GhostGames = `gamehub`, GhostPush = `push`, GhostCode = `code`, GhostTranslate = `translate`, GhostTTS = `tts`; dazu kurze Namen (`social`, `chat`, `cloud`, `docs`, `mail`, `panel`, `voice`, `live`, `hr` …). Tab-Vervollständigung kennt alle. Ein unbekannter Name bricht mit der Liste ab; ein **nicht eingerichteter** (oder abgeschalteter) Dienst gibt nur einen Hinweis aus und tut nichts (Rückgabe 0).
+**Dienste:** `webseite`, `bot`, `lavalink` (Musik; gehört zu `bot` – beide rufen dasselbe auf), `nexus-live`, `hyperate`, `mumble`, `pma`, `mastodon`, `pixelfed`, `darkroom`, `matrix`, `nextcloud`, `cryptpad`, `mailcow`, `pelican`, `wings`, `nitter`, `socialapi`, `mcp`, `instagram`, `fdroid`, `sylvan`, `dns`, `zweitdomain`, `webmail`, `postfach`, `freigabe`, `upload`, `videocheck`, `gamehub`, `push`, `sky`, `labels`, `code`, `translate`, `tts`.
+Groß/Klein ist egal, Ghost-Namen gehen auch: GhostSocials = `mastodon`, GhostPictures = `pixelfed`, GhostStrip = `darkroom`, GhostChat = `matrix`, GhostCloud = `nextcloud`, GhostPad = `cryptpad`, GhostMail = `mailcow`, GhostServers = `pelican`, GhostVoice = `mumble`, GhostX = `nitter`, GhostBot = `bot`, GhostSky = `sky`, GhostLabels = `labels`, GhostDrop = `upload`, GhostGames = `gamehub`, GhostPush = `push`, GhostCode = `code`, GhostTranslate = `translate`, GhostTTS = `tts`; dazu kurze Namen (`social`, `chat`, `cloud`, `docs`, `mail`, `panel`, `voice`, `live`, `hr` …). Tab-Vervollständigung kennt alle. Ein unbekannter Name bricht mit der Liste ab; ein **nicht eingerichteter** (oder abgeschalteter) Dienst gibt nur einen Hinweis aus und tut nichts (Rückgabe 0).
 
 **Grenzen:** Bei `update dienste` und `update <dienst>` überspringt das Script jeden `apt-get update/upgrade/autoremove` (mit Hinweis); `apt-get install` läuft nur für Pakete, die noch **fehlen** (ein Dienst braucht sie), nie für bereits installierte. Der Installer selbst (dieses Script mit den festen Versionen) wird auch bei einem einzelnen Dienst aktuell gehalten, sonst gäbe es alte Versionsstände. Nur das nackte `ghostnode update` ändert bei `pixelfed`, `matrix` und `darkroom` wie bisher nur Einstellungen und Dienste (Pflege); `update <dienst>` und `update dienste` wechseln auch dort den Stand. Auf einem reinen Wings-Knoten gelten `update`, `update wings`, `update dienste` und `update server`. Sicherheit: die Namen sind eine feste Erlaubt-Liste (keine freie Eingabe, nie an eine Shell).
 
@@ -658,6 +658,48 @@ ghostnode sky konto abmelden NAME --email=ADRESSE   # sperren, alles abmelden (A
 ```
 
 `konto passwort` und `konto entsperren` melden ebenfalls alles ab (überspringen mit `--nur-passwort` bzw. `--ohne-abmelden`; bei einer Übernahme reicht `entsperren` nicht – `abmelden --email=` nehmen). Beim Abmelden steht der Dienst kurz und der Sitzungsschlüssel (`PDS_JWT_SECRET`) wird erneuert, damit auch Zugangs-Token sofort ungültig sind: **alle** Konten müssen sich neu anmelden. Verwaltungs-Passwort und PLC-Schlüssel bleiben unverändert. Scheitert ein Schritt, bleibt das Konto gesperrt. An andere Dienste ausgestellte Tokens laufen spätestens nach 1 Stunde ab. Danach Handle, Profil, Beiträge und den Eintrag im Namensverzeichnis (`https://plc.directory/<DID>/log`) ansehen.
+
+
+## GhostLabels (🏷 `ghostnode labels`, eigener Bluesky-Labeler)
+
+Freiwillige, rein informative Abzeichen (Labels am Bluesky-Profil). Eigener kleiner Dienst (`server/labels`, Node ≥ 22, ohne npm-Pakete),
+nur auf `127.0.0.1:18200`; nginx `labels.<kurz>` reicht nur `subscribeLabels` (WebSocket), `queryLabels`, `_health` und
+`/.well-known/atproto-did` weiter, alles andere 404. Das Labeler-Konto liegt auf GhostSky. Sichtbar sind Abzeichen nur für Leute, die
+`@labels.<kurz>` abonnieren; die Liste ist technisch trotzdem weltweit öffentlich abrufbar.
+
+**Vorher:** GhostSky läuft **mit Mailversand** (SMTP in der Einrichtung), A-Eintrag für `labels.<kurz>` (ein `*`-Eintrag reicht nicht,
+sobald es für den Namen weitere Einträge wie TXT gibt).
+
+```bash
+ghostnode update
+ghostnode sky status                          # GhostSky muss laufen, mit Mailversand
+ghostnode sky konto anlegen labels            # mit echter E-Mail-Adresse für den Bestätigungs-Code
+# DNS: A labels.<kurz> → Server, TXT _atproto.labels.<kurz> = did=… (ghostnode sky konto liste)
+ghostnode sky konto name labels labels.<kurz>
+ghostnode labels install --domain=labels.<kurz>
+ghostnode labels einrichten                   # zeigt die Änderung, fragt „ja“ und den Code aus der E-Mail
+ghostnode labels check
+ghostnode backup
+```
+
+- **Namensverzeichnis (PLC):** `einrichten` ergänzt nur `atproto_label` und `atproto_labeler`; alles Vorhandene bleibt (vor dem Senden
+  geprüft). Der alte Stand liegt unter `/etc/ghostnode/labels.plc-vorher-*.json`. **Rückweg:** `ghostnode labels remove --eintrag`.
+- **Kein gespeichertes Kontopasswort:** für jede Änderung setzt das Script per Verwaltung ein Zufallspasswort, meldet sich an und ab und
+  setzt danach ein neues. Wer sich selbst am Labeler-Konto anmelden will: `ghostnode sky konto passwort labels.<kurz>`.
+- **Abzeichen veröffentlichen:** `ghostnode labels werte`; ein Zeitschalter macht das alle 5 Minuten selbst, wenn sich etwas geändert hat.
+  Vor der Veröffentlichung signiert der Dienst ein neues Abzeichen nicht.
+- **Dateien:** `/etc/ghostnode/labels.key` (Signierschlüssel) und `labels.env` (Sync-Geheimnis), beide 0600 root, per systemd
+  `LoadCredential` an den Dienst; `/var/lib/ghostnode-labels/` (Protokoll `labels.jsonl`, `definitionen.json`,
+  `ruecknahmen.json` = Merkung der Widerrufe).
+- **Schlüssel wechseln** (auch bei Verdacht auf Diebstahl): `ghostnode labels schluessel-wechsel`. Bricht er mittendrin ab, liegt der neue
+  Schlüssel in `labels.key.neu` – nicht löschen, denselben Befehl noch einmal ausführen (macht mit diesem Schlüssel weiter).
+- **Abschalten** (`labels aus`) entfernt kein Abzeichen: dafür muss die Webseite „aus“ melden, solange der Dienst läuft.
+
+**Wiederherstellen:** `/etc/ghostnode` und aus dem Backup `labels-labels.jsonl` / `labels-definitionen.json` /
+`labels-ruecknahmen.json` nach `/var/lib/ghostnode-labels/labels.jsonl` / `definitionen.json` / `ruecknahmen.json` (Besitzer `gn-labels`, Modus 0600), dann `ghostnode labels install`.
+Nie den Schlüssel neu erzeugen, solange ein Protokoll da ist. Fehlende Negationen holt der Abgleich selbst nach.
+Nach dem Rückspiel **nur der Webseiten-Datenbank** die drei Dateien des Dienstes **nicht** mit zurückspielen: Er kennt die Widerrufe seither und
+verhindert, dass sie wieder erscheinen. Sind beide verloren, fehlen die Widerrufe seit dem Backup – betroffene Personen müssen neu abwählen.
 
 ## GhostCode (🗃️ `ghostnode code`, eigener Git-Dienst)
 

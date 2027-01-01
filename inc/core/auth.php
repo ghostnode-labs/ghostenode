@@ -669,8 +669,9 @@ function render_notice_page(int $code, string $icon, string $title, string $text
 /**
  * Bei jedem Seitenaufruf: Ersteinrichtung, Wartungsmodus und Zugriffsstufe der Seite prüfen.
  * Startet außerdem die Sitzung, bevor HTML ausgegeben wird.
+ * $ownMaint = true: die Seite behandelt den Wartungsmodus selbst (nur labels.php: Widerruf und Löschen müssen immer gehen) – alle anderen Prüfungen bleiben.
  */
-function auth_require_setup(): void {
+function auth_require_setup(bool $ownMaint = false): void {
     if (!auth_configured()) {
         header('Location: admin.php');
         exit;
@@ -684,9 +685,9 @@ function auth_require_setup(): void {
         header('Location: admin.php?tab=account&must=1');
         exit;
     }
-    if (site_settings()['maintenance'] && !can('admin.access') && in_array($script, PAGE_ALWAYS_PUBLIC, true)) {
+    if (site_settings()['maintenance'] && !$ownMaint && !can('admin.access') && in_array($script, PAGE_ALWAYS_PUBLIC, true)) {
         $GLOBALS['__gn_wartung_pflicht'] = true;   // Pflichtseiten bleiben erreichbar – ohne Menü und ohne Verweise in gesperrte Bereiche (sitenav_inject)
-    } elseif (site_settings()['maintenance'] && !can('admin.access')) {
+    } elseif (site_settings()['maintenance'] && !$ownMaint && !can('admin.access')) {
         require_once __DIR__ . '/errors.php';
         $st = site_settings(); $until = $st['maintenance_until'] !== '' ? strtotime($st['maintenance_until']) : false;
         render_error_page(503, (string)$st['maintenance_message'], ['maintenance' => true, 'login' => !is_logged_in(), 'retry' => $until && $until > time() ? min(86400, $until - time()) : 300]);
@@ -705,7 +706,7 @@ function page_always_public(array $p): bool {
 }
 
 /** Besitzerin 2026-12-30: auch für Gäste offen, selbst wenn die Kategorie „Nur für Angemeldete“ ist – über den Zugriff der einzelnen Seite weiter schließbar */
-const PAGE_GUEST_OPEN = ['medien.php', 'fdroid.php', 'design.php', 'linkcheck.php'];
+const PAGE_GUEST_OPEN = ['medien.php', 'fdroid.php', 'design.php', 'linkcheck.php', 'labels.php'];
 
 /** Zugriffsstufe einer registrierten Seite prüfen */
 function page_access_ok(array $page): bool {

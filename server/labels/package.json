@@ -1,0 +1,13 @@
+{
+  "name": "ghostnode-labels",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GhostLabels – own AT Protocol labeler (signs opt-in badges, read-only public endpoints)",
+  "license": "AGPL-3.0-only",
+  "main": "app.js",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node app.js",
+    "test": "node --test \"test/*.test.js\""
+  }
+}

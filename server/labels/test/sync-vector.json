@@ -1,0 +1,15 @@
+{
+ "secret": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+ "zeit": "1767225600",
+ "nonce": "00112233445566778899aabbccddeeff",
+ "pfad": "/labelsync.php",
+ "query": "",
+ "anfrage": "GNLS1-REQ\nGET\n/labelsync.php\n\n1767225600\n00112233445566778899aabbccddeeff",
+ "anfrageSignatur": "2d00cfff032b892522827381d5d0ebf3d110b4d1b330d82da99359785f79ad1c",
+ "antwort": "{\"ok\":true,\"v\":1,\"stand\":1767225600,\"fassung\":1767139200,\"vollstaendig\":true,\"abzeichen\":[{\"val\":\"code-fuchs\",\"art\":\"selbst\",\"zustand\":\"aktiv\",\"angelegt\":1767139200,\"name_de\":\"Code-Fuchs\",\"name_en\":\"Code fox\",\"text_de\":\"Selbst gewählt, nicht geprüft.\",\"text_en\":\"Self-selected, not verified.\"}],\"liste\":[{\"did\":\"did:plc:bbbbbbbbbbbbbbbbbbbbbbbb\",\"val\":\"furry\",\"soll\":\"an\",\"seit\":1767225000123},{\"did\":\"did:plc:bbbbbbbbbbbbbbbbbbbbbbbb\",\"val\":\"code-fuchs\",\"soll\":\"aus\",\"seit\":1767225000456}]}",
+ "antwortSignatur": "6563161a7891c45f8302e9fead0aaa327657147a83f708ba326764405c86c3d0",
+ "anfrageSeite2": {
+  "query": "nach=ZXhhbXBsZQ",
+  "signatur": "8d07c4d2453dec6ea0a6c57d329ad47bb3e0bb0867f6112d0504aa6affd24735"
+ }
+}

@@ -38,4 +38,8 @@ foreach ([
 ] as $label => $pattern) {
     if (preg_match($pattern, $html) !== 0) throw new RuntimeException($label);
 }
+if (str_contains($html, 'GhostLabels') || str_contains($html, 'plc.directory')) throw new RuntimeException('GhostLabels ohne Einrichtung genannt');
+foreach (['GN_LABELS_SYNC_SECRET' => str_repeat('ab', 32), 'GN_LABELS_HOST' => 'labels.beispiel.de', 'GN_LABELS_DID' => 'did:plc:llllllllllllllllllllllll'] as $k => $v) $_SERVER[$k] = $v;
+ob_start(); require $root . '/transparenz.php'; $mit = ob_get_clean();
+if (!str_contains($mit, 'GhostLabels') || !str_contains($mit, 'Bluesky Social, PBC (USA)') || !str_contains($mit, 'plc.directory')) throw new RuntimeException('Eingerichtet: GhostLabels mit US-Hinweis fehlt');
 echo 'OK Transparenz (' . (db_is_mysql() ? 'MySQL' : 'SQLite') . ")\n";

@@ -219,7 +219,10 @@ $shown = $box !== '' ? $boxAddr : (mail_enabled() ? $main : $addr);   // Adresse
 $aliases = mail_enabled() ? inbox_aliases($uid) : [];
 $zweit = mcow_zweit_for($me);   // zweite Adresse(n) desselben Postfachs
 $senderAuswahl = $box === '' && mcow_active() ? array_keys(array_filter($zweit)) : [];
-$ownUnread = $ownHide && $box !== '' ? inbox_counts($uid)['unread'] : 0;   // Hinweis auf das ausgeblendete eigene Postfach
+// Hinweis auf das ausgeblendete eigene Postfach: mit Mailcow führt er dorthin und zeigt die Zahl von dort (Besitzerin 2026-12-31), sonst die Übersicht hier
+$ownWeb = $ownHide && $box !== '' && mcow_active() ? postfach_webmail_url($me, (string)($_SERVER['HTTP_HOST'] ?? '')) : '';
+if ($ownWeb !== '' && !vo_active()) mcow_pull_maybe($uid);
+$ownUnread = $ownHide && $box !== '' ? (($ownWeb !== '' ? mcow_unseen($uid) : null) ?? inbox_counts($uid)['unread']) : 0;
 $teamUnread = $teamAny && $teamBoxes && $teamDeny($teamBoxes[0]) === '' ? team_unread_counts() : [];   // Zahlen erst mit 2FA (Konto + Anmeldung), sonst nichts aus den Team-Postfächern
 $sentBy = [];   // 📮 „Gesendet“ im Team-Postfach: wer hat geschrieben (Anzeigename)
 if ($box !== '') foreach ($sent as $r) { $sb = (int)$r['user_id']; if (!isset($sentBy[$sb])) { $su = user_load($sb); $sentBy[$sb] = $su ? user_label($su) : 'gelöschtes Konto'; } }
@@ -428,7 +431,7 @@ body.pf{padding:0;display:block}
             <?php if (!$ownHide || $box === ''): ?><option value="mein"<?php echo $box === '' ? ' selected' : ''; ?> data-no-i18n><?php echo e((mail_enabled() ? $main : $addr)); ?></option><?php endif; ?>
         </select><button class="btn btn-sm" type="submit" data-pf-box-go>Wechseln</button></div>
         <?php endif; ?>
-        <?php if ($ownHide && $box !== '' && $ownUnread > 0): ?><p class="pf-muted" style="margin:0" data-pf-own><a href="postfach.php?box=mein">Neue Mails in deinem eigenen Postfach</a> <span class="pf-n"><?php echo $ownUnread; ?><span class="pf-sr"> ungelesen</span></span></p><?php endif; ?>
+        <?php if ($ownHide && $box !== '' && $ownUnread > 0): ?><p class="pf-muted" style="margin:0" data-pf-own><a href="<?php echo e($ownWeb !== '' ? $ownWeb : 'postfach.php?box=mein'); ?>"<?php echo $ownWeb !== '' ? ' rel="noreferrer"' : ''; ?>>Neue Mails in deinem eigenen Postfach</a> <span class="pf-n"><?php echo $ownUnread; ?><span class="pf-sr"> ungelesen</span></span></p><?php endif; ?>
         <?php if ($teamNote !== ''): ?><p class="pf-muted pf-deny" role="note"><?php echo e($teamNote); ?></p><?php elseif ($box !== ''): ?><p class="pf-muted" style="margin:0">Team-Postfach – alle mit dem Recht sehen denselben Stand.</p><?php endif; ?>
     </form>
     <?php endif; ?>

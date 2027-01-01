@@ -30,7 +30,7 @@ if (!$uid) { header('Location: admin.php?next=' . urlencode('alter18.php')); exi
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 $ajax = $isPost && str_contains((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json');
 header('Cache-Control: no-store');
-header('Referrer-Policy: no-referrer');
+header('Referrer-Policy: same-origin');   // nicht no-referrer: Chromium schickt sonst bei Formularen „Origin: null“ → guard_post lehnt ab; nach außen geht weiterhin nichts
 header('X-Robots-Tag: noindex, nofollow');
 $vcOn = vc_available();
 // 👁 Vorschau nur für Besitzerin und RootAdmins (nie bei POST; alle anderen sehen mit ?vorschau die normale Seite)

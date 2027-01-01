@@ -864,7 +864,7 @@ function mxa_tor(string $aktion, array $srv, array $cookies, array $get, string 
                 $h = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                 $page = str_replace('</main>', '<form method="post" action="/_gn_admin/abmelden?k=' . $h($k) . '"><button type="submit">Abmelden</button></form></main>',
                     mxa_page('GhostChat-Admin verlassen?', 'Die Sitzung im GhostChat-Admin endet. Deine Anmeldung auf der Webseite bleibt.'));
-                return [200, array_merge($base, [$html, "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self' " . $c['site'] . "; frame-ancestors 'none'"]), $page];
+                return [200, array_merge(str_replace('Referrer-Policy: no-referrer', 'Referrer-Policy: same-origin', $base), [$html, "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self' " . $c['site'] . "; frame-ancestors 'none'"]), $page];
             }
             if ($method !== 'POST') return [405, $base, ''];
             $origin = strtolower((string)($srv['HTTP_ORIGIN'] ?? ''));

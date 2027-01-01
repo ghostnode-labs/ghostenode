@@ -1,0 +1,123 @@
+{
+ "quelle": "@atproto/crypto 0.5.9, @atproto/common 0.8.17 (MIT/Apache-2.0), nur Testdaten; erzeugt 2026-12",
+ "key": "ce7bd59c7474ecf11a7184cc5e32a5ab716ae2734004c0a2f5445b5e66fe3111",
+ "didKey": "did:key:zQ3shW3jTg62Nv94uhbjEyWM7Qhh6N722h5LarepFihvzdjx5",
+ "labels": [
+  {
+   "label": {
+    "ver": 1,
+    "src": "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",
+    "uri": "at://did:plc:bbbbbbbbbbbbbbbbbbbbbbbb/app.bsky.actor.profile/self",
+    "val": "furry",
+    "cts": "2026-01-02T03:04:05.006Z"
+   },
+   "cbor": "a5636374737818323032362d30312d30325430333a30343a30352e3030365a6373726378206469643a706c633a61616161616161616161616161616161616161616161616163757269784161743a2f2f6469643a706c633a6262626262626262626262626262626262626262626262622f6170702e62736b792e6163746f722e70726f66696c652f73656c666376616c6566757272796376657201",
+   "sig": "b2c16c6d2623ad2ab8489b2e24ceaca4f96405c83491301031cde80b6b18690201d4a7a0d4f6ee5401e75b957d88f4f7452fb4b583ea004f9ea393041e99fa47"
+  },
+  {
+   "label": {
+    "ver": 1,
+    "src": "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",
+    "uri": "at://did:plc:bbbbbbbbbbbbbbbbbbbbbbbb/app.bsky.actor.profile/self",
+    "val": "ghostnode-team",
+    "cts": "2026-01-02T03:04:05.007Z",
+    "neg": true
+   },
+   "cbor": "a6636374737818323032362d30312d30325430333a30343a30352e3030375a636e6567f56373726378206469643a706c633a61616161616161616161616161616161616161616161616163757269784161743a2f2f6469643a706c633a6262626262626262626262626262626262626262626262622f6170702e62736b792e6163746f722e70726f66696c652f73656c666376616c6e67686f73746e6f64652d7465616d6376657201",
+   "sig": "7d42846378e40dd03a4bfc8c1f473be78b973b4f8103e5390749c20c18bb9aa71dc7cdcfdf1ce5f36bdd803b182a8f412863e70bdd43f000b264802a5ec2c002"
+  }
+ ],
+ "cbor": [
+  {
+   "v": 0,
+   "hex": "00"
+  },
+  {
+   "v": 1,
+   "hex": "01"
+  },
+  {
+   "v": 23,
+   "hex": "17"
+  },
+  {
+   "v": 24,
+   "hex": "1818"
+  },
+  {
+   "v": 255,
+   "hex": "18ff"
+  },
+  {
+   "v": 256,
+   "hex": "190100"
+  },
+  {
+   "v": 65535,
+   "hex": "19ffff"
+  },
+  {
+   "v": 65536,
+   "hex": "1a00010000"
+  },
+  {
+   "v": 4294967296,
+   "hex": "1b0000000100000000"
+  },
+  {
+   "v": 1767139200000,
+   "hex": "1b0000019b71b44c00"
+  },
+  {
+   "v": -1,
+   "hex": "20"
+  },
+  {
+   "v": -25,
+   "hex": "3818"
+  },
+  {
+   "v": -300,
+   "hex": "39012b"
+  },
+  {
+   "v": "",
+   "hex": "60"
+  },
+  {
+   "v": "ä€😀",
+   "hex": "69c3a4e282acf09f9880"
+  },
+  {
+   "v": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "hex": "79012c787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878"
+  },
+  {
+   "v": [
+    1,
+    [
+     2,
+     "a"
+    ],
+    null,
+    true,
+    false
+   ],
+   "hex": "850182026161f6f5f4"
+  },
+  {
+   "v": {
+    "bb": 1,
+    "a": 2,
+    "aaa": {
+     "z": null,
+     "y": []
+    }
+   },
+   "hex": "a36161026262620163616161a2617980617af6"
+  }
+ ],
+ "bytes": {
+  "hex": "a2626f70206373696744000102ff"
+ }
+}

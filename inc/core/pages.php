@@ -64,6 +64,7 @@ const PAGE_DEFAULTS = [
     'live.php'             => ['GhostLive', '📺', 'Der Livestream von GhostNode – zuschauen ohne Konto', 'Community', 'public'],
     'ghostsearch.php'      => ['GhostSearch', '🔎', 'Suchfeld mit freier Wahl der Suchmaschine – der Begriff wird nur kurz geprüft, nicht gespeichert', 'Community', 'public'],
     'links.php'            => ['GhostLinks', '🔗', 'Kurzlinks mit eigenem QR-Code-Generator – der Generator läuft im Browser, auch ohne Konto', 'Community', 'public'],
+    'labels.php'           => ['GhostLabels', '🏷', 'Freiwillige Abzeichen für dein Bluesky-Konto – selbst wählen und jederzeit abwählen', 'Community', 'public'],
     'avatarbasen.php'      => ['Avatar-Basen', '🧩', 'Avatar-Basen für VRChat finden (Furry und mehr) und eigene Favoriten von Jinxxy, Gumroad und Booth sammeln – mit Preis, Notiz und Listen', 'Community', 'public'],
     'collab.php'           => ['Kollab-Suche', '🤝', 'Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests', 'Community', 'public'],
     'archiv.php'           => ['Archiv', '🗄', 'Alle Versionen und Ankündigungen von VRC Nexus, D2 Nexus, Discord-Bot und Webseite – mit Filter, Suche und Dauerlinks', 'Community', 'public'],
@@ -104,7 +105,8 @@ function page_is_site_owner(?array $u = null): bool {
 }
 
 /** Seiten, die nie im Register auftauchen (Hilfsdateien) */
-const PAGE_IGNORE = ['index.php', 'events.php', 'event.php', 'nexusclubs.php', 'twitchext.php', 'nexuswiki.php', 'wiki.php', 'dashboard.php', 'p.php', 'page.php', 'preview.php', 'vrcx.php', 'widgets.php', 'client.php', 'cron.php',
+const PAGE_IGNORE = ['labelsync.php', 'labels-client.json.php',   // GhostLabels: Schnittstellen
+    'index.php', 'events.php', 'event.php', 'nexusclubs.php', 'twitchext.php', 'nexuswiki.php', 'wiki.php', 'dashboard.php', 'p.php', 'page.php', 'preview.php', 'vrcx.php', 'widgets.php', 'client.php', 'cron.php',
     // Schnittstellen (keine Seiten): App-APIs, Anmeldung, Sitzungs-Wächter
     'auth-discord.php', 'auth-telegram.php', 'webauthn.php', 'd2auth.php', 'd2chat.php', 'nexuspulse.php', 'nexuslic.php', 'nexusacct.php', 'nexuschat.php', 'gchatapi.php', 'gchat.php', 'gchat-einlass.php', 'gchat-gate.php', 'nexuscomm.php', 'nexuswarn.php', 'toyrelay.php', 'bann.php', 'passwort-neu.php', 'konto-zurueck.php', 'session.php', 'nexusdeck.php', 'search-gate.php', 'vip.php', 'kofi.php', 'media.php',
     // 6.6: eigene Bereiche (im Menü fest bzw. persönlich)
@@ -291,6 +293,10 @@ function page_visible_in_index(array $p, bool $edit_mode, bool $ignoreCat = fals
     if (($p['kind'] ?? '') === 'file' && ($p['slug'] ?? '') === 'live.php') {   // 📺 GhostLive: nur anbieten, wenn der Dienst eingerichtet ist
         require_once __DIR__ . '/../modules/ghostlive.php';
         if (!glive_installed()) return false;
+    }
+    if (($p['kind'] ?? '') === 'file' && ($p['slug'] ?? '') === 'labels.php') {   // GhostLabels: nur anbieten, wenn eingerichtet
+        require_once __DIR__ . '/../modules/ghostlabels.php';
+        if (!lbl_conf()) return false;
     }
     if (($p['kind'] ?? '') === 'file' && in_array($p['slug'] ?? '', PAGE_OWNER_ONLY, true) && !page_is_site_owner()) return false;   // private Seiten der Besitzerin
     if (($p['kind'] ?? '') === 'file' && isset(PAGE_REQUIRES_EXT[$p['slug'] ?? ''])) {   // Zusatzmodul fehlt → Seite nicht anbieten

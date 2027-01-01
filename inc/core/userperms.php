@@ -168,6 +168,7 @@ function uperm_base_why(array $actor, array $target, string $perm, array $ctx): 
     // unbekannte und unsichtbare Grauzonen-Rechte beantworten sich gleich – sonst ließe sich erfragen, dass es sie gibt
     if (!isset(PERMISSIONS[$perm]) || (in_array($perm, roles_secret_perms(), true) && !uperm_visible($actor, $perm))) return 'Dieses Recht gibt es nicht.';
     if (in_array($perm, ROLE_ROOT_GRANT_PERMS, true) && !roles_root_grant_ok($actor)) return 'Dieses Recht vergibt und entzieht nur RootAdmin.';
+    if ($perm === 'labels.flausch' && !roles_is_real_owner($actor)) return 'Dieses Recht vergibt nur die Besitzerin.';
     if (!roles_can_grant($actor, $perm)) return in_array($perm, roles_owner_add_perms(), true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.';
     return '';
 }

@@ -139,6 +139,11 @@ function st_public_services(): array {
         require_once APP_ROOT . '/inc/modules/ghostsky.php';
         if ($sky = gsky_conf()) $out['sky'] = ['🌤', 'GhostSky', 'http', $sky['SKY_URL'] . '/xrpc/_health', '2xx'];
     }
+    // GhostLabels: nur wenn eingerichtet; /xrpc/_health antwortet ohne Anmeldung
+    if (is_file(APP_ROOT . '/inc/modules/ghostlabels.php')) {
+        require_once APP_ROOT . '/inc/modules/ghostlabels.php';
+        if ($lb = lbl_conf()) $out['ghostlabels'] = ['🏷', 'GhostLabels', 'http', 'https://' . $lb['host'] . '/xrpc/_health', '2xx'];
+    }
     // 🔗 GhostLinks (Block gn-links): Meldeseite der Kurz-Domain („/“ leitet auf die Webseite weiter)
     $gl = strtolower((string)($_SERVER['GN_LINKS_HOST'] ?? getenv('GN_LINKS_HOST')));
     if (preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $gl)) $out['ghostlinks'] = ['🔗', 'GhostLinks', 'http', 'https://' . $gl . '/_melden', '2xx'];

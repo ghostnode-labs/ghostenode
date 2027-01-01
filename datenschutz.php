@@ -150,6 +150,8 @@ if ($mtgShow) $DIENSTE[] = ['GhostMedia: Telegram-Kanäle (nur einzeln freigesch
 
 require_once __DIR__ . '/inc/modules/ghostsky.php';
 if ($skyRow = gsky_datenschutz()) $DIENSTE[] = $skyRow;   // nur wenn GhostSky eingerichtet ist
+require_once __DIR__ . '/inc/modules/ghostlabels.php';
+if ($lblRow = lbl_datenschutz()) $DIENSTE[] = $lblRow;   // nur wenn GhostLabels eingerichtet ist
 
 /** Tabelle für eine Gruppe (auf schmalen Karten werden Zeilen zu Blöcken) */
 $table = function (array $rows, array $head = ['Funktion', 'Welche Daten', 'Wohin', 'Freiwillig?', 'Speicherdauer & Schutz']): string {
@@ -301,6 +303,19 @@ $ownCards = function (string $pos) use ($own, $pv): void {
                 <li><b>Senden:</b> Während einer Sendung sind dein Anzeigename und der Titel für alle sichtbar, Bild und Ton bestimmst du selbst. Gespeichert werden das letzte Sendefenster (Konto, Anzeigename, Titel, Zeiten) und im Protokoll der Webseite das Öffnen und Schließen. Stream-Schlüssel stehen weder in der Datenbank noch in Protokollen; sie gelten nur im offenen Fenster und werden danach gelöscht.</li>
                 <li><b>Melden</b> geht ohne Konto: gespeichert werden Grund und dein Text, ohne IP-Adresse; gegen Massen-Meldungen führt ein kurzzeitiger Zähler eine Prüfsumme der IP-Adresse.</li>
                 <li>Wer in VRChat oder einem anderen Programm die Adresse abspielt, verbindet sich direkt mit unserem Server.</li>
+            </ul>
+        </section>
+
+        <section class="ds-card sz-xl" id="ghostlabels" data-no-i18n>
+            <h2>GhostLabels (freiwillige Abzeichen für Bluesky)</h2>
+            <ul>
+                <li>Du weist mit der Anmeldung bei deinem Bluesky-Anbieter nach, dass das Konto dir gehört. Wir erhalten kein Passwort; das Zugangs-Token wird nach der Prüfung sofort verworfen und nie gespeichert.</li>
+                <li>Gespeichert werden die Kennung des Kontos (DID), die Abzeichen, je Abzeichen Fassung und Zeitpunkt deiner Einwilligung und ein Protokoll ohne IP-Adresse (12 Monate). Der Handle wird nicht in der Datenbank gespeichert. Für die Anmeldung gilt eine Sitzung von 30 Minuten; gegen Massen-Anmeldungen zählt kurz eine Prüfsumme der IP-Adresse.</li>
+                <li><b>Rechtsgrundlage</b> ist deine ausdrückliche Einwilligung je Abzeichen (Art. 6 Abs. 1 lit. a, vorsorglich Art. 9 Abs. 2 lit. a DSGVO), ab 16 Jahren. Du kannst sie jederzeit widerrufen. Sperren wegen Missbrauchs (Kennung und Grund) beruhen auf Art. 6 Abs. 1 lit. f; sie bleiben auch nach „Alles entfernen“ bestehen, bis wir sie aufheben.</li>
+                <li>Lädt dich das Team zu einem Abzeichen ein, speichern wir dafür die Kennung deines Kontos und die Einladung bis zu 30 Tage (Art. 6 Abs. 1 lit. f). Öffentlich wird davon nichts, bevor du zustimmst; ablehnen geht nach der Anmeldung auf labels.php.</li>
+                <li><b>Öffentlich:</b> Abzeichen sind weltweit abrufbar, auch als Gesamtliste. Sie gehen an Bluesky (Bluesky Social, PBC, USA – US-Anbieter, CLOUD Act) und an andere Stellen des Netzwerks; Übermittlung aufgrund deiner ausdrücklichen Einwilligung (Art. 49 Abs. 1 lit. a DSGVO).</li>
+                <li>Nach dem Widerruf wird das Abzeichen zurückgenommen. Kopien bei anderen können wir nicht zurückholen. Damit die Rücknahme ankommt, bleibt der Vermerk „zurückgezogen“ (Kennung und Abzeichen) dauerhaft öffentlich abrufbar. Wurde das Abzeichen noch gar nicht an den Signier-Dienst übertragen (er holt den Stand alle paar Sekunden), wird der Eintrag stattdessen ganz gelöscht.</li>
+                <li>Auskunft und Löschung: auf labels.php nach der Anmeldung („Als Datei herunterladen“, „Alles entfernen“); mit verknüpfter GhostID auch über Datenexport und Kontolöschung.</li>
             </ul>
         </section>
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Zugriff „members“ (nur angemeldet, für Gäste unsichtbar): Migration 47 erweitert die CHECK-Regel von pages.access ohne Datenverlust
+ * Zugriff „members“ (nur angemeldet, für Gäste unsichtbar): Migration 48 erweitert die CHECK-Regel von pages.access ohne Datenverlust
  * (wiederholbar, bei Abbruch bleibt die alte Tabelle), und der Wert wirkt in Menü, Suche, Startseite, Web-API und beim Direktaufruf.
  * Pflichtseiten bleiben offen. Echte Aufrufe ohne Anmeldung über den eingebauten PHP-Server, nur Testdaten.
  *   php tools/tests/seiten_members_test.php            (SQLite) · php tools/ci/my.php tools/tests/seiten_members_test.php (Test-MariaDB)
@@ -27,7 +27,7 @@ if (!auth_configured()) auth_create('mitglied' . bin2hex(random_bytes(3)), 'Test
 $rows = $db->query('SELECT slug, access, allowed_roles, category_id FROM pages')->fetchAll(PDO::FETCH_ASSOC);
 $ALT = "'public', 'users', 'roles'";
 
-/** Stand vor Migration 47 herstellen (alte Regel, user_version 46). $tabellenRegel: MariaDB mit Regel an der Tabelle statt an der Spalte */
+/** Stand vor Migration 48 herstellen (alte Regel, user_version 47). $tabellenRegel: MariaDB mit Regel an der Tabelle statt an der Spalte */
 $alt = function (bool $tabellenRegel = false) use ($db, $mysql, $ALT): void {
     if ($mysql) {
         foreach ($db->rawQuery("SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pages' AND CONSTRAINT_TYPE = 'CHECK' AND CONSTRAINT_NAME = 'pages_alt_chk'")->fetchAll(PDO::FETCH_COLUMN) as $c)
@@ -40,7 +40,7 @@ $alt = function (bool $tabellenRegel = false) use ($db, $mysql, $ALT): void {
         $sql = preg_replace('/^CREATE TABLE\s+"?pages"?/', 'CREATE TABLE pages_alt', $sql);
         $db->exec($sql); $db->exec('INSERT INTO pages_alt SELECT * FROM pages'); $db->exec('DROP TABLE pages'); $db->exec('ALTER TABLE pages_alt RENAME TO pages');
     }
-    $db->exec('PRAGMA user_version = 46');
+    $db->exec('PRAGMA user_version = 47');
 };
 $kann = function (string $wert) use ($db): bool {
     try { $db->prepare("UPDATE pages SET access = ? WHERE slug = 'mm-alt'")->execute([$wert]); return true; } catch (PDOException $e) { return false; }
@@ -81,7 +81,7 @@ try {
         t($kann('members') && $kann('users') && $kann('roles') && $kann('public') && !$kann('quatsch'), "danach: alle vier Werte, sonst nichts ($was)");
         $db->exec("UPDATE pages SET access = 'members' WHERE slug = 'mm-alt'");
         $vor = $abzug();
-        $db->exec('PRAGMA user_version = 46'); site_migrate($db); site_pages_access_members($db);
+        $db->exec('PRAGMA user_version = 47'); site_migrate($db); site_pages_access_members($db);
         t($abzug() === $vor && $kann('members') && !$kann('quatsch'), "wiederholt: ohne Änderung ($was)");
         $db->exec("UPDATE pages SET access = 'users' WHERE slug = 'mm-alt'");
     }

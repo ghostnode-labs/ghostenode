@@ -1,0 +1,39 @@
+/* ==UserStyle==
+@name         GhostNode für Bluesky
+@namespace    ghostnode-labs.dev
+@version      1.1.1
+@description  Dunkles GhostNode-Theme für Bluesky: Nachtblau, Cyan und Gold, mit Furry-Hintergrund zum Austauschen.
+@author       GhostNode Labs
+@homepageURL  https://ghostnode-labs.dev/
+@updateURL    https://ghostnode-labs.dev/assets/stylus/ghostnode-bluesky.user.css
+@license      AGPL-3.0-only
+@preprocessor default
+@var select   gn-hg       "Hintergrund" {"GhostNode-Wolf*": "var(--gn-wolf)", "Eigenes Bild": "var(--gn-eigen)", "Ohne Bild": "none"}
+@var text     gn-eigen    "Eigenes Bild, z. B. url(https://…/bild.jpg)" none
+@var range    gn-dunkel   "Hintergrund abdunkeln" [25, 0, 90, 5, "%"]
+@var range    gn-deckung  "Mittlere Spalte: Deckkraft" [90, 60, 100, 5, "%"]
+@var color    gn-accent   "Akzentfarbe" #38d5e6
+@var color    gn-btn      "Knöpfe" #0a7c8c
+@var color    gn-gold     "Zweite Akzentfarbe" #f3c262
+==/UserStyle== */
+
+/* Gilt für die Bluesky-Modi „Abgedunkelt“ und „Dunkel“. Der helle Modus bleibt, wie er ist. */
+@-moz-document domain("bsky.app") {
+  /* Standardwerte, falls der Stil nicht als UserCSS angelegt ist; die Einstellungen von Stylus (:root) gehen vor */
+  :where(:root) {
+    --gn-hg: var(--gn-wolf);  --gn-eigen: none;  --gn-dunkel: 25%;  --gn-deckung: 90%;
+    --gn-accent: #38d5e6;  --gn-btn: #0a7c8c;  --gn-gold: #f3c262;
+  }
+  :root {
+    --gn-bg: #070b13;  --gn-bg1: #0e1522;  --gn-bg2: #182335;
+    --gn-line: #1d3646;  --gn-line2: #2a5061;  --gn-line3: #3a6878;
+    --gn-mute: #8696ab;  --gn-mute2: #8193a8;  --gn-soft: #b6c2d1;  --gn-soft2: #9fb0c3;
+    --gn-tint1: #0b2a35;  --gn-tint2: #0f3a47;  --gn-btn-hover: #096c7a;
+    --gn-wolf: url("https://ghostnode-labs.dev/assets/stylus/ghostnode-wolf.webp");
+  }
+  html.theme--dim, html.theme--dark {
+    --background: var(--gn-bg) !important;  --backgroundLight: var(--gn-bg2) !important;
+    background: linear-gradient(color-mix(in srgb, #04060b var(--gn-dunkel), transparent), color-mix(in srgb, #04060b var(--gn-dunkel), transparent)), var(--gn-hg) center / cover no-repeat fixed var(--gn-bg) !important;
+    scrollbar-color: var(--gn-line3) transparent;
+  }
+  html.theme--dim body, html.theme--dark body, html.theme--dim #root, html.theme--dark #root { background: transparent !important; }
