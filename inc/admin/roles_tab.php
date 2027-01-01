@@ -198,9 +198,15 @@ function admin_uperm_section(array $me, array $target): string {
     if (roles_is_real_owner($target) || roles_is_superuser($target)) $h .= '<p class="rl-note">Dieses Konto hat ohnehin alle Rechte.</p>';
     if ($hid) $h .= '<p class="muted small"><span>Weitere Rechte, die du nicht verwalten kannst:</span> <b>' . $hid . '</b></p>';
     if (!$all) $h .= '<p class="muted small">Keine einzelnen Rechte.</p>';
-    elseif ($rows) {
-        $has2fa = uperm_has_2fa($uid);
-        $h .= '<ul class="up-list">';
+    // Grauzone: eigener Block nur für die Besitzerin – alle anderen sehen davon nichts (uperm_visible)
+    $grau = roles_is_real_owner($me);
+    $greyRows = array_values(array_filter($rows, fn($r) => in_array((string)$r['permission'], ROLE_GREY_PERMS, true)));
+    usort($greyRows, fn($a, $b) => array_search($a['permission'], ROLE_GREY_PERMS, true) <=> array_search($b['permission'], ROLE_GREY_PERMS, true));
+    $plainRows = array_values(array_filter($rows, fn($r) => !in_array((string)$r['permission'], ROLE_GREY_PERMS, true)));
+    $member = in_array(ROLE_GREY_GROUP, array_column($rows, 'permission'), true);
+    $has2fa = uperm_has_2fa($uid);
+    $list = function (array $rows) use ($me, $target, $via, $manage, $ctx, $hidden, $title, $has2fa, $member): string {
+        $h = '<ul class="up-list">';
         foreach ($rows as $r) {
             $p = (string)$r['permission'];
             $by = (string)($r['granter_name'] ?: $r['granter'] ?: 'gelöschtes Konto');
@@ -208,6 +214,7 @@ function admin_uperm_section(array $me, array $target): string {
                 . '<small class="up-meta">von <span data-no-i18n>' . e($by) . '</span> · seit ' . e(date('d.m.Y H:i', (int)$r['created'])) . ' · '
                 . ($r['expires'] === null ? 'unbefristet' : 'bis ' . e(date('d.m.Y H:i', (int)$r['expires']))) . '</small>'
                 . (uperm_needs_2fa($p) && !$has2fa ? '<small class="up-why">Wirkt erst, wenn das Konto Zwei-Faktor eingerichtet hat.</small>' : '')
+                . ($p !== ROLE_GREY_GROUP && in_array($p, ROLE_GREY_PERMS, true) && !$member && !roles_is_real_owner($target) ? '<small class="up-why">wirkt erst mit Grauzonen-Gruppe</small>' : '')
                 . ($r['note'] !== '' ? '<small class="up-note" data-no-i18n>' . e($r['note']) . '</small>' : '')
                 . (isset($via[$p]) ? '<small class="up-via">auch über Rolle <span data-no-i18n>' . e(implode(', ', $via[$p])) . '</span></small>' : '') . '</div>';
             $why = $manage ? uperm_base_why($me, $target, $p, $ctx) : '';
@@ -215,8 +222,9 @@ function admin_uperm_section(array $me, array $target): string {
             elseif ($manage) $h .= '<small class="up-why">' . e($why) . '</small>';
             $h .= '</li>';
         }
-        $h .= '</ul>';
-    }
+        return $h . '</ul>';
+    };
+    if ($plainRows) $h .= $list($plainRows);
     // Grauzonen-Rechte stehen nicht im allgemeinen Protokoll – ihr Verlauf nur für die Besitzerin
     if (roles_is_real_owner($me) && ($log = array_slice(array_values(array_filter(uperm_grey_log(), fn($x) => ($x['wen'] ?? '') === '@' . $target['username'])), 0, 20))) {
         $h .= '<details class="up-add"><summary class="btn btn-sm">Verlauf (nur für dich)</summary><ul class="up-list">';
@@ -230,19 +238,22 @@ function admin_uperm_section(array $me, array $target): string {
         elseif ($uid !== (int)$me['id']) $blocked = roles_user_why($me, $target);
     }
     if ($blocked !== '') $h .= '<p class="rl-note">' . e($blocked) . '</p>';
-    elseif ($manage) {
+    // hinzufügen: ein Formular für die übrigen Rechte, eines für die Grauzone (nur Besitzerin)
+    $addForm = function (bool $grey) use ($me, $target, $rows, $via, $ctx, $hidden, $title): string {
+        $h = '';
         $have = array_flip(array_column($rows, 'permission'));
         $groups = [];
-        foreach (PERMISSIONS as $p => [$label]) if (uperm_grantable($p) && uperm_visible($me, $p)) $groups[perm_meta($p)[0]][$p] = $label;
-        $h .= '<details class="up-add"><summary class="btn btn-sm">Recht hinzufügen</summary><form method="POST" action="admin.php?tab=users" class="up-form">' . $hidden . '<input type="hidden" name="action" value="up_add">';
+        foreach (PERMISSIONS as $p => [$label]) if (uperm_grantable($p) && uperm_visible($me, $p) && in_array($p, ROLE_GREY_PERMS, true) === $grey) $groups[$grey ? 'grau' : perm_meta($p)[0]][$p] = $label;
+        if ($grey) uksort($groups['grau'], fn($a, $b) => array_search($a, ROLE_GREY_PERMS, true) <=> array_search($b, ROLE_GREY_PERMS, true));
+        $h .= '<details class="up-add"><summary class="btn btn-sm">' . ($grey ? 'Grauzonen-Recht hinzufügen' : 'Recht hinzufügen') . '</summary><form method="POST" action="admin.php?tab=users" class="up-form">' . $hidden . '<input type="hidden" name="action" value="up_add">';
         $h .= '<div class="up-opts"><label>Ablauf<select name="until">';
         foreach (UPERM_UNTIL as $k => $l) $h .= '<option value="' . e((string)$k) . '">' . e($l) . '</option>';
         $h .= '</select></label><label>Datum (bei „bis zum Datum“)<input type="date" name="date" min="' . e(date('Y-m-d')) . '"></label>'
             . '<label class="up-grow">Notiz (sieht auch die Person in ihrem Datenexport)<input type="text" name="note" maxlength="' . UPERM_NOTE_MAX . '"></label></div>';
-        $h .= '<label class="rl-search"><span class="sr-only">Berechtigungen suchen</span><input type="search" placeholder="Berechtigungen suchen …" data-up-search aria-label="Berechtigungen suchen"></label>';
-        foreach (PERMISSION_CATEGORIES as $g => $glabel) {
+        if (!$grey) $h .= '<label class="rl-search"><span class="sr-only">Berechtigungen suchen</span><input type="search" placeholder="Berechtigungen suchen …" data-up-search aria-label="Berechtigungen suchen"></label>';
+        foreach ($grey ? ['grau' => 'Grauzone'] : PERMISSION_CATEGORIES as $g => $glabel) {
             if (empty($groups[$g])) continue;
-            $h .= '<details class="rl-pg up-pg"><summary class="rl-pg-h"><h3>' . e($glabel) . '</h3></summary>';
+            $h .= '<details class="rl-pg up-pg"' . ($grey ? ' open' : '') . '><summary class="rl-pg-h"><h3>' . e($glabel) . '</h3></summary>';
             foreach ($groups[$g] as $p => $label) {
                 $why = isset($have[$p]) ? 'schon einzeln vergeben' : (isset($via[$p]) ? '' : uperm_base_why($me, $target, $p, $ctx));
                 $role = isset($via[$p]) ? implode(', ', $via[$p]) : '';
@@ -259,7 +270,26 @@ function admin_uperm_section(array $me, array $target): string {
             $h .= '</details>';
         }
         $h .= '<button class="btn btn-sm btn-gold">Recht geben</button></form></details>';
+        return $h;
+    };
+    if ($grau) {
+        $h .= '<div class="up-grau"><h3>Grauzone</h3><p class="rl-note">Nur du siehst diesen Block. Für andere wirkt ein Grauzonen-Werkzeug nur als Einzelrecht UND mit der Grauzonen-Gruppe. '
+            . 'Austritt oder Ablauf der Gruppe schaltet alle Werkzeuge sofort ab; die Rechte bleiben gespeichert und gelten wieder, sobald die Person zurück in der Gruppe ist.</p>';
+        if (roles_is_real_owner($target)) $h .= '<p class="rl-note">Du brauchst weder Gruppe noch Einzelrecht.</p>';
+        else $h .= '<p class="' . ($member ? 'rl-note' : 'rl-note up-why') . '">' . ($member ? 'Mitglied der Grauzonen-Gruppe.' : 'Nicht in der Grauzonen-Gruppe.') . '</p>';
+        if ($greyRows) $h .= $list($greyRows);
+        if ($manage && $blocked === '') $h .= $addForm(true);
+        if ($waiting = uperm_grey_waiting()) {
+            $h .= '<details class="up-add"><summary class="btn btn-sm">Freigaben ohne Gruppe (' . count($waiting) . ')</summary><p class="rl-note">Diese Werkzeuge wirken derzeit nicht.</p><ul class="up-list">';
+            foreach ($waiting as $wid => $ps) {
+                $w = user_load((int)$wid);
+                if ($w) $h .= '<li><div class="up-main"><a href="admin.php?tab=users&amp;user=' . (int)$wid . '#einzelrechte" data-no-i18n>@' . e($w['username']) . '</a><small>' . e(implode(', ', array_map($title, $ps))) . '</small></div></li>';
+            }
+            $h .= '</ul></details>';
+        }
+        $h .= '</div>';
     }
+    if ($blocked === '' && $manage) $h .= $addForm(false);
     $h .= '<details class="up-help"><summary>Hilfe: einzelne Rechte</summary><ul>'
         . '<li>Für Ausnahmen: eine Person braucht ein Recht, ohne dass alle mit ihrer Rolle es bekommen sollen.</li>'
         . '<li>Vergeben kann, wer Rollen verwalten darf – nur Rechte, die man selbst hat, nur an Konten unter dem eigenen Rang und nie an sich selbst.</li>'
