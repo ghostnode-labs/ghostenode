@@ -115,6 +115,7 @@
         }
         if (window.mdBox) window.mdBox.provChanged(isBox(prov.value), form, ORDER_STD);
         listsFor(p);
+        if (sf) setTimeout(sf.sync);   // erst wenn Sortierung und Inhalt stehen
         form.order.disabled = !!(isRd || isX || isGs || p.priv || p.latest);
         form.rating.disabled = !!p.priv;
         form.order.title = isRd ? 'Bei Reddit: Sortierung je Subreddit unter Einstellungen' : isX ? 'Bei X: immer die neuesten Beiträge' : isGs ? 'Bei GhostStrip: immer die neuesten Beiträge' : p.latest ? 'Hier immer die neuesten Beiträge' : '';
@@ -157,6 +158,24 @@
         else if (p.priv) { cats.hidden = true; form.q.placeholder = 'In den geladenen Beiträgen filtern'; }
         else { cats.hidden = true; form.q.placeholder = isBox(prov.value) ? 'Datei- und Ordnernamen (-wort schließt aus)' : 'Tags, z. B. fox solo -feral'; }
     }
+    // Favoriten für Suchen und Begriffe (assets/js/medien-suchfav.js)
+    const RATING = { safe: 'Nur sicher (SFW)', nsfw: 'Nur NSFW', questionable: 'Fragwürdig', explicit: 'Explizit', all: 'Alles' };
+    const sorts = id => id === 'redgifs' && RG ? RG.sorts : null;
+    const sf = window.mdSuchfav.create({
+        data: NS.sfav, api, toast, form, input: form.q, anchor: form.q.closest('.ns-tagwrap'), src: id => NS.providers[id], ratings: RATING, sorts,
+        snapshot: () => ({ provider: prov.value, q: form.q.value.trim(), order: form.order.disabled ? '' : form.order.value, rating: form.rating.disabled ? '' : form.rating.value,
+            folder: info(prov.value).lists ? listSel.value : '', kind: prov.value === 'redgifs' ? rgKind : '' }),
+        run: s => {
+            if (!NS.providers[s.provider]) return;
+            if (s.kind) { rgKind = s.kind; store.set('rg-kind', rgKind); }
+            if (s.rating) wishRating(s.rating);
+            prov.value = s.provider; form.q.value = s.q || ''; provChanged();
+            if (s.order) form.order.value = s.order;
+            if (s.folder && info(s.provider).lists) listSel.value = s.folder;
+            tab('search'); search(false);
+        },
+    });
+    const alsFavorit = s => { const p = info(s.provider); return { provider: s.provider, q: s.q || '', order: p.latest || p.priv ? '' : s.order || '', rating: p.priv ? '' : s.rating || '', folder: '', kind: '' }; };
     prov.addEventListener('change', () => { if (NS.providers[prov.value].cats || NS.providers[prov.value].chips || prov.value === 'x' || prov.value === 'reddit') form.q.value = ''; provChanged(); });
     form.order.addEventListener('change', () => { if (form.order.dataset.rg === '1') store.set('rg-sort', form.order.value); });
     $('#cats').addEventListener('click', e => { const b = e.target.closest('[data-rgkind]'); if (b) { rgKind = b.dataset.rgkind; store.set('rg-kind', rgKind); provChanged(); if (form.q.value.trim()) search(false); } });
@@ -177,6 +196,7 @@
     window.mdArt.init(form, () => { if (!posts.length) return; if (window.mdReihe) window.mdReihe.clear(); $('#results')._list = null; show(); if (!busy && window.mdArt.nachladen(shown.length, mehr)) search(true); },
         p => p.provider === 'iwara' || p.rg ? 'video' : p.provider === 'pixiv' && p.tags.includes('ugoira') ? 'gif' : '');   // Videoportal, Video-Link (das Bild ist nur die Vorschau), Bildfolge
     function search(more) {
+        sf.sync();
         if (busy) { if (!more) again = true; return; }   // neue Suche während einer laufenden: danach nachholen
         busy = true;
         let gut = false;   // nach einem Fehler nie von selbst weiterladen
@@ -401,6 +421,8 @@
             .catch(x => { btn.disabled = false; btn.textContent = 'Seiten laden'; toast(x.message, true); });
     }
 
+    /** Schlagwort-Knopf mit kleinem Stern (eigene Quellen ohne Stern) */
+    const tagKnopf = (p, t, k) => { const star = p.priv || p.nofav ? '' : sf.sternBegriff(t, p.provider), b = '<button type="button"' + (k ? ' class="' + k + '"' : '') + ' data-t="' + esc(t) + '">' + esc(t) + '</button>'; return star ? '<span class="sf-tag">' + b + star + '</span>' : b; };
     function renderLb() {
         const p = lbList[lbIdx];
         if (!p) return;
@@ -426,10 +448,10 @@
                 : '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Seite</a><a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">Original</a>')
             + (isBox(p.provider) || p.priv ? '' : '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button>') + '<button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? 'Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord && !isSocial(p.provider) && !isBox(p.provider) && !isStrip(p.provider) && !p.priv ? '<button type="button" class="btn btn-sm" data-a="discord">Discord</button>' : '') + '</div>'
             + '<div id="dcBox"></div>'
-            + (p.artists.length && !isStrip(p.provider) ? '<h4>Künstler</h4><div class="ns-tags">' + p.artists.map(a => '<button type="button" class="art" data-t="' + esc(a) + '">' + esc(a) + '</button>').join('') + '</div>' : '')
+            + (p.artists.length && !isStrip(p.provider) ? '<h4>Künstler</h4><div class="ns-tags">' + p.artists.map(a => tagKnopf(p, a, 'art')).join('') + '</div>' : '')
             + (p.sources.length ? '<h4>Quellen</h4><div class="ns-srcs">' + p.sources.slice(0, 5).map(s => '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)) + '</a>').join('') + '</div>' : '')
             + ((isStrip(p.provider) || isBox(p.provider) || p.priv) && !p.tags.length ? '' : '<h4>' + (isStrip(p.provider) ? 'Hashtags' : 'Tags') + ' <small>(klicken = hinzufügen, ⇧-Klick = ausschließen)</small></h4>')
-            + '<div class="ns-tags">' + p.tags.filter(t => !artist.has(t)).map(t => '<button type="button" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>'
+            + '<div class="ns-tags">' + p.tags.filter(t => !artist.has(t)).map(t => tagKnopf(p, t, '')).join('') + '</div>'
             + '<p class="ns-small">← → blättern (im angeklickten Video: spulen)' + (isStrip(p.provider) || isBox(p.provider) || p.priv || P.nofav ? '' : ' · F = Favorit') + ' · Esc = schließen</p>';
         $$('.ns-nav').forEach(b => { b.hidden = lbList.length < 2; });
         // eigene Quellen bekommen die Zusatz-Knöpfe nur, wenn der Beitrag einen Beleg dafür mitbringt
@@ -610,8 +632,8 @@
 
     // =============== Gespeicherte Suchen ===============
     function renderSaved(items) {
-        $('#savedBox').innerHTML = items.length ? items.map(s => { const P = NS.providers[s.provider] || {}; return '<div class="ns-saved"><b>' + esc(s.name) + '</b><small>' + srcImg(P, 18) + esc(P.name || s.provider) + ' · ' + esc(s.q || '(ohne Tags)') + ' · ' + esc(s.rating) + ' · ' + esc(s.order) + '</small>'
-            + '<span><button type="button" class="btn btn-sm btn-gold" data-run="' + esc(s.id) + '">Öffnen</button><button type="button" class="btn btn-sm btn-danger" data-sdel="' + esc(s.id) + '" aria-label="Suche löschen" title="Suche löschen">' + gnUi('loeschen') + '</button></span></div>'; }).join('')
+        $('#savedBox').innerHTML = items.length ? items.map(s => { return '<div class="ns-saved">' + sf.beschreiben(s)
+            + '<span>' + sf.sternSuche(alsFavorit(s)) + '<button type="button" class="btn btn-sm btn-gold" data-run="' + esc(s.id) + '">Öffnen</button><button type="button" class="btn btn-sm btn-danger" data-sdel="' + esc(s.id) + '" aria-label="Suche löschen" title="Suche löschen">' + gnUi('loeschen') + '</button></span></div>'; }).join('')
             : '<div class="ns-empty">Noch nichts gespeichert – in der Suche auf klicken.</div>';
         $('#savedBox')._items = items;
     }

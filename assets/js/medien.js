@@ -85,6 +85,7 @@
         if (!p) return;
         markSource();
         listsFor(p);
+        if (sf) sf.sync();
         $('#mdHint').textContent = p.hint;
         const cats = $('#mdCats');
         if (p.cats) {
@@ -93,9 +94,23 @@
             form.q.placeholder = 'Kategorie, z. B. ' + p.cats[0];
         } else { cats.hidden = true; cats.innerHTML = ''; form.q.placeholder = p.priv ? 'In den geladenen Beiträgen filtern' : 'Tags, z. B. fox solo'; }
     }
+    // Favoriten für Suchen und Begriffe (assets/js/medien-suchfav.js); ohne Daten (Gäste, ohne Recht) ohne Stern
+    const sf = window.mdSuchfav.create({
+        data: D.sfav, api, toast, form, input: form.q, anchor: form.q.closest('label'), src: id => SRC[id],
+        snapshot: () => ({ provider: prov.value, q: form.q.value.trim(), order: form.order.disabled ? '' : form.order.value, rating: '', folder: (SRC[prov.value] || {}).lists ? listSel.value : '', kind: '' }),
+        run: s => {
+            if (!SRC[s.provider]) return;
+            prov.value = s.provider; form.q.value = s.q || ''; if (s.order) form.order.value = s.order; provChanged();
+            if (s.folder && SRC[s.provider].lists) listSel.value = s.folder;
+            tab('search'); search(false);
+        },
+    });
+    /** gespeicherte Suche (ohne Rating, Sortierung nur wo die Quelle eine hat) als Favoriten-Eintrag */
+    const alsFavorit = s => ({ provider: s.provider, q: s.q || '', order: SRC[s.provider] && SRC[s.provider].lists ? '' : s.order || '', rating: '', folder: '', kind: '' });
     prov.addEventListener('change', () => { if (SRC[prov.value] && SRC[prov.value].cats) form.q.value = ''; provChanged(); });
     $('#mdCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { form.q.value = b.dataset.cat; provChanged(); search(false); } });
     provChanged();
+    sf.sync();
 
     let posts = [], shown = [], page = 1, cursor = '', busy = false, again = false, current = null, mehr = false;
     /** Treffer zeigen (gefiltert nach Art); nichts Passendes dabei → Hinweis */
@@ -109,6 +124,7 @@
         p => VIDEO[p.provider] ? 'video' : '');
     function search(more) {
         if (!prov.value) return;
+        sf.sync();
         if (busy) { if (!more) again = true; return; }   // neue Suche während einer laufenden: danach nachholen
         busy = true;
         let gut = false;   // nach einem Fehler nie von selbst weiterladen
@@ -205,7 +221,7 @@
             + (p.priv && !p.dl && !p.wh ? '' : '<div class="md-acts">' + (p.priv ? '' : (D.member ? '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav" aria-pressed="' + (p.fav ? 'true' : 'false') + '">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>' : '')
             + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Zur Quelle</a>') + '</div>')
             + (p.artists && p.artists.length ? '<h3>' + (p.provider === 'youtube' ? 'Kanal' : p.provider === 'twitch' ? 'Streamer' : 'Künstler') + '</h3><p class="small">' + p.artists.map(esc).join(', ') + '</p>' : '')
-            + (p.tags && p.tags.length ? '<h3>Tags</h3><div class="md-tags">' + p.tags.slice(0, 60).map(t => '<button type="button" class="md-chip" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' : '')
+            + (p.tags && p.tags.length ? '<h3>Tags</h3><div class="md-tags">' + p.tags.slice(0, 60).map(t => '<span class="sf-tag"><button type="button" class="md-chip" data-t="' + esc(t) + '">' + esc(t) + '</button>' + (p.priv ? '' : sf.sternBegriff(t, p.provider)) + '</span>').join('') + '</div>' : '')
             + '<p class="muted small">← → blättern (im angeklickten Video: spulen) · Esc schließen</p>';
         $$('.md-nav', lb).forEach(b => { b.hidden = lbList.length < 2; });
         if (p.priv && !p.dl && !p.wh) return;   // eigene Quellen: Zusatz-Knöpfe nur mit Beleg
@@ -276,8 +292,8 @@
     function renderSaved(items) {
         D.saved = items;
         const box = $('#mdSavedBox'); if (!box) return;
-        box.innerHTML = items.length ? '<ul class="md-saved">' + items.map(s => '<li><button type="button" class="btn btn-sm" data-run="' + esc(s.id) + '">' + srcImg(SRC[s.provider], 18) + esc(s.name) + '</button>'
-            + '<button type="button" class="btn btn-sm" data-del="' + esc(s.id) + '" aria-label="' + esc('„' + s.name + '“ löschen') + '">✕</button></li>').join('') + '</ul>' : '<p class="muted">Noch keine gespeicherten Suchen – in der Suche mit merken.</p>';
+        box.innerHTML = items.length ? '<ul class="md-saved">' + items.map(s => '<li><button type="button" class="btn btn-sm" data-run="' + esc(s.id) + '">' + sf.beschreiben(Object.assign({}, s, { rating: '' })) + '</button>'
+            + sf.sternSuche(alsFavorit(s)) + '<button type="button" class="btn btn-sm" data-del="' + esc(s.id) + '" aria-label="' + esc('„' + s.name + '“ löschen') + '">✕</button></li>').join('') + '</ul>' : '<p class="muted">Noch keine gespeicherten Suchen – in der Suche mit merken.</p>';
     }
     function loadSaved() { if ($('#mdSavedBox')) api('saved').then(r => renderSaved(r.items)).catch(x => toast(x.message, true)); }
     const sb = $('#mdSavedBox');
