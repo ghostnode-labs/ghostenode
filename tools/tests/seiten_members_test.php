@@ -124,8 +124,8 @@ try {
     $wm = []; foreach (['countdowns', 'calendar', 'market', 'feed', 'rss', 'nexus', 'clock'] as $w) $wm[$w] = require $root . '/widgets/' . $w . '/widget.php';
     $db->exec("UPDATE pages SET access = 'public' WHERE kind = 'file'");
     t(count(array_filter($wm, 'widget_allowed')) === 7, 'Widgets: Seiten offen → für Gäste sichtbar');
-    $db->exec("UPDATE pages SET access = 'members' WHERE slug IN ('countdown.php', 'calendar.php', 'market.php', 'feed.php', 'changelog.php', 'events.php', 'wiki.php')");
-    t(array_keys(array_filter($wm, 'widget_allowed')) === ['clock'] && !widget_page_open('events.php') && !widget_page_open('wiki.php'), 'Widgets: Seiten nur für Angemeldete → für Gäste weg');
+    $db->exec("UPDATE pages SET access = 'members' WHERE slug IN ('countdown.php', 'calendar.php', 'market.php', 'feed.php', 'changelog.php', 'nexus.php')");
+    t(array_keys(array_filter($wm, 'widget_allowed')) === ['clock'] && !widget_page_open('changelog.php') && !widget_page_open('nexus.php') && widget_page_open('events.php'), 'Widgets: Seiten nur für Angemeldete → für Gäste weg');
 
     // ---------- Angemeldet ----------
     $x = user_load((int)$db->query('SELECT id FROM users ORDER BY id')->fetchColumn());
@@ -134,7 +134,7 @@ try {
     $u = current_user(true);
     t($u !== null && page_access_ok(page_get('market.php')) && page_visible_in_index(page_get('mm-neu'), false), 'angemeldet: sichtbar und offen');
     t(str_contains($menu($u), 'market.php') && str_contains($menu($u), 'mm-neu'), 'angemeldet: im Menü');
-    t(count(array_filter($wm, 'widget_allowed')) === 7 && widget_page_open('events.php'), 'angemeldet: Widgets wieder da');
+    t(count(array_filter($wm, 'widget_allowed')) === 7 && widget_page_open('nexus.php'), 'angemeldet: Widgets wieder da');
 } finally {
     proc_terminate($proc); proc_close($proc);
     $db->exec("DELETE FROM pages WHERE slug LIKE 'mm-%'");
