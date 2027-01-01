@@ -1161,7 +1161,7 @@ wz hintergrund; grep -q '^Hintergrund: ok' "$WZ"; t $(( $? == 0 )) "hintergrund:
 # nicht bereit / läuft nicht
 echo 0 > "$ST/running"; wz status; rc=$?; echo 1 > "$ST/running"; t $(( rc != 0 )) "Container läuft nicht → abgelehnt"; has "$OUT" 'Nextcloud läuft nicht'; t $(( $? == 0 )) "… mit Hinweis"
 sed -i "s/^NC_READY=.*/NC_READY='0'/" "$NC_CONF"; wz status; rc=$?; sed -i "s/^NC_READY=.*/NC_READY='1'/" "$NC_CONF"; t $(( rc != 0 && $(occ_count) == 0 )) "Einrichtung nicht fertig → abgelehnt"
-grep -q 'occ maintenance:mode 2>/dev/null | grep -q "currently enabled"' <<<"$(nc_backup_hook_text)"; t $(( $? == 0 )) "Backup-Hook: beendet keine Wartung, die schon vorher an war (z. B. von den Werkzeugen)"
+grep -q 'occ maintenance:mode 2>/dev/null | grep "currently enabled" >/dev/null' <<<"$(nc_backup_hook_text)"; t $(( $? == 0 )) "Backup-Hook: beendet keine Wartung, die schon vorher an war (z. B. von den Werkzeugen)"
 # ---- Sicherheitsprüfung (M1–M3, G1–G5): echte Kennung, geschützte Konten, RootAdmin-Merkmal, Sperren, Abbruch, Wartungs-Marke, Freigabe-Links
 # M1: NOTFALL-ADMIN – schon vor jedem occ-Aufruf abgelehnt, in jeder Schreibweise
 for x in NOTFALL-ADMIN Notfall-Admin notfall-ADMIN; do wz deaktivieren "$x"; rc=$?; t $(( rc != 0 && $(occ_count) == 0 )) "NOTFALL-ADMIN: deaktivieren $x → abgelehnt ohne occ"; done
