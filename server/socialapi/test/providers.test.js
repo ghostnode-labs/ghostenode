@@ -94,6 +94,10 @@ test('Bluesky: Suche über eigenen Rechner mit Hashtag-Parameter und Cursor, „
     r = await s.get('/v1/bluesky/feed/anna.bsky.social?type=media&limit=1');
     assert.ok(s.calls[0].url.startsWith('https://public.api.bsky.app/') && s.calls[0].url.endsWith('filter=posts_with_media'));
     assert.deepEqual([r.body.items.map(i => i.id.split('/')[1]), r.body.cursor], [['3img'], 'f1']);
+    const nur = (neg) => ({ ...p('3nur', video), author: { ...author, labels: [{ val: '!no-unauthenticated', ...(neg ? { neg: true } : {}) }] } });
+    const zu = mk({ routes: [[/searchPosts/, { json: { posts: [nur(), nur(true)] } }], [/getPostThread/, { json: { thread: { post: nur() } } }]] });
+    assert.equal((await zu.get('/v1/bluesky/search?type=media&q=hallo')).body.items.length, 1, 'nur für Angemeldete: weggelassen');
+    assert.equal((await zu.get('/v1/bluesky/post/anna.bsky.social/3nur')).status, 404);
     const own = mk({ env: { SOCIALAPI_BLUESKY_SEARCH_HOST: 'suche.example.org' }, routes: [[/searchPosts/, { json: { posts: [] } }]] });
     await own.get('/v1/bluesky/search?q=hallo');
     assert.ok(own.calls[0].url.startsWith('https://suche.example.org/'));

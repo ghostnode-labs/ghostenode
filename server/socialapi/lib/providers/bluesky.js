@@ -14,6 +14,8 @@ const CURSOR = /^[A-Za-z0-9:._+\/=-]{1,200}$/, TAG = /^[\p{L}\p{N}_]{1,64}$/u, M
 const hasMedia = p => p.media.some(m => m.type === 'image' || m.type === 'video');
 /** Schlagwörter aus den Facetten (#…) und „tags“ des Beitrags */
 const tagsOf = rec => [].concat(...(Array.isArray(rec.facets) ? rec.facets : []).map(f => (f && Array.isArray(f.features) ? f.features : []).filter(x => x && x.$type === 'app.bsky.richtext.facet#tag').map(x => x.tag)), Array.isArray(rec.tags) ? rec.tags : []);
+/** Konto möchte nur Angemeldeten gezeigt werden (Einstellung bei Bluesky) – wir fragen ohne Anmeldung, also weglassen */
+const membersOnly = a => Array.isArray(a && a.labels) && a.labels.some(x => x && x.val === '!no-unauthenticated' && !x.neg);
 const labelled = l => Array.isArray(l) && l.some(x => x && ADULT_LABELS.has(x.val) && !x.neg);
 
 module.exports = function create({ cfg, http }) {
@@ -42,7 +44,7 @@ module.exports = function create({ cfg, http }) {
     const profileUrl = a => 'https://bsky.app/profile/' + (HANDLE.test(String(a.handle || '')) ? a.handle : a.did);
     function postOf(p) {
         const m = /^at:\/\/(did:[a-z0-9:.-]+)\/app\.bsky\.feed\.post\/([A-Za-z0-9._~-]{1,64})$/.exec(String(p.uri || '')), a = p.author || {}, rec = p.record || {};
-        if (!m) return null;
+        if (!m || membersOnly(a)) return null;
         return M.post({
             provider: 'bluesky', id: m[1] + '/' + m[2], url: profileUrl(a) + '/post/' + m[2],
             author: { id: a.did, handle: a.handle, name: a.displayName || a.handle, url: profileUrl(a), avatar: a.avatar },
