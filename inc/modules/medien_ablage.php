@@ -172,6 +172,10 @@ function ma_files(array $p): array {
     $src = (string)($p['provider'] ?? '');
     if (in_array($src, MA_NO_DOWNLOAD, true)) return [];
     $media = in_array($src, NSFW_SOCIAL_SOURCES, true) ? array_values(array_filter((array)($p['media'] ?? []), fn($m) => is_array($m) && ($m['src'] ?? '') !== '')) : [];
+    if ($media) {   // HLS-Listen sind keine ladbaren Dateien – ein reines HLS-Video hat keinen Download (auch nicht das Vorschaubild)
+        $media = array_values(array_filter($media, fn($m) => !str_ends_with((string)parse_url((string)$m['src'], PHP_URL_PATH), '.m3u8')));
+        if (!$media) return [];
+    }
     $url = (string)($p['url'] ?? '');
     if (count($media) > 1 || ($media && ($src !== 'pixiv') && in_array($src, NSFW_SOCIAL_SOURCES, true))) {
         return array_map(fn($m) => [(string)$m['src'], ma_ext_of((string)$m['src'], ($m['t'] ?? '') === 'image' ? 'jpg' : 'mp4')], array_slice($media, 0, 20));

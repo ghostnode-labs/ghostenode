@@ -15,5 +15,8 @@ PORT=18094 SOCIALAPI_CLIENT_WEB='read:<sha256 of the key>' node app.js
 curl -H 'Authorization: Bearer <key>' http://127.0.0.1:18094/v1/providers
 ```
 
+Bluesky reads go to `public.api.bsky.app` (`SOCIALAPI_BLUESKY_HOST`); the post search uses its own fixed host, default `api.bsky.app`
+(`SOCIALAPI_BLUESKY_SEARCH_HOST`, same host check), because the public AppView answers `searchPosts` with 403.
+
 Studied for the idea only (nothing copied): the Discord bot Lawliet (github.com/Aninoss/lawliet-bot, GPL-3.0), which calls a
 non-public "webcache" service. Platform APIs are implemented from their public documentation; sources are named in each file.

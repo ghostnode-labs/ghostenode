@@ -60,7 +60,7 @@ function nsfw_x_tag(string $s): string {
  * darum gelten die festen Begriffe gegen Minderjährige (ab 4 Zeichen) hier auch als Teil des Hashtags (im Zweifel gesperrt).
  */
 function nsfw_x_tag_blocked(string $t, array $block): bool {
-    if (nsfw_social_blocked([], [$t], $block)) return true;
+    if (nsfw_social_blocked([], [$t], $block) || nsfw_social_minor([], [], [$t])) return true;
     foreach (NSFW_FORCED_BLACKLIST as $b) {
         $b = str_replace('_', '', $b);
         if (strlen($b) >= 4 && strpos($b, '(') === false && mb_strpos($t, $b) !== false) return true;
@@ -141,7 +141,10 @@ function nsfw_x_post(array $it, array $P, array $block, ?bool &$blocked = null):
     if ($thumb === '' || !nsfw_social_img_ok('x', $thumb)) return null;
     $handle = ltrim((string)($it['author']['handle'] ?? ''), '@');
     $handle = preg_match('/^[A-Za-z0-9_]{1,15}$/', $handle) ? $handle : '';
-    $text = mb_substr(trim((string)($it['description'] ?? '')), 0, 500);
+    $full = trim((string)($it['description'] ?? '')); $text = mb_substr($full, 0, 500);
+    $alts = array_map(fn($x) => is_array($x) ? (string)($x['alt'] ?? '') : '', array_values((array)($it['media'] ?? [])));
+    preg_match_all('/[#＃]([\p{L}\p{N}_]+)/u', $full . ' ' . implode(' ', $alts), $found);
+    if (nsfw_social_minor(array_merge([$full, (string)($it['author']['name'] ?? '')], $alts), [$handle], $found[1] ?? [])) { $blocked = true; return null; }
     $ptags = array_values(array_filter(array_map(fn($t) => is_string($t) ? nsfw_x_tag($t) : '', array_slice((array)($it['tags'] ?? []), 0, 60)), 'strlen'));   // Hashtags des Beitrags (X-API)
     if (nsfw_social_blocked([$text], array_merge(array_filter([strtolower($handle)], 'strlen'), $ptags), $block)) { $blocked = true; return null; }
     foreach ($ptags as $t) if (nsfw_x_tag_blocked($t, $block)) { $blocked = true; return null; }

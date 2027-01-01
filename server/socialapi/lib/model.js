@@ -64,7 +64,7 @@ const MEDIA_TYPES = ['image', 'video', 'gif', 'audio', 'link'];
 function media(type, url, extra = {}) {
     const u = httpsUrl(url);
     if (!u) return null;
-    const m = { type: MEDIA_TYPES.includes(type) ? type : 'link', url: u, preview: httpsUrl(extra.preview), width: count(extra.width), height: count(extra.height), alt: text(extra.alt, 500) };
+    const m = { type: MEDIA_TYPES.includes(type) ? type : 'link', url: u, preview: httpsUrl(extra.preview), width: count(extra.width), height: count(extra.height), alt: text(extra.alt, extra.altMax || 500) };
     if (extra.hls) { const h = httpsUrl(extra.hls); if (h) m.hls = h; }
     if (extra.sd) { const h = httpsUrl(extra.sd); if (h) m.sd = h; }
     if (typeof extra.audio === 'boolean') m.audio = extra.audio;

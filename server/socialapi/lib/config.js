@@ -165,7 +165,9 @@ function load(env = process.env) {
             userAgent: String(env.REDDIT_APP_USER_AGENT || '').replace(/[^\x20-\x7e]/g, '').slice(0, 300), headers: appHeaders(env.REDDIT_APP_HEADERS, warnings) },
         redditapis: { mode: ra === 'besitzerin' && env.REDDITAPIS_KEY ? 'besitzerin' : 'aus', key: env.REDDITAPIS_KEY || '', budget: int(env.SOCIALAPI_REDDITAPIS_BUDGET, 500, 0, 1000000) },   // Aufrufe je Tag
         arcticshift: { mode: as, intervalMs: int(env.SOCIALAPI_ARCTICSHIFT_INTERVAL_MS, 1000, 1000, 60000), userAgent: String(env.ARCTICSHIFT_USER_AGENT || 'GhostNodeWebcache/0.1 (+https://ghostnode-labs.dev; read-only listing cache)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
-        bluesky: { host: HOST.test(String(env.SOCIALAPI_BLUESKY_HOST || '')) ? env.SOCIALAPI_BLUESKY_HOST : 'public.api.bsky.app', on: env.SOCIALAPI_BLUESKY !== '0' },
+        bluesky: { host: HOST.test(String(env.SOCIALAPI_BLUESKY_HOST || '')) ? env.SOCIALAPI_BLUESKY_HOST : 'public.api.bsky.app',
+            searchHost: HOST.test(String(env.SOCIALAPI_BLUESKY_SEARCH_HOST || '')) ? env.SOCIALAPI_BLUESKY_SEARCH_HOST : 'api.bsky.app',   // searchPosts: auf public.api.bsky.app ohne Anmeldung 403
+            on: env.SOCIALAPI_BLUESKY !== '0' },
         mastodon: { on: env.SOCIALAPI_MASTODON !== '0', defaultHost: HOST.test(mastoDefault) ? mastoDefault : '', token: env.SOCIALAPI_MASTODON_TOKEN || '', hosts: list(env.SOCIALAPI_MASTODON_HOSTS).filter(h => HOST.test(h) && !deniedHost(h, deny)), deny },
         // Token nur an den eigenen Rechner (nie an fremde). GhostSocials nimmt den Mastodon-Token mit, wenn es dieselbe Instanz ist.
         ghostsocials: { on: env.SOCIALAPI_GHOSTSOCIALS !== '0' && !!gsHost, host: gsHost, deny, token: env.SOCIALAPI_GHOSTSOCIALS_TOKEN || (gsHost && gsHost === mastoDefault ? env.SOCIALAPI_MASTODON_TOKEN || '' : '') },

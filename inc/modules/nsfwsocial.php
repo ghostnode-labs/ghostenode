@@ -18,7 +18,9 @@
 require_once __DIR__ . '/socialapi.php';
 
 /** Galerie-Quelle → Anbieter im Dienst, dessen Freigabe gilt */
-const NSFW_SOCIAL_SA = ['reddit' => 'arcticshift', 'redgifs' => 'redgifs', 'x' => 'fxtwitter', 'pixiv' => 'pixiv'];   // pixiv: immer nur Besitzerin (nsfwpixiv.php)
+const NSFW_SOCIAL_SA = ['reddit' => 'arcticshift', 'redgifs' => 'redgifs', 'x' => 'fxtwitter', 'pixiv' => 'pixiv', 'bluesky' => 'bluesky'];
+/** immer nur die Besitzerin – unabhängig von der Freigabe im Dienst (nsfwpixiv.php, nsfwbluesky.php) */
+const NSFW_SOCIAL_OWNER_ONLY = ['pixiv', 'bluesky'];
 
 /** Erlaubte Rechner je Quelle (genau diese Namen, nur https) – Bilder (Vorschau/Proxy) und Videos/GIFs (Abspielen im Browser) */
 const NSFW_SOCIAL_IMG_HOSTS = [
@@ -26,15 +28,17 @@ const NSFW_SOCIAL_IMG_HOSTS = [
     'redgifs' => ['media.redgifs.com'],
     'x'       => ['pbs.twimg.com'],
     'pixiv'   => ['i.pximg.net'],   // nur über den Bild-Proxy (Referer), nie direkt
+    'bluesky' => ['cdn.bsky.app', 'video.bsky.app'],   // video.bsky.app: nur die Vorschaubilder der Videos
 ];
 const NSFW_SOCIAL_VIDEO_HOSTS = [
     'reddit'  => ['v.redd.it', 'preview.redd.it', 'i.imgur.com', 'media.redgifs.com'],   // media.redgifs.com: RedGIFs-Links in Reddit-Beiträgen
     'redgifs' => ['media.redgifs.com'],
     'x'       => ['video.twimg.com'],
     'pixiv'   => [],                // keine Videos (Ugoira: nur erstes Bild + Link)
+    'bluesky' => ['video.bsky.app'],   // immer HLS-Listen
 ];
 /** HLS-Listen (mit Ton) nur von diesen Rechnern */
-const NSFW_SOCIAL_HLS_HOSTS = ['v.redd.it', 'video.twimg.com'];
+const NSFW_SOCIAL_HLS_HOSTS = ['v.redd.it', 'video.twimg.com', 'video.bsky.app'];
 
 function nsfw_social_is(string $p): bool { return isset(NSFW_SOCIAL_SA[$p]); }
 
@@ -118,7 +122,7 @@ function nsfw_social_access(string $p): string {
 function nsfw_social_on(string $p): bool {
     if (!nsfw_social_is($p) || nsfw_social_panic()) return false;
     if (nsfw_social_owner()) return true;
-    if ($p === 'pixiv') return false;   // Pixiv (Grauzone, Login der Besitzerin): nie für andere – unabhängig von der Freigabe im Dienst
+    if (in_array($p, NSFW_SOCIAL_OWNER_ONLY, true)) return false;   // nie für andere – unabhängig von der Freigabe im Dienst
     return (nsfw_social_access($p) === 'alle' || ($p === 'x' && nsfw_social_sa_access('x') === 'alle')) && nsfw_social_gate18();
 }
 
@@ -153,10 +157,11 @@ function nsfw_social_hls_ok(string $u): bool {
     return nsfw_social_url_ok($u, NSFW_SOCIAL_HLS_HOSTS) && preg_match('#\.m3u8$#', (string)parse_url($u, PHP_URL_PATH)) === 1;
 }
 
-/** alle Rechner für die CSP der Galerie (media-src) – genau diese, kein Platzhalter */
+/** alle Rechner für die CSP der Galerie (media-src) – genau diese, kein Platzhalter; Rechner nur der Besitzerin-Quellen stehen bei niemand anderem */
 function nsfw_social_media_hosts(): array {
     $h = NSFW_SOCIAL_HLS_HOSTS;
     foreach (NSFW_SOCIAL_VIDEO_HOSTS as $l) $h = array_merge($h, $l);
+    foreach (NSFW_SOCIAL_OWNER_ONLY as $p) if (!nsfw_social_on($p)) $h = array_diff($h, NSFW_SOCIAL_VIDEO_HOSTS[$p] ?? []);
     return array_values(array_unique($h));
 }
 
@@ -183,6 +188,33 @@ function nsfw_social_blocked(array $texts, array $whole, array $extra = [], ?arr
     foreach (array_merge($list ?? nsfw_blacklist(), $extra) as $b) {
         if ($b === '') continue;
         if (in_array($b, $w, true) || in_array($b, $words, true) || (strpos($b, '_') !== false && strpos($joined, '_' . $b . '_') !== false)) return true;
+    }
+    return false;
+}
+
+/** „cub“/„kid“ als Wortteil in Hashtags und Namen – außer in Wörtern, die nichts damit zu tun haben */
+const NSFW_SOCIAL_TEIL_RX = '/(?<!in|suc|s|con|ac|de)cub(?!e|ic|is|an|a(?![a-z]))|(?<!s)kid(?!ney|nap|d)|(?:little|small|lil)(?:girl|boy)/';
+/** Schutz-Hinweise („minors dni“, „no minors“) sind kein Treffer – nur für die zusätzliche Wortprüfung, die übrigen Listen sehen den ganzen Text */
+const NSFW_SOCIAL_HINWEIS_RX = '/(?<![\p{L}\p{N}])(?:no minors(?: allowed)?|minors? (?:dni|do not interact|don[\x27’]?t interact|(?:will be |get )?blocked))(?![\p{L}\p{N}])/iu';
+const NSFW_BSKY_SETUP = 'Bluesky kommt über die GhostSocial API. Auf dem Server als root: „ghostnode socialapi install“ bzw. „ghostnode update“.';
+const NSFW_BSKY_REFUSED = 'Bluesky lehnt die Suche ohne Anmeldung gerade ab (HTTP 403). Konten („@name“) gehen meist weiter – die Suche bitte später noch einmal versuchen.';
+/**
+ * Zusätzliche Minderjährigen-Prüfung für Beiträge aus sozialen Netzen (X, Bluesky), gilt für alle, auch die Besitzerin: nsfw_minor_term auf jeden
+ * Text, Hashtag und Handle, dazu „cub“/„kid“/„littlegirl“ als Wortteil in Hashtags und Handles. Nicht prüfbar → true.
+ */
+function nsfw_social_minor(array $texts, array $names, array $tags): bool {
+    foreach ($names as $h) $tags[] = strtr((string)preg_replace('/\.bsky\.social$/iD', '', (string)$h), '.-', '  ');
+    foreach ($tags as $t) {
+        $k = preg_replace('/[\s_]+/u', '', mb_strtolower((string)$t));
+        if (!is_string($k) || nsfw_minor_term((string)$t, false, true) || preg_match(NSFW_SOCIAL_TEIL_RX, $k) !== 0) return true;
+        $k = (string)preg_replace('/(?:eigh|nine|velve|can)teen/', '', $k);   // kein „teen“
+        foreach (NSFW_FORCED_BLACKLIST as $b) if (strlen($b = str_replace('_', '', $b)) >= 4 && !str_contains($b, '(') && str_contains($k, $b)) return true;   // auch mitten im Wort
+    }
+    foreach ($texts as $t) {
+        $x = preg_replace(NSFW_SOCIAL_HINWEIS_RX, ' ', (string)$t);
+        if (!is_string($x) || nsfw_minor_term($x, false, true)) return true;
+        $y = strtr(mb_strtolower($x), NSFW_MINOR_LOOKALIKE);   // fremde Buchstaben zwischen lateinischen, auch einzeln geschrieben („с u b“)
+        if ($y !== $x && preg_match('/[a-z]/i', $x) && nsfw_minor_term($y, false, true)) return true;
     }
     return false;
 }

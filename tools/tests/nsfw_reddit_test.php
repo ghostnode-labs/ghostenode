@@ -247,7 +247,9 @@ t($err(fn() => nsfw_post_from_input(json_encode($fv))) === 'Ungültiger Beitrag.
 $src = medien_src();
 t(strpos($src, "return WEBSEC_CSP_BASE . '; media-src ' . implode(' ', array_unique(\$mh));") !== false && strpos($src, "header('Content-Security-Policy: ' . medien_csp(\$G['mode']));") !== false && strpos($src, "foreach (nsfw_social_media_hosts() as \$h) \$mh[] = 'https://' . \$h;") !== false, 'CSP: media-src der Galerie aus der Rechner-Liste');
 $mh = nsfw_social_media_hosts(); sort($mh);
-t($mh === ['i.imgur.com', 'media.redgifs.com', 'preview.redd.it', 'v.redd.it', 'video.twimg.com'], 'CSP-Rechner genau: ' . implode(' ', $mh));
+t($mh === ['i.imgur.com', 'media.redgifs.com', 'preview.redd.it', 'v.redd.it', 'video.bsky.app', 'video.twimg.com'], 'CSP-Rechner genau (Besitzerin): ' . implode(' ', $mh));
+$GLOBALS['__sa_superuser'] = false; $mh = nsfw_social_media_hosts(); sort($mh); $GLOBALS['__sa_superuser'] = true;
+t($mh === ['i.imgur.com', 'media.redgifs.com', 'preview.redd.it', 'v.redd.it', 'video.twimg.com'], 'CSP-Rechner genau (andere): ' . implode(' ', $mh));
 
 // ---- 9.8: Freigabe je Quelle – besitzerin / alle × Besitzerin / andere (18+-Tor) × Not-Aus
 $reply = [200, ['ok' => true, 'items' => [$item('aaa001')]]];
