@@ -44,7 +44,7 @@ function admin_lbl_view(): void {
     $grant = array_filter($defs, fn($d) => $d['art'] === 'vergabe' && $d['zustand'] === 'aktiv' && lbl_may_grant($me, $d['val']));
     echo '<style>.lba-f{margin:0 0 8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.lba-f label{display:block;min-width:0}.lba-f input[type=text]{min-height:32px;max-width:100%}.lba-f textarea{width:100%}'
         . '.lba-row{padding:10px 0;border-bottom:1px solid var(--border-color);overflow-wrap:anywhere}.lba-row p{margin:0 0 6px}.lba-wide{width:100%}.lba-wide input[type=text]{width:100%;box-sizing:border-box}'
-        . '@media (pointer:coarse){.lba-f .btn,.lba-f input[type=text],.lba-f select{min-height:44px}}</style><div class="grid">';
+        . '@media (pointer:coarse){.lba-f .btn,.lba-f input[type=text],.lba-f select{min-height:44px}}</style><div class="grid2">';
 
     // Stand
     $last = (int)setting('lbl_last_sync', '0'); $paused = setting('lbl_pause', '0') === '1';
