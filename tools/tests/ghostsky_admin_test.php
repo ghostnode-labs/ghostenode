@@ -75,6 +75,7 @@ for a in inp['args']:
     p = m.sky_parse(a); out['parse'][a] = None if p is None else [p[0], p[1], p[2]]
     out['cmd'][a] = m.special_action('ghostsky', a)[0]; out['su'][a] = m.su_only('ghostsky', a)
 m.superuser_ok = lambda by: (by == 'root', 'nein'); m.approvers = lambda: ('aus', {})
+m.admin_ok = lambda *a: (True, ''); m.approval_check = lambda *a: (True, 'ok')   # alles andere ließe durch: es prüft allein die ghostsky-Sperre
 out['job'] = {'root': m.job_allowed('ghostsky', 'liste', 'root', '', None, '1')[0], 'admin_code': m.job_allowed('ghostsky', 'liste', 'admin', '123456', None, '1')[0],
     'admin_freigabe': m.job_allowed('ghostsky', 'sperren anna', 'admin', '', {'rid': 'x'}, '1')[0], 'claude': m.claude_kind('ghostsky', 'liste')}
 out['info'] = m.sky_info()
@@ -127,7 +128,7 @@ foreach (['Mitglied' => $MEM, 'Admin (system.manage, mit 2FA)' => $ADM] as $who 
     t(!gsky_tab_visible(current_user()) && throws(fn() => $post($anlegen), '/RootAdmin/') && !$reqs() && !$tickets() && $audits('GhostSky: abgelehnt') === $before + 1
         && !str_contains($h, 'anna') && !str_contains($h, 'gsky_do'), "$who: nichts sichtbar, Aktion abgelehnt + protokolliert");
     t(throws(fn() => sv_request('ghostsky', 'sperren anna', '123456')) && throws(fn() => admin_server_post('sv_do', ['do' => 'ghostsky', 'arg' => 'sperren anna', 'otp' => '123456']), '/GhostSky/')
-        && throws(fn() => fg_request(current_user(), 'ghostsky', 'sperren anna')) && !$reqs(), "$who: auch nicht über sv_request, sv_do oder Freigabe-Anfrage");
+        && throws(fn() => fg_request(current_user(), 'ghostsky', 'sperren anna'), $uid === $ADM ? '/RootAdmin und die Besitzerin/' : '/system\.manage/') && !$reqs(), "$who: auch nicht über sv_request, sv_do oder Freigabe-Anfrage");
 }
 $login($SU);
 t(gsky_tab_visible(current_user()) && throws(fn() => $post(['befehl' => 'liste']), '/zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'RootAdmin ohne 2FA-Anmeldung: sieht den Bereich, jeder Auftrag abgelehnt');
@@ -189,6 +190,12 @@ $writeStatus($skyState); set_setting('discord_nsfw_off', '1');
 t(throws(fn() => $post($anlegen), '/Not-Aus/') && throws(fn() => $post(['befehl' => 'entsperren', 'konto' => 'anna', 'alle' => '1']), '/Not-Aus/') && !$reqs() && !$tickets(), 'Not-Aus: anlegen/entsperren abgelehnt, keine Adresse bleibt');
 $post(['befehl' => 'sperren', 'konto' => 'anna']); t(count($reqs()) === 1, 'Not-Aus: sperren geht weiter'); $clear(); set_setting('discord_nsfw_off', '');
 
+// ---------- Warnungen und Hinweise in der Oberfläche
+$h = gsky_view(current_user(), json_decode((string)file_get_contents(SV_DIR . '/status.json'), true), []);
+t(substr_count($h, 'Die Mail geht an die Adresse, die jetzt beim Konto hinterlegt ist') === 2 && str_contains($h, 'ghostnode sky konto abmelden anna --email=ADRESSE'), 'Übernahme-Warnung bei „Passwort per Mail“ und „Alle Sitzungen beenden“');
+t(strpos($h, 'Beim Entsperren wird') < strpos($h, '>Entsperren</button>') && str_contains($h, 'gilt 15 Minuten') && str_contains($h, '<code data-no-i18n>sky.example.org</code>') && str_contains($h, '.gsky-res summary{display:list-item'),
+  'Warnung über dem Entsperr-Knopf; Angaben für die neue Person; Aufklapper mit sichtbarem Pfeil');
+
 // ---------- nicht eingerichtet
 $writeStatus(null);
 $h = gsky_view(current_user(), ['time' => time()], []);
@@ -204,6 +211,30 @@ t(str_contains($h, '@anna.sky.example.org') && str_contains($h, $did('a')) && st
     'Konten, Status, Löschen nur als Befehl; kein Passwortfeld, kein Abholschein, keine Inline-Skripte, Ausgabe escaped, Warnung vor dem Knopf');
 t(count(dst_results_visible($res, current_user())) === 2 && count(dst_results_visible($res, user_load($ADM))) === 1, 'Ergebnisse im Server-Bereich: nur RootAdmin/Besitzerin');
 t(fg_arg_logged('ghostsky', "anlegen neu-eins $T reserviert") === 'anlegen neu-eins reserviert' && fg_arg_logged('ghostsky', 'sperren anna') === 'sperren anna', 'Protokoll ohne Abholschein');
+
+// ---------- Geräte-Freigabe: Adresse weg bei Ablehnung/Ablauf, Not-Aus auch beim Erteilen, Anzeige ohne Abholschein
+require_once $root . '/inc/modules/admindev.php';
+$login($SU); $stepup();
+$dev = ['id' => 1, 'kind' => 'phone', 'name' => 'Test', 'user_id' => $SU, 'pubkey' => '', 'key_fp' => str_repeat('0', 64)];
+$ask = function () use ($MAIL) { $t = gsky_mail_put('freigabe', $MAIL); return [fg_create(current_user(), 'ghostsky', "anlegen freigabe $t", true), $t]; };
+[$row, $t1] = $ask();
+set_setting('discord_nsfw_off', '1');
+t(throws(fn() => fg_decide(current_user(), $dev, $row['rid'], true, 'x'), '/Not-Aus/') && fg_row($row['rid'])['status'] === 'offen' && !$reqs(), 'Not-Aus: Geräte-Freigabe zum Anlegen wird nicht erteilt');
+$h = sv_fg_card();
+t(str_contains($h, 'anlegen freigabe') && !str_contains($h, $t1), 'Freigaben-Karte: Anfrage ohne Abholschein');
+$login($ADM); $stepup(); $h = sv_fg_card(); $login($SU); $stepup();
+t(!str_contains($h, 'anlegen freigabe') && !str_contains($h, 'GhostSky'), 'Freigaben-Karte ohne Zugang: GhostSky-Anfragen fehlen');
+fg_decide(current_user(), $dev, $row['rid'], false);
+t(!isset($tickets()[$t1]), 'Freigabe abgelehnt (auch bei Not-Aus möglich): Adresse sofort gelöscht');
+set_setting('discord_nsfw_off', '');
+[$row, $t2] = $ask();
+$db->prepare('UPDATE admin_approvals SET expires = ? WHERE rid = ?')->execute([fg_now() - 1, $row['rid']]); fg_expire();
+t(fg_row($row['rid'])['status'] === 'abgelaufen' && !isset($tickets()[$t2]), 'Freigabe abgelaufen: Adresse sofort gelöscht');
+require_once $root . '/inc/core/tasks.php';
+set_setting('gsky_mail_' . $T, json_encode(['n' => 'alt', 'm' => $MAIL, 'e' => time() - 1]));
+task_run('ghostpush');
+t(!$tickets() && task_conf('ghostpush')['every'] <= 15 && TASKS['ghostpush'][4] === true, 'Aufgabenplaner: abgelaufene Adressen alle paar Minuten weg');
+$clear();
 
 // ---------- Besitzerin
 $login($OWN); $stepup();

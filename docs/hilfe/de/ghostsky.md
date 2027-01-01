@@ -15,6 +15,8 @@ Ein Bluesky-Konto, das du schon hast, bleibt, wie es ist. GhostSky ist ein zusä
 
 Konten legt zurzeit nur unser Team an. Selbst anmelden kannst du dich nicht. Du bekommst deinen Kontonamen und dazu entweder eine E-Mail, mit der du dein Passwort selbst setzt, oder vom Team ein Anfangspasswort. **Ein Anfangspasswort ändere sofort.**
 
+Kommt die E-Mail: Zum Anmelden brauchst du den Anbieter **sky.** gefolgt von unserer Domain und deinen Kontonamen. Der Code in der Mail gilt 15 Minuten; danach wählst du in der App **Passwort vergessen** und bekommst einen neuen. Beiträge sind öffentlich: keine 18+-Inhalte.
+
 ## Anmelden
 
 1. Öffne die Bluesky-App oder die Bluesky-Webseite und wähle **Anmelden**.

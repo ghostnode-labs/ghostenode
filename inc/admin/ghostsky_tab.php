@@ -146,23 +146,27 @@ function gsky_row(array $k, array $st, bool $off): string {
     $h = '<div class="gsky-row"><p><b data-no-i18n>@' . e($k['handle']) . '</b> <span class="' . ($locked ? 'sv-bad' : 'sv-ok') . '">' . gn_ui($locked ? 'schloss' : 'haken') . ' ' . ($locked ? 'gesperrt' : 'aktiv') . '</span><br>'
         . '<code class="small" data-no-i18n>' . e($k['did']) . '</code></p><div class="gsky-acts">';
     if ($locked) {
-        $h .= gsky_form('entsperren', $k['name']) . $all . '<button class="btn btn-sm"' . $dis . '>Entsperren</button></form>';
+        $h .= gsky_form('entsperren', $k['name']) . '<p class="small sv-warn">' . gn_ui('warnung') . ' Beim Entsperren wird der Sitzungsschlüssel des Servers erneuert: ALLE Konten müssen sich neu anmelden.</p>'
+            . $all . '<button class="btn btn-sm"' . $dis . '>Entsperren</button></form>';
     } else {
         $h .= gsky_form('sperren', $k['name'], 'Dieses Konto sperren? Anmelden geht dann nicht mehr.') . '<button class="btn btn-sm btn-danger"' . $dis . '>Sperren</button></form>'
-            . gsky_form('passwort', $k['name'], 'Mail zum Zurücksetzen des Passworts an die hinterlegte Adresse senden?') . '<button class="btn btn-sm"' . $nomail . '>Passwort per Mail</button></form>';
+            . gsky_form('passwort', $k['name'], 'Mail an die jetzt beim Konto hinterlegte Adresse senden? Bei Verdacht auf Übernahme nicht – dann nur sperren.') . '<button class="btn btn-sm"' . $nomail . '>Passwort per Mail</button></form>';
     }
     $h .= '</div>';
+    $takeover = '<p class="small sv-warn">' . gn_ui('warnung') . ' Die Mail geht an die Adresse, die jetzt beim Konto hinterlegt ist. Verdacht auf Übernahme? Hier nur Sperren, dann in der Konsole: '
+        . '<code data-no-i18n>ghostnode sky konto abmelden ' . e($k['name']) . ' --email=ADRESSE</code></p>';
     if (!$locked) {
+        $h .= $takeover;
         $h .= '<details><summary>Alle Sitzungen beenden</summary>' . gsky_form('abmelden', $k['name'])
             . '<p class="small sv-warn">' . gn_ui('warnung') . ' Setzt ein neues Passwort, beendet alle Anmeldungen und App-Passwörter dieses Kontos und schickt die Zurücksetzen-Mail. Der Sitzungsschlüssel des Servers wird erneuert: ALLE Konten müssen sich neu anmelden.</p>'
-            . $all . '<button class="btn btn-sm"' . $nomail . '>Abmelden</button></form></details>'
+            . $takeover . $all . '<button class="btn btn-sm"' . $nomail . '>Abmelden</button></form></details>'
             . '<details><summary>Handle ändern</summary>' . gsky_form('name', $k['name'])
             . '<label class="gsky-l"><span>Neuer Handle (Kontoname oder eigene Domain)</span><input type="text" name="handle" required maxlength="253" autocomplete="off" spellcheck="false" placeholder="anna.example.org"' . $dis . '></label>'
             . '<p class="muted small">Eine eigene Domain muss nachweislich auf die Kennung zeigen (DNS-Eintrag) – das prüft der Server.</p>'
             . '<label class="gsky-c"><input type="checkbox" name="reserviert" value="1"' . $dis . '> <span>Reservierter Name (Projekt-Konto)</span></label>'
             . '<label class="gsky-c"><input type="checkbox" name="ja" value="1" required' . $dis . '> <span>Ja, Handle ändern (alte Profil-Links gehen nicht mehr)</span></label>'
             . '<button class="btn btn-sm"' . $dis . '>Ändern</button></form></details>';
-    } else $h .= '<p class="muted small">Beim Entsperren wird der Sitzungsschlüssel des Servers erneuert: ALLE Konten müssen sich neu anmelden.</p>';
+    }
     return $h . '<p class="muted small">Endgültig löschen geht nur in der Konsole: <code data-no-i18n>ghostnode sky konto loeschen ' . e($k['name']) . '</code></p></div>';
 }
 
@@ -171,8 +175,8 @@ function gsky_view(array $me, ?array $status, array $results): string {
     $off = !$su || !sv_stepup_ok($me, 'dienste');
     $h = '<style>.gsky-f{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}.gsky-l{display:grid;gap:4px;width:100%;min-width:0}.gsky-l span{color:var(--text-muted)}'
         . '.gsky-l input{min-height:32px;width:100%;box-sizing:border-box}.gsky-c{display:flex;gap:8px;align-items:center;min-height:28px;width:100%}.gsky-row{padding:10px 0;border-bottom:1px solid var(--border-color);overflow-wrap:anywhere}'
-        . '.gsky-row p{margin:0 0 6px}.gsky-acts{display:flex;flex-wrap:wrap;gap:8px}.gsky-row summary,.gsky-res summary{cursor:pointer;min-height:28px;display:flex;align-items:center}.gsky-cmd code{display:block;margin:0 0 6px;overflow-wrap:anywhere}'
-        . '@media (pointer:coarse){.gsky-f .btn,.gsky-l input,.gsky-c,.gsky-row summary,.gsky-res summary{min-height:44px}}</style>';
+        . '.gsky-row p{margin:0 0 6px}.gsky-acts{display:flex;flex-wrap:wrap;gap:8px}.gsky-row details{margin:8px 0}.gsky-row summary,.gsky-res summary{display:list-item;cursor:pointer;line-height:20px;padding:6px 0}.gsky-cmd code{display:block;margin:0 0 6px;overflow-wrap:anywhere}'
+        . '@media (pointer:coarse){.gsky-f .btn,.gsky-l input,.gsky-c{min-height:44px}.gsky-row summary,.gsky-res summary{padding:12px 0}}</style>';
     if (!$st) {
         return $h . '<div class="grid2">' . gsky_panel('sz-m', 'GhostSky') . '<p>Auf diesem Server nicht eingerichtet (oder der Server hat noch keinen Stand gemeldet).</p><p>Auf dem Server als root: <code>ghostnode sky install</code></p></div></div>';
     }
@@ -193,6 +197,7 @@ function gsky_view(array $me, ?array $status, array $results): string {
         . '<label class="gsky-l"><span>E-Mail-Adresse (Pflicht)</span><input type="email" name="email" required maxlength="254" autocomplete="off"' . $dis . '></label>'
         . '<label class="gsky-c"><input type="checkbox" name="reserviert" value="1"' . $dis . '> <span>Reservierter Name (Projekt-Konto)</span></label>'
         . '<p class="muted small">Ein Passwort wird hier nie angezeigt: die Person bekommt eine Mail und setzt es selbst.</p>'
+        . '<p class="muted small">Sag der neuen Person: Anbieter <code data-no-i18n>' . e($st['host'] !== '' ? $st['host'] : 'sky.<domain>') . '</code> und den Kontonamen. Der Code in der Mail gilt 15 Minuten, danach in der App „Passwort vergessen“ wählen. Beiträge sind öffentlich: keine 18+-Inhalte.</p>'
         . '<button class="btn btn-gold"' . $dis . '>Konto anlegen</button></form></div>';
     // Konten
     $h .= gsky_panel('sz-xl', 'Konten');
