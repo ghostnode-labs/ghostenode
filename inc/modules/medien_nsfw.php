@@ -499,6 +499,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <script src="assets/js/bild-auswahl.js"></script>
 <?php if ($bs !== null || $boxOwner) echo mbx_assets_html($G, current_user()); /* vor nsfw.js: fängt Ladefehler der eigenen Bilder zuerst */ ?>
 <script src="assets/js/medien-player.js"></script>
+<script src="assets/js/medien-art.js"></script>
 <script src="assets/js/nsfw.js"></script>
 <script src="assets/js/medien-leisten.js"></script>
 </body>

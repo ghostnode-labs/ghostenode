@@ -97,30 +97,40 @@
     $('#mdCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { form.q.value = b.dataset.cat; provChanged(); search(false); } });
     provChanged();
 
-    let posts = [], page = 1, cursor = '', busy = false, again = false, current = null;
+    let posts = [], shown = [], page = 1, cursor = '', busy = false, again = false, current = null, mehr = false;
+    /** Treffer zeigen (gefiltert nach Art); nichts Passendes dabei → Hinweis */
+    function show() {
+        const box = $('#mdResults');
+        shown = window.mdArt.filter(posts);
+        if (shown.length) return renderGrid(box, shown);
+        box._list = null; box.innerHTML = '<p class="muted">' + esc(window.mdArt.leer(mehr)) + '</p>';
+    }
+    window.mdArt.init(form, () => { if (!posts.length) return; if (window.mdReihe) window.mdReihe.clear(); $('#mdResults')._list = null; show(); if (!busy && window.mdArt.nachladen(shown.length, mehr)) search(true); },
+        p => VIDEO[p.provider] ? 'video' : '');
     function search(more) {
         if (!prov.value) return;
         if (busy) { if (!more) again = true; return; }   // neue Suche während einer laufenden: danach nachholen
         busy = true;
+        let gut = false;   // nach einem Fehler nie von selbst weiterladen
         const box = $('#mdResults');
-        if (!more) { page = 1; posts = []; cursor = ''; if (window.mdReihe) window.mdReihe.clear(); box._list = null; box.innerHTML = '<p class="muted">Suche …</p>'; } else page++;
+        if (!more) { page = 1; posts = []; shown = []; mehr = false; window.mdArt.neu(); cursor = ''; if (window.mdReihe) window.mdReihe.clear(); box._list = null; box.innerHTML = '<p class="muted">Suche …</p>'; } else page++;
         // „Mehr laden“: die laufende Suche weiterblättern, nicht das inzwischen geänderte Formular
         const q = more && current ? Object.assign({}, current, { page }) : { provider: prov.value, q: form.q.value.trim(), order: form.order.value, page };
         if (!more && SRC[q.provider] && SRC[q.provider].lists) q.folder = listSel.value;
         current = q;
         if (!(SRC[q.provider] || {}).priv) store.set('last', q);   // private Quellen nicht im Browser merken
         api('search', Object.assign({}, q, { cursor: more ? cursor : '' })).then(r => {
-            cursor = r.cursor || '';
+            gut = true; cursor = r.cursor || ''; mehr = !!r.more;
             posts = posts.concat(r.posts || []);
             if (!posts.length) box.innerHTML = r.empty ? '<p class="muted">' + esc(r.empty) + '</p>' : r.more ? '<p class="muted">Auf diesen Seiten nichts Passendes – mit „Mehr laden“ weitersuchen.</p>' : '<p class="muted">Nichts gefunden.' + (r.hidden ? ' (' + Number(r.hidden) + ' Treffer ausgeblendet)' : '') + '</p>';
-            else renderGrid(box, posts);
+            else show();
             if (r.notes && r.notes.length) toast(r.notes.join(' · '), true);
             $('#mdMore').hidden = !r.more;
         }).catch(x => { if (!more) box.innerHTML = '<p class="md-error" role="alert">' + gnUi('warnung') + ' ' + esc(x.message) + '</p>'; else toast(x.message, true); page = Math.max(1, page - 1); })
-            .finally(() => { busy = false; if (again) { again = false; search(false); } });
+            .finally(() => { busy = false; if (again) { again = false; search(false); } else if (gut && posts.length && window.mdArt.nachladen(shown.length, mehr)) search(true); });
     }
     form.addEventListener('submit', e => { e.preventDefault(); search(false); });
-    $('#mdMore').addEventListener('click', () => search(true));
+    $('#mdMore').addEventListener('click', () => { window.mdArt.neu(); search(true); });
     if ('IntersectionObserver' in window) new IntersectionObserver(en => { if (en[0].isIntersecting && !$('#mdMore').hidden && !busy && !$('[data-pane=search]').hidden) search(true); }, { rootMargin: '600px' }).observe($('#mdMore'));
 
     // ---------- Bilder: erst direkt, bei Fehlern über den eigenen Server (signierte SFW-Adresse)
@@ -228,7 +238,7 @@
     lb.addEventListener('gp-next', e => {
         const all = GRIDS.map(s => $(s)).map(b => b && b._list).find(l => l && l[lbIdx] === lbList[lbIdx]);
         if (all) lbList = all;
-        if (all === posts && lbIdx > posts.length - 5 && !$('#mdMore').hidden) search(true);
+        if (all === shown && lbIdx > shown.length - 5 && !$('#mdMore').hidden) search(true);
         for (let i = lbIdx + 1; i < lbList.length; i++) { const p = lbList[i]; if (!VIDEO[p.provider] && (p.video || (p.media && p.media[0] && p.media[0].t !== 'image'))) { lbIdx = i; e.preventDefault(); return render(); } }
     });
     lb.addEventListener('click', e => {

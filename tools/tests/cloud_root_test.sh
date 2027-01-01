@@ -375,6 +375,7 @@ grep -q "^CLOUD_KEEP='20'$" "$CLOUD_CONF_D/box.conf" && [ "$(stat -c %a "$CLOUD_
   for z in 1 zbox; do : > "$OUT"; ( set -Eeuo pipefail; co; CO_BW=10M; cloud_edit "$z" ) >/dev/null 2>&1; echo "$z $? $(grep -c 'nutzt schon denselben' "$OUT") $(sed -n "s/^CLOUD_BWLIMIT='\(.*\)'$/\1/p" "$CLOUD_CONF_D/$z.conf")" >> "$T/zwei.aus"; done )
 is "$(paste -sd' ' "$T/zwei.aus")" "|zbox2|zbox2| 1 0 0 10M zbox 0 0 10M" "aendern mit zwei Zielen: auch das letzte wird gespeichert, keine falsche Warnung; gleicher Ordner wird weiter erkannt"
 is "$(grep -cE '=\$\(while .*&& echo' "$HERE/../../server/module/39-cloud.sh")" "0" "kein „x=\$(while … && echo …)“ mehr (bricht unter set -e ab)"
+is "$( bk_conf_load() { BACKUP_TIME=12:30; }; cloud_use box; cloud_status_one 2>/dev/null | grep -c 'nach dem Backup um 12:30' )" "1" "status: zeigt die eingestellte Backup-Uhrzeit"
 # liste → .list für die Zentrale
 mkdir -p "$MOCK_ROOT/gn-box/gn-neu"; printf x > "$MOCK_ROOT/gn-box/gn-neu/ghostnode-2026-12-01_0317.tar.age"; printf y > "$MOCK_ROOT/gn-box/gn-neu/fremd.txt"
 ( cloud_use box; cloud_list ) >/dev/null 2>&1; L=$CLOUD_STATUS_D/box.list

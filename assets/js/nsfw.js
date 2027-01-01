@@ -166,12 +166,22 @@
     provChanged();
     if (last && last.provider === 'redgifs' && RG && RG.sorts[last.order]) form.order.value = last.order;
 
-    let posts = [], page = 1, busy = false, again = false, current = null, cursor = '';
+    let posts = [], shown = [], page = 1, busy = false, again = false, current = null, cursor = '', mehr = false;
+    /** Treffer zeigen (gefiltert nach Art); nichts Passendes dabei → Hinweis */
+    function show() {
+        const box = $('#results');
+        shown = window.mdArt.filter(posts);
+        if (shown.length || !posts.length) return renderGrid(box, shown);
+        box._list = null; box.innerHTML = '<div class="ns-empty">' + esc(window.mdArt.leer(mehr)) + '</div>';
+    }
+    window.mdArt.init(form, () => { if (!posts.length) return; if (window.mdReihe) window.mdReihe.clear(); $('#results')._list = null; show(); if (!busy && window.mdArt.nachladen(shown.length, mehr)) search(true); },
+        p => p.provider === 'iwara' || p.rg ? 'video' : p.provider === 'pixiv' && p.tags.includes('ugoira') ? 'gif' : '');   // Videoportal, Video-Link (das Bild ist nur die Vorschau), Bildfolge
     function search(more) {
         if (busy) { if (!more) again = true; return; }   // neue Suche während einer laufenden: danach nachholen
         busy = true;
+        let gut = false;   // nach einem Fehler nie von selbst weiterladen
         const box = $('#results');
-        if (!more) { page = 1; posts = []; cursor = ''; if (window.mdReihe) window.mdReihe.clear(); box._list = null; box.innerHTML = '<div class="ns-empty">Suche …</div>'; } else page++;
+        if (!more) { page = 1; posts = []; shown = []; mehr = false; window.mdArt.neu(); cursor = ''; if (window.mdReihe) window.mdReihe.clear(); box._list = null; box.innerHTML = '<div class="ns-empty">Suche …</div>'; } else page++;
         const q = more && current ? Object.assign({}, current, { page })   // weiterblättern: laufende Suche, nicht das inzwischen geänderte Formular
             : { provider: prov.value, q: form.q.value.trim(), rating: form.rating.value, order: form.order.value, page };
         if (!more && window.mdBox && isBox(prov.value)) q.folder = window.mdBox.folder();
@@ -180,11 +190,11 @@
         if (!isBox(q.provider) && !isPriv(q.provider)) store.set('last', q);   // eigene Dateien: Suche und Ordner nicht im Browser merken
         current = q;
         api('search', Object.assign({}, q, { cursor: more ? cursor : '' })).then(r => {
-            cursor = r.cursor || '';
+            gut = true; cursor = r.cursor || ''; mehr = !!r.more;
             const have = new Set(posts.map(p => p.key));
             posts = posts.concat(r.posts.filter(p => !p.key || !have.has(p.key)));
             if (window.mdBox && isBox(q.provider)) window.mdBox.result(r);
-            renderGrid(box, posts);
+            show();
             const hid = r.hidden ? r.hidden + ' Treffer durch die Sperrlisten ausgeblendet.' : '';
             const msg = (r.notes || []).concat(posts.length && hid ? [hid] : []);
             if (msg.length) toast(msg.join(' · '), !!(r.notes && r.notes.length));
@@ -192,10 +202,10 @@
                 + (r.why && r.why.length ? '<div class="ns-small ns-why">Warum: ' + r.why.map(esc).join(' · ') + '</div>' : '') + '</div>';   // nur Besitzerin bekommt „why“
             $('#moreBtn').hidden = !r.more;
         }).catch(x => { if (!more) $('#moreBtn').hidden = true; if (!more) box.innerHTML = '<div class="ns-error">' + gnUi('warnung') + ' ' + esc(x.message) + '</div>'; else toast(x.message, true); page = Math.max(1, page - 1); })
-            .finally(() => { busy = false; if (again) { again = false; search(false); } });
+            .finally(() => { busy = false; if (again) { again = false; search(false); } else if (gut && posts.length && window.mdArt.nachladen(shown.length, mehr)) search(true); });
     }
     form.addEventListener('submit', e => { e.preventDefault(); $('#ac').hidden = true; search(false); });
-    $('#moreBtn').addEventListener('click', () => search(true));
+    $('#moreBtn').addEventListener('click', () => { window.mdArt.neu(); search(true); });
     // Endlos-Scrollen
     if ('IntersectionObserver' in window) new IntersectionObserver(en => { if (en[0].isIntersecting && !$('#moreBtn').hidden && !busy && !$('[data-pane=search]').hidden) search(true); }, { rootMargin: '600px' }).observe($('#moreBtn'));
 
@@ -426,14 +436,14 @@
         const extra = !p.priv || !!(p.dl || p.wh);
         if (window.mdAblage && extra) window.mdAblage.lightbox(p, $('#lbSide .ns-acts'));
         if (extra) document.dispatchEvent(new CustomEvent('md:lightbox', { detail: { post: p, acts: $('#lbSide .ns-acts') } }));
-        if (window.mdBox && isBox(p.provider)) window.mdBox.lightbox(p, $('#lbSide .ns-acts'), { api, toast, gone: () => { posts = posts.filter(x => x.key !== p.key); closeLb(); renderGrid($('#results'), posts); } });
+        if (window.mdBox && isBox(p.provider)) window.mdBox.lightbox(p, $('#lbSide .ns-acts'), { api, toast, gone: () => { posts = posts.filter(x => x.key !== p.key); closeLb(); show(); } });
     }
     // Player: nächstes Video in den Treffern (Bilder überspringen); kurz vor dem Ende weitere Treffer holen. Läuft die Diashow, blättert sie selbst.
     lb.addEventListener('gp-next', e => {
         if (slide && $('#lbMedia video') && $('#lbMedia video').ended) return;
         const all = ['#results', '#favBox'].map(s => $(s) && $(s)._list).find(l => l && l[lbIdx] === lbList[lbIdx]);
         if (all) lbList = all;
-        if (all === posts && lbIdx > posts.length - 5 && !$('#moreBtn').hidden) search(true);
+        if (all === shown && lbIdx > shown.length - 5 && !$('#moreBtn').hidden) search(true);
         for (let i = lbIdx + 1; i < lbList.length; i++) { const p = lbList[i]; if (p.provider !== 'iwara' && (p.video || (p.media && p.media[0] && p.media[0].t !== 'image'))) { e.preventDefault(); const from = lbList[lbIdx]; onward(() => { if (lbList[lbIdx] !== from) return; lbIdx = i; gIdx = 0; renderLb(); if (slide) armSlide(); }); return; } }
     });
     lb.addEventListener('click', e => {
@@ -533,7 +543,7 @@
             p.fav = r.fav;
             toast(r.msg);
             posts.filter(x => x.key === p.key).forEach(x => { x.fav = r.fav; });
-            if (!$('[data-pane=search]').hidden) renderGrid($('#results'), posts);
+            if (!$('[data-pane=search]').hidden) show();
         }).catch(x => toast(x.message, true));
     }
 

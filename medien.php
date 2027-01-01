@@ -387,6 +387,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 <?php if ($wh) echo mwh_assets_html($me, false); ?>
 <script src="assets/js/bild-auswahl.js"></script>
 <script src="assets/js/medien-player.js"></script>
+<script src="assets/js/medien-art.js"></script>
 <script src="assets/js/medien.js"></script>
 <?php if ($yt !== null): ?><script src="assets/js/medien-yt.js"></script>
 <?php endif; ?><script src="assets/js/medien-leisten.js"></script>
