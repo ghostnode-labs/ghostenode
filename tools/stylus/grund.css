@@ -1,0 +1,11 @@
+  /* ---------- GhostNode-Grundstil (gemeinsam für alle Stile, Quelle: tools/stylus/grund.css) ---------- */
+  :root {
+    --gn-bg: #040609;  --gn-surface: #0b121b;  --gn-surface-2: #121c2a;  --gn-line: rgba(56, 213, 230, .3);  --gn-line-solid: #2a3f50;
+    --gn-text: #e2e8f0;  --gn-text-2: #b6c2d1;  --gn-muted: #8696ab;  --gn-on: #040609;
+    --gn-r-s: 6px;  --gn-r-m: 10px;  --gn-r-l: 14px;
+    --gn-font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
+  }
+  @SCOPE@ { scrollbar-color: color-mix(in srgb, var(--gn-accent) 45%, #1a2733) transparent; accent-color: var(--gn-accent); }
+  @SCOPE@ ::selection { background: var(--gn-accent); color: var(--gn-on); }
+  @SCOPE@ :focus-visible { outline: 2px solid var(--gn-gold) !important; outline-offset: 2px; }
+  @SCOPE@ :is(input, textarea, [contenteditable="true"]) { caret-color: var(--gn-accent); }

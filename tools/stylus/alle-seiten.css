@@ -1,0 +1,18 @@
+/* ==UserStyle==
+@name         GhostNode für alle Seiten
+@namespace    ghostnode-labs.dev
+@version      1.0.0
+@description  GhostNode-Akzente auf jeder Webseite: Bildlaufleiste, Markierung, Fokusrahmen, Häkchen und Schieberegler in Cyan und Gold. Aufbau und Hintergrund der Seiten bleiben.
+@author       GhostNode Labs
+@homepageURL  https://ghostnode-labs.dev/
+@updateURL    https://ghostnode-labs.dev/assets/stylus/ghostnode-alle-seiten.user.css
+@license      AGPL-3.0-only
+@preprocessor default
+@var color    gn-accent   "Akzentfarbe" #38d5e6
+@var color    gn-gold     "Zweite Akzentfarbe" #f3c262
+==/UserStyle== */
+
+@-moz-document regexp("https?://.*") {
+  :where(:root) { --gn-accent: #38d5e6;  --gn-gold: #f3c262; }
+/*GRUND html*/
+}

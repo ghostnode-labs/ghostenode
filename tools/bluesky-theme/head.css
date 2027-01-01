@@ -1,7 +1,7 @@
 /* ==UserStyle==
 @name         GhostNode für Bluesky
 @namespace    ghostnode-labs.dev
-@version      1.1.1
+@version      1.2.0
 @description  Dunkles GhostNode-Theme für Bluesky: Nachtblau, Cyan und Gold, mit Furry-Hintergrund zum Austauschen.
 @author       GhostNode Labs
 @homepageURL  https://ghostnode-labs.dev/
@@ -24,6 +24,7 @@
     --gn-hg: var(--gn-wolf);  --gn-eigen: none;  --gn-dunkel: 25%;  --gn-deckung: 90%;
     --gn-accent: #38d5e6;  --gn-btn: #0a7c8c;  --gn-gold: #f3c262;
   }
+/*GRUND html:is(.theme--dim, .theme--dark)*/
   :root {
     --gn-bg: #070b13;  --gn-bg1: #0e1522;  --gn-bg2: #182335;
     --gn-line: #1d3646;  --gn-line2: #2a5061;  --gn-line3: #3a6878;
@@ -34,6 +35,5 @@
   html.theme--dim, html.theme--dark {
     --background: var(--gn-bg) !important;  --backgroundLight: var(--gn-bg2) !important;
     background: linear-gradient(color-mix(in srgb, #04060b var(--gn-dunkel), transparent), color-mix(in srgb, #04060b var(--gn-dunkel), transparent)), var(--gn-hg) center / cover no-repeat fixed var(--gn-bg) !important;
-    scrollbar-color: var(--gn-line3) transparent;
   }
   html.theme--dim body, html.theme--dark body, html.theme--dim #root, html.theme--dark #root { background: transparent !important; }

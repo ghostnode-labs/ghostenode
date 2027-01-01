@@ -1,0 +1,80 @@
+/* ==UserStyle==
+@name         GhostNode für YouTube
+@namespace    ghostnode-labs.dev
+@version      2.0.0
+@description  YouTube im GhostNode-Look: eigene Zeichen, Wolfskopf-Logo, Farben, Schrift, Knöpfe und Karten wie auf ghostnode-labs.dev, mit Furry-Hintergrund zum Austauschen.
+@author       GhostNode Labs
+@homepageURL  https://ghostnode-labs.dev/
+@updateURL    https://ghostnode-labs.dev/assets/stylus/ghostnode-youtube.user.css
+@license      AGPL-3.0-only
+@preprocessor default
+@var text     gn-name     "Schriftzug neben dem Logo" "'GhostTube'"
+@var select   gn-hg       "Hintergrund" {"GhostNode-Wolf*": "var(--gn-wolf)", "Eigenes Bild": "var(--gn-eigen)", "Ohne Bild": "none"}
+@var text     gn-eigen    "Eigenes Bild, z. B. url(https://…/bild.jpg)" none
+@var range    gn-dunkel   "Hintergrund abdunkeln" [60, 0, 90, 5, "%"]
+@var color    gn-accent   "Akzentfarbe" #38d5e6
+@var color    gn-gold     "Zweite Akzentfarbe" #f3c262
+==/UserStyle== */
+
+/* Gilt für das dunkle Design von YouTube (Profilbild → Darstellung → Dunkles Design). Das helle bleibt, wie es ist.
+   Erzeugt mit: node tools/stylus/gen.js */
+@-moz-document domain("youtube.com") {
+  :where(:root) {
+    --gn-name: 'GhostTube';  --gn-hg: var(--gn-wolf);  --gn-eigen: none;  --gn-dunkel: 60%;
+    --gn-accent: #38d5e6;  --gn-gold: #f3c262;
+  }
+  :root { --gn-wolf: url("https://ghostnode-labs.dev/assets/stylus/ghostnode-wolf.webp"); }
+/*GRUND html[dark]*/
+
+  /* ---------- Farben ---------- */
+  html[dark], html[dark] [dark] {
+/*FARBEN*/
+  }
+
+  html[dark] a[style*="color: rgb(62, 166, 255)"], html[dark] .ytAttributedStringLinkCallToActionColor:not(.ytAttributedStringLinkInheritColor), html[dark] a.ytAttributedStringLink[href*="/redirect"] { color: var(--gn-accent) !important; }
+
+  /* ---------- Schrift ---------- */
+  html[dark] :is(ytd-app, ytd-popup-container, tp-yt-app-drawer) *:not(.html5-video-player *) { font-family: var(--gn-font) !important; }
+  html[dark] :is(ytd-shelf-renderer #title, #guide-section-title, ytd-rich-shelf-renderer #title) { text-transform: uppercase; letter-spacing: .06em; color: var(--gn-accent) !important; }
+  html[dark] :is(ytd-shelf-renderer #title-container, ytd-rich-shelf-renderer #rich-shelf-header) { border-left: 3px solid var(--gn-gold); padding-left: 10px; }
+
+  /* ---------- Hintergrundbild ---------- */
+  html[dark] {
+    background: linear-gradient(color-mix(in srgb, var(--gn-bg) var(--gn-dunkel), transparent), color-mix(in srgb, var(--gn-bg) var(--gn-dunkel), transparent)), var(--gn-hg) center / cover no-repeat fixed var(--gn-bg) !important;
+  }
+  html[dark] :is(body, ytd-app, #content.ytd-app, ytd-page-manager, ytd-browse, ytd-search, ytd-watch-flexy) { background: transparent !important; }
+
+  /* ---------- Logo ---------- */
+  html[dark] ytd-topbar-logo-renderer ytd-logo { display: flex !important; align-items: center; gap: 8px; width: auto !important; }
+  html[dark] ytd-topbar-logo-renderer ytd-logo > * { display: none !important; }
+  html[dark] ytd-topbar-logo-renderer ytd-logo::before { content: ""; width: 34px; height: 34px; background: var(--gn-logo) center / contain no-repeat; }
+  html[dark] ytd-topbar-logo-renderer ytd-logo::after { content: var(--gn-name); font: 700 18px/1 var(--gn-font); letter-spacing: .03em; color: var(--gn-text); white-space: nowrap; }
+  html[dark] ytd-topbar-logo-renderer #country-code { display: none; }
+
+  /* ---------- Leiste oben, Suche, Menü links ---------- */
+  html[dark] ytd-masthead #background.ytd-masthead { background: rgba(4, 6, 9, .9) !important; border-bottom: 1px solid var(--gn-line) !important; }
+  html[dark] .ytSearchboxComponentInputBox { background-color: var(--gn-surface) !important; border-color: var(--gn-line) !important; border-radius: var(--gn-r-m) 0 0 var(--gn-r-m) !important; }
+  html[dark] .ytSearchboxComponentSearchButton { background-color: var(--gn-surface-2) !important; border-color: var(--gn-line) !important; border-radius: 0 var(--gn-r-m) var(--gn-r-m) 0 !important; color: var(--gn-accent) !important; }
+  html[dark] #voice-search-button { border-radius: var(--gn-r-m) !important; }
+  html[dark] :is(ytd-guide-section-renderer, ytd-mini-guide-entry-renderer, #footer.ytd-guide-renderer) { background-color: rgba(4, 6, 9, .93) !important; }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-guide-entry-renderer tp-yt-paper-item, ytd-mini-guide-entry-renderer) { border-radius: var(--gn-r-s) !important; }
+  html[dark] ytd-guide-entry-renderer[active] { background-color: rgba(56, 213, 230, .14) !important; box-shadow: inset 3px 0 0 var(--gn-gold); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer):is([active], :hover) :is(yt-icon, .title) { color: var(--gn-accent) !important; }
+
+  /* ---------- Knöpfe, Filter, Karten ---------- */
+  html[dark] .ytSpecButtonShapeNextHost:not(.ytSpecButtonShapeNextIconButton) { border-radius: var(--gn-r-m) !important; }
+  html[dark] .ytSpecButtonShapeNextFilled { background-color: var(--gn-gold) !important; color: var(--gn-on) !important; }
+  html[dark] .ytSpecButtonShapeNextOutline { border-color: var(--gn-line) !important; }
+  html[dark] .ytChipShapeChip { border-radius: var(--gn-r-s) !important; border: 1px solid var(--gn-line) !important; }
+  html[dark] .ytTabGroupShapeSlider, html[dark] .tabGroupShapeSlider { background-color: var(--gn-gold) !important; }
+  html[dark] :is(ytd-thumbnail a.ytd-thumbnail, .ytThumbnailViewModelHost, .ytThumbnailViewModelImage, #image-container.ytd-thumbnail) { border-radius: var(--gn-r-m) !important; }
+  html[dark] :is(ytd-multi-page-menu-renderer, ytd-menu-popup-renderer, .ytContextualSheetLayoutHost, .ytp-popup, ytd-feed-nudge-renderer #content-wrapper) { background-color: var(--gn-surface) !important; border: 1px solid var(--gn-line) !important; border-radius: var(--gn-r-m) !important; }
+  html[dark] :is(ytd-watch-metadata #description, ytd-playlist-panel-renderer #container, ytd-live-chat-frame) { background-color: rgba(11, 18, 27, .9) !important; border: 1px solid var(--gn-line) !important; border-radius: var(--gn-r-m) !important; }
+
+  /* ---------- Fortschritt in Cyan → Gold statt Rot ---------- */
+  html[dark] :is(.ytp-play-progress, .ytThumbnailOverlayProgressBarHostWatchedProgressBarSegment, ytd-thumbnail-overlay-resume-playback-renderer #progress, yt-page-navigation-progress #progress) { background: linear-gradient(90deg, var(--gn-accent), var(--gn-gold)) !important; }
+  html[dark] .ytp-scrubber-button { background: var(--gn-gold) !important; }
+
+  /* ---------- Eigene Zeichen (assets/img/ui.svg) ---------- */
+/*ZEICHEN*/
+}

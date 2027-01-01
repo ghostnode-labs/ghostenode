@@ -1,0 +1,28 @@
+/* ==UserStyle==
+@name         GhostNode für alle Seiten
+@namespace    ghostnode-labs.dev
+@version      1.0.0
+@description  GhostNode-Akzente auf jeder Webseite: Bildlaufleiste, Markierung, Fokusrahmen, Häkchen und Schieberegler in Cyan und Gold. Aufbau und Hintergrund der Seiten bleiben.
+@author       GhostNode Labs
+@homepageURL  https://ghostnode-labs.dev/
+@updateURL    https://ghostnode-labs.dev/assets/stylus/ghostnode-alle-seiten.user.css
+@license      AGPL-3.0-only
+@preprocessor default
+@var color    gn-accent   "Akzentfarbe" #38d5e6
+@var color    gn-gold     "Zweite Akzentfarbe" #f3c262
+==/UserStyle== */
+
+@-moz-document regexp("https?://.*") {
+  :where(:root) { --gn-accent: #38d5e6;  --gn-gold: #f3c262; }
+  /* ---------- GhostNode-Grundstil (gemeinsam für alle Stile, Quelle: tools/stylus/grund.css) ---------- */
+  :root {
+    --gn-bg: #040609;  --gn-surface: #0b121b;  --gn-surface-2: #121c2a;  --gn-line: rgba(56, 213, 230, .3);  --gn-line-solid: #2a3f50;
+    --gn-text: #e2e8f0;  --gn-text-2: #b6c2d1;  --gn-muted: #8696ab;  --gn-on: #040609;
+    --gn-r-s: 6px;  --gn-r-m: 10px;  --gn-r-l: 14px;
+    --gn-font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
+  }
+  html { scrollbar-color: color-mix(in srgb, var(--gn-accent) 45%, #1a2733) transparent; accent-color: var(--gn-accent); }
+  html ::selection { background: var(--gn-accent); color: var(--gn-on); }
+  html :focus-visible { outline: 2px solid var(--gn-gold) !important; outline-offset: 2px; }
+  html :is(input, textarea, [contenteditable="true"]) { caret-color: var(--gn-accent); }
+}

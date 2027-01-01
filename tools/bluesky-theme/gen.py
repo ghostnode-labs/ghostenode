@@ -32,5 +32,6 @@ def rules(p,theme):
             if side and k not in('contrast_900','contrast_800','contrast_950'): continue
             out.append(f'  {H}[style*="border{side}-color: rgb({c})"] {{ border{side}-color: var({v}) !important; }}')
 rules(dim,'dim'); rules(dark,'dark')
-head=open(HIER+'/head.css').read(); tail=open(HIER+'/tail.css').read()
+grund=open(HIER+'/../stylus/grund.css').read().rstrip()  # gemeinsamer GhostNode-Grundstil
+head=re.sub(r'/\*GRUND (.+?)\*/',lambda m:grund.replace('@SCOPE@',m[1]),open(HIER+'/head.css').read()); tail=open(HIER+'/tail.css').read()
 open(HIER+'/../../assets/stylus/ghostnode-bluesky.user.css','w').write(head+'\n'.join(out)+'\n'+tail)

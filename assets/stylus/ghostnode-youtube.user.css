@@ -1,0 +1,325 @@
+/* ==UserStyle==
+@name         GhostNode für YouTube
+@namespace    ghostnode-labs.dev
+@version      2.0.0
+@description  YouTube im GhostNode-Look: eigene Zeichen, Wolfskopf-Logo, Farben, Schrift, Knöpfe und Karten wie auf ghostnode-labs.dev, mit Furry-Hintergrund zum Austauschen.
+@author       GhostNode Labs
+@homepageURL  https://ghostnode-labs.dev/
+@updateURL    https://ghostnode-labs.dev/assets/stylus/ghostnode-youtube.user.css
+@license      AGPL-3.0-only
+@preprocessor default
+@var text     gn-name     "Schriftzug neben dem Logo" "'GhostTube'"
+@var select   gn-hg       "Hintergrund" {"GhostNode-Wolf*": "var(--gn-wolf)", "Eigenes Bild": "var(--gn-eigen)", "Ohne Bild": "none"}
+@var text     gn-eigen    "Eigenes Bild, z. B. url(https://…/bild.jpg)" none
+@var range    gn-dunkel   "Hintergrund abdunkeln" [60, 0, 90, 5, "%"]
+@var color    gn-accent   "Akzentfarbe" #38d5e6
+@var color    gn-gold     "Zweite Akzentfarbe" #f3c262
+==/UserStyle== */
+
+/* Gilt für das dunkle Design von YouTube (Profilbild → Darstellung → Dunkles Design). Das helle bleibt, wie es ist.
+   Erzeugt mit: node tools/stylus/gen.js */
+@-moz-document domain("youtube.com") {
+  :where(:root) {
+    --gn-name: 'GhostTube';  --gn-hg: var(--gn-wolf);  --gn-eigen: none;  --gn-dunkel: 60%;
+    --gn-accent: #38d5e6;  --gn-gold: #f3c262;
+  }
+  :root { --gn-wolf: url("https://ghostnode-labs.dev/assets/stylus/ghostnode-wolf.webp"); }
+  /* ---------- GhostNode-Grundstil (gemeinsam für alle Stile, Quelle: tools/stylus/grund.css) ---------- */
+  :root {
+    --gn-bg: #040609;  --gn-surface: #0b121b;  --gn-surface-2: #121c2a;  --gn-line: rgba(56, 213, 230, .3);  --gn-line-solid: #2a3f50;
+    --gn-text: #e2e8f0;  --gn-text-2: #b6c2d1;  --gn-muted: #8696ab;  --gn-on: #040609;
+    --gn-r-s: 6px;  --gn-r-m: 10px;  --gn-r-l: 14px;
+    --gn-font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
+  }
+  html[dark] { scrollbar-color: color-mix(in srgb, var(--gn-accent) 45%, #1a2733) transparent; accent-color: var(--gn-accent); }
+  html[dark] ::selection { background: var(--gn-accent); color: var(--gn-on); }
+  html[dark] :focus-visible { outline: 2px solid var(--gn-gold) !important; outline-offset: 2px; }
+  html[dark] :is(input, textarea, [contenteditable="true"]) { caret-color: var(--gn-accent); }
+
+  /* ---------- Farben ---------- */
+  html[dark], html[dark] [dark] {
+    --yt-sys-color-baseline--base-background: #040609 !important;  --yt-spec-base-background: #040609 !important;
+    --yt-sys-color-baseline--raised-background: var(--gn-surface) !important;  --yt-spec-raised-background: var(--gn-surface) !important;
+    --yt-sys-color-baseline--menu-background: var(--gn-surface) !important;  --yt-spec-menu-background: var(--gn-surface) !important;
+    --yt-sys-color-baseline--additive-background: rgba(56, 213, 230, .12) !important;  --yt-spec-additive-background: rgba(56, 213, 230, .12) !important;
+    --yt-sys-color-baseline--button-chip-background-hover: rgba(56, 213, 230, .22) !important;  --yt-spec-button-chip-background-hover: rgba(56, 213, 230, .22) !important;
+    --yt-sys-color-baseline--outline: var(--gn-line) !important;  --yt-spec-outline: var(--gn-line) !important;
+    --yt-sys-color-baseline--outline-opaque: var(--gn-line-solid) !important;  --yt-spec-outline-opaque: var(--gn-line-solid) !important;
+    --yt-sys-color-baseline--text-primary: var(--gn-text) !important;  --yt-spec-text-primary: var(--gn-text) !important;
+    --yt-sys-color-baseline--text-secondary: var(--gn-text-2) !important;  --yt-spec-text-secondary: var(--gn-text-2) !important;
+    --yt-sys-color-baseline--text-disabled: var(--gn-muted) !important;  --yt-spec-text-disabled: var(--gn-muted) !important;
+    --yt-sys-color-baseline--call-to-action: var(--gn-accent) !important;  --yt-spec-call-to-action: var(--gn-accent) !important;
+    /* dieselben Farben unter YouTubes internen Kurznamen (Stand Januar 2027) */
+    --t3e41d7b17b187f69: #040609 !important;
+    --ta889dfda9605a358: rgba(4, 6, 9, .9) !important;
+    --t518e925f61bdcb91: var(--gn-surface) !important;  --t08a7c6c176cbc5c2: var(--gn-surface) !important;
+    --te1b64e6971040396: var(--gn-surface-2) !important;
+    --tffc2fd3a644f6275: var(--gn-text) !important;
+    --t4a6da19e16bf221a: var(--gn-text-2) !important;
+    --t7e34d5baa4ea6277: var(--gn-muted) !important;
+    --t2d807bb79e75606d: var(--gn-accent) !important;  --taf7bd2f2e5a02772: var(--gn-accent) !important;  --t1405e70a39276293: var(--gn-accent) !important;
+    --t617db776af0de196: color-mix(in srgb, var(--gn-accent), #fff 25%) !important;  --t374de7a0f7f6b6a4: color-mix(in srgb, var(--gn-accent), #fff 25%) !important;
+    --tfa3475c508f5dfef: #0b2a35 !important;
+    --t6216186c28b3834b: var(--gn-on) !important;  --tdc8af6750f0dad0d: var(--gn-on) !important;
+    --t7f4f2c6d54836ce0: rgba(56, 213, 230, .12) !important;  --tc87f6a7f05e65fc4: rgba(56, 213, 230, .12) !important;
+    --tf3fc855af2285f5f: rgba(56, 213, 230, .24) !important;  --t20480717de80f555: rgba(56, 213, 230, .24) !important;
+  }
+
+  html[dark] a[style*="color: rgb(62, 166, 255)"], html[dark] .ytAttributedStringLinkCallToActionColor:not(.ytAttributedStringLinkInheritColor), html[dark] a.ytAttributedStringLink[href*="/redirect"] { color: var(--gn-accent) !important; }
+
+  /* ---------- Schrift ---------- */
+  html[dark] :is(ytd-app, ytd-popup-container, tp-yt-app-drawer) *:not(.html5-video-player *) { font-family: var(--gn-font) !important; }
+  html[dark] :is(ytd-shelf-renderer #title, #guide-section-title, ytd-rich-shelf-renderer #title) { text-transform: uppercase; letter-spacing: .06em; color: var(--gn-accent) !important; }
+  html[dark] :is(ytd-shelf-renderer #title-container, ytd-rich-shelf-renderer #rich-shelf-header) { border-left: 3px solid var(--gn-gold); padding-left: 10px; }
+
+  /* ---------- Hintergrundbild ---------- */
+  html[dark] {
+    background: linear-gradient(color-mix(in srgb, var(--gn-bg) var(--gn-dunkel), transparent), color-mix(in srgb, var(--gn-bg) var(--gn-dunkel), transparent)), var(--gn-hg) center / cover no-repeat fixed var(--gn-bg) !important;
+  }
+  html[dark] :is(body, ytd-app, #content.ytd-app, ytd-page-manager, ytd-browse, ytd-search, ytd-watch-flexy) { background: transparent !important; }
+
+  /* ---------- Logo ---------- */
+  html[dark] ytd-topbar-logo-renderer ytd-logo { display: flex !important; align-items: center; gap: 8px; width: auto !important; }
+  html[dark] ytd-topbar-logo-renderer ytd-logo > * { display: none !important; }
+  html[dark] ytd-topbar-logo-renderer ytd-logo::before { content: ""; width: 34px; height: 34px; background: var(--gn-logo) center / contain no-repeat; }
+  html[dark] ytd-topbar-logo-renderer ytd-logo::after { content: var(--gn-name); font: 700 18px/1 var(--gn-font); letter-spacing: .03em; color: var(--gn-text); white-space: nowrap; }
+  html[dark] ytd-topbar-logo-renderer #country-code { display: none; }
+
+  /* ---------- Leiste oben, Suche, Menü links ---------- */
+  html[dark] ytd-masthead #background.ytd-masthead { background: rgba(4, 6, 9, .9) !important; border-bottom: 1px solid var(--gn-line) !important; }
+  html[dark] .ytSearchboxComponentInputBox { background-color: var(--gn-surface) !important; border-color: var(--gn-line) !important; border-radius: var(--gn-r-m) 0 0 var(--gn-r-m) !important; }
+  html[dark] .ytSearchboxComponentSearchButton { background-color: var(--gn-surface-2) !important; border-color: var(--gn-line) !important; border-radius: 0 var(--gn-r-m) var(--gn-r-m) 0 !important; color: var(--gn-accent) !important; }
+  html[dark] #voice-search-button { border-radius: var(--gn-r-m) !important; }
+  html[dark] :is(ytd-guide-section-renderer, ytd-mini-guide-entry-renderer, #footer.ytd-guide-renderer) { background-color: rgba(4, 6, 9, .93) !important; }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-guide-entry-renderer tp-yt-paper-item, ytd-mini-guide-entry-renderer) { border-radius: var(--gn-r-s) !important; }
+  html[dark] ytd-guide-entry-renderer[active] { background-color: rgba(56, 213, 230, .14) !important; box-shadow: inset 3px 0 0 var(--gn-gold); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer):is([active], :hover) :is(yt-icon, .title) { color: var(--gn-accent) !important; }
+
+  /* ---------- Knöpfe, Filter, Karten ---------- */
+  html[dark] .ytSpecButtonShapeNextHost:not(.ytSpecButtonShapeNextIconButton) { border-radius: var(--gn-r-m) !important; }
+  html[dark] .ytSpecButtonShapeNextFilled { background-color: var(--gn-gold) !important; color: var(--gn-on) !important; }
+  html[dark] .ytSpecButtonShapeNextOutline { border-color: var(--gn-line) !important; }
+  html[dark] .ytChipShapeChip { border-radius: var(--gn-r-s) !important; border: 1px solid var(--gn-line) !important; }
+  html[dark] .ytTabGroupShapeSlider, html[dark] .tabGroupShapeSlider { background-color: var(--gn-gold) !important; }
+  html[dark] :is(ytd-thumbnail a.ytd-thumbnail, .ytThumbnailViewModelHost, .ytThumbnailViewModelImage, #image-container.ytd-thumbnail) { border-radius: var(--gn-r-m) !important; }
+  html[dark] :is(ytd-multi-page-menu-renderer, ytd-menu-popup-renderer, .ytContextualSheetLayoutHost, .ytp-popup, ytd-feed-nudge-renderer #content-wrapper) { background-color: var(--gn-surface) !important; border: 1px solid var(--gn-line) !important; border-radius: var(--gn-r-m) !important; }
+  html[dark] :is(ytd-watch-metadata #description, ytd-playlist-panel-renderer #container, ytd-live-chat-frame) { background-color: rgba(11, 18, 27, .9) !important; border: 1px solid var(--gn-line) !important; border-radius: var(--gn-r-m) !important; }
+
+  /* ---------- Fortschritt in Cyan → Gold statt Rot ---------- */
+  html[dark] :is(.ytp-play-progress, .ytThumbnailOverlayProgressBarHostWatchedProgressBarSegment, ytd-thumbnail-overlay-resume-playback-renderer #progress, yt-page-navigation-progress #progress) { background: linear-gradient(90deg, var(--gn-accent), var(--gn-gold)) !important; }
+  html[dark] .ytp-scrubber-button { background: var(--gn-gold) !important; }
+
+  /* ---------- Eigene Zeichen (assets/img/ui.svg) ---------- */
+  :root { --gn-logo: url("data:image/webp;base64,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"); }
+  html[dark] svg:has(> path[d$="a1 1 0 000 2h16a1 1 0 000-2Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M3 4h18v3h-18zM3 10.5h18v3h-18zM3 17h18v3h-18z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="2a7 7 0 110 14 7 7 0 010-14Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 10a8 8 0 1 0 16 0a8 8 0 1 0 -16 0zM5 10a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z'/%3E%3Cpath fill-rule='evenodd' d='M14 16.5L16.5 14 22 19.5 19.5 22z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="a3 3 0 106 0V6a3 3 0 00-3-3Z"], path[d$="2 2 0 01-4 0v-4a2 2 0 012-2Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2h0q3.5 0 3.5 3.5v5q0 3.5 -3.5 3.5h0q-3.5 0 -3.5 -3.5v-5q0 -3.5 3.5 -3.5z'/%3E%3Cpath fill-rule='evenodd' d='M4.5 10h2.5a5 5 0 0 0 10 0h2.5a7.5 7.5 0 0 1-6 7.3V19h3.5v3h-10v-3H10.5v-1.7a7.5 7.5 0 0 1-6-7.3z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="0 6a2 2 0 100 4 2 2 0 000-4Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 3h4v4h-4zM10 10h4v4h-4zM10 17h4v4h-4z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="4-1.391 5 5 0 014.704-3.608Z"], path[d$=".5 0 11-3 0 1.5 1.5 0 013 0Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M7 7a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z'/%3E%3Cpath fill-rule='evenodd' d='M3 22c0-6 3.5-9 9-9s9 3 9 9z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="5 1.5 0 009 14.5V20H5V8.366Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2l11 10h-3v10h-6v-7h-4v7H4V12H1z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="106 1.066ZM15 12l-5-3v6l5-3Z"], path[d$=".91-1.06,4.35-.46,5.48,1.35Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M13 1L4 14h6l-1 9 11-14h-7z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="v13H3Zm13-6.5L10 10v7l6-3.5Z"], path[d$="18v14H3Zm13-7L9.5 8v8l6.5-4Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 6h13v12H2zM16 10l6-4v12l-6-4z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="6 0a2 2 0 100 4 2 2 0 000-4Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 10h4v4h-4zM10 10h4v4h-4zM18 10h4v4h-4z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="6.707 6.707a1 1 0 000 1.414Z"], path[d$=" 10 36 22 33.9 24.1 24 14.2Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 7l8 8-2 2-6-6-6 6-2-2z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="12,22,12S22,8.75,21.58,7.19z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 6l5 5 5-8 5 8 5-5-2 12H4zM4 19.5h16V22H4z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="87,19.5,19,19.37,19,19.2   z"], path[d$=" C29,9.9 28.1,9 27,9 L27,9 Z"], path[d$="C2.55 18.31 1.79 18.00 1 18Z"], path[d$="14.79 6.79ZM3 19V17H21V19H3Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 3h20v14H2zM4 5v10h16V5zM8 19h8v3H8z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="S15.73,5.25,12,5.25L12,5.25z"], path[d$="10 5.001A2.5 2.5 0 018.5 15Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M8 4l13-2v14a3.5 3 0 1 1-3-3V7l-7 1v11a3.5 3 0 1 1-3-3z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="5.49,22.65,13.99,22.64,13.2z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2.5 10a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM7 5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM12.5 5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM17 10a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z'/%3E%3Cpath fill-rule='evenodd' d='M12 11c4 0 6.5 5 6.5 7.5S16 22 12 20.5C8 22 5.5 21 5.5 18.5S8 11 12 11z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="1 1 0 01-1 1H4a1 1 0 01-1-1Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M8 4h8l2 3h4v13H2V7h4zM12 9a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$=" 10a2 2 0 110 4 2 2 0 010-4Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0z'/%3E%3Cpath fill-rule='evenodd' d='M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="6.763 6.764a1 1 0 000 1.413Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 17l7-7 4 4 5-5-3-3h8v8l-3-3-7 7-4-4-4.5 5z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="1.5 0 100 3 1.5 1.5 0 000-3Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M6 6h12l4 4 1 9-4 1-4-4H9l-4 4-4-1 1-9zM6 9v2H4v2h2v2h2v-2h2v-2H8V9zM15 9v2h2V9zM17 12v2h2v-2z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="110 2.5 1.25 1.25 0 010-2.5Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M3 3h18v18H3zM6 6v3h3V6zM15 6v3h3V6zM10.5 10.5v3h3v-3zM6 15v3h3v-3zM15 15v3h3v-3z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="248-.182 1.04-.151.465-.942Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2l3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="6.293-6.293a1 1 0 011.414 0Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M7 2h10l5 5v10l-5 5H7l-5-5V7zM6 12l2-2 3 3 5.5-5.5 2 2L11 17z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$=" 0 1 1 0 002 0 7 7 0 00-7-7Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M5 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z'/%3E%3Cpath fill-rule='evenodd' d='M1 21c0-5 3-8 8-8s8 3 8 8z'/%3E%3Cpath fill-rule='evenodd' d='M15 4a4 4 0 0 1 0 8 7 7 0 0 0 0-8zM17 13c4 .5 6 3.5 6 8h-4c0-3-.5-6-2-8z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="1.668-1.973A6 6 0 0015 18h2Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10 6l4-4h4l4 4v4l-4 4h-4l-2-2 2-2 1 1h2l2-2V7l-2-2h-2l-3 3zM14 18l-4 4H6l-4-4v-4l4-4h4l2 2-2 2-1-1H7l-2 2v2l2 2h2l3-3z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$=".7L9.7,12l5.6,5.6L14.6,18.4z"], path[d$="M 18 4 L 6 16 L 18 28"], path[d$="914 12l5.293-5.293a1 1 0 10-1.414-1.414Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17 4l-8 8 8 8-2.5 2L4.5 12 14.5 2z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$=".4l0.7-0.7l6.4,6.4L9.4,18.4z"], path[d$="M 4 4 L 16 16 L 4 28"], path[d$="5.3-5.29 1.42-1.42 6.7 6.71z"], path[d$=".707-6.707a1 1 0 00-1.414 0Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4l8 8-8 8 2.5 2 10-10L9.5 2z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="6.707-6.707a1 1 0 000-1.414Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 17l8-8-2-2-6 6-6-6-2 2z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$=" 8.12 21.38 8.19 21.29 8.29Z"], path[d$="-2.293a1 1 0 10-1.414-1.414Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 8h5l6-5v18l-6-5H2zM15 9l2-1 2 2 2-2 1.5 2-2 2 2 2-1.5 2-2-2-2 2-2-1 2.5-3z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$=" 17.59 19 19 17.59 13.41 12z"], path[d$="414 12l5.293-5.293a1 1 0 10-1.414-1.414Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M5.5 3L12 9.5 18.5 3 21 5.5 14.5 12l6.5 6.5-2.5 2.5-6.5-6.5L5.5 21 3 18.5 9.5 12 3 5.5z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="60 10.00 12.25 10.00 13.37 Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M3 4l9 8-9 8zM12 4l9 8-9 8z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$=",8 z M 17,15 h 2 v -2 h -2 z"], path[d$=" 1 0 000 2h4a1 1 0 000-2h-1Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM10.5 10h3v8h-3zM10.5 5.5h3v3h-3z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="0,2.28 -13.6,0 0,-2.28 0,0 z"], path[d$=".5 0 010 1H2a.5.5 0 010-1h8Z"], path[d$="a1 1 0 000 2h12a1 1 0 000-2Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M3 4h4v4h-4zM10 4.5h11v3h-11zM3 10h4v4h-4zM10 10.5h11v3h-11zM3 16h4v4h-4zM10 16.5h11v3h-11z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$=".81 L22.10,22.54 L16,19.02 Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0z'/%3E%3Cpath fill-rule='evenodd' d='M11 7h2v4.5l3.5 2.5-1.2 1.7L11 13z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="0.60 2.76,-0.98 4.21,-1.19 z"], path[d$="7-2.385 5.02-2.485L12 9.428Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M14.5 5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0zM2.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0zM14.5 19a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z'/%3E%3Cpath fill-rule='evenodd' d='M8 10l7.5-5 1.2 1.8-7.5 5zM8 14l7.5 5 1.2-1.8-7.5-5z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="4.6,25.9h-9.7V13.5h9.7V25.9z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M8 2h13v15h-4v-2h2V4h-9v2H8z'/%3E%3Cpath fill-rule='evenodd' d='M3 7h12v15H3zM5 9v11h8V9z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="1 4.73 26.84 4.5 26.25 4.5 Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M5 3h5v18h-5zM14 3h5v18h-5z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$=" 4.04 19.15 4.10 18.95 4.23Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 4L9 12l11 8zM4 4h3v16H4z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="19.96 4.84 19.89 5.04 19.77Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 4l11 8-11 8zM17 4h3v16h-3z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$=".29C5.48 15.10 5.73 15 6 15Z"], path[d$="C12.51 15.10 12.26 15 12 15Z"], path[d$="6a1 1 0 010 2H6a1 1 0 010-2Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 4h20v16H2zM5 11v2h6v-2zM13 11v2h6v-2zM5 15v2h9v-2zM16 15v2h3v-2z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="1.23 10.11 11.61 10.00 12 10"], path[d$="4 2a2 2 0 100-4 2 2 0 000 4Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10 2h4l.5 3 2 1 2.5-2 3 3-2 2.5 1 2 3 .5v4l-3 .5-1 2 2 2.5-3 3-2.5-2-2 1-.5 3h-4l-.5-3-2-1L5 22l-3-3 2-2.5-1-2L0 14v-4l3-.5 1-2L2 5l3-3 2.5 2 2-1zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="C20.51 13.10 20.26 13 20 13Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M3 3h7v3H6v4H3zM14 3h7v7h-3V6h-4zM3 14h3v4h4v3H3zM18 14h3v7h-7v-3h4z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="26 3.33A1.5 1.5 0 005 4.623Z"], path[d$="88V5.497L18.056 12 7 18.503Z"], path[d$="8.6 C 17 8.6 17 8.6 17 8.6 Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M6 3l15 9-15 9z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="-2.392l-.21-.035-2.71 7.741Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 10h4v11H2zM8 10l4-8h3v7h7v4l-3 8H8z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="02 10.002 0 0011.31 4H7.705Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 3h4v11H2zM8 14l4 8h3v-7h7v-4l-3-8H8z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> :is(path[d$="00 1.5h4.5a.75.75 0 100-1.5Z"], path[d$="9.213 17h-3.426l1.713-4.031Z"])) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 3h20v14H10l-6 5v-5H2z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="3 5.293a1 1 0 101.414-1.414Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2l8 8h-5v11H9V10H4z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="c2.21 0 4.15 1.21 5.19 3H13z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 3c3 0 5.5 1.5 7 3.5l2-2V11h-6.5l2.3-2.3A6 6 0 0 0 12 6a6 6 0 0 0-6 6H3a9 9 0 0 1 9-9zM3 13h6.5l-2.3 2.3A6 6 0 0 0 12 18a6 6 0 0 0 6-6h3a9 9 0 0 1-16 5.5l-2 2z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="1.98 11.75 2.01 11.60 2.08 Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 8h5l6-5v18l-6-5H2zM15 8a5 5 0 0 1 0 8v-2.5a2.5 2.5 0 0 0 0-3zM16 3a10 10 0 0 1 0 18v-2.5a7.5 7.5 0 0 0 0-13z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="8Zm0 2a2 2 0 110 4 2 2 0 010-4Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 1.5a8 8 0 0 1 8 8c0 5-8 13-8 13s-8-8-8-13a8 8 0 0 1 8-8zM12 6.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="3Zm0 2a2 2 0 110 4 2 2 0 010-4Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 3h20l-7.5 9v9l-5-3v-6z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="547-8.534A.784.784 0 0112 2Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10 2l2.5 7.5L20 12l-7.5 2.5L10 22l-2.5-7.5L0 12l7.5-2.5zM19 2l1.2 2.8L23 6l-2.8 1.2L19 10l-1.2-2.8L15 6l2.8-1.2z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="18.87A5.001 5.001 0 0112 17Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2l9 3v7c0 5-4 8-9 10-5-2-9-5-9-10V5z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="943 0 1.857-.131 2.724-.376Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M14 2a10 10 0 1 0 8 13 8 8 0 0 1-8-13z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$=".82 1.534-4.502 1.646-7.542Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z'/%3E%3Cpath fill-rule='evenodd' d='M3 11h18v2h-18z'/%3E%3Cpath fill-rule='evenodd' d='M12 3c3 2.5 4.5 5.5 4.5 9S15 18.5 12 21c-3-2.5-4.5-5.5-4.5-9S9 5.5 12 3zm0 3c-1.7 1.8-2.5 3.8-2.5 6s.8 4.2 2.5 6c1.7-1.8 2.5-3.8 2.5-6S13.7 7.8 12 6z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$=".62a6.94 6.94 0 016.105.054Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 2h3v20h-3z'/%3E%3Cpath fill-rule='evenodd' d='M8 3h13l-3 5 3 5H8z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="9.75a1.25 1.25 0 100 2.5 1.25 1.25 0 000-2.5Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM8 9.5C8 7 9.5 5.5 12 5.5s4 1.5 4 3.8c0 2.7-2.7 3-2.7 5.2h-2.6c0-3 2.5-3.3 2.5-5 0-.8-.5-1.4-1.2-1.4s-1.3.6-1.3 1.4zM10.5 16h3v3h-3z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="7.75a1.25 1.25 0 100 2.5 1.25 1.25 0 000-2.5Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM10.5 5.5h3v8h-3zM10.5 15.5h3v3h-3z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$=".515-.309-.515.309L5 20.233Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M5 2h14v20l-7-5-7 5z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="a1 1 0 000 2h14a1 1 0 000-2Z"]) { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10 3h4v8h4l-6 7-6-7h4zM3 17h3v2h12v-2h3v5H3z'/%3E%3C/svg%3E"); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/history"] yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0z'/%3E%3Cpath fill-rule='evenodd' d='M11 7h2v4.5l3.5 2.5-1.2 1.7L11 13z'/%3E%3C/svg%3E"); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/playlist?list=WL"] yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M5 2h14v3h-2v2l-3.5 5 3.5 5v2h2v3H5v-3h2v-2l3.5-5L7 7V5H5zM9 5v1l3 4.5L15 6V5z'/%3E%3C/svg%3E"); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/playlist?list=LL"] yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 10h4v11H2zM8 10l4-8h3v7h7v4l-3 8H8z'/%3E%3C/svg%3E"); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/you"] yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M7 7a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z'/%3E%3Cpath fill-rule='evenodd' d='M3 22c0-6 3.5-9 9-9s9 3 9 9z'/%3E%3C/svg%3E"); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/library"] yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 4h8l2 3h10v13H2z'/%3E%3C/svg%3E"); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/playlists"] yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M3 4h4v4h-4zM10 4.5h11v3h-11zM3 10h4v4h-4zM10 10.5h11v3h-11zM3 16h4v4h-4zM10 16.5h11v3h-11z'/%3E%3C/svg%3E"); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/downloads"] yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10 3h4v8h4l-6 7-6-7h4zM3 17h3v2h12v-2h3v5H3z'/%3E%3C/svg%3E"); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/courses"] yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 4c4-1 7 0 9 2v15c-2-2-5-2-9-1zM22 4c-4-1-7 0-9 2v15c2-2 5-2 9-1z'/%3E%3C/svg%3E"); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/subscriptions"] yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 6h13v12H2zM16 10l6-4v12l-6-4z'/%3E%3C/svg%3E"); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/gaming"] yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M6 6h12l4 4 1 9-4 1-4-4H9l-4 4-4-1 1-9zM6 9v2H4v2h2v2h2v-2h2v-2H8V9zM15 9v2h2V9zM17 12v2h2v-2z'/%3E%3C/svg%3E"); }
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/premium"] yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 6l5 5 5-8 5 8 5-5-2 12H4zM4 19.5h16V22H4z'/%3E%3C/svg%3E"); }
+  html[dark] ytd-notification-topbar-button-renderer yt-icon svg { --gn-z: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2l2 2c3 1 4 4 4 7v4l3 3v1H3v-1l3-3v-4c0-3 1-6 4-7zM9 20h6l-3 3z'/%3E%3C/svg%3E"); }
+  html[dark] svg:has(> path[d$="a1 1 0 000 2h16a1 1 0 000-2Z"]),
+  html[dark] svg:has(> path[d$="2a7 7 0 110 14 7 7 0 010-14Z"]),
+  html[dark] svg:has(> :is(path[d$="a3 3 0 106 0V6a3 3 0 00-3-3Z"], path[d$="2 2 0 01-4 0v-4a2 2 0 012-2Z"])),
+  html[dark] svg:has(> path[d$="0 6a2 2 0 100 4 2 2 0 000-4Z"]),
+  html[dark] svg:has(> :is(path[d$="4-1.391 5 5 0 014.704-3.608Z"], path[d$=".5 0 11-3 0 1.5 1.5 0 013 0Z"])),
+  html[dark] svg:has(> path[d$="5 1.5 0 009 14.5V20H5V8.366Z"]),
+  html[dark] svg:has(> :is(path[d$="106 1.066ZM15 12l-5-3v6l5-3Z"], path[d$=".91-1.06,4.35-.46,5.48,1.35Z"])),
+  html[dark] svg:has(> :is(path[d$="v13H3Zm13-6.5L10 10v7l6-3.5Z"], path[d$="18v14H3Zm13-7L9.5 8v8l6.5-4Z"])),
+  html[dark] svg:has(> path[d$="6 0a2 2 0 100 4 2 2 0 000-4Z"]),
+  html[dark] svg:has(> :is(path[d$="6.707 6.707a1 1 0 000 1.414Z"], path[d$=" 10 36 22 33.9 24.1 24 14.2Z"])),
+  html[dark] svg:has(> path[d$="12,22,12S22,8.75,21.58,7.19z"]),
+  html[dark] svg:has(> :is(path[d$="87,19.5,19,19.37,19,19.2   z"], path[d$=" C29,9.9 28.1,9 27,9 L27,9 Z"], path[d$="C2.55 18.31 1.79 18.00 1 18Z"], path[d$="14.79 6.79ZM3 19V17H21V19H3Z"])),
+  html[dark] svg:has(> :is(path[d$="S15.73,5.25,12,5.25L12,5.25z"], path[d$="10 5.001A2.5 2.5 0 018.5 15Z"])),
+  html[dark] svg:has(> path[d$="5.49,22.65,13.99,22.64,13.2z"]),
+  html[dark] svg:has(> path[d$="1 1 0 01-1 1H4a1 1 0 01-1-1Z"]),
+  html[dark] svg:has(> path[d$=" 10a2 2 0 110 4 2 2 0 010-4Z"]),
+  html[dark] svg:has(> path[d$="6.763 6.764a1 1 0 000 1.413Z"]),
+  html[dark] svg:has(> path[d$="1.5 0 100 3 1.5 1.5 0 000-3Z"]),
+  html[dark] svg:has(> path[d$="110 2.5 1.25 1.25 0 010-2.5Z"]),
+  html[dark] svg:has(> path[d$="248-.182 1.04-.151.465-.942Z"]),
+  html[dark] svg:has(> path[d$="6.293-6.293a1 1 0 011.414 0Z"]),
+  html[dark] svg:has(> path[d$=" 0 1 1 0 002 0 7 7 0 00-7-7Z"]),
+  html[dark] svg:has(> path[d$="1.668-1.973A6 6 0 0015 18h2Z"]),
+  html[dark] svg:has(> :is(path[d$=".7L9.7,12l5.6,5.6L14.6,18.4z"], path[d$="M 18 4 L 6 16 L 18 28"], path[d$="914 12l5.293-5.293a1 1 0 10-1.414-1.414Z"])),
+  html[dark] svg:has(> :is(path[d$=".4l0.7-0.7l6.4,6.4L9.4,18.4z"], path[d$="M 4 4 L 16 16 L 4 28"], path[d$="5.3-5.29 1.42-1.42 6.7 6.71z"], path[d$=".707-6.707a1 1 0 00-1.414 0Z"])),
+  html[dark] svg:has(> path[d$="6.707-6.707a1 1 0 000-1.414Z"]),
+  html[dark] svg:has(> :is(path[d$=" 8.12 21.38 8.19 21.29 8.29Z"], path[d$="-2.293a1 1 0 10-1.414-1.414Z"])),
+  html[dark] svg:has(> :is(path[d$=" 17.59 19 19 17.59 13.41 12z"], path[d$="414 12l5.293-5.293a1 1 0 10-1.414-1.414Z"])),
+  html[dark] svg:has(> path[d$="60 10.00 12.25 10.00 13.37 Z"]),
+  html[dark] svg:has(> :is(path[d$=",8 z M 17,15 h 2 v -2 h -2 z"], path[d$=" 1 0 000 2h4a1 1 0 000-2h-1Z"])),
+  html[dark] svg:has(> :is(path[d$="0,2.28 -13.6,0 0,-2.28 0,0 z"], path[d$=".5 0 010 1H2a.5.5 0 010-1h8Z"], path[d$="a1 1 0 000 2h12a1 1 0 000-2Z"])),
+  html[dark] svg:has(> path[d$=".81 L22.10,22.54 L16,19.02 Z"]),
+  html[dark] svg:has(> :is(path[d$="0.60 2.76,-0.98 4.21,-1.19 z"], path[d$="7-2.385 5.02-2.485L12 9.428Z"])),
+  html[dark] svg:has(> path[d$="4.6,25.9h-9.7V13.5h9.7V25.9z"]),
+  html[dark] svg:has(> path[d$="1 4.73 26.84 4.5 26.25 4.5 Z"]),
+  html[dark] svg:has(> path[d$=" 4.04 19.15 4.10 18.95 4.23Z"]),
+  html[dark] svg:has(> path[d$="19.96 4.84 19.89 5.04 19.77Z"]),
+  html[dark] svg:has(> :is(path[d$=".29C5.48 15.10 5.73 15 6 15Z"], path[d$="C12.51 15.10 12.26 15 12 15Z"], path[d$="6a1 1 0 010 2H6a1 1 0 010-2Z"])),
+  html[dark] svg:has(> :is(path[d$="1.23 10.11 11.61 10.00 12 10"], path[d$="4 2a2 2 0 100-4 2 2 0 000 4Z"])),
+  html[dark] svg:has(> path[d$="C20.51 13.10 20.26 13 20 13Z"]),
+  html[dark] svg:has(> :is(path[d$="26 3.33A1.5 1.5 0 005 4.623Z"], path[d$="88V5.497L18.056 12 7 18.503Z"], path[d$="8.6 C 17 8.6 17 8.6 17 8.6 Z"])),
+  html[dark] svg:has(> path[d$="-2.392l-.21-.035-2.71 7.741Z"]),
+  html[dark] svg:has(> path[d$="02 10.002 0 0011.31 4H7.705Z"]),
+  html[dark] svg:has(> :is(path[d$="00 1.5h4.5a.75.75 0 100-1.5Z"], path[d$="9.213 17h-3.426l1.713-4.031Z"])),
+  html[dark] svg:has(> path[d$="3 5.293a1 1 0 101.414-1.414Z"]),
+  html[dark] svg:has(> path[d$="c2.21 0 4.15 1.21 5.19 3H13z"]),
+  html[dark] svg:has(> path[d$="1.98 11.75 2.01 11.60 2.08 Z"]),
+  html[dark] svg:has(> path[d$="8Zm0 2a2 2 0 110 4 2 2 0 010-4Z"]),
+  html[dark] svg:has(> path[d$="3Zm0 2a2 2 0 110 4 2 2 0 010-4Z"]),
+  html[dark] svg:has(> path[d$="547-8.534A.784.784 0 0112 2Z"]),
+  html[dark] svg:has(> path[d$="18.87A5.001 5.001 0 0112 17Z"]),
+  html[dark] svg:has(> path[d$="943 0 1.857-.131 2.724-.376Z"]),
+  html[dark] svg:has(> path[d$=".82 1.534-4.502 1.646-7.542Z"]),
+  html[dark] svg:has(> path[d$=".62a6.94 6.94 0 016.105.054Z"]),
+  html[dark] svg:has(> path[d$="9.75a1.25 1.25 0 100 2.5 1.25 1.25 0 000-2.5Z"]),
+  html[dark] svg:has(> path[d$="7.75a1.25 1.25 0 100 2.5 1.25 1.25 0 000-2.5Z"]),
+  html[dark] svg:has(> path[d$=".515-.309-.515.309L5 20.233Z"]),
+  html[dark] svg:has(> path[d$="a1 1 0 000 2h14a1 1 0 000-2Z"]),
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/history"] yt-icon svg,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/playlist?list=WL"] yt-icon svg,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/playlist?list=LL"] yt-icon svg,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/you"] yt-icon svg,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/library"] yt-icon svg,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/playlists"] yt-icon svg,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/downloads"] yt-icon svg,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/courses"] yt-icon svg,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/subscriptions"] yt-icon svg,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/gaming"] yt-icon svg,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/premium"] yt-icon svg,
+  html[dark] ytd-notification-topbar-button-renderer yt-icon svg { background: currentColor; -webkit-mask: var(--gn-z) center / var(--gn-zg, 92%) no-repeat; mask: var(--gn-z) center / var(--gn-zg, 92%) no-repeat; }
+  html[dark] svg:has(> path[d$="a1 1 0 000 2h16a1 1 0 000-2Z"]) > *,
+  html[dark] svg:has(> path[d$="2a7 7 0 110 14 7 7 0 010-14Z"]) > *,
+  html[dark] svg:has(> :is(path[d$="a3 3 0 106 0V6a3 3 0 00-3-3Z"], path[d$="2 2 0 01-4 0v-4a2 2 0 012-2Z"])) > *,
+  html[dark] svg:has(> path[d$="0 6a2 2 0 100 4 2 2 0 000-4Z"]) > *,
+  html[dark] svg:has(> :is(path[d$="4-1.391 5 5 0 014.704-3.608Z"], path[d$=".5 0 11-3 0 1.5 1.5 0 013 0Z"])) > *,
+  html[dark] svg:has(> path[d$="5 1.5 0 009 14.5V20H5V8.366Z"]) > *,
+  html[dark] svg:has(> :is(path[d$="106 1.066ZM15 12l-5-3v6l5-3Z"], path[d$=".91-1.06,4.35-.46,5.48,1.35Z"])) > *,
+  html[dark] svg:has(> :is(path[d$="v13H3Zm13-6.5L10 10v7l6-3.5Z"], path[d$="18v14H3Zm13-7L9.5 8v8l6.5-4Z"])) > *,
+  html[dark] svg:has(> path[d$="6 0a2 2 0 100 4 2 2 0 000-4Z"]) > *,
+  html[dark] svg:has(> :is(path[d$="6.707 6.707a1 1 0 000 1.414Z"], path[d$=" 10 36 22 33.9 24.1 24 14.2Z"])) > *,
+  html[dark] svg:has(> path[d$="12,22,12S22,8.75,21.58,7.19z"]) > *,
+  html[dark] svg:has(> :is(path[d$="87,19.5,19,19.37,19,19.2   z"], path[d$=" C29,9.9 28.1,9 27,9 L27,9 Z"], path[d$="C2.55 18.31 1.79 18.00 1 18Z"], path[d$="14.79 6.79ZM3 19V17H21V19H3Z"])) > *,
+  html[dark] svg:has(> :is(path[d$="S15.73,5.25,12,5.25L12,5.25z"], path[d$="10 5.001A2.5 2.5 0 018.5 15Z"])) > *,
+  html[dark] svg:has(> path[d$="5.49,22.65,13.99,22.64,13.2z"]) > *,
+  html[dark] svg:has(> path[d$="1 1 0 01-1 1H4a1 1 0 01-1-1Z"]) > *,
+  html[dark] svg:has(> path[d$=" 10a2 2 0 110 4 2 2 0 010-4Z"]) > *,
+  html[dark] svg:has(> path[d$="6.763 6.764a1 1 0 000 1.413Z"]) > *,
+  html[dark] svg:has(> path[d$="1.5 0 100 3 1.5 1.5 0 000-3Z"]) > *,
+  html[dark] svg:has(> path[d$="110 2.5 1.25 1.25 0 010-2.5Z"]) > *,
+  html[dark] svg:has(> path[d$="248-.182 1.04-.151.465-.942Z"]) > *,
+  html[dark] svg:has(> path[d$="6.293-6.293a1 1 0 011.414 0Z"]) > *,
+  html[dark] svg:has(> path[d$=" 0 1 1 0 002 0 7 7 0 00-7-7Z"]) > *,
+  html[dark] svg:has(> path[d$="1.668-1.973A6 6 0 0015 18h2Z"]) > *,
+  html[dark] svg:has(> :is(path[d$=".7L9.7,12l5.6,5.6L14.6,18.4z"], path[d$="M 18 4 L 6 16 L 18 28"], path[d$="914 12l5.293-5.293a1 1 0 10-1.414-1.414Z"])) > *,
+  html[dark] svg:has(> :is(path[d$=".4l0.7-0.7l6.4,6.4L9.4,18.4z"], path[d$="M 4 4 L 16 16 L 4 28"], path[d$="5.3-5.29 1.42-1.42 6.7 6.71z"], path[d$=".707-6.707a1 1 0 00-1.414 0Z"])) > *,
+  html[dark] svg:has(> path[d$="6.707-6.707a1 1 0 000-1.414Z"]) > *,
+  html[dark] svg:has(> :is(path[d$=" 8.12 21.38 8.19 21.29 8.29Z"], path[d$="-2.293a1 1 0 10-1.414-1.414Z"])) > *,
+  html[dark] svg:has(> :is(path[d$=" 17.59 19 19 17.59 13.41 12z"], path[d$="414 12l5.293-5.293a1 1 0 10-1.414-1.414Z"])) > *,
+  html[dark] svg:has(> path[d$="60 10.00 12.25 10.00 13.37 Z"]) > *,
+  html[dark] svg:has(> :is(path[d$=",8 z M 17,15 h 2 v -2 h -2 z"], path[d$=" 1 0 000 2h4a1 1 0 000-2h-1Z"])) > *,
+  html[dark] svg:has(> :is(path[d$="0,2.28 -13.6,0 0,-2.28 0,0 z"], path[d$=".5 0 010 1H2a.5.5 0 010-1h8Z"], path[d$="a1 1 0 000 2h12a1 1 0 000-2Z"])) > *,
+  html[dark] svg:has(> path[d$=".81 L22.10,22.54 L16,19.02 Z"]) > *,
+  html[dark] svg:has(> :is(path[d$="0.60 2.76,-0.98 4.21,-1.19 z"], path[d$="7-2.385 5.02-2.485L12 9.428Z"])) > *,
+  html[dark] svg:has(> path[d$="4.6,25.9h-9.7V13.5h9.7V25.9z"]) > *,
+  html[dark] svg:has(> path[d$="1 4.73 26.84 4.5 26.25 4.5 Z"]) > *,
+  html[dark] svg:has(> path[d$=" 4.04 19.15 4.10 18.95 4.23Z"]) > *,
+  html[dark] svg:has(> path[d$="19.96 4.84 19.89 5.04 19.77Z"]) > *,
+  html[dark] svg:has(> :is(path[d$=".29C5.48 15.10 5.73 15 6 15Z"], path[d$="C12.51 15.10 12.26 15 12 15Z"], path[d$="6a1 1 0 010 2H6a1 1 0 010-2Z"])) > *,
+  html[dark] svg:has(> :is(path[d$="1.23 10.11 11.61 10.00 12 10"], path[d$="4 2a2 2 0 100-4 2 2 0 000 4Z"])) > *,
+  html[dark] svg:has(> path[d$="C20.51 13.10 20.26 13 20 13Z"]) > *,
+  html[dark] svg:has(> :is(path[d$="26 3.33A1.5 1.5 0 005 4.623Z"], path[d$="88V5.497L18.056 12 7 18.503Z"], path[d$="8.6 C 17 8.6 17 8.6 17 8.6 Z"])) > *,
+  html[dark] svg:has(> path[d$="-2.392l-.21-.035-2.71 7.741Z"]) > *,
+  html[dark] svg:has(> path[d$="02 10.002 0 0011.31 4H7.705Z"]) > *,
+  html[dark] svg:has(> :is(path[d$="00 1.5h4.5a.75.75 0 100-1.5Z"], path[d$="9.213 17h-3.426l1.713-4.031Z"])) > *,
+  html[dark] svg:has(> path[d$="3 5.293a1 1 0 101.414-1.414Z"]) > *,
+  html[dark] svg:has(> path[d$="c2.21 0 4.15 1.21 5.19 3H13z"]) > *,
+  html[dark] svg:has(> path[d$="1.98 11.75 2.01 11.60 2.08 Z"]) > *,
+  html[dark] svg:has(> path[d$="8Zm0 2a2 2 0 110 4 2 2 0 010-4Z"]) > *,
+  html[dark] svg:has(> path[d$="3Zm0 2a2 2 0 110 4 2 2 0 010-4Z"]) > *,
+  html[dark] svg:has(> path[d$="547-8.534A.784.784 0 0112 2Z"]) > *,
+  html[dark] svg:has(> path[d$="18.87A5.001 5.001 0 0112 17Z"]) > *,
+  html[dark] svg:has(> path[d$="943 0 1.857-.131 2.724-.376Z"]) > *,
+  html[dark] svg:has(> path[d$=".82 1.534-4.502 1.646-7.542Z"]) > *,
+  html[dark] svg:has(> path[d$=".62a6.94 6.94 0 016.105.054Z"]) > *,
+  html[dark] svg:has(> path[d$="9.75a1.25 1.25 0 100 2.5 1.25 1.25 0 000-2.5Z"]) > *,
+  html[dark] svg:has(> path[d$="7.75a1.25 1.25 0 100 2.5 1.25 1.25 0 000-2.5Z"]) > *,
+  html[dark] svg:has(> path[d$=".515-.309-.515.309L5 20.233Z"]) > *,
+  html[dark] svg:has(> path[d$="a1 1 0 000 2h14a1 1 0 000-2Z"]) > *,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/history"] yt-icon svg > *,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/playlist?list=WL"] yt-icon svg > *,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/playlist?list=LL"] yt-icon svg > *,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/you"] yt-icon svg > *,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/library"] yt-icon svg > *,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/playlists"] yt-icon svg > *,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/downloads"] yt-icon svg > *,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/courses"] yt-icon svg > *,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/feed/subscriptions"] yt-icon svg > *,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/gaming"] yt-icon svg > *,
+  html[dark] :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) a[href="/premium"] yt-icon svg > *,
+  html[dark] ytd-notification-topbar-button-renderer yt-icon svg > * { visibility: hidden; }
+  html[dark] .html5-video-player svg[viewBox="0 0 36 36"] { --gn-zg: 62%; }
+}
