@@ -1004,6 +1004,7 @@ gn_modul_ok 89-mailseite.sh && . "$GN_MOD_DIR/89-mailseite.sh"   # gn-mailseite 
 gn_modul_ok 90-sky.sh && . "$GN_MOD_DIR/90-sky.sh"   # gn-sky (🌤 GhostSky: eigener Bluesky-Server unter sky.<domain>)
 gn_modul_ok 91-loona.sh && . "$GN_MOD_DIR/91-loona.sh"   # gn-loona (persönliche Seite unter eigener Domain: ghostnode loona domain)
 gn_modul_ok 92-labels.sh && . "$GN_MOD_DIR/92-labels.sh"   # gn-labels (🏷 GhostLabels: eigener Bluesky-Labeler)
+gn_modul_ok 93-sky-sicherung.sh && . "$GN_MOD_DIR/93-sky-sicherung.sh"   # gn-skysicherung
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -1066,6 +1067,7 @@ case "$CMD" in
         vpn_auto   # 🛡 GhostVPN (nur wenn mit „ghostnode vpn install“ eingerichtet): ufw-Regel, Skripte, Einheiten, Stand für die Webseite
         dsk_auto   # 🖥 GhostDesktop (nur wenn mit „ghostnode desktop install“ eingerichtet): xrdp-Einstellungen, ufw nur GhostVPN – nach GhostVPN
         ma_auto    # 🖼 Medien-Ablage: Minuten-Timer (ohne eingetragenen Zugang tut er nichts)
+        skys_auto   # Bluesky-Sicherung der Besitzerin: Ordner, Timer, Backup-Haken (ohne eingetragenes Konto tut sie nichts)
         mbx_auto   # 🖼 Medien-Galerie aus der Storage Box: Timer
         vdl_auto   # ⬇ Video-Downloader: yt-dlp + Minuten-Timer
         adl_auto   # ⬇ geschützte Downloads: Zeitplan + Abruf (ohne Schlüssel passiert nichts)
@@ -1150,6 +1152,7 @@ case "$CMD" in
         vpn_auto   # 🛡 GhostVPN (nur wenn eingerichtet): ufw-Regel, Skripte, Einheiten, Stand für die Webseite – nach der Firewall
         dsk_auto   # 🖥 GhostDesktop (nur wenn eingerichtet): xrdp-Einstellungen neu anwenden, nie neu installieren – nach GhostVPN
         ma_auto    # 🖼 Medien-Ablage: Timer + Liste vergebener Sub-Accounts nachziehen
+        skys_auto   # Bluesky-Sicherung der Besitzerin: Ordner, Timer, Backup-Haken (ohne eingetragenes Konto tut sie nichts)
         mbx_auto   # 🖼 Medien-Galerie aus der Storage Box: Timer nachziehen
         vdl_auto   # ⬇ Video-Downloader: yt-dlp + Timer nachziehen
         adl_auto   # ⬇ geschützte Downloads: Zeitplan + Abruf (ohne Schlüssel passiert nichts)
