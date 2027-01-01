@@ -1,9 +1,10 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 18+-Galerie: Quelle „Bluesky“ über die GhostSocial API (Anbieter „bluesky“, server/socialapi/lib/providers/bluesky.js: öffentliche
+ * 18+-Galerie: Quelle „GhostSky 18+“ (Inhalte von Bluesky, nur ansehen) über die GhostSocial API (Anbieter „bluesky“, server/socialapi/lib/providers/bluesky.js: öffentliche
  * AppView ohne Anmeldung; Beitragssuche über app.bsky.feed.searchPosts). US-Anbieter (CLOUD Act) – steht im Hinweis der Quelle.
- *   - NUR FÜR DIE BESITZERIN (nsfw_social_on), nur im NSFW-Modus; nie Favorit, gespeicherte Suche, Bot, Discord oder Automatik.
+ *   - Für die Besitzerin und für Konten mit dem Einzelrecht medien.ghostsky18 + vollem 18+-Tor (nsfw_bsky_access), nur im NSFW-Modus;
+ *     nie Favorit, gespeicherte Suche, Bot, Discord oder Automatik. Liste, Sperrwörter und Bremse je Konto.
  *   - Not-Aus ⇒ nichts. Minderjährigenschutz immer: Sperrlisten auf Text, Alt-Texte, Anzeigename, Handle und Hashtags (auch
  *     zusammengeklebt), dazu die japanischen Begriffe der Pixiv-Liste (viel gezeichnete Kunst).
  *   - Suche: „#a #b“ (alle müssen passen), „@handle“ / „name.bsky.social“ / Profil-Adresse = ein Konto, sonst freier Text,
@@ -87,8 +88,20 @@ function nsfw_bsky_cfg_save(int $uid, string $list, string $block): array {
     if (count($tags) > NSFW_BSKY_TAGS_MAX) throw new NsfwError('Höchstens ' . NSFW_BSKY_TAGS_MAX . ' Hashtags.');
     if (count($acc) > NSFW_BSKY_ACC_MAX) throw new NsfwError('Höchstens ' . NSFW_BSKY_ACC_MAX . ' Konten.');
     set_setting('nsfw_bsky_' . $uid, json_encode(['tags' => array_values($tags), 'accounts' => array_values($acc), 'block' => $words], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-    audit('NSFW-Galerie: Bluesky-Liste gespeichert', count($tags) . ' Hashtags, ' . count($acc) . ' Konten, ' . count($words) . ' Sperrwörter');
+    if (nsfw_bsky_access() === 'owner') audit('NSFW-Galerie: Bluesky-Liste gespeichert', count($tags) . ' Hashtags, ' . count($acc) . ' Konten, ' . count($words) . ' Sperrwörter');
+    else nsfw_bsky_audit_neutral();
     return nsfw_bsky_cfg($uid);
+}
+
+/** Freigeschaltete: im allgemeinen Protokoll nur eine neutrale Zeile ohne Konto, Quelle und IP (das Recht ist für andere unsichtbar) */
+function nsfw_bsky_audit_neutral(): void {
+    $keep = [$_SERVER['REMOTE_ADDR'] ?? null, $_SERVER['HTTP_USER_AGENT'] ?? null, $GLOBALS['__log_no_mirror'] ?? false];
+    $_SERVER['REMOTE_ADDR'] = ''; $_SERVER['HTTP_USER_AGENT'] = ''; $GLOBALS['__log_no_mirror'] = true;
+    try { audit('GhostMedia: Aktion', '', 'info', ['id' => null, 'username' => '']); }
+    finally {
+        foreach (['REMOTE_ADDR' => $keep[0], 'HTTP_USER_AGENT' => $keep[1]] as $k => $v) { if ($v === null) unset($_SERVER[$k]); else $_SERVER[$k] = $v; }
+        $GLOBALS['__log_no_mirror'] = $keep[2];
+    }
 }
 
 function nsfw_bsky_page_ok(string $u): bool {
@@ -140,6 +153,7 @@ function nsfw_bsky_cursor_unpack(string $s): array {
 
 function nsfw_bsky_err(int $code, array $j): string {
     if (($j['error']['code'] ?? '') === 'provider_refused') return NSFW_BSKY_REFUSED;
+    if (($j['error']['code'] ?? '') === 'local_limit') return 'Gerade sehr viele Abrufe – bitte in einer Minute noch einmal.';
     return nsfw_social_err('Bluesky', $code, $j, NSFW_BSKY_SETUP);
 }
 
@@ -160,7 +174,7 @@ function nsfw_bsky_search(array $P, string $q, string $rating, int $page, int $l
         $units['s' . substr(md5($s), 0, 8)] = [$s, '/v1/bluesky/search', ['type' => 'media', 'q' => $s, 'limit' => min($limit, 50)]];
     };
     if ($q === '') {
-        if (!$cfg['tags'] && !$cfg['accounts']) throw new NsfwError('Noch keine Hashtags oder Konten – unter Einstellungen → Bluesky hinzufügen.');
+        if (!$cfg['tags'] && !$cfg['accounts']) throw new NsfwError('Noch keine Hashtags oder Konten – unter Einstellungen → GhostSky 18+ hinzufügen.');
         foreach ($cfg['tags'] as $t) {
             if (nsfw_bsky_blocked([], [], [$t], $cfg['block'])) { $notes[] = '#' . $t . ' steht auf einer Sperrliste – übersprungen.'; continue; }
             $search('#' . $t);
@@ -200,6 +214,7 @@ function nsfw_bsky_search(array $P, string $q, string $rating, int $page, int $l
         [$code, $j] = nsfw_social_call('bluesky', $path, $query, true, 20);
         if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) {
             $errors[$label] = nsfw_bsky_err($code, $j);
+            if (($j['error']['code'] ?? '') === 'local_limit') { $wartet[$key] = $prev[$key] ?? '-'; continue; }   // eigene Bremse: auf der nächsten Seite noch einmal
             if (isset($prev[$key]) && ($code === 0 || $code === 429 || $code >= 500)) $next[$key] = $prev[$key];   // vorübergehend: diese Stelle bleibt erhalten
             continue;
         }
@@ -214,7 +229,7 @@ function nsfw_bsky_search(array $P, string $q, string $rating, int $page, int $l
         }
     }
     $next = $wartet + $next;
-    if (nsfw_social_panic()) return $none;   // Not-Aus während der Abrufe
+    if (!nsfw_social_on('bluesky')) return $none;   // Not-Aus, Entzug oder Tor zu während der Abrufe
     if ($errors && !$all && count($errors) === $done) throw new NsfwError(reset($errors));
     $all = array_values($all);
     usort($all, fn($a, $b) => strcmp((string)$b['created'], (string)$a['created']));
@@ -225,10 +240,12 @@ function nsfw_bsky_search(array $P, string $q, string $rating, int $page, int $l
 /** Für die Einstellungs-Karte – nur aufrufen, wenn die Quelle für diese Person an ist */
 function nsfw_bsky_view(int $uid): array {
     $c = nsfw_bsky_cfg($uid);
-    return ['ready' => nsfw_social_ready('bluesky'), 'hint' => NSFW_BSKY_SETUP, 'list' => implode("\n", nsfw_bsky_entries($c)), 'block' => implode("\n", $c['block']), 'chips' => nsfw_bsky_entries($c)];
+    $own = nsfw_bsky_access() === 'owner';
+    return ['ready' => nsfw_social_ready('bluesky'), 'hint' => $own ? NSFW_BSKY_SETUP : 'Diese Quelle ist gerade nicht verfügbar.', 'owner' => $own, 'list' => implode("\n", nsfw_bsky_entries($c)), 'block' => implode("\n", $c['block']), 'chips' => nsfw_bsky_entries($c)];
 }
 /** Bedien-Angaben für die Quelle in der Seite (das Skript nennt die Quelle nicht selbst) */
 function nsfw_bsky_ui(int $uid): array {
-    return ['chips' => nsfw_bsky_entries(nsfw_bsky_cfg($uid)), 'open' => 'Auf Bluesky öffnen', 'nofav' => true, 'latest' => true, 'hash' => true,
+    return (nsfw_bsky_access() === 'owner' ? ['hint' => NSFW_PROVIDERS['bluesky'][6] . ' – nur du und Freigeschaltete'] : [])
+        + ['chips' => nsfw_bsky_entries(nsfw_bsky_cfg($uid)), 'open' => 'Auf Bluesky öffnen', 'nofav' => true, 'latest' => true, 'hash' => true,
             'ph' => '#Hashtags · @handle · freier Text · leer = deine Liste gemischt'];
 }

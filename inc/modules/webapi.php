@@ -132,7 +132,7 @@ function wa_route(string $method, string $path, ?array $key): array {
             $perms = wa_permissions($u);
             $out = ['id' => (int)$u['id'], 'name' => user_label($u), 'username' => $u['username'], 'role_id' => (int)$u['role_id'], 'scopes' => $key[0]['scopes'], 'admin' => in_array('admin.access', $perms, true)];
             try { require_once __DIR__ . '/avatar.php'; $out['avatar_url'] = user_avatar_url((int)$u['id'], 512, true); } catch (Throwable $e) { /* 9.6: ohne Profilbild */ }
-            if (in_array('admin', $key[0]['scopes'], true)) $out['permissions'] = $perms;
+            if (in_array('admin', $key[0]['scopes'], true)) $out['permissions'] = array_values(array_diff($perms, roles_secret_perms()));   // Grauzone/verdeckt nie über die API
             return $out;
         }
         /* ---------- 9.2: Foren-Kopplung (WoltLab-Paket com.ghostnode.vrcnexus) – nur freigegebene Felder ---------- */
@@ -152,7 +152,7 @@ function wa_route(string $method, string $path, ?array $key): array {
             $u = $admin();
             $db = site_db();
             $n = fn(string $sql) => (int)$db->query($sql)->fetchColumn();
-            $out = ['user' => user_label($u), 'permissions' => $u['permissions'],
+            $out = ['user' => user_label($u), 'permissions' => array_values(array_diff($u['permissions'], roles_secret_perms())),
                 'users' => ['total' => $n('SELECT COUNT(*) FROM users'), 'active' => $n('SELECT COUNT(*) FROM users WHERE active = 1'), 'locked' => $n('SELECT COUNT(*) FROM users WHERE active = 0')]];
             require_once __DIR__ . '/market.php';
             $out['market'] = ['pending' => count(mk_pending()), 'published' => count(json_decode(mk_index()['index'], true)['plugins'] ?? [])];

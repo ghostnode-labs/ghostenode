@@ -134,7 +134,7 @@ function a94_schema(): void {
     try { require_once __DIR__ . '/clubs.php'; if (function_exists('cl_db')) cl_db(); } catch (Throwable $e) { /* Clubs nicht eingerichtet */ }
 }
 /** Website-Einstellungen (Galerie) der GhostID */
-function a94_site_keys(int $uid): array { return $uid > 0 ? ['nsfw_favs_' . $uid, 'nsfw_saved_' . $uid, 'nsfw_age_' . $uid] : []; }
+function a94_site_keys(int $uid): array { return $uid > 0 ? ['nsfw_favs_' . $uid, 'nsfw_saved_' . $uid, 'nsfw_sfav_' . $uid, 'nsfw_age_' . $uid] : []; }
 
 function a94_collect(int $uid, string $vid): array {
     a94_schema();
@@ -157,7 +157,10 @@ function a94_collect(int $uid, string $vid): array {
 /** Anzahl Einträge je Bereich (für die Übersicht, ohne Inhalte) */
 function a94_counts(int $uid, string $vid): array {
     $c = [];
-    foreach (a94_collect($uid, $vid)['data'] as $k => $v) $c[$k] = is_array($v) && array_is_list($v) ? count($v) : 1;
+    foreach (a94_collect($uid, $vid)['data'] as $k => $v) {
+        if ($k === 'nsfw_sfav' && is_array($v)) { if ($n = count((array)($v['s'] ?? [])) + count((array)($v['t'] ?? []))) $c[$k] = $n; }
+        else $c[$k] = is_array($v) && array_is_list($v) ? count($v) : 1;
+    }
     return $c;
 }
 /**

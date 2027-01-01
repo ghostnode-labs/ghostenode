@@ -627,11 +627,12 @@ cloud_targets() {   # ghostnode cloud ziele – kurze Übersicht aller Ziele (oh
 }
 cloud_status_one() {   # Status des aktuellen Ziels
     cloud_load
-    local typ="${CLOUD_TYPE:-?}"
+    local typ="${CLOUD_TYPE:-?}" zeit
+    zeit=$( { ! declare -F bk_conf_load >/dev/null || bk_conf_load; } >/dev/null 2>&1; printf '%s' "${BACKUP_TIME:-03:17}")   # eingestellte Uhrzeit (ghostnode backup einstellen)
     CR_CLIENT=
     if [ -x "$CLOUD_BIN" ] && [ -s "$CLOUD_RCLONE_CONF" ] && [ -n "$CLOUD_REMOTE" ]; then cloud_remote_info "$CLOUD_REMOTE"; typ=$CR_TYPE; fi
     echo "Ziel „$CLOUD_NAME“"
-    echo "  Zustand:      $([ "$CLOUD_ENABLED" = 1 ] && echo "an (täglich nach dem Backup um 03:17)" || echo aus)"
+    echo "  Zustand:      $([ "$CLOUD_ENABLED" = 1 ] && echo "an (täglich nach dem Backup um $zeit)" || echo aus)"
     echo "  Ziel:         $CLOUD_REMOTE:$CLOUD_DIR (Typ: $typ)"
     echo "  Aufbewahren:  $CLOUD_KEEP Tage (je Tag das letzte vollständige, immer die 3 neuesten) · Bandbreite: ${CLOUD_BWLIMIT:-unbegrenzt}$([ "${CLOUD_LOCK_DAYS:-0}" -gt 0 ] && echo " · Object Lock: $CLOUD_LOCK_DAYS Tage (jüngere Backups werden nie gelöscht)")"
     cloud_last

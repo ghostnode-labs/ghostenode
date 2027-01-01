@@ -72,7 +72,7 @@ function vd_is_owner(?array $u): bool { return ma_allowed($u); }
 function vd_sources(?array $u): array {
     if (!$u || empty($u['id']) || !empty($u['preview']) || empty($u['active']) || (function_exists('user_expired') && user_expired($u))) return [];
     if (vd_is_owner($u)) return array_keys(VD_PERMS);
-    $have = uperm_active((int)$u['id']);
+    $have = uperm_live((int)$u['id']);
     return array_keys(array_filter(VD_PERMS, fn($p) => in_array($p, $have, true)));
 }
 

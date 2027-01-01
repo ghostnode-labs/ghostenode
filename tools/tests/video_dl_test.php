@@ -50,6 +50,7 @@ foreach (VD_PERMS as $p) {
 }
 t(vd_sources($u($oid)) === ['twitch', 'youtube'] && vd_is_owner($u($oid)), 'Besitzerin: beide Quellen');
 t(vd_sources($u($SU)) === [] && vd_sources($u($F)) === [] && vd_sources(null) === [], 'RootAdmin, Freund ohne Recht, Gast: nichts');
+foreach ([$F, $G, $SU] as $x) uperm_grant($u($oid), $x, 'grauzone.gruppe', null, '', $web);   // Grauzone: für andere nur mit Grauzonen-Gruppe
 uperm_grant($u($oid), $F, 'media.dl_youtube', null, 'Test', $web);
 uperm_grant($u($oid), $G, 'media.dl_twitch', null, 'Test', $web);
 uperm_grant($u($oid), $SU, 'media.dl_youtube', null, 'Test', $web);
@@ -414,6 +415,7 @@ $before = $logs();
 $add($oid, $yt('logtest0001')); vd_run();
 t($logs() === $before, 'Aufträge stehen in keinem Protokoll');
 $_SERVER['REQUEST_METHOD'] = 'POST'; $_SERVER['SCRIPT_NAME'] = '/admin.php'; $_POST = ['action' => 'up_add', 'tab' => 'users'];
+uperm_grant($u($oid), $H, 'grauzone.gruppe', null, '', $web);   // Grauzone: für andere nur mit Grauzonen-Gruppe
 uperm_grant($u($oid), $H, 'media.dl_youtube', null, '', $web);
 uperm_revoke($u($oid), $H, 'media.dl_youtube', $web);
 uperm_grant($u($oid), $H, 'search.use', null, '', $web);
@@ -541,9 +543,10 @@ t($m[1] === ['f2222222222', 'o4444444444'], '15: auch über Läufe hinweg ist zu
 // ====================================================== zweite Nachprüfung
 // A: Zahl der Einzelrechte
 $K = auth_create('vdk' . $tag, 'Test-Passwort-123!', $member, 'Kim');
+uperm_grant($u($oid), $K, 'grauzone.gruppe', null, '', $web);   // Grauzone: für andere nur mit Grauzonen-Gruppe
 uperm_grant($u($oid), $K, 'media.dl_youtube', null, '', $web); uperm_grant($u($oid), $K, 'search.use', null, '', $web);
 $cS = uperm_counts($u($SU)); $cO = uperm_counts($u($oid));
-t(($cS[$K] ?? 0) === 0 && ($cO[$K] ?? 0) === 2 && (uperm_counts()[$K] ?? 0) === 0, 'A: RootAdmin sieht 0, Besitzerin 2 (ebenso der Filter „einzeln“)');
+t(($cS[$K] ?? 0) === 0 && ($cO[$K] ?? 0) === 3 && (uperm_counts()[$K] ?? 0) === 0, 'A: RootAdmin sieht 0, Besitzerin 3 (Gruppe + 2 Werkzeuge; ebenso der Filter „einzeln“)');
 t(str_contains((string)file_get_contents($root . '/admin.php'), 'uperm_counts($me)'), 'A: die Benutzerliste zählt für die ansehende Person');
 // F: unbekannt und unsichtbar gleich
 $m1 = err(fn() => uperm_grant($u($SU), $K, 'media.dl_twitch', null, '', $web)); $m2 = err(fn() => uperm_grant($u($SU), $K, 'gibt.es.nicht', null, '', $web));

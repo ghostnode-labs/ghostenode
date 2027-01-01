@@ -36,7 +36,7 @@ const ADL_AREAS = ['admin' => 'Admin-Werkzeuge', 'extra' => 'Weitere Werkzeuge']
 function adl_areas(?array $u): array {
     if (!$u || empty($u['id']) || !empty($u['preview']) || (isset($u['active']) && !$u['active']) || (function_exists('user_expired') && user_expired($u))) return [];
     if (!twofa_session_2fa($u)) return [];
-    $have = uperm_active((int)$u['id']);
+    $have = uperm_live((int)$u['id']);
     $out = [];
     if (roles_is_owner($u) || in_array('downloads.admin', $have, true)) $out[] = 'admin';
     if (roles_is_real_owner($u) || in_array('downloads.extra', $have, true)) $out[] = 'extra';
@@ -189,7 +189,7 @@ function adl_request(string $id): void {
 function adl_may_still(int $uid, string $area): bool {
     $f = user_load($uid);
     if (!$f || empty($f['active']) || (function_exists('user_expired') && user_expired($f))) return false;
-    $have = uperm_active($uid);
+    $have = uperm_live($uid);
     if ($area === 'admin') return roles_is_real_owner($f) || roles_is_superuser($f) || in_array('downloads.admin', $have, true);
     return $area === 'extra' && (roles_is_real_owner($f) || in_array('downloads.extra', $have, true));
 }

@@ -115,6 +115,7 @@
         }
         if (window.mdBox) window.mdBox.provChanged(isBox(prov.value), form, ORDER_STD);
         listsFor(p);
+        if (sf) setTimeout(sf.sync);   // erst wenn Sortierung und Inhalt stehen
         form.order.disabled = !!(isRd || isX || isGs || p.priv || p.latest);
         form.rating.disabled = !!p.priv;
         form.order.title = isRd ? 'Bei Reddit: Sortierung je Subreddit unter Einstellungen' : isX ? 'Bei X: immer die neuesten Beiträge' : isGs ? 'Bei GhostStrip: immer die neuesten Beiträge' : p.latest ? 'Hier immer die neuesten Beiträge' : '';
@@ -157,6 +158,23 @@
         else if (p.priv) { cats.hidden = true; form.q.placeholder = 'In den geladenen Beiträgen filtern'; }
         else { cats.hidden = true; form.q.placeholder = isBox(prov.value) ? 'Datei- und Ordnernamen (-wort schließt aus)' : 'Tags, z. B. fox solo -feral'; }
     }
+    // Favoriten für Suchen und Begriffe (assets/js/medien-suchfav.js)
+    const sorts = id => id === 'redgifs' && RG ? RG.sorts : null;
+    const sf = window.mdSuchfav.create({
+        data: NS.sfav, api, toast, form, input: form.q, anchor: form.q.closest('.ns-tagwrap'), src: id => NS.providers[id], ratings: NS.ratingLabels, sorts,
+        snapshot: () => ({ provider: prov.value, q: form.q.value.trim(), order: form.order.disabled ? '' : form.order.value, rating: form.rating.disabled ? '' : form.rating.value,
+            folder: info(prov.value).lists ? listSel.value : '', kind: prov.value === 'redgifs' ? rgKind : '' }),
+        run: s => {
+            if (!NS.providers[s.provider]) return;
+            if (s.kind) { rgKind = s.kind; store.set('rg-kind', rgKind); }
+            if (s.rating) wishRating(s.rating);
+            prov.value = s.provider; form.q.value = s.q || ''; provChanged();
+            if (s.order) form.order.value = s.order;
+            if (s.folder && info(s.provider).lists) listSel.value = s.folder;
+            tab('search'); search(false);
+        },
+    });
+    const alsFavorit = s => { const p = info(s.provider); return { provider: s.provider, q: s.q || '', order: p.latest || p.priv ? '' : s.order || '', rating: p.priv ? '' : s.rating || '', folder: '', kind: '' }; };
     prov.addEventListener('change', () => { if (NS.providers[prov.value].cats || NS.providers[prov.value].chips || prov.value === 'x' || prov.value === 'reddit') form.q.value = ''; provChanged(); });
     form.order.addEventListener('change', () => { if (form.order.dataset.rg === '1') store.set('rg-sort', form.order.value); });
     $('#cats').addEventListener('click', e => { const b = e.target.closest('[data-rgkind]'); if (b) { rgKind = b.dataset.rgkind; store.set('rg-kind', rgKind); provChanged(); if (form.q.value.trim()) search(false); } });
@@ -166,12 +184,23 @@
     provChanged();
     if (last && last.provider === 'redgifs' && RG && RG.sorts[last.order]) form.order.value = last.order;
 
-    let posts = [], page = 1, busy = false, again = false, current = null, cursor = '';
+    let posts = [], shown = [], page = 1, busy = false, again = false, current = null, cursor = '', mehr = false;
+    /** Treffer zeigen (gefiltert nach Art); nichts Passendes dabei → Hinweis */
+    function show() {
+        const box = $('#results');
+        shown = window.mdArt.filter(posts);
+        if (shown.length || !posts.length) return renderGrid(box, shown);
+        box._list = null; box.innerHTML = '<div class="ns-empty">' + esc(window.mdArt.leer(mehr)) + '</div>';
+    }
+    window.mdArt.init(form, () => { if (!posts.length) return; if (window.mdReihe) window.mdReihe.clear(); $('#results')._list = null; show(); if (!busy && window.mdArt.nachladen(shown.length, mehr)) search(true); },
+        p => p.provider === 'iwara' || p.rg ? 'video' : p.provider === 'pixiv' && p.tags.includes('ugoira') ? 'gif' : '');   // Videoportal, Video-Link (das Bild ist nur die Vorschau), Bildfolge
     function search(more) {
+        sf.sync();
         if (busy) { if (!more) again = true; return; }   // neue Suche während einer laufenden: danach nachholen
         busy = true;
+        let gut = false;   // nach einem Fehler nie von selbst weiterladen
         const box = $('#results');
-        if (!more) { page = 1; posts = []; cursor = ''; if (window.mdReihe) window.mdReihe.clear(); box._list = null; box.innerHTML = '<div class="ns-empty">Suche …</div>'; } else page++;
+        if (!more) { page = 1; posts = []; shown = []; mehr = false; window.mdArt.neu(); cursor = ''; if (window.mdReihe) window.mdReihe.clear(); box._list = null; box.innerHTML = '<div class="ns-empty">Suche …</div>'; } else page++;
         const q = more && current ? Object.assign({}, current, { page })   // weiterblättern: laufende Suche, nicht das inzwischen geänderte Formular
             : { provider: prov.value, q: form.q.value.trim(), rating: form.rating.value, order: form.order.value, page };
         if (!more && window.mdBox && isBox(prov.value)) q.folder = window.mdBox.folder();
@@ -180,11 +209,11 @@
         if (!isBox(q.provider) && !isPriv(q.provider)) store.set('last', q);   // eigene Dateien: Suche und Ordner nicht im Browser merken
         current = q;
         api('search', Object.assign({}, q, { cursor: more ? cursor : '' })).then(r => {
-            cursor = r.cursor || '';
+            gut = true; cursor = r.cursor || ''; mehr = !!r.more;
             const have = new Set(posts.map(p => p.key));
             posts = posts.concat(r.posts.filter(p => !p.key || !have.has(p.key)));
             if (window.mdBox && isBox(q.provider)) window.mdBox.result(r);
-            renderGrid(box, posts);
+            show();
             const hid = r.hidden ? r.hidden + ' Treffer durch die Sperrlisten ausgeblendet.' : '';
             const msg = (r.notes || []).concat(posts.length && hid ? [hid] : []);
             if (msg.length) toast(msg.join(' · '), !!(r.notes && r.notes.length));
@@ -192,14 +221,14 @@
                 + (r.why && r.why.length ? '<div class="ns-small ns-why">Warum: ' + r.why.map(esc).join(' · ') + '</div>' : '') + '</div>';   // nur Besitzerin bekommt „why“
             $('#moreBtn').hidden = !r.more;
         }).catch(x => { if (!more) $('#moreBtn').hidden = true; if (!more) box.innerHTML = '<div class="ns-error">' + gnUi('warnung') + ' ' + esc(x.message) + '</div>'; else toast(x.message, true); page = Math.max(1, page - 1); })
-            .finally(() => { busy = false; if (again) { again = false; search(false); } });
+            .finally(() => { busy = false; if (again) { again = false; search(false); } else if (gut && posts.length && window.mdArt.nachladen(shown.length, mehr)) search(true); });
     }
     form.addEventListener('submit', e => { e.preventDefault(); $('#ac').hidden = true; search(false); });
-    $('#moreBtn').addEventListener('click', () => search(true));
+    $('#moreBtn').addEventListener('click', () => { window.mdArt.neu(); search(true); });
     // Endlos-Scrollen
     if ('IntersectionObserver' in window) new IntersectionObserver(en => { if (en[0].isIntersecting && !$('#moreBtn').hidden && !busy && !$('[data-pane=search]').hidden) search(true); }, { rootMargin: '600px' }).observe($('#moreBtn'));
 
-    const RT = { s: ['S', 'Sicher'], q: ['Q', 'Fragwürdig'], e: ['E', 'Explizit'] };
+    const RT = Object.fromEntries(['s', 'q', 'e'].map(k => [k, [k.toUpperCase(), (NS.rt || {})[k] || k.toUpperCase()]]));   // Beschriftungen kommen hinter dem Tor vom Server
 
     // ---- Bilder laden mit Ausweichweg: direkt → über den eigenen Server → größere Variante über den Server ----
     // Blockiert der Browser die Bilder-Seite (Werbeblocker, DNS-/Jugendschutzfilter, Hotlink-Schutz), schaltet die Galerie
@@ -391,6 +420,8 @@
             .catch(x => { btn.disabled = false; btn.textContent = 'Seiten laden'; toast(x.message, true); });
     }
 
+    /** Schlagwort-Knopf mit kleinem Stern (eigene Quellen ohne Stern) */
+    const tagKnopf = (p, t, k) => { const star = p.priv || p.nofav ? '' : sf.sternBegriff(t, p.provider), b = '<button type="button"' + (k ? ' class="' + k + '"' : '') + ' data-t="' + esc(t) + '">' + esc(t) + '</button>'; return star ? '<span class="sf-tag">' + b + star + '</span>' : b; };
     function renderLb() {
         const p = lbList[lbIdx];
         if (!p) return;
@@ -416,24 +447,24 @@
                 : '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Seite</a><a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">Original</a>')
             + (isBox(p.provider) || p.priv ? '' : '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button>') + '<button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? 'Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord && !isSocial(p.provider) && !isBox(p.provider) && !isStrip(p.provider) && !p.priv ? '<button type="button" class="btn btn-sm" data-a="discord">Discord</button>' : '') + '</div>'
             + '<div id="dcBox"></div>'
-            + (p.artists.length && !isStrip(p.provider) ? '<h4>Künstler</h4><div class="ns-tags">' + p.artists.map(a => '<button type="button" class="art" data-t="' + esc(a) + '">' + esc(a) + '</button>').join('') + '</div>' : '')
+            + (p.artists.length && !isStrip(p.provider) ? '<h4>Künstler</h4><div class="ns-tags">' + p.artists.map(a => tagKnopf(p, a, 'art')).join('') + '</div>' : '')
             + (p.sources.length ? '<h4>Quellen</h4><div class="ns-srcs">' + p.sources.slice(0, 5).map(s => '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)) + '</a>').join('') + '</div>' : '')
             + ((isStrip(p.provider) || isBox(p.provider) || p.priv) && !p.tags.length ? '' : '<h4>' + (isStrip(p.provider) ? 'Hashtags' : 'Tags') + ' <small>(klicken = hinzufügen, ⇧-Klick = ausschließen)</small></h4>')
-            + '<div class="ns-tags">' + p.tags.filter(t => !artist.has(t)).map(t => '<button type="button" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>'
+            + '<div class="ns-tags">' + p.tags.filter(t => !artist.has(t)).map(t => tagKnopf(p, t, '')).join('') + '</div>'
             + '<p class="ns-small">← → blättern (im angeklickten Video: spulen)' + (isStrip(p.provider) || isBox(p.provider) || p.priv || P.nofav ? '' : ' · F = Favorit') + ' · Esc = schließen</p>';
         $$('.ns-nav').forEach(b => { b.hidden = lbList.length < 2; });
         // eigene Quellen bekommen die Zusatz-Knöpfe nur, wenn der Beitrag einen Beleg dafür mitbringt
         const extra = !p.priv || !!(p.dl || p.wh);
         if (window.mdAblage && extra) window.mdAblage.lightbox(p, $('#lbSide .ns-acts'));
         if (extra) document.dispatchEvent(new CustomEvent('md:lightbox', { detail: { post: p, acts: $('#lbSide .ns-acts') } }));
-        if (window.mdBox && isBox(p.provider)) window.mdBox.lightbox(p, $('#lbSide .ns-acts'), { api, toast, gone: () => { posts = posts.filter(x => x.key !== p.key); closeLb(); renderGrid($('#results'), posts); } });
+        if (window.mdBox && isBox(p.provider)) window.mdBox.lightbox(p, $('#lbSide .ns-acts'), { api, toast, gone: () => { posts = posts.filter(x => x.key !== p.key); closeLb(); show(); } });
     }
     // Player: nächstes Video in den Treffern (Bilder überspringen); kurz vor dem Ende weitere Treffer holen. Läuft die Diashow, blättert sie selbst.
     lb.addEventListener('gp-next', e => {
         if (slide && $('#lbMedia video') && $('#lbMedia video').ended) return;
         const all = ['#results', '#favBox'].map(s => $(s) && $(s)._list).find(l => l && l[lbIdx] === lbList[lbIdx]);
         if (all) lbList = all;
-        if (all === posts && lbIdx > posts.length - 5 && !$('#moreBtn').hidden) search(true);
+        if (all === shown && lbIdx > shown.length - 5 && !$('#moreBtn').hidden) search(true);
         for (let i = lbIdx + 1; i < lbList.length; i++) { const p = lbList[i]; if (p.provider !== 'iwara' && (p.video || (p.media && p.media[0] && p.media[0].t !== 'image'))) { e.preventDefault(); const from = lbList[lbIdx]; onward(() => { if (lbList[lbIdx] !== from) return; lbIdx = i; gIdx = 0; renderLb(); if (slide) armSlide(); }); return; } }
     });
     lb.addEventListener('click', e => {
@@ -533,7 +564,7 @@
             p.fav = r.fav;
             toast(r.msg);
             posts.filter(x => x.key === p.key).forEach(x => { x.fav = r.fav; });
-            if (!$('[data-pane=search]').hidden) renderGrid($('#results'), posts);
+            if (!$('[data-pane=search]').hidden) show();
         }).catch(x => toast(x.message, true));
     }
 
@@ -600,8 +631,8 @@
 
     // =============== Gespeicherte Suchen ===============
     function renderSaved(items) {
-        $('#savedBox').innerHTML = items.length ? items.map(s => { const P = NS.providers[s.provider] || {}; return '<div class="ns-saved"><b>' + esc(s.name) + '</b><small>' + srcImg(P, 18) + esc(P.name || s.provider) + ' · ' + esc(s.q || '(ohne Tags)') + ' · ' + esc(s.rating) + ' · ' + esc(s.order) + '</small>'
-            + '<span><button type="button" class="btn btn-sm btn-gold" data-run="' + esc(s.id) + '">Öffnen</button><button type="button" class="btn btn-sm btn-danger" data-sdel="' + esc(s.id) + '" aria-label="Suche löschen" title="Suche löschen">' + gnUi('loeschen') + '</button></span></div>'; }).join('')
+        $('#savedBox').innerHTML = items.length ? items.map(s => { return '<div class="ns-saved">' + sf.beschreiben(s)
+            + '<span>' + sf.sternSuche(alsFavorit(s)) + '<button type="button" class="btn btn-sm btn-gold" data-run="' + esc(s.id) + '">Öffnen</button><button type="button" class="btn btn-sm btn-danger" data-sdel="' + esc(s.id) + '" aria-label="Suche löschen" title="Suche löschen">' + gnUi('loeschen') + '</button></span></div>'; }).join('')
             : '<div class="ns-empty">Noch nichts gespeichert – in der Suche auf klicken.</div>';
         $('#savedBox')._items = items;
     }

@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Medien: favorisierte Suchen und Begriffe (beide Ansichten). Farben nur über die HUD-Variablen, Text ≥ 12px, Trefferflächen ≥ 28px (44px bei Touch). */
+.sf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 28px; min-height: 28px; padding: 2px 10px; border: 1px solid var(--border-color); border-radius: 6px; background: transparent; color: var(--text-main, #e2e8f0); font: inherit; font-size: .78rem; line-height: 1.3; text-align: left; cursor: pointer; }
+.sf-btn:hover { border-color: var(--accent-cyan); }
+.sf-btn:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+.sf-btn:disabled { opacity: .45; cursor: default; }
+.sf-btn[aria-pressed="true"] { border-color: var(--accent-gold); color: var(--accent-gold); box-shadow: inset 0 0 0 1px var(--accent-gold); }
+.sf-stern { padding: 2px 6px; }
+.sf-stern .gn-ui { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.sf-stern[aria-pressed="true"] .gn-ui { fill: currentColor; }
+.sf-klein { padding: 2px; }
+
+/* am Suchfeld */
+.sf-field { display: flex; gap: 6px; align-items: flex-end; flex: 1 1 260px; min-width: 0; }
+.md-search .sf-field > .md-q, .ns-search .sf-field > .ns-tagwrap { flex: 1 1 0; min-width: 0; }
+.ns-search .sf-field > .ns-tagwrap input { width: 100%; }
+.sf-group { display: flex; gap: 4px; position: relative; flex: none; }
+.sf-haupt, .sf-mehrere { min-width: 36px; min-height: 36px; }
+.sf-menu { position: absolute; top: 100%; right: 0; z-index: 60; display: flex; flex-direction: column; gap: 4px; min-width: 200px; max-width: min(320px, 80vw); max-height: 320px; overflow: auto; margin-top: 4px; padding: 6px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-color, #0b121b); }
+.sf-wahl { justify-content: flex-start; flex: none; overflow-wrap: anywhere; }
+
+/* Zeile „Favoriten“ */
+.sf-row { display: flex; gap: 6px; align-items: flex-start; flex-wrap: wrap; margin: 10px 0; min-width: 0; max-width: 100%; }
+.sf-kopf { display: inline-flex; align-items: center; min-height: 28px; font-size: .75rem; color: var(--text-muted); }
+.sf-list { display: flex; flex: 1 1 200px; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 3px; }
+.sf-item { display: inline-flex; gap: 2px; align-items: center; max-width: 100%; }
+.sf-such { max-width: 100%; flex-wrap: wrap; }
+.sf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* lesbare Suche */
+.sf-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.sf-w { padding: 0 7px; border: 1px solid var(--border-color); border-radius: 999px; font-size: .78rem; overflow-wrap: anywhere; }
+.sf-info { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; min-width: 0; align-items: flex-start; text-align: left; }
+.sf-meta { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: .75rem; color: var(--text-muted); }
+.ns-saved .sf-meta { flex: none; min-width: 0; }
+.ns-saved > span.sf-info { display: flex; flex: 1 1 220px; }
+.ns-saved .sf-info .sf-chips { display: flex; }
+.md-saved li { align-items: center; flex-wrap: wrap; max-width: 100%; }
+#mdSavedBox .md-saved { flex-direction: column; }
+#mdSavedBox .md-saved li { display: flex; flex-wrap: nowrap; }
+#mdSavedBox .btn[data-run] { flex: 1 1 0; min-width: 0; text-align: left; white-space: normal; }
+.md-saved .btn { text-transform: none; letter-spacing: normal; }
+.md-saved li > [data-del] { flex: none; }
+
+/* Schlagwort mit Stern */
+.sf-tag { display: inline-flex; gap: 2px; align-items: center; max-width: 100%; }
+.ns-tags .sf-tag > .sf-stern { min-width: 28px; min-height: 28px; padding: 2px; background: transparent; border-color: var(--border-color); }
+.ns-tags .sf-tag > .sf-stern[aria-pressed="true"] { border-color: var(--accent-gold); color: var(--accent-gold); }
+
+@media (max-width: 700px) {
+    .sf-list { flex: 1 1 100%; order: 3; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; }
+    .sf-item { flex: none; max-width: none; }
+    .sf-such { flex-wrap: nowrap; }
+    .sf-such .sf-chips { flex-wrap: nowrap; white-space: nowrap; }
+    .sf-field { flex-basis: 100%; }
+}
+@media (pointer: coarse) { .sf-btn, .ns-tags .sf-tag > .sf-stern { min-width: 44px; min-height: 44px; } }
+@media (prefers-contrast: more) { .sf-btn, .sf-w, .sf-menu { border-color: currentColor; } }

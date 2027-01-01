@@ -1552,6 +1552,7 @@
 :root[data-site-theme="warm"] details.rl-pg > summary:focus-visible { outline: 2px solid #6a9bcc; }
 :root[data-site-theme="warm"] .rl-pg-n { color: #56544d; }
 :root[data-site-theme="warm"] .up-list li { border-bottom: 1px solid rgba(176,174,165,0.6); }
+:root[data-site-theme="warm"] .up-grau { border-top: 1px solid rgba(176,174,165,0.6); }
 :root[data-site-theme="warm"] .up-main small, :root[data-site-theme="warm"] .up-perm small { color: #56544d; }
 :root[data-site-theme="warm"] .up-main .up-via, :root[data-site-theme="warm"] .up-perm .up-via { color: #8f3e1f; }
 :root[data-site-theme="warm"] .up-main .up-why, :root[data-site-theme="warm"] .up-perm .up-why, :root[data-site-theme="warm"] .up-list li > .up-why { color: #2d5a87; }

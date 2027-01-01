@@ -138,7 +138,7 @@ function gs_is_owner(?array $u): bool {
 /** Besitzerin oder gültige Einzelfreigabe – direkt aus der Tabelle (nie aus Rollen oder RootAdmin-Status) */
 function gs_allowed(?array $u): bool {
     if (!$u || empty($u['id']) || !empty($u['preview'])) return false;
-    return gs_is_owner($u) || in_array(GS_PERM, uperm_active((int)$u['id']), true);
+    return gs_is_owner($u) || in_array(GS_PERM, uperm_live((int)$u['id']), true);
 }
 
 /** Darf dieses Konto JETZT suchen? '' = ja, sonst Grund. Die Besitzerin sperrt nichts aus (außer fehlendem Login). */

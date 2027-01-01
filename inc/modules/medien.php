@@ -20,6 +20,7 @@
 require_once __DIR__ . '/nsfw.php';
 require_once __DIR__ . '/medien_video.php';   // optionale Video-Quellen YouTube/Twitch (US-Anbieter, Vorgabe aus)
 require_once __DIR__ . '/quellbild.php';      // eigenes Bild je Quelle
+require_once __DIR__ . '/medien_sfav.php';    // favorisierte Suchen und Begriffe (beide Ansichten)
 
 /**
  * SFW-Quellen: id => [Name, Symbol, Hinweis, erlaubte Rohbewertungen (rr)]. Nicht dabei (lassen sich nicht sicher als SFW filtern):
@@ -307,8 +308,9 @@ function medien_sfw_saved(int $uid): array {
 }
 function medien_sfw_saved_add(int $uid, string $provider, string $q, string $name, string $order): array {
     if ((!isset(MEDIEN_SFW_SOURCES[$provider]) && !isset(MEDIEN_VIDEO_SOURCES[$provider])) || in_array($provider, NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('Diese Quelle lässt sich nicht als gespeicherte Suche ablegen.');
+    $raw = $q;
     $q = isset(MEDIEN_VIDEO_SOURCES[$provider]) ? mb_substr(trim($q), 0, 100) : implode(' ', nsfw_parse_tags($q));
-    $item = ['id' => bin2hex(random_bytes(5)), 'name' => mb_substr(trim($name) ?: ($q ?: 'Suche'), 0, 60), 'provider' => $provider, 'q' => $q, 'rating' => 'safe',
+    $item = ['id' => bin2hex(random_bytes(5)), 'name' => msf_name($name, $q, $raw), 'provider' => $provider, 'q' => $q, 'rating' => 'safe',
              'order' => in_array($order, ['new', 'score', 'favs', 'random'], true) ? $order : 'new', 'mode' => 'sfw'];
     $l = nsfw_saved($uid);
     array_unshift($l, $item);
