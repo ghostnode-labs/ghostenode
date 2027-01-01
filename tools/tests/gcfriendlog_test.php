@@ -272,7 +272,8 @@ t($nolog($eid) === 0, 'vor der Veröffentlichung geplantes Event bleibt möglich
 
 // ---------- Gleichzeitig gefolgt, viele Logs, deaktiviert, doppelte Verbindung ----------
 $reset(); $set($A, 'log_on', '1'); $age(100);
-foreach ([1, 2] as $x) gf_run("INSERT INTO gc_friendlog (vrc_id, at, kind, other) VALUES (?, ?, 'friend', ?)", [$A['id'], time() - 5, $B['id']]);
+$sek = time() - 5;   // einmal lesen: sonst liegen die Einträge beim Sekundenwechsel nicht im selben Moment
+foreach ([1, 2] as $x) gf_run("INSERT INTO gc_friendlog (vrc_id, at, kind, other) VALUES (?, ?, 'friend', ?)", [$A['id'], $sek, $B['id']]);
 t($kinds($A) === ['friend'], 'im selben Moment gefolgt: nur einmal in der Ansicht');
 for ($k = 1; $k <= 120; $k++) gf_run("INSERT INTO gc_friendlog (vrc_id, at, kind, other) VALUES (?, ?, 'friend', ?)", ['gn_9' . (100000 + $k), time(), $B['id']]);
 t(gf_care() === 120 && $raw() === 2, 'gf_care räumt über mehrere Gruppen auf');
