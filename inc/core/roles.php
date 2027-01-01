@@ -56,14 +56,14 @@ const ROLE_ACCESS_PERMS = [
 const ROLE_OWNER_TOGGLE_PERMS = ['chat.create'];
 /**
  * Rechte, die es nur EINZELN je Konto gibt (user_permissions) – keine Rolle kann sie tragen, auch keine Systemrolle. Sagt NICHTS darüber,
- * wer sie vergibt oder sieht: „live.stream“ vergeben Besitzerin und RootAdmin (ROLE_ROOT_GRANT_PERMS), „search.use“ und die Video-Downloader-Rechte „media.dl_*“, „media.webhook“ und „medien.telegram“ nur die Besitzerin (ROLE_GREY_PERMS).
+ * wer sie vergibt oder sieht: „live.stream“ vergeben Besitzerin und RootAdmin (ROLE_ROOT_GRANT_PERMS), „search.use“ und die Video-Downloader-Rechte „media.dl_*“, „media.webhook“, „medien.telegram“ und „medien.ghostsky18“ nur die Besitzerin (ROLE_GREY_PERMS).
  */
-const ROLE_SINGLE_ONLY_PERMS = ['live.stream', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.admin', 'downloads.extra', 'medien.telegram', 'labels.flausch'];
+const ROLE_SINGLE_ONLY_PERMS = ['live.stream', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.admin', 'downloads.extra', 'medien.telegram', 'medien.ghostsky18', 'labels.flausch'];
 /**
  * Grauzone (GhostSearch, Besitzerin 2026-12-23; Video-Downloader 2026-12-24): RootAdmin hat es nicht automatisch, für alle außer der Besitzerin unsichtbar, nur sie
  * vergibt und entzieht es, und Passwort/2FA eines freigeschalteten Kontos setzt nur sie zurück.
  */
-const ROLE_GREY_PERMS = ['search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.extra', 'medien.telegram'];
+const ROLE_GREY_PERMS = ['search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.extra', 'medien.telegram', 'medien.ghostsky18'];
 /** Unsichtbar für alle ohne das Recht, anders als die Grauzone aber automatisch für RootAdmins (Admin-Werkzeuge im Marktplatz) */
 const ROLE_HIDDEN_PERMS = ['downloads.admin'];
 /** alles, was in Listen, Zählern und allgemeinen Protokollen nicht auftauchen darf */
@@ -85,7 +85,7 @@ const ROLE_MANAGED = [
 /** Rechte, die die Rolle „Verified 18+“ nie geben kann (18+ prüft immer die Verifizierung selbst) */
 const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age', 'darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf', 'adult.moderate', 'medien.storagebox'];
 /** Rechte, die nur die Besitzerin einer Rolle HINZUFÜGEN darf (Entziehen darf, wer die Rolle verwalten darf) – 🔞 Darkroom */
-const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.admin', 'downloads.extra', 'medien.telegram'];   // 🔞 GhostStrip Chat moderieren und 🔞 Ghost18: ebenso nur die Besitzerin; 🔎 GhostSearch
+const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.admin', 'downloads.extra', 'medien.telegram', 'medien.ghostsky18'];   // 🔞 GhostStrip Chat moderieren und 🔞 Ghost18: ebenso nur die Besitzerin; 🔎 GhostSearch
 /**
  * 🔞 18+-Moderator (Besitzerin 2026-12-19: „18+ bekommt eine Permission, die nur RootAdmin vergeben kann“): Rechte, die NUR RootAdmin (und die
  * Besitzerin, die über RootAdmin steht) einer Rolle hinzufügen ODER entziehen und Rollen mit diesem Recht vergeben/entziehen darf – serverseitig
@@ -127,7 +127,7 @@ const ROLE_PERM_TITLES = [
     'ghost18.use' => 'Ghost18',
     'ghost18.vault_dauerauf' => 'Ghost18: Tresor dauerhaft offen',
     'adult.moderate' => '18+-Moderator',
-    'medien.storagebox' => 'Storagebox-Galerie', 'medien.telegram' => 'Telegram-Medien',
+    'medien.storagebox' => 'Storagebox-Galerie', 'medien.telegram' => 'Telegram-Medien', 'medien.ghostsky18' => 'GhostMedia: Bluesky',
     'debug.panel' => 'Debug-Leiste', 'debug.perm_explain' => 'Warum erlaubt/verboten?', 'debug.preview_any' => 'Ansicht als jede Rolle', 'debug.log_view' => 'Fehlerprotokoll lesen',
     'debug.mail_preview' => 'Mail-Vorschau', 'debug.cache_clear' => 'Zwischenspeicher leeren', 'debug.flags' => 'Schalter ansehen',
     'zentrale.vpn_pflicht' => 'GhostVPN-Pflicht (Zentrale)',

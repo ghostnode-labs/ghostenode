@@ -7,6 +7,7 @@
  * „ghostnode socialapi <quelle> an|aus|besitzerin|alle“). Die Webseite prüft zusätzlich selbst:
  *   - Not-Aus (nx_panic_on) ⇒ keine dieser Quellen, für niemanden.
  *   - Besitzerin (RootAdmin-Sitzung) ⇒ Quelle sichtbar (auch ohne Dienst – dann mit Einrichtungs-Hinweis).
+ *     Ausnahme GhostSky 18+ (Anbieter Bluesky): nur das echte Konto der Besitzerin oder das Einzelrecht + volles 18+-Tor (nsfw_bsky_access).
  *   - alle anderen ⇒ nur bei access = „alle“ UND dem 18+-Tor der Galerie: angemeldet, Recht nsfw.browse, Verified 18+
  *     (botsso_verified18 – schließt den Not-Aus ein) und bestätigtes Alter. Ohne Sitzung (Bot, Cron, CLI) nie.
  * Schlüssel: die Besitzerin nutzt den Besitzerin-Schlüssel (sa_call prüft die Sitzung selbst noch einmal), alle anderen IMMER
@@ -19,7 +20,7 @@ require_once __DIR__ . '/socialapi.php';
 
 /** Galerie-Quelle → Anbieter im Dienst, dessen Freigabe gilt */
 const NSFW_SOCIAL_SA = ['reddit' => 'arcticshift', 'redgifs' => 'redgifs', 'x' => 'fxtwitter', 'pixiv' => 'pixiv', 'bluesky' => 'bluesky'];
-/** immer nur die Besitzerin – unabhängig von der Freigabe im Dienst (nsfwpixiv.php, nsfwbluesky.php) */
+/** unabhängig von der Freigabe im Dienst nie für alle: Pixiv nur die Besitzerin; Bluesky (GhostSky 18+) nur die Besitzerin oder per Einzelrecht (nsfw_bsky_access) */
 const NSFW_SOCIAL_OWNER_ONLY = ['pixiv', 'bluesky'];
 
 /** Erlaubte Rechner je Quelle (genau diese Namen, nur https) – Bilder (Vorschau/Proxy) und Videos/GIFs (Abspielen im Browser) */
@@ -83,6 +84,30 @@ function nsfw_social_gate18(): bool {
     return botsso_nsfw18($u) && setting('nsfw_age_' . (int)$u['id'], '') !== '';   // Recht nsfw.browse + Verified 18+ (inkl. Not-Aus) + Alter bestätigt
 }
 
+/** 🔞 Einzelrecht für die Quelle GhostSky 18+ (nur die Besitzerin vergibt es, nie über eine Rolle, nie von selbst für RootAdmins) */
+const NSFW_BSKY_PERM = 'medien.ghostsky18';
+/** Abrufe beim Dienst je freigeschaltetem Konto und Minute (die Besitzerin ist ausgenommen) – niemand braucht ihr Kontingent auf */
+const NSFW_BSKY_RATE = 40;
+
+/**
+ * Darf die angemeldete Person GhostSky 18+ JETZT? 'owner' = echtes Konto der Besitzerin, 'frei' = Einzelrecht UND volles 18+-Tor
+ * (nsfw.browse, Verified 18+, NSFW an, kein Not-Aus/Ein-Klick-Privat/Auszeit, Alter bestätigt), '' = nicht. Nie „Ansicht als Rolle“,
+ * ein RootAdmin-Status allein reicht nicht. Das Recht wird bei jedem Aufruf frisch aus der Datenbank gelesen; jeder Fehler = ''.
+ */
+function nsfw_bsky_access(): string {
+    try {
+        if (nsfw_social_panic() || !function_exists('current_user')) return '';
+        $u = current_user();
+        if (!$u || empty($u['id']) || !empty($u['preview']) || empty($u['active']) || user_expired($u)) return '';
+        require_once __DIR__ . '/age18acc.php';
+        if (acc18_is_real_owner($u)) return 'owner';
+        require_once __DIR__ . '/botsso.php';
+        // Sitzung (2FA-Beweis, nie aus einer Rolle) UND Datenbank jetzt (Entzug/Ablauf wirkt mitten im Aufruf)
+        if (!in_array(NSFW_BSKY_PERM, (array)($u['permissions'] ?? []), true) || !in_array(NSFW_BSKY_PERM, uperm_effective((int)$u['id']), true)) return '';
+        return botsso_nsfw18($u) && setting('nsfw_age_' . (int)$u['id'], '') !== '' ? 'frei' : '';
+    } catch (Throwable $e) { error_log('nsfw_bsky_access: ' . get_class($e)); return ''; }
+}
+
 /**
  * Zeilen aus GET /v1/providers je Anbieter im Dienst (id → enabled, access, budget …) – einmal je Anfrage gelesen (normaler Schlüssel,
  * nur Status, keine Inhalte). Test-Haken: $GLOBALS['__sa_rows'][<anbieter>]; ist nur der ältere Haken __sa_access gesetzt, gibt es keine Zeilen.
@@ -121,6 +146,7 @@ function nsfw_social_access(string $p): string {
  *  X: an, wenn FxTwitter (Konten) ODER die offizielle X-API (Hashtags, Anbieter „x“) für alle freigegeben ist – was davon geht, prüft nsfwx.php. */
 function nsfw_social_on(string $p): bool {
     if (!nsfw_social_is($p) || nsfw_social_panic()) return false;
+    if ($p === 'bluesky') return nsfw_bsky_access() !== '';   // GhostSky 18+: eigene Regel, nie über den RootAdmin-Status
     if (nsfw_social_owner()) return true;
     if (in_array($p, NSFW_SOCIAL_OWNER_ONLY, true)) return false;   // nie für andere – unabhängig von der Freigabe im Dienst
     return (nsfw_social_access($p) === 'alle' || ($p === 'x' && nsfw_social_sa_access('x') === 'alle')) && nsfw_social_gate18();
@@ -129,6 +155,8 @@ function nsfw_social_on(string $p): bool {
 /** Dienst bereit für diese Person: Besitzerin braucht ihren Schlüssel (oder Freigabe „alle“), alle anderen „alle“ */
 function nsfw_social_ready(string $p): bool {
     if (!sa_ready()) return false;
+    // GhostSky 18+: Freigeschaltete nutzen den Dienst nur über diese eine Quelle, darum zählt auch für sie der Besitzerin-Schlüssel
+    if ($p === 'bluesky') return nsfw_bsky_access() !== '' && (sa_cfg()['owner'] !== '' || nsfw_social_access($p) === 'alle');
     if (nsfw_social_owner()) return sa_cfg()['owner'] !== '' || nsfw_social_access($p) === 'alle';
     return nsfw_social_access($p) === 'alle';
 }
@@ -140,6 +168,15 @@ function nsfw_social_ready(string $p): bool {
 function nsfw_social_call(string $p, string $path, array $query, bool $adult, int $timeout = 20): array {
     if (!nsfw_social_on($p)) return [403, ['ok' => false, 'error' => ['code' => 'forbidden']]];
     if ($adult) $query['adult'] = 1;
+    if ($p === 'bluesky') {
+        // Schlüssel bleibt auf dem Server; das Recht ist oben (nsfw_social_on) eben geprüft – nur die festen Bluesky-Pfade dieser Quelle
+        if (!str_starts_with($path, '/v1/bluesky/')) return [403, ['ok' => false, 'error' => ['code' => 'forbidden']]];
+        if (nsfw_bsky_access() !== 'owner') {
+            require_once __DIR__ . '/nexuswarn.php';
+            if (nw_rate_over('ghostsky18|' . (int)(current_user()['id'] ?? 0), NSFW_BSKY_RATE)) return [429, ['ok' => false, 'error' => ['code' => 'rate_limited']]];
+        }
+        return sa_call($path, $query, sa_cfg()['owner'] !== '' ? ['owner' => true, 'owner_verified' => true, 'timeout' => $timeout] : ['timeout' => $timeout]);
+    }
     $owner = nsfw_social_owner() && sa_cfg()['owner'] !== '';
     return sa_call($path, $query, $owner ? ['owner' => true, 'timeout' => $timeout] : ['timeout' => $timeout]);
 }

@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests für die 18+-Galerie-Quelle „Bluesky“ (nur Besitzerin) über die GhostSocial API – nur Attrappen ($GLOBALS['__sa_transport'] bzw.
+ * Tests für die 18+-Galerie-Quelle „GhostSky 18+“ (Bluesky; Besitzerin oder Einzelrecht medien.ghostsky18 + volles 18+-Tor) über die GhostSocial API – nur Attrappen ($GLOBALS['__sa_transport'] bzw.
  * ein nachgebildeter Dienst und die Seite medien.php auf 127.0.0.1), kein Netz, keine echten Konten.
  *   php tools/tests/nsfwbluesky_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/nsfwbluesky_test.php     (gegen ein lokales Test-MySQL/MariaDB)
@@ -11,6 +11,7 @@ ob_start();
 $tmp = sys_get_temp_dir() . '/gnbs-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $cfg = $GLOBALS['__db_cfg'] ?? null;
 $root = realpath(__DIR__ . '/../..');
@@ -21,6 +22,9 @@ require_once $root . '/inc/modules/nsfwbluesky.php';
 require_once $root . '/inc/modules/medien.php';
 require_once $root . '/inc/modules/medien_ablage.php';
 require_once $root . '/inc/modules/nexusacct.php';
+require_once $root . '/inc/core/userperms.php';
+require_once __DIR__ . '/_2fa.php';
+test_2fa_boot($tmp . '/data');
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
 function rmrf(string $d): void { foreach (glob($d . '/{,.}[!.,!..]*', GLOB_BRACE) ?: [] as $f) is_dir($f) && !is_link($f) ? rmrf($f) : @unlink($f); @rmdir($d); }
@@ -54,27 +58,61 @@ $qs = function (string $url) { parse_str((string)parse_url($url, PHP_URL_QUERY),
 $path = fn(string $url) => rawurldecode((string)parse_url($url, PHP_URL_PATH));
 $ok = fn(array $items, string $cursor = '') => [200, ['ok' => true, 'items' => $items, 'cursor' => $cursor]];
 $search = fn(string $q, string $rating = 'all', int $page = 1, string $cursor = '') => nsfw_search('bluesky', $q, $rating, 'new', $page, 40, $cursor);
-$uid = nsfw_uid();
 
-// ---- Quelle: nur Besitzerin, nur NSFW
+// ---- Konten: Besitzerin ($A), Mitglied ohne Verified ($M), Verified ohne Recht ($B), Recht + Tor ($F), Recht ohne Verified ($S), RootAdmin ($R)
+$tag = bin2hex(random_bytes(3));
+$mkrole = function (string $name, array $perms) use ($db, $tag): int {
+    $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute([$name . $tag]); $r = (int)$db->lastInsertId();
+    foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$r, $p]);
+    return $r;
+};
+$role = $mkrole('NSP', ['nsfw.browse', 'media.browse']);
+$A = auth_owner_id() ?: auth_create('nspa' . $tag, 'Test-Passwort-123!', 1, 'Anna');
+$M = auth_create('nspm' . $tag, 'Test-Passwort-123!', $mkrole('NSM', ['media.browse']), 'Mia');
+$B = auth_create('nspb' . $tag, 'Test-Passwort-123!', $role, 'Ben');
+$F = auth_create('nspf' . $tag, 'Test-Passwort-123!', $role, 'Frieda');
+$S = auth_create('nsps' . $tag, 'Test-Passwort-123!', $role, 'Sina');
+$R = auth_create('nspr' . $tag, 'Test-Passwort-123!', 1, 'Root');
+$Q = auth_create('nspq' . $tag, 'Test-Passwort-123!', $mkrole('NSQ', ['nsfw.browse', 'media.browse', NSFW_BSKY_PERM]), 'Quinn');   // „Recht“ über eine Rolle
+file_put_contents($tmp . '/superusers', 'nspr' . $tag . "\n" . user_load($A)['username'] . "\n");
+$vids = [];
+$verify = function (int $u) use (&$vids, $tag) {
+    $v = $vids[$u] = 'usr_' . substr(md5($u . $tag), 0, 8) . '-1111-2222-3333-444444444444';
+    vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$u]);
+    vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$u, $v, 'VR' . $u, '', time()]);
+    nx_db()->prepare('DELETE FROM nexus_accounts WHERE vrc_id = ?')->execute([$v]);
+    nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, 1, 0)")->execute([$v, 'VR' . $u, time(), time(), time(), time() + 86400]);
+    nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$v]);
+    set_setting('nsfw_age_' . $u, date('c'));
+    set_setting('media_mode_' . $u, 'nsfw');   // Medien: Modus NSFW gewählt (Standard wäre SFW)
+};
+foreach ([$A, $B, $F, $R, $Q] as $u) $verify($u);
+foreach ([$A, $F, $S, $R, $Q] as $u) test_2fa_account($u);
+$as = function (int $u) { $_SESSION = []; if ($u) test_2fa_login($u); current_user(true); };
+$web = ['via' => 'web'];
+$as($A);
+$uid = nsfw_uid();
+t($uid === $A && nsfw_bsky_access() === 'owner', 'Besitzerin: echtes Konto erkannt');
+
+// ---- Quelle: Besitzerin oder Einzelrecht, nur NSFW
 $P = NSFW_PROVIDERS['bluesky'];
 t($P[3] === 'bluesky' && $P[4] === true && $P[5] === false && in_array('bluesky', NSFW_SOCIAL_SOURCES, true) && in_array('bluesky', NSFW_SOCIAL_OWNER_ONLY, true), 'Quelle vorhanden: nur NSFW, GhostSocial-Quelle, nur Besitzerin');
 t(!isset(MEDIEN_SFW_SOURCES['bluesky']) && !isset(medien_sfw_sources(1)['bluesky']), 'SFW-Modus: Quelle gibt es nicht');
 t(NSFW_SOCIAL_IMG_HOSTS['bluesky'] === ['cdn.bsky.app', 'video.bsky.app'] && NSFW_SOCIAL_VIDEO_HOSTS['bluesky'] === ['video.bsky.app'] && in_array('video.bsky.app', NSFW_SOCIAL_HLS_HOSTS, true), 'erlaubte Rechner genau cdn.bsky.app und video.bsky.app');
 foreach (['aus', 'besitzerin', 'alle'] as $acc) {
     $GLOBALS['__sa_access'] = ['bluesky' => $acc];
-    $GLOBALS['__sa_superuser'] = false; $GLOBALS['__nsfw_gate18'] = true;
+    $as($B); $GLOBALS['__sa_superuser'] = false; $GLOBALS['__nsfw_gate18'] = true;
     t(!nsfw_social_on('bluesky') && !nsfw_provider_on('bluesky') && !in_array('video.bsky.app', nsfw_social_media_hosts(), true) && !nsfw_host_allowed('cdn.bsky.app'), 'andere mit 18+-Tor: nie sichtbar, kein Rechner in CSP/Proxy (Freigabe „' . $acc . '“)');
-    $GLOBALS['__sa_superuser'] = true;
+    $as($A); $GLOBALS['__sa_superuser'] = true;
     t(nsfw_social_on('bluesky') && in_array('video.bsky.app', nsfw_social_media_hosts(), true), 'Besitzerin: sichtbar (Freigabe „' . $acc . '“)');
 }
-$GLOBALS['__sa_superuser'] = false; $GLOBALS['__sa_access'] = ['bluesky' => 'alle']; $calls = [];
+$as($B); $GLOBALS['__sa_superuser'] = false; $GLOBALS['__sa_access'] = ['bluesky' => 'alle']; $calls = [];
 t($err(fn() => $search('#fox')) === 'Unbekannte Bilder-Quelle.' && $err(fn() => nsfw_bsky_cfg_save($uid, '#fox', '')) === 'Unbekannte Aktion.' && !$calls, 'andere: Suche und Speichern abgelehnt, kein Abruf');
-$GLOBALS['__sa_superuser'] = true;
+$as($A); $GLOBALS['__sa_superuser'] = true;
 set_setting('discord_nsfw_off', '1');
 t(!nsfw_social_on('bluesky') && $err(fn() => $search('#fox')) === 'Unbekannte Bilder-Quelle.' && !nsfw_host_allowed('cdn.bsky.app') && !$calls, 'Not-Aus: Quelle zu, auch für die Besitzerin');
 set_setting('discord_nsfw_off', '');
-t($err(fn() => $search('#fox', 'safe')) === 'Bluesky hat keine jugendfreien Inhalte.' && $err(fn() => $search('#fox', 'general')) !== '' && !$calls, '„sicher“/SFW: keine Suche');
+t($err(fn() => $search('#fox', 'safe')) === 'GhostSky 18+ hat keine jugendfreien Inhalte.' && $err(fn() => $search('#fox', 'general')) !== '' && !$calls, '„sicher“/SFW: keine Suche');
 
 // ---- Konto erkennen
 foreach (['@Anna.bsky.social' => 'anna.bsky.social', 'anna.bsky.social' => 'anna.bsky.social', '@anna' => 'anna.bsky.social', 'https://bsky.app/profile/anna.bsky.social' => 'anna.bsky.social',
@@ -163,8 +201,8 @@ t(count(ma_files($by[$did . '/1'])) === 1 && ma_files($by[$did . '/2']) === [], 
 
 // ---- Startansicht
 require_once $root . '/inc/modules/nsfwstart.php';
-$h = nsfw_start_render(['bluesky' => ['name' => 'Bluesky', 'hint' => 'h'] + nsfw_bsky_ui($uid)], ['owner' => true, 'favs' => [], 'saved' => []]);
-t(str_contains($h, 'data-open="bluesky"') && str_contains($h, 'data-quick="bluesky" data-q="#fox"') && str_contains($h, 'nur du · US'), 'Start: Kachel und Schnellstarts aus der eigenen Liste');
+$h = nsfw_start_render(['bluesky' => array_merge(['name' => 'GhostSky 18+', 'hint' => 'h'], nsfw_bsky_ui($uid))], ['owner' => true, 'favs' => [], 'saved' => []]);
+t(str_contains($h, 'data-open="bluesky"') && str_contains($h, 'data-quick="bluesky" data-q="#fox"') && str_contains($h, 'nur du + Freigeschaltete · US') && str_contains($h, 'nur du und Freigeschaltete'), 'Start: Kachel und Schnellstarts aus der eigenen Liste');
 
 // ================= Seite (medien.php) gegen einen nachgebildeten Dienst =================
 // ---------------------------------------------------------------- Minderjährigenschutz: alle Felder, auch zusammengesetzt (Prüfung 2027-01-01)
@@ -205,24 +243,114 @@ $cur = ''; $zahl = []; for ($i = 1; $i <= 8; $i++) { $n0 = count($seen); $cur = 
 t(count($zahl) === 8 && max($zahl) - min($zahl) <= 1, 'reihum: jeder Eintrag kommt gleich oft dran ' . json_encode($zahl));
 $GLOBALS['__sa_transport'] = $tr; set_setting('nsfw_bsky_' . nsfw_uid(), $alt0);
 
-unset($GLOBALS['__sa_superuser'], $GLOBALS['__nsfw_gate18'], $GLOBALS['__sa_access'], $GLOBALS['__sa_transport']);
-$tag = bin2hex(random_bytes(3));
-$db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['NSP' . $tag]); $role = (int)$db->lastInsertId();
-$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$role, 'nsfw.browse']);
-$A = auth_create('nspa' . $tag, 'Test-Passwort-123!', $role, 'Anna');
-$B = auth_create('nspb' . $tag, 'Test-Passwort-123!', $role, 'Ben');
-foreach ([[$A, 'a'], [$B, 'b']] as [$u, $k]) {
-    $v = 'usr_' . substr(md5($k . $tag), 0, 8) . '-1111-2222-3333-444444444444';
-    vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$u]);
-    vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$u, $v, 'VR' . $k, '', time()]);
-    nx_db()->prepare('DELETE FROM nexus_accounts WHERE vrc_id = ?')->execute([$v]);
-    nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, 1, 0)")->execute([$v, 'VR' . $k, time(), time(), time(), time() + 86400]);
-    nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$v]);
-    set_setting('nsfw_age_' . $u, date('c'));
-    set_setting('media_mode_' . $u, 'nsfw');   // Medien: Modus NSFW gewählt (Standard wäre SFW)
+unset($GLOBALS['__sa_superuser'], $GLOBALS['__nsfw_gate18']);
+
+// ================= Einzelrecht medien.ghostsky18 (echte Sitzungen, echtes 18+-Tor, keine Haken) =================
+$GLOBALS['__sa_access'] = ['bluesky' => 'besitzerin'];
+$P0 = NSFW_BSKY_PERM;
+t($P0 === 'medien.ghostsky18' && isset(PERMISSIONS[$P0], PERMISSION_META[$P0], ROLE_PERM_TITLES[$P0]) && in_array($P0, ROLE_SINGLE_ONLY_PERMS, true) && in_array($P0, ROLE_GREY_PERMS, true)
+    && in_array($P0, ROLE_OWNER_GRANT_PERMS, true) && !in_array($P0, UPERM_PLAIN, true) && uperm_needs_2fa($P0) && !preg_match('/GhostSky|18\+-Quelle/u', ROLE_PERM_TITLES[$P0]), 'Recht: nur einzeln, nur Besitzerin, 2FA, neutraler Titel');
+t(!roles_can_grant(user_load($R), $P0) && roles_can_grant(user_load($A), $P0) && !uperm_visible(user_load($R), $P0) && uperm_visible(user_load($A), $P0), 'nur die Besitzerin sieht und vergibt es');
+t(!in_array($P0, user_load($R)['permissions'], true) && !in_array($P0, user_load($Q)['permissions'], true), 'RootAdmin und Rolle mit Eintrag haben es nicht');
+$msg = ''; try { uperm_grant(user_load($R), $F, $P0, null, '', $web); } catch (RoleDenied $e) { $msg = $e->getMessage(); }
+t($msg !== '' && !in_array($P0, uperm_active($F), true), 'RootAdmin kann nicht freigeben');
+uperm_grant(user_load($A), $F, $P0, null, '', $web);
+uperm_grant(user_load($A), $S, $P0, null, '', $web);
+
+$offen = function (): array {   // alle Wege zur Quelle für die angemeldete Person
+    global $search, $err, $calls;
+    $calls = [];
+    $u = nsfw_uid();
+    $w = ['on' => nsfw_social_on('bluesky'), 'provider' => nsfw_provider_on('bluesky'), 'host' => nsfw_host_allowed('cdn.bsky.app'), 'csp' => in_array('video.bsky.app', nsfw_social_media_hosts(), true),
+          'ready' => nsfw_social_ready('bluesky'), 'suche' => $err(fn() => $search('#fox')) !== 'Unbekannte Bilder-Quelle.', 'speichern' => $err(fn() => nsfw_bsky_cfg_save($u, '#fox', '')) !== 'Unbekannte Aktion.',
+          'abruf' => nsfw_social_call('bluesky', '/v1/bluesky/search', ['q' => 'x'], true)[0] !== 403];
+    $w['netz'] = count($calls) > 0;
+    return array_keys(array_filter($w));
+};
+$alles = ['on', 'provider', 'host', 'csp', 'ready', 'suche', 'speichern', 'abruf', 'netz'];
+$replies = ['/v1/bluesky/search' => $ok([$post('1')], 'c1')];
+foreach (['Gast' => 0, 'Mitglied' => $M, 'Verified 18+ ohne Recht' => $B, 'RootAdmin ohne Recht' => $R, 'Recht nur über Rolle' => $Q, 'Recht ohne Verified 18+' => $S] as $wer => $id) {
+    $as($id); $o = $offen();
+    t($o === [], $wer . ': nichts' . ($o ? ' – offen: ' . implode(', ', $o) : ''));
 }
-set_setting('discord_nsfw_off', '');
-file_put_contents($tmp . '/superusers', 'nspa' . $tag . "\n");
+foreach ([$A => 'Besitzerin', $F => 'Recht + 18+-Tor'] as $id => $wer) { $as($id); $o = $offen(); t($o === $alles, $wer . ': alles offen' . ($o === $alles ? '' : ' – nur: ' . implode(', ', $o))); }
+$as($A); test_2fa_off(); $_SESSION['auth']['preview'] = $role; current_user(true);
+t($offen() === [], '„Ansicht als Rolle“ (auch der Besitzerin): nichts');
+$as($F); $_SESSION['auth']['preview'] = $role; current_user(true);
+t($offen() === [], '„Ansicht als Rolle“ mit Recht: nichts');
+$as($F); test_2fa_off(); current_user(true);
+t($offen() === [], 'Anmeldung ohne 2FA: nichts');
+
+// Abrufe der Freigeschalteten: Schlüssel bleibt auf dem Server, nur die Bluesky-Pfade
+$as($F); $calls = []; $r = $search('#fox');
+t(count($r['posts']) === 1 && in_array('Authorization: Bearer ' . $O, $calls[0][1], true) && !str_contains(json_encode($r), $O), 'Freigeschaltete: Suche über den Dienst, Schlüssel nie in der Antwort');
+$calls = [];
+t(nsfw_social_call('bluesky', '/v1/pixiv/search', [], true)[0] === 403 && !$calls, 'über diese Quelle kein anderer Anbieter-Pfad');
+t(!nsfw_social_on('pixiv') && !nsfw_provider_on('pixiv') && !nsfw_host_allowed('i.pximg.net') && $err(fn() => nsfw_search('pixiv', 'fox', 'all', 'new', 1, 40, '')) === 'Unbekannte Bilder-Quelle.'
+    && !nsfw_social_owner(), 'andere Besitzerin-Quelle (Pixiv) bleibt zu');
+t($err(fn() => nsfw_post_from_input(json_encode($r['posts'][0]))) === 'Ungültiger Beitrag.' && !ma_allowed(current_user()), 'Freigeschaltete: kein Favorit, kein Speichern');
+require_once $root . '/inc/modules/medien_webhook.php';
+t(!mwh_may(current_user()) && !isset(MWH_SOURCES['bluesky']), 'das Recht öffnet keine Webhooks');
+$v = nsfw_bsky_view($F); $ui = nsfw_bsky_ui($F);
+t($v['owner'] === false && !str_contains(json_encode([$v, $ui]), 'ghostnode') && !isset($ui['hint']), 'Freigeschaltete: keine Server-Hinweise, kein „nur du“');
+$h = nsfw_start_render(['bluesky' => ['name' => 'GhostSky 18+', 'hint' => 'h'] + $ui], ['owner' => false, 'favs' => [], 'saved' => []]);
+t(str_contains($h, 'freigeschaltet · US') && !str_contains($h, 'nur du'), 'Start: Abzeichen für Freigeschaltete');
+
+// Getrennte Listen und Sperrwörter, keine Vermischung
+$as($A); nsfw_bsky_cfg_save($A, '#wolf', 'dachs');
+$as($F); nsfw_bsky_cfg_save($F, '#otter', 'biber');
+t(nsfw_bsky_cfg($A) === ['tags' => ['wolf'], 'accounts' => [], 'block' => ['dachs']] && nsfw_bsky_cfg($F) === ['tags' => ['otter'], 'accounts' => [], 'block' => ['biber']], 'jede Person hat ihre eigene Liste');
+$replies = ['/v1/bluesky/search' => $ok([$post('bi', ['description' => 'ein biber']), $post('da', ['description' => 'ein dachs'])])];
+$calls = []; $rf = $search(''); $qf = $qs($calls[0][0])['q'];
+$as($A); $calls = []; $ra = $search(''); $qa = $qs($calls[0][0])['q'];
+t($qf === '#otter' && $qa === '#wolf' && array_column($rf['posts'], 'id') === [$did . '/da'] && array_column($ra['posts'], 'id') === [$did . '/bi'], 'gleiche Antwort, je Person eigene Sperrwörter und eigene Suche');
+$as($F); nsfw_bsky_cfg_save($F, '#otter', 'biber');
+$z = $db->query('SELECT * FROM audit_log ORDER BY id DESC LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+t($z && !preg_match('/bluesky|ghostsky|nspf/i', implode(' ', array_map('strval', $z))), 'Protokoll: neutrale Zeile ohne Konto und Quelle');
+
+// Minderjährigenschutz auch hier, auch wenn jemand „Filter aus“ setzen könnte
+$GLOBALS['__nsfw_owner_free'] = true;
+$replies = ['/v1/bluesky/search' => $ok([$post('m', ['description' => 'so ein loli']), $post('gut')])];
+t(array_column($search('fuchs')['posts'], 'id') === [$did . '/gut'] && $err(fn() => $search('loli')) === 'Diese Suche ist gesperrt.', 'Freigeschaltete: Minderjährigen-Filter immer aktiv');
+$GLOBALS['__nsfw_owner_free'] = false;
+
+// Tor und Recht mitten in der Nutzung
+$replies = ['/v1/bluesky/search' => $ok([$post('1')], 'c1')];
+$weg = function (string $wer, callable $zu, callable $auf) use (&$replies, &$calls, $search, $err, $offen, $alles, $as, $F) {
+    $as($F); $r = $search('#fox'); $zu(); $calls = [];
+    $p2 = $err(fn() => $search('#fox', 'all', 2, $r['cursor'])); $o = $offen();
+    t($p2 === 'Unbekannte Bilder-Quelle.' && $o === [], $wer . ': sofort nichts, auch beim Weiterblättern' . ($o ? ' – offen: ' . implode(', ', $o) : ''));
+    $auf(); $as($F); t($offen() === $alles, $wer . ' aufgehoben: wieder offen');
+};
+$weg('Not-Aus', fn() => set_setting('discord_nsfw_off', '1'), fn() => set_setting('discord_nsfw_off', ''));
+$weg('Ein-Klick-Privat', fn() => set_setting('nx_priv_' . $vids[$F], '{"on":true}'), fn() => set_setting('nx_priv_' . $vids[$F], ''));
+$weg('NSFW-Schalter aus', fn() => nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vids[$F]]), fn() => nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vids[$F]]));
+$weg('Altersbestätigung fehlt', fn() => set_setting('nsfw_age_' . $F, ''), fn() => set_setting('nsfw_age_' . $F, date('c')));
+$weg('befristet abgelaufen', fn() => $db->prepare('UPDATE user_permissions SET expires = ? WHERE user_id = ? AND permission = ?')->execute([time() - 1, $F, $P0]),
+    fn() => $db->prepare('UPDATE user_permissions SET expires = ? WHERE user_id = ? AND permission = ?')->execute([time() + 3600, $F, $P0]));
+$weg('entzogen', fn() => $db->prepare('DELETE FROM user_permissions WHERE user_id = ? AND permission = ?')->execute([$F, $P0]), fn() => uperm_grant(user_load($A), $F, $P0, null, '', $web));
+// Entzug WÄHREND der Abrufe: nichts mehr ausliefern, keine weiteren Abrufe
+$as($F); $tr = $GLOBALS['__sa_transport']; $nr = 0;
+nsfw_bsky_cfg_save($F, '#fa #fb', '');
+$GLOBALS['__sa_transport'] = function ($u, $h, $b) use (&$nr, $db, $F, $P0, $post) { $nr++; $db->prepare('DELETE FROM user_permissions WHERE user_id = ? AND permission = ?')->execute([$F, $P0]); return [200, json_encode(['ok' => true, 'items' => [$post('z')], 'cursor' => 'c'])]; };
+$r = null; $e = $err(function () use ($search, &$r) { $r = $search(''); });
+t($nr === 1 && ($r === null || $r['posts'] === []), 'entzogen während der Abrufe: nur der erste Abruf, nichts ausgeliefert');
+$GLOBALS['__sa_transport'] = $tr;
+uperm_grant(user_load($A), $F, $P0, null, '', $web);
+
+// Bremse je Konto (die Besitzerin nicht)
+$replies = [];
+$code = function (int $n) { $c = []; for ($i = 0; $i < $n; $i++) $c[] = nsfw_social_call('bluesky', '/v1/bluesky/search', ['q' => 'x'], true)[0]; return $c; };
+$as($F); $calls = []; $cf = $code(2 * NSFW_BSKY_RATE + 5);
+t(in_array(429, $cf, true) && count($calls) < count($cf), 'Freigeschaltete: Bremse je Konto, gebremste Abrufe gehen nicht hinaus');
+$as($A); $calls = []; $ca = $code(2 * NSFW_BSKY_RATE + 5);
+t(!in_array(429, $ca, true) && count($calls) === count($ca), 'Besitzerin: ungebremst');
+
+// Konto-Löschung nimmt Liste und Recht mit
+t(str_contains((string)file_get_contents($root . '/inc/modules/konto_loeschen.php'), "'nsfw_bsky_'"), 'Konto-Löschung entfernt die Liste');
+$as(0); unset($GLOBALS['__sa_access'], $GLOBALS['__sa_transport']);
+set_setting('nsfw_bsky_' . $A, '{}'); set_setting('nsfw_bsky_' . $F, '{}');
+foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $x) @unlink($x);
 
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $saPort = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $items = [$post('w1')];
@@ -260,10 +388,10 @@ function req(string $path, string $jar = '', $post = null): array {
 $login = function (int $u) use ($tmp) { $jar = $tmp . '/jar_' . $u; req('/__testlogin/' . $u, $jar); return $jar; };
 $ns = function (string $body): array { return preg_match('#<script type="application/json" id="nsData">(.*?)</script>#s', $body, $m) ? (array)json_decode($m[1], true) : []; };
 $log = fn() => is_file($tmp . '/sa.log') ? (string)file_get_contents($tmp . '/sa.log') : '';
-$trace = '/bluesky|bsky|q-drachen/i';
+$trace = '/bluesky|bsky|ghostsky|q-drachen/i';
 $act = fn(string $jar, array $p) => req('/medien.php', $jar, $p);
 try {
-    $ja = $login($A); $jb = $login($B);
+    $ja = $login($A); $jb = $login($B); $jf = $login($F); $jr = $login($R);
     $r = req('/medien.php', $ja); $N = $ns($r['body']);
     t($r['code'] === 200 && isset($N['providers']['bluesky']) && str_contains($r['body'], 'id="bskyCard"') && str_contains($r['body'], 'data-open="bluesky"') && str_contains($r['body'], 'q-drachen.svg'), 'Seite Besitzerin: Quelle, Kachel, Karte, eigenes Bild (' . $engine . ')');
     t(($N['providers']['bluesky']['nofav'] ?? false) === true && $N['providers']['bluesky']['sfw'] === false && in_array('bluesky', (array)$N['social'], true) && preg_match('/^Content-Security-Policy:.*https:\/\/video\.bsky\.app/mi', $r['head']) === 1, 'Seite Besitzerin: Bedien-Angaben und CSP');
@@ -286,6 +414,22 @@ try {
     t($x['code'] === 400 && str_contains($x['body'], 'Unbekannte Bilder-Quelle') && !preg_match($trace, $x['body']), 'Mitglied: Suche wie unbekannte Quelle');
     $x = $act($jb, ['act' => 'bsky_save', 'list' => '#x', 'block' => '']);
     t($x['code'] === 400 && str_contains($x['body'], 'Unbekannte Aktion') && setting('nsfw_bsky_' . $B, '') === '', 'Mitglied: Speichern wie unbekannte Aktion');
+    // RootAdmin ohne Recht
+    $r = req('/medien.php', $jr); $x = $act($jr, ['act' => 'search', 'provider' => 'bluesky', 'q' => 'fox', 'rating' => 'nsfw', 'page' => 1]);
+    t($r['code'] === 200 && str_contains($r['body'], 'nsData') && !preg_match($trace, $r['body'] . $r['head']) && $x['code'] === 400 && str_contains($x['body'], 'Unbekannte Bilder-Quelle') && !preg_match($trace, $x['body']), 'RootAdmin ohne Recht: keine Spur, keine Suche');
+    // Freigeschaltete Person
+    $r = req('/medien.php', $jf); $N = $ns($r['body']);
+    t($r['code'] === 200 && ($N['providers']['bluesky']['name'] ?? '') === 'GhostSky 18+' && str_contains($r['body'], 'id="bskyCard"') && !str_contains($r['body'], 'nur du und Freigeschaltete') && !isset($N['providers']['pixiv']) && !str_contains($r['body'], $O), 'Freigeschaltete: GhostSky 18+ sichtbar, Pixiv nicht, kein Schlüssel');
+    $x = $act($jf, ['act' => 'bsky_save', 'list' => '#furryart', 'block' => '']); $x2 = $act($jf, ['act' => 'search', 'provider' => 'bluesky', 'q' => '', 'rating' => 'nsfw', 'page' => 1]); $j = json_decode($x2['body'], true);
+    t($x['code'] === 200 && $x2['code'] === 200 && ($j['posts'][0]['acct'] ?? '') === 'anna.bsky.social' && !isset($j['posts'][0]['dl']) && !isset($j['posts'][0]['wh']), 'Freigeschaltete: Liste und Suche, keine Belege zum Speichern/Senden');
+    $x = $act($jf, ['act' => 'saved_add', 'provider' => 'bluesky', 'q' => 'fox', 'name' => 'x']); $y = $act($jf, ['act' => 'fav_toggle', 'post' => json_encode($j['posts'][0])]);
+    t($x['code'] === 400 && !str_contains($x['body'], 'Pixiv') && $y['code'] === 400, 'Freigeschaltete: keine gespeicherte Suche, kein Favorit');
+    $x = $act($jf, ['act' => 'diag', 'provider' => 'pixiv']);
+    t(!str_contains($x['body'], '"count":1') && str_contains($x['body'], 'Unbekannte Bilder-Quelle'), 'Freigeschaltete: Fehlersuche öffnet Pixiv nicht');
+    $db->prepare('DELETE FROM user_permissions WHERE user_id = ? AND permission = ?')->execute([$F, NSFW_BSKY_PERM]);
+    $r = req('/medien.php', $jf); $x = $act($jf, ['act' => 'search', 'provider' => 'bluesky', 'q' => 'fox', 'rating' => 'nsfw', 'page' => 2]); $y = $act($jf, ['act' => 'bsky_save', 'list' => '#x', 'block' => '']);
+    $u = 'https://cdn.bsky.app/img/feed_thumbnail/plain/' . $did . '/w1@jpeg'; $z = req('/medien.php?img=' . rawurlencode($u) . '&s=' . rawurlencode(nsfw_proxy_sig($u)), $jf);
+    t(!preg_match($trace, $r['body'] . $r['head']) && $x['code'] === 400 && !str_contains($x['body'], '"posts"') && $y['code'] === 400 && $z['code'] === 403, 'entzogen: Seite ohne Spur, Weiterblättern, Speichern und Bild-Proxy zu');
     // Gast
     $r = req('/medien.php?modus=nsfw', '');
     t(!preg_match($trace, $r['body'] . $r['head']), 'Gast: keine Spur');
