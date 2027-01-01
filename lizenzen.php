@@ -11,7 +11,7 @@ auth_require_setup();
 // 18+-Tor wie bei hilfe.php; der Kopf steht für ALLE gleich, damit er nichts verrät (Antwort hängt vom Cookie ab).
 header('Cache-Control: private, no-store');
 header('Vary: Cookie');
-$adultOk = hw18_viewer_ok(current_user());
+$adultOk = empty($GLOBALS['__gn_wartung_pflicht']) && hw18_viewer_ok(current_user());   // Wartung: 18+ ist überall zu
 $groups = lz_grouped(lz_visible(lz_load(), $adultOk));
 $total = array_sum(array_map('count', $groups));
 $repo = 'https://github.com/ghostnode-labs/ghostenode';

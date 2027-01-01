@@ -326,9 +326,9 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . 'if ($p === "/labels-client.json") $p = "/labels-client.json.php";'
     . 'if (str_starts_with($p, "/assets/")) return false;'
     . '$_SERVER["SCRIPT_NAME"] = $p === "/login" ? "/admin.php" : $p;'
-    . 'if (in_array($p, ["/labels.php", "/admin.php", "/datenschutz.php"], true)) { require_once "inc/core/pages.php"; $GLOBALS["FAKE_FILE"] = ' . var_export($GLOBALS['FAKE_FILE'], true) . '; require_once "inc/modules/atproto_oauth.php"; require "tools/tests/_lbl_fake.php"; }'
+    . 'if (in_array($p, ["/labels.php", "/admin.php", "/datenschutz.php", "/feedback.php"], true)) { require_once "inc/core/pages.php"; $GLOBALS["FAKE_FILE"] = ' . var_export($GLOBALS['FAKE_FILE'], true) . '; require_once "inc/modules/atproto_oauth.php"; require "tools/tests/_lbl_fake.php"; }'
     . 'if ($p === "/login") { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; auth_session(); test_2fa_login((int)$_GET["as"]); exit("ok"); }'
-    . 'if (!in_array($p, ["/labels.php", "/labelsync.php", "/labels-client.json.php", "/admin.php", "/datenschutz.php"], true)) { http_response_code(404); exit; }'
+    . 'if (!in_array($p, ["/labels.php", "/labelsync.php", "/labels-client.json.php", "/admin.php", "/datenschutz.php", "/feedback.php"], true)) { http_response_code(404); exit; }'
     . 'require substr($p, 1);');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes);
@@ -394,7 +394,7 @@ $post(['action' => 'on', 'val' => 'dj', 'consent' => '1']); $post(['action' => '
 lbl_invite($o, FK_HANDLE, 'flauschbande');
 set_setting('maintenance', '1');
 [$c, , $b] = $get('/labels.php');
-t($c === 200 && $clean($b) && str_contains($b, 'name="handle"') && str_contains($b, 'Wartungsmodus') && $get('/datenschutz.php')[0] === 503, 'Wartung: labels.php zum Widerrufen offen, andere Seiten 503');
+t($c === 200 && $clean($b) && str_contains($b, 'name="handle"') && str_contains($b, 'Wartungsmodus') && $get('/feedback.php')[0] === 503, 'Wartung: labels.php zum Widerrufen offen, andere Seiten 503');
 [$c, , $b] = $get('/labels.php', ['jar' => 'm']);
 t($c === 200 && $clean($b) && substr_count($b, 'value="off"') === 2 && !str_contains($b, 'value="on"') && !str_contains($b, 'value="accept"') && str_contains($b, 'value="decline"') && str_contains($b, 'value="delete"') && !str_contains($b, 'name="consent"') && !str_contains($b, 'export=1'), 'Wartung: nur Abwählen, Ablehnen, alles entfernen');
 foreach ([['action' => 'on', 'val' => 'artist', 'consent' => '1'], ['action' => 'accept', 'val' => 'flauschbande', 'consent' => '1'], ['action' => 'link'], ['action' => 'unlink']] as $p)

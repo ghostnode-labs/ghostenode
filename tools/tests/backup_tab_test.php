@@ -68,6 +68,10 @@ $h = bk_overview_card($x, [], $now);
 t(str_contains($h, 'nicht zu Ende gekommen (Archiv fertig)'), '… in der Übersicht');
 $x['backup']['run']['state'] = 'abgebrochen'; unset($x['backup']['run']['alive']);
 t(bk_last_run($x)['state'] === 'offen', 'abgebrochen (Signal) → ebenso');
+foreach ([['state' => 'abgebrochen', 'rc' => 143], ['state' => 'fertig', 'rc' => 0], ['state' => 'fertig', 'rc' => 3]] as $r) {
+    $y = $mit($r + ['start' => $now - 100, 'time' => $now - 50, 'file' => '']); $hl = bk_health($y, [], $now);
+    t($hl['level'] === 'bad' && str_contains(json_encode($hl, JSON_UNESCAPED_UNICODE), 'kein neues Archiv'), 'ohne neues Archiv immer rot (' . $r['state'] . ', Code ' . $r['rc'] . ')');
+}
 $x = $mit(['state' => 'archiv', 'alive' => true, 'start' => $now - 600, 'time' => $now - 500, 'file' => $file]);
 t(bk_last_run($x)['state'] === 'laeuft' && !str_contains(json_encode(bk_health($x, [], $now), JSON_UNESCAPED_UNICODE), 'zu Ende') && str_contains(bk_overview_card($x, [], $now), 'läuft noch'), 'Prozess lebt → „läuft noch“, keine Warnung');
 t(str_contains(json_encode(bk_health($mit(['state' => 'laeuft', 'alive' => true, 'start' => $now - 30000, 'time' => $now - 30000]), [], $now), JSON_UNESCAPED_UNICODE), 'seit mehr als 6 Stunden'), 'läuft seit Stunden → Warnung');

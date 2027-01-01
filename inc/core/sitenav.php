@@ -276,13 +276,13 @@ function sitenav_heads(string $body, string $page): string {
 
 /** Wartungsmodus: Verweise auf andere Seiten der Webseite werden zu reinem Text – nur Pflichtseiten, Anker, fremde Adressen und Dateien bleiben */
 function sitenav_nur_pflicht_links(string $buf): string {
-    return (string)preg_replace_callback('#<a\b[^>]*?\shref="([^"]*)"[^>]*>(.*?)</a>#is', static function (array $m): string {
+    return preg_replace_callback('#<a\b[^>]*?\shref="([^"]*)"[^>]*>(.*?)</a>#is', static function (array $m): string {
         $h = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8');
         if ($h === '' || $h[0] === '#' || str_starts_with($h, '//') || preg_match('#^[a-z][a-z0-9+.-]*:#i', $h)) return $m[0];
         $pfad = (string)strtok($h, '?#');
         if (!str_ends_with($pfad, '.php') && !str_ends_with($pfad, '/') && $pfad !== '.') return $m[0];
         return in_array(basename($pfad), PAGE_ALWAYS_PUBLIC, true) ? $m[0] : '<span>' . $m[2] . '</span>';
-    }, $buf);
+    }, $buf) ?? $buf;
 }
 
 function sitenav_inject(string $buf): string {

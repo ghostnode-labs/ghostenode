@@ -7,6 +7,7 @@ return [
     'version' => '1.0',
     'author' => 'GHOST NODE',
     'size' => 'm',
+    'page' => 'changelog.php',   // Gäste sehen das Widget nur, wenn sie diese Seite öffnen dürfen
     'refresh' => 1800,
     'settings' => [
         'news' => ['label' => 'Anzahl VRChat-News', 'type' => 'number', 'default' => 3, 'min' => 0, 'max' => 8],

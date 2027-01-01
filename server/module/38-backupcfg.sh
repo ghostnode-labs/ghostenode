@@ -78,10 +78,12 @@ bk_size_ok() {   # gewollt verkleinert: nur die Vergleichsgröße neu merken (ne
     f=$(find "$BACKUP_ARCH_DIR" -maxdepth 1 -type f \( -name 'ghostnode-*.tar.age' -o -name 'ghostnode-*.tar' \) ! -name '*-unvollstaendig.tar*' -printf '%T@ %p\n' 2>/dev/null | sort -k1,1nr | head -n 1 | cut -d' ' -f2- || true)
     [ -n "$f" ] || die "Kein vollständiges Backup in $BACKUP_ARCH_DIR – nichts verändert (zuerst: ghostnode backup)."
     size=$(stat -c %s -- "$f" 2>/dev/null) && [ "$size" -gt 0 ] || die "${f##*/} ist leer oder nicht lesbar – nichts verändert."
+    bk_verify "$f" >/dev/null 2>&1 || rc=$?
+    [ "$rc" != 1 ] || die "${f##*/} ist beschädigt – Vergleichsgröße unverändert (ghostnode backup pruefen)."
     mkdir -p "$(dirname "$BACKUP_SIZE_STATE")" && printf 'size=%s\nfile=%s\n' "$size" "${f##*/}" > "$BACKUP_SIZE_STATE.tmp" && chmod 640 "$BACKUP_SIZE_STATE.tmp" && mv -f "$BACKUP_SIZE_STATE.tmp" "$BACKUP_SIZE_STATE" \
         || die "Speichern fehlgeschlagen ($BACKUP_SIZE_STATE)."
     ok "Neue Vergleichsgröße: ${f##*/} ($size Bytes) – gelöscht wurde nichts."
-    bk_verify || rc=$?
+    rc=0; bk_verify || rc=$?
     return "$rc"
 }
 bk_verify_write() {   # bk_verify_write CODE DATEI GRÖSSE MELDUNG
@@ -89,10 +91,11 @@ bk_verify_write() {   # bk_verify_write CODE DATEI GRÖSSE MELDUNG
     { echo "time=$(date +%s)"; echo "rc=$1"; echo "file=${2:-}"; echo "size=${3:-0}"; echo "msg=$(printf '%s' "${4:-}" | tr '\r\n\t' '   ' | tr -d '\000-\037\177' | cut -c1-300)"; } > "$BACKUP_VERIFY_STATUS.tmp" \
         && chmod 640 "$BACKUP_VERIFY_STATUS.tmp" && mv -f "$BACKUP_VERIFY_STATUS.tmp" "$BACKUP_VERIFY_STATUS"
 }
-bk_verify() {   # → 0 in Ordnung, 1 beschädigt/fehlt, 2 lesbar, aber Warnung (unverschlüsselt, deutlich kleiner als das vorige)
+bk_verify() {   # bk_verify [DATEI] (sonst das neueste) → 0 in Ordnung, 1 beschädigt/fehlt, 2 lesbar, aber Warnung (unverschlüsselt, deutlich kleiner als das vorige)
     local list f prev name size psize hdr rc=0 msg n
     list=$(find "$BACKUP_ARCH_DIR" -maxdepth 1 -type f \( -name 'ghostnode-*.tar.age' -o -name 'ghostnode-*.tar' \) -printf '%T@ %p\n' 2>/dev/null | sort -k1,1nr | cut -d' ' -f2- || true)
     f=$(sed -n 1p <<<"$list"); prev=$(sed -n 2p <<<"$list")
+    [ -z "${1:-}" ] || { prev=$(grep -vxF -- "$1" <<<"$list" | head -n 1 || true); f=$1; }
     if [ -z "$f" ]; then cloud_err "Kein Backup in $BACKUP_ARCH_DIR – zuerst: ghostnode backup"; bk_verify_write 1 "" 0 "kein Backup gefunden"; return 1; fi
     name=${f##*/}
     if [ -L "$f" ] || [ ! -f "$f" ]; then bk_verify_write 1 "$name" 0 "keine echte Datei"; cloud_err "$name ist keine echte Datei."; return 1; fi

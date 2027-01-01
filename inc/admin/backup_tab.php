@@ -63,8 +63,9 @@ function bk_run_state(?array $s): ?array {
     $v = $s['backup']['run'] ?? null;
     if (!is_array($v) || !is_int($v['time'] ?? null) || $v['time'] <= 0 || !in_array($v['state'] ?? null, ['laeuft', 'archiv', 'fertig', 'abgebrochen'], true)) return null;
     $state = $v['state'] === 'fertig' ? 'fertig' : (in_array($v['state'], ['laeuft', 'archiv'], true) && ($v['alive'] ?? null) === true ? 'laeuft' : 'offen');
-    return ['time' => $v['time'], 'start' => is_int($v['start'] ?? null) ? $v['start'] : $v['time'], 'state' => $state, 'rc' => is_int($v['rc'] ?? null) ? $v['rc'] : null,
-        'file' => is_string($v['file'] ?? null) && preg_match(BK_ARCHIVE_RX, $v['file']) ? $v['file'] : ''];
+    $file = is_string($v['file'] ?? null) && preg_match(BK_ARCHIVE_RX, $v['file']) ? $v['file'] : '';
+    if ($state === 'fertig' && $file === '' && in_array($v['rc'] ?? null, [0, 3, 4], true)) $state = 'offen';   // „gespeichert“ ohne Archiv gibt es nicht
+    return ['time' => $v['time'], 'start' => is_int($v['start'] ?? null) ? $v['start'] : $v['time'], 'state' => $state, 'rc' => is_int($v['rc'] ?? null) ? $v['rc'] : null, 'file' => $file];
 }
 /** Text für einen nicht zu Ende gekommenen Lauf */
 function bk_open_text(array $run): string {
@@ -149,7 +150,7 @@ function bk_health(?array $s, array $web, int $now): array {
         $arch = bk_archives($s); $last = bk_last_run($s);
         if (!$arch) $it[] = ['bad', 'Noch kein Server-Backup vorhanden.'];
         elseif ($now - $arch[0]['time'] > BK_MAX_AGE) $it[] = ['bad', 'Letztes Server-Backup ist älter als 36 Stunden.'];
-        if ($last && $last['state'] === 'offen') $it[] = ['warn', bk_open_text($last)];
+        if ($last && $last['state'] === 'offen') $it[] = [$last['file'] !== '' ? 'warn' : 'bad', bk_open_text($last)];
         elseif ($last && $last['state'] === 'laeuft') { if ($now - $last['time'] > 21600) $it[] = ['warn', 'Ein Backup-Lauf läuft seit mehr als 6 Stunden.']; }
         elseif ($last && !in_array($last['rc'], [0, 3], true)) $it[] = ['bad', 'Letzter Backup-Lauf fehlgeschlagen (Code ' . $last['rc'] . ').'];
         elseif ($last && $last['rc'] === 3) $it[] = ['warn', 'Backup gespeichert, aber die SQLite-Kopie der Webseiten-Datenbank fehlt (Grund im Protokoll des Laufs).'];

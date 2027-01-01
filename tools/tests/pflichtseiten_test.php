@@ -147,6 +147,7 @@ try {
     $db->exec("UPDATE pages SET access = 'users' WHERE slug = 'medien.php'");
     pages_sync();
     t(page_get('medien.php')['access'] === 'users', 'danach wieder schließbar');
+    t(str_contains((string)file_get_contents($root . '/lizenzen.php'), "empty(\$GLOBALS['__gn_wartung_pflicht']) && hw18_viewer_ok("), 'Wartung: lizenzen.php ohne den geschützten Teil');
     t(!page_always_public(['kind' => 'custom', 'slug' => 'impressum.php']), 'gilt nur für Dateiseiten, nicht für selbst angelegte');
     [$code, $body] = $get('index.php');
     foreach (['impressum.php', 'datenschutz.php', 'regeln.php', 'transparenz.php'] as $f) t($code === 200 && str_contains($body, 'href="' . $f . '"'), "Startseite verlinkt $f für Gäste");

@@ -310,6 +310,13 @@ is "$(sed -n 's/^state=//p' "$T/var/backup-lauf.status")/$(sed -n 's/^rc=//p' "$
 sleep 1; [ -n "$KIND" ] && ! kill -0 "$KIND" 2>/dev/null; t $(( $? == 0 )) "… das Programm in der eigenen Prozessgruppe ist beendet"
 flock -n "$CLOUD_BACKUP_LOCK" true; t $(( $? == 0 )) "… die Sperre ist frei"
 cp "$T/uploader.echt" "$CLOUD_UPLOADER"
+# HUP (Verbindung weg) vor dem fertigen Archiv: nie „fertig“
+printf '#!/bin/bash\necho x > "%s/tar.da"\nsleep 2\nexec /usr/bin/tar "$@"\n' "$T" > "$T/stub/tar"; chmod 700 "$T/stub/tar"
+leer; env -i TMPDIR="$T/tmp" FAKE_T=2026-12-02_0317 PATH="$T/stub:/usr/bin:/bin" bash "$T/backup.sh" > "$T/o" 2>&1 & BK=$!
+for i in $(seq 1 100); do [ -s "$T/tar.da" ] && break; sleep 0.1; done
+kill -HUP "$BK"; wait "$BK"; rc=$?
+is "$rc/$(sed -n 's/^state=//p' "$T/var/backup-lauf.status")" "129/abgebrochen" "HUP vor dem fertigen Archiv: Laufstand „abgebrochen“"
+unlink "$T/stub/tar"
 
 # ---- „einstellen --groesse=ok“: nur die Vergleichsgröße neu, nichts löschen, ohne Ziel, danach „pruefen“
 BACKUP_VERIFY_STATUS=$T/var/backup-verify.status
@@ -322,13 +329,14 @@ vfeld msg | grep -qF 'ghostnode backup einstellen --groesse=ok'; t $(( $? == 0 )
 is "$rc/$(da)/$(wc -l < "$MOCK_LOG")" "0/111/0" "--groesse=ok ohne Ziel: ok, nichts gelöscht, kein rclone"
 is "$(sed -n 's/^size=//p' "$BACKUP_SIZE_STATE")/$(sed -n 's/^file=//p' "$BACKUP_SIZE_STATE")" "$(stat -c %s "$CLOUD_BACKUP_DIR/$A3")/$A3" "… Vergleichsgröße = neuestes vollständiges Archiv"
 is "$(vfeld rc)/$(vfeld file)" "0/$A3" "… „pruefen“ lief danach, Warnung ist weg"
-P=ghostnode-2026-12-04_0317-unvollstaendig.tar.age; neu; mk "$P" '2026-12-04 03:17'; ref 100000
+P=ghostnode-2026-12-04_0317-unvollstaendig.tar.age; neu; mac; mk "$P" '2026-12-04 03:17'; ref 100000
 ( ARGS=(einstellen --groesse=ok); bk_settings ) > "$T/o" 2>&1 < /dev/null
 is "$(sed -n 's/^file=//p' "$BACKUP_SIZE_STATE")" "$A3" "… ein unvollständiges Archiv ist nie die Vergleichsgröße"
 for bad in "--groesse=ja" "--groesse=ok --tage=5" "--groesse="; do
     neu; ref 100000; ( ARGS=(einstellen $bad); bk_settings ) > "$T/o" 2>&1 < /dev/null
     if [ "$bad" != "--groesse=" ]; then is "$(sed -n 's/^size=//p' "$BACKUP_SIZE_STATE")" "100000" "„$bad“ → nichts verändert"; fi
 done
+neu; printf 'kaputt' > "$CLOUD_BACKUP_DIR/$A3"; touch -d '2026-12-03 03:17' "$CLOUD_BACKUP_DIR/$A3"; ref 100000; ( ARGS=(einstellen --groesse=ok); bk_settings ) > "$T/o" 2>&1 < /dev/null; is "$?/$(sed -n 's/^size=//p' "$BACKUP_SIZE_STATE")" "1/100000" "--groesse=ok bei beschädigtem Archiv: abgelehnt, Vergleichsgröße bleibt"
 LEER=1 neu; ref 100000; ( ARGS=(einstellen --groesse=ok); bk_settings ) > "$T/o" 2>&1 < /dev/null; is "$?/$(sed -n 's/^size=//p' "$BACKUP_SIZE_STATE")" "1/100000" "ohne Archiv → Abbruch, nichts verändert"
 
 # ---- nach 3 Fehlschlägen in Folge kommt ein Ziel zuletzt dran (weiter versucht), nach Erfolg wieder normal

@@ -120,6 +120,14 @@ function widgets_available(): array {
     return $list;
 }
 
+/** Inhalte einer Seite in einem Widget: für Gäste nur, wenn sie diese Seite selbst öffnen dürfen */
+function widget_page_open(string $slug): bool {
+    if (is_logged_in()) return true;
+    if (!function_exists('page_guest_closed')) require_once __DIR__ . '/pages.php';
+    $p = page_get($slug);
+    return !$p || (page_access_ok($p) && !page_guest_closed($p));
+}
+
 /** Darf der aktuelle Besucher dieses Widget sehen? */
 function widget_allowed(array $m): bool {
     if (!empty($m['error'])) return can('widgets.manage');
@@ -129,7 +137,7 @@ function widget_allowed(array $m): bool {
         if (!function_exists('page_is_site_owner')) require_once __DIR__ . '/pages.php';
         if (!page_is_site_owner()) return false;
     }
-    return true;
+    return empty($m['page']) || widget_page_open((string)$m['page']);
 }
 
 /** Baukasten: eigenes Dashboard dieses Kontos an? (sonst gilt die gemeinsame Anordnung) */

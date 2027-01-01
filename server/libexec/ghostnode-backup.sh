@@ -29,7 +29,7 @@ gn_vertraut() {   # gn_vertraut DATEI ZWECK → 0 = darf verwendet werden; sonst
 # Arbeitsordner (Vorfall 21.12.2026): auf dem Backup-Datenträger statt in /tmp – /tmp ist dort ein tmpfs (RAM); abgebrochene Läufe haben es mit mehreren GB
 # gefüllt, danach scheiterten mysqldump/gzip/MariaDB. W = Teile des Archivs (root, 0700) in $D/.arbeit.*; S = Übergabeordner für den Web-Benutzer
 # (SQLite-Export) in ${D}-arbeit/.arbeit.* (Ordner 0711: der Web-Benutzer darf hindurch, aber nichts auflisten; $D selbst bleibt 0700).
-# Der trap räumt beides bei Ende, Fehler, INT und TERM weg – ohne den Rückgabecode zu ändern; Reste älter als 1 Tag räumt der nächste Lauf.
+# Der trap räumt beides bei Ende, Fehler, HUP, INT und TERM weg – ohne den Rückgabecode zu ändern; Reste älter als 1 Tag räumt der nächste Lauf.
 # Gelöscht wird im trap nur, was genau nach $D/.arbeit.* bzw. $DW/.arbeit.* aussieht (nie ein leerer oder fremder Pfad).
 D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=; S=; GN_TEILE=(); DW=${D}-arbeit
 # Laufstand für die Zentrale: „laeuft“ → „archiv“ (Archiv liegt, Hochladen/Aufräumen folgt) → „fertig“ bzw. „abgebrochen“. Bleibt „laeuft“/„archiv“
@@ -42,7 +42,8 @@ gn_lauf() {   # gn_lauf STAND [CODE] – Fehler beim Schreiben ändern nie das B
 }
 gn_aufraeumen() {
     local rc=$?
-    if [ "$GN_LAUF_AKTIV" = 1 ]; then GN_LAUF_AKTIV=0; if [ "$rc" -ge 128 ]; then gn_lauf abgebrochen "$rc"; else gn_lauf fertig "$rc"; fi; fi
+    if [ "$GN_LAUF_AKTIV" = 1 ]; then GN_LAUF_AKTIV=0   # „gespeichert“ (0, 3, 4) gibt es nur mit Archiv – sonst wurde der Lauf abgebrochen
+        if [ "$rc" -ge 128 ] || { [ -z "$GN_LAUF_DATEI" ] && case "$rc" in 0|3|4) true ;; *) false ;; esac; }; then gn_lauf abgebrochen "$rc"; else gn_lauf fertig "$rc"; fi; fi
     case "$W" in "$D"/.arbeit.?*) rm -rf -- "$W" 2>/dev/null || true ;; esac
     case "$S" in "$DW"/.arbeit.?*) rm -rf -- "$S" 2>/dev/null || true ;; esac
     local f; for f in ${GN_TEILE[@]+"${GN_TEILE[@]}"}; do   # halbes Archiv dieses Laufs (nur ghostnode-*.tmp in $D)
@@ -50,7 +51,7 @@ gn_aufraeumen() {
     done
     return 0
 }
-trap gn_aufraeumen EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
+trap gn_aufraeumen EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM   # HUP: Verbindung weg bei einem Lauf von Hand
 # Hochladen als eigene Sitzung (setsid) und mit „wait“: TERM/INT/HUP an das Backup beendet so auch timeout/rclone (eigene Prozessgruppen) – die Sperre wird frei
 gn_stopp_sitzung() {   # gn_stopp_sitzung SITZUNG → alles darin beenden, nach 5 s hart
     local i; pkill -TERM -s "$1" 2>/dev/null || true
@@ -63,7 +64,7 @@ gn_hochladen() {   # gn_hochladen PROGRAMM ARGUMENTE… → dessen Rückgabe
     $s "$@" & p=$!
     trap "gn_stopp_sitzung $p; exit 129" HUP; trap "gn_stopp_sitzung $p; exit 130" INT; trap "gn_stopp_sitzung $p; exit 143" TERM
     wait "$p" || rc=$?
-    trap - HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+    trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
     return "$rc"
 }
 mkdir -p "$D"

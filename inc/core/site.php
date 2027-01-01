@@ -291,7 +291,7 @@ function site_db_file(): string { return db_sqlite_file('site'); }
 function site_db(): PDO { return db_get('site'); }
 
 /**
- * Migration 47: die CHECK-Regel von pages.access um 'members' erweitern (PAGE_ACCESS kannte den Wert, die Tabelle nicht). Wiederholbar.
+ * Migration 48: die CHECK-Regel von pages.access um 'members' erweitern (PAGE_ACCESS kannte den Wert, die Tabelle nicht). Wiederholbar.
  * SQLite kann eine Regel nicht ändern: Tabelle mit derselben Definition neu anlegen, alles kopieren, umbenennen – innerhalb der
  * Migrations-Transaktion, ein Abbruch lässt die alte Tabelle unverändert. MySQL/MariaDB: ein einziges ALTER TABLE.
  */
@@ -302,7 +302,7 @@ function site_pages_access_members(PDO $db): void {
     if (!preg_match('/CHECK\s*\(\s*access\s+IN\s*\(([^)]*)\)/i', $sql, $m) || str_contains($m[1], "'members'")) return;
     $neu = str_replace($m[0], str_replace($m[1], $werte, $m[0]), $sql);
     $neu = preg_replace('/^\s*CREATE\s+TABLE\s+(["`\[]?)pages(["`\]]?)/i', 'CREATE TABLE pages_neu', $neu, 1, $n);
-    if ($n !== 1) throw new RuntimeException('Migration 47: Definition der Tabelle pages nicht erkannt.');
+    if ($n !== 1) throw new RuntimeException('Migration 48: Definition der Tabelle pages nicht erkannt.');
     $extra = $db->query("SELECT sql FROM sqlite_master WHERE tbl_name = 'pages' AND type IN ('index', 'trigger') AND sql IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
     $seq = $db->query("SELECT seq FROM sqlite_sequence WHERE name = 'pages'")->fetchColumn();
     $db->exec('DROP TABLE IF EXISTS pages_neu');
@@ -330,7 +330,7 @@ function site_pages_access_members_mysql(Db $db, string $werte): void {
         $st = $db->rawPrepare("SELECT COLUMN_TYPE AS t, COLLATION_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'access'");
         $st->execute([$t]);
         $col = $st->fetch(PDO::FETCH_ASSOC);
-        if (!$col || !preg_match('/^[a-z0-9() ]+$/i', (string)$col['t']) || !preg_match('/^\w+$/', (string)$col['c'])) throw new RuntimeException('Migration 47: Spalte pages.access nicht erkannt.');
+        if (!$col || !preg_match('/^[a-z0-9() ]+$/i', (string)$col['t']) || !preg_match('/^\w+$/', (string)$col['c'])) throw new RuntimeException('Migration 48: Spalte pages.access nicht erkannt.');
         $teile[] = "MODIFY `access` {$col['t']} COLLATE {$col['c']} NOT NULL DEFAULT 'public' CHECK (`access` IN ($werte))";
         foreach ($alt as $r) if ($r['n'] !== 'access') $teile[] = 'DROP CONSTRAINT `' . str_replace('`', '``', (string)$r['n']) . '`';
     } else {
