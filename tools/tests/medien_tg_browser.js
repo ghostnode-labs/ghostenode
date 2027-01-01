@@ -28,6 +28,7 @@ const posts = (cid, from, count) => Array.from({ length: count }, (_, k) => post
         for (const [mode, w, h] of [['sfw', 1600, 1000], ['nsfw', 1600, 1000], ['sfw', 390, 844]]) {
             const tag = mode + ' ' + w + ': ';
             const [prov, form, grid, more] = mode === 'sfw' ? ['#mdProv', '#mdForm', '#mdResults', '#mdMore'] : ['#provider', '#searchForm', '#results', '#moreBtn'];
+            const big = mode === 'sfw' ? 'c5' : 'c6';   // je Ansicht nur die Kanäle ihrer Stufe (tgmedien/attrappe.py)
             const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: 'de-DE' });
             const page = await ctx.newPage();
             const errors = [], seen = {};
@@ -38,15 +39,15 @@ const posts = (cid, from, count) => Array.from({ length: count }, (_, k) => post
                 if (req.method() === 'POST') {
                     const q = new URLSearchParams(req.postData() || '');
                     if (q.get('act') !== 'search' || q.get('provider') !== 'tg') return route.continue();
-                    const cid = q.get('folder') || 'c5', next = !!q.get('cursor');
+                    const cid = q.get('folder') || big, next = !!q.get('cursor');
                     const base = next ? 0 : 1000 * searches++;   // jede neue Suche: neue Adressen (nichts aus dem Zwischenspeicher)
-                    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ posts: cid === 'c5' ? posts(cid, base + (next ? 81 : 1), next ? 20 : 80) : posts(cid, 1, 6), more: cid === 'c5' && !next, cursor: next ? '' : '5', hidden: 0, notes: [] }) });
+                    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ posts: cid === big ? posts(cid, base + (next ? 81 : 1), next ? 20 : 80) : posts(cid, 1, 6), more: cid === big && !next, cursor: next ? '' : '5', hidden: 0, notes: [] }) });
                 }
                 if (!url.searchParams.get('tg') || url.searchParams.get('k') !== 't') return route.continue();
                 const id = url.searchParams.get('tg');
                 seen[id] = (seen[id] || 0) + 1;
                 open++; most = Math.max(most, open);
-                if (busy >= 6 || ((id === 'c5_2' || id === 'c5_70') && seen[id] < 3)) {   // voll bzw. gerade gestört
+                if (busy >= 6 || ((id === big + '_2' || id === big + '_70') && seen[id] < 3)) {   // voll bzw. gerade gestört
                     refused++; open--;
                     return route.fulfill({ status: 503, headers: { 'Retry-After': '2' }, body: '' });
                 }
@@ -79,7 +80,7 @@ const posts = (cid, from, count) => Array.from({ length: count }, (_, k) => post
             let s = await state();
             t(s.count === 80 && s.none === 0, tag + '80 Kacheln, kein Platzhalter (' + JSON.stringify(s) + ', ' + refused + ' Absagen)');
             t(most <= 4, tag + 'nie mehr als 4 Vorschauen gleichzeitig (' + most + ')');
-            t(seen.c5_2 === 3 && seen.c5_70 === 3, tag + 'Absage: später noch einmal');
+            t(seen[big + '_2'] === 3 && seen[big + '_70'] === 3, tag + 'Absage: später noch einmal');
             await page.evaluate(g => document.querySelectorAll(g + ' [data-i]').forEach(b => { b._alt = true; }), grid);
             await page.locator(more).scrollIntoViewIfNeeded().catch(() => {});
             await page.evaluate(m => { const b = document.querySelector(m); if (b && !b.hidden) b.click(); }, more);
@@ -87,19 +88,19 @@ const posts = (cid, from, count) => Array.from({ length: count }, (_, k) => post
             await page.waitForFunction(all, grid, { timeout: 60000 });
             s = await state();
             const kept = await page.evaluate(g => [...document.querySelectorAll(g + ' [data-i]')].filter(b => b._alt).length, grid);
-            t(s.none === 0 && kept === 80 && Object.entries(seen).every(([id, c]) => c === (id === 'c5_2' || id === 'c5_70' ? 3 : 1)), tag + 'Nachladen hängt nur an (80 behalten, nichts doppelt geladen)');
+            t(s.none === 0 && kept === 80 && Object.entries(seen).every(([id, c]) => c === (id === big + '_2' || id === big + '_70' ? 3 : 1)), tag + 'Nachladen hängt nur an (80 behalten, nichts doppelt geladen)');
             // Kanalwechsel mitten im Laden: die alten Abrufe hören auf
             for (const k of Object.keys(seen)) delete seen[k];
             await page.locator(form + ' button.btn-gold').click();
             await page.waitForFunction(g => document.querySelectorAll(g + ' [data-i]').length === 80, grid);
             await sleep(500);
             const started = Object.keys(seen).length;
-            await page.evaluate(() => { const s = [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === 'g8')); s.value = 'g8'; s.dispatchEvent(new Event('change')); });
+            await page.evaluate(c => { const s = [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === c)); if (![...s.options].some(o => o.value === 'g8')) s.add(new Option('Kleine Gruppe', 'g8')); s.value = 'g8'; s.dispatchEvent(new Event('change')); }, big);
             await page.waitForFunction(g => document.querySelectorAll(g + ' [data-i]').length === 6, grid, { timeout: 15000 });
-            const before = Object.keys(seen).filter(k => k.startsWith('c5_')).length;
+            const before = Object.keys(seen).filter(k => k.startsWith(big + '_')).length;
             await page.waitForFunction(all, grid, { timeout: 30000 });
             await sleep(2000);
-            t(started > 0 && Object.keys(seen).filter(k => k.startsWith('c5_')).length === before && before < 40, tag + 'Kanalwechsel: Schlange geräumt (' + before + ' von 80 alten begonnen)');
+            t(started > 0 && Object.keys(seen).filter(k => k.startsWith(big + '_')).length === before && before < 40, tag + 'Kanalwechsel: Schlange geräumt (' + before + ' von 80 alten begonnen)');
             t(errors.length === 0, tag + 'keine Skriptfehler ' + errors.join(' | '));
             await ctx.close();
         }

@@ -85,6 +85,7 @@ t(throws(fn() => uperm_grant(user_load($ADM), $MEM, 'search.use', null, '', $web
 test_2fa_session($SU);
 t(throws(fn() => uperm_grant(user_load($SU), $MEM, 'search.use', null, '', $web), '/gibt es nicht/'), 'RootAdmin kann nicht freigeben');
 t(!uperm_visible(user_load($ADM), 'search.use') && !uperm_visible(user_load($SU), 'search.use') && uperm_visible(user_load($owner), 'search.use'), 'im Rechte-Fenster sieht es nur die Besitzerin');
+foreach ([$MEM, $SU] as $x) uperm_grant(user_load($owner), $x, 'grauzone.gruppe', null, '', $web);   // Grauzone: für andere nur mit Grauzonen-Gruppe
 uperm_grant(user_load($owner), $MEM, 'search.use', null, 'Test', $web);
 t(gs_allowed(user_load($MEM)) && !gs_allowed(user_load($MEM2)) && gs_deny_reason(user_load($MEM)) === '', 'Einzelfreigabe → Zugang nur für dieses Konto');
 uperm_grant(user_load($owner), $SU, 'search.use', null, '', $web);
@@ -221,7 +222,7 @@ t(GS_RECHECK <= 60, 'Neu-Prüfung höchstens alle 60 s');
 $check = fn(string $c, int $plus = GS_RECHECK + 1) => gs_tor('pruefen', $H, [GS_COOKIE => $c], [], time() + $plus)[0];
 uperm_grant(user_load($owner), $MEM, 'search.use', time() + 3600, '', $web);
 [$c1] = $login($MEM);
-$db->prepare('UPDATE user_permissions SET expires = ? WHERE user_id = ?')->execute([time() - 1, $MEM]);
+$db->prepare("UPDATE user_permissions SET expires = ? WHERE user_id = ? AND permission = 'search.use'")->execute([time() - 1, $MEM]);
 t($check($c1) === 401 && !gs_allowed(user_load($MEM)), 'abgelaufene Freigabe beendet die Sitzung');
 uperm_grant(user_load($owner), $MEM, 'search.use', null, '', $web);
 [$c2] = $login($MEM);
@@ -294,7 +295,7 @@ t($nein && roles_raw_perms($RG) === [], 'nur-einzeln: auch nie in eine Rolle');
 $p18 = user_load($SU2)['permissions'];
 t(!array_diff(array_diff(ROLE_OWNER_GRANT_PERMS, ROLE_GREY_PERMS), $p18) && !array_intersect(ROLE_GREY_PERMS, $p18) && roles_can_grant(user_load($SU2), 'darkroom.access') && uperm_visible(user_load($SU2), 'darkroom.access'),
     '18+-Rechte beim RootAdmin unverändert (Status, vergeben, sichtbar); search.use nicht');
-t(ROLE_GREY_PERMS === ['search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.extra', 'medien.telegram'] && in_array('search.use', ROLE_OWNER_GRANT_PERMS, true) && in_array('search.use', ROLE_SINGLE_ONLY_PERMS, true), 'search.use steht in allen drei Listen');
+t(ROLE_GREY_PERMS === ['grauzone.gruppe', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.extra', 'medien.telegram', 'medien.ghostsky18'] && in_array('search.use', ROLE_OWNER_GRANT_PERMS, true) && in_array('search.use', ROLE_SINGLE_ONLY_PERMS, true), 'search.use steht in allen drei Listen');
 
 echo "\n" . ($n - $fails) . "/$n Tests ok ($engine)\n";
 rmrf($tmp);

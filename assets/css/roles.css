@@ -226,6 +226,8 @@ details.rl-pg > summary:focus-visible { outline: 2px solid #f3c262; outline-offs
 .up-opts select, .up-opts input { min-height: 32px; margin: 0; }
 .up-opts .up-grow { flex: 1 1 240px; }
 .up-form .rl-pg { margin: 0; }
+.up-grau { margin: 12px 0; padding-top: 4px; border-top: 1px solid rgba(58, 68, 86, .6); }
+.up-grau h3 { margin: 8px 0; }
 .up-perm { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 8px 2px; border-bottom: 1px solid rgba(58, 68, 86, .6); cursor: pointer; }
 .up-perm input { width: 20px; height: 20px; margin: 0; flex: none; }
 .up-perm.is-off { cursor: default; }

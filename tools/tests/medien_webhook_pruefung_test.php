@@ -47,6 +47,7 @@ nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, las
 nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$ov]);
 set_setting('nsfw_age_' . $oid, date('c'));
 $u = fn(int $id) => user_load($id);
+uperm_grant($u($oid), $F, 'grauzone.gruppe', null, '', ['via' => 'web']);   // Grauzone: für andere nur mit Grauzonen-Gruppe
 uperm_grant($u($oid), $F, 'media.webhook', null, '', ['via' => 'web']);
 $uF = $u($F);
 

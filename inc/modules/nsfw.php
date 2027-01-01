@@ -33,10 +33,10 @@ const NSFW_PROVIDERS = [
     'redgifs'   => ['RedGIFs', '🎬', 'https://api.redgifs.com', 'redgifs', true, false, 'Kurzvideos, GIFs und Bilder über die GhostSocial API (offizielle API); Suche, Tags, @Ersteller oder RedGIFs-Adresse', 'https://www.redgifs.com/watch/'],
     'x'         => ['X', '𝕏', 'https://x.com', 'x', true, true, 'Deine X-Konten über die GhostSocial API (FxTwitter – Grauzone); Fotos und Videos direkt von X', 'https://x.com/'],
     'pixiv'     => ['Pixiv', '🅿', 'https://www.pixiv.net', 'pixiv', true, true, 'Pixiv über die GhostSocial API mit deinem Pixiv-Login (Grauzone – nur du); Schlagwörter, leer = Rangliste, @Nutzer-Nr. oder Pixiv-Adresse', 'https://www.pixiv.net/artworks/'],
-    'bluesky'   => ['Bluesky', 'B', 'https://bsky.app', 'bluesky', true, false, 'Bluesky über die GhostSocial API (US-Anbieter, CLOUD Act) – nur du; #Hashtags, @handle, freier Text oder leer = deine Liste', 'https://bsky.app/'],
+    'bluesky'   => ['GhostSky 18+', 'B', 'https://bsky.app', 'bluesky', true, false, 'Inhalte von Bluesky (US-Anbieter, CLOUD Act), nur ansehen; #Hashtags, @handle, freier Text oder leer = deine Liste', 'https://bsky.app/'],
 ];
 /** Quellen über die GhostSocial API: nie für den Bot, nie nach Discord, keine gespeicherten Suchen (inc/modules/nsfwsocial.php) */
-const NSFW_SOCIAL_SOURCES = ['reddit', 'redgifs', 'x', 'pixiv', 'bluesky'];   // pixiv, bluesky: nur Besitzerin (nsfwpixiv.php, nsfwbluesky.php)
+const NSFW_SOCIAL_SOURCES = ['reddit', 'redgifs', 'x', 'pixiv', 'bluesky'];   // pixiv: nur Besitzerin; bluesky (GhostSky 18+): Besitzerin oder Einzelrecht (nsfwbluesky.php)
 const IWARA_THUMB_BASE = 'https://i.iwara.tv/image/thumbnail/';
 
 /** Kategorien der Zufalls-APIs (statt Tags) */
@@ -540,7 +540,7 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
     if ($P['fmt'] === 'redgifs') return nsfw_redgifs_search($P, $q, $rating, $order, $page, $limit, $kind);   // 9.8
     if ($P['fmt'] === 'x') return nsfw_x_search($P, $q, $rating, $page, $limit, $cursor);                    // 9.8: X-Konto statt Tags
     if ($P['fmt'] === 'pixiv') return nsfw_pixiv_search($P, $q, $rating, $order, $page, $limit, $cursor);    // Grauzone, nur Besitzerin
-    if ($P['fmt'] === 'bluesky') return nsfw_bsky_search($P, $q, $rating, $page, $limit, $cursor);          // nur Besitzerin
+    if ($P['fmt'] === 'bluesky') return nsfw_bsky_search($P, $q, $rating, $page, $limit, $cursor);          // Besitzerin oder Einzelrecht
     $tags = nsfw_parse_tags($q);
     $neg = array_map(function ($t) { return '-' . $t; }, nsfw_blacklist());
     $k = nsfw_key($p);
