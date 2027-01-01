@@ -274,6 +274,23 @@ done
 leer; run sky konto entsperren alice --per-mail; t $(( $? != 0 )) "--per-mail nicht beim Entsperren"
 run sky konto sperren alice; leer; PDS_MAIL=$ZM run sky konto abmelden alice --per-mail; t $(( $? != 0 )) "gesperrtes Konto: --per-mail lehnt ab (kein stilles Entsperren)"
 ! has "$BODIES" 'updateSubjectStatus' && grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "… bleibt gesperrt"
+cp "$T/konten.vor-mail" "$CONF_DIR/sky.konten"
+# Warnung vor Übernahme (ohne die Adresse), Ausgang der Mail, kein „HTTP 200“
+WARN_M='WARN Die Mail geht an die Adresse, die jetzt beim Konto hinterlegt ist.*ghostnode sky konto abmelden alice --email=ADRESSE'
+for art in passwort abmelden; do
+    mkdb; leer; PDS_MAIL=$ZM run sky konto $art alice --per-mail; has "$OUT" "$WARN_M" && geheim_frei; t $(( $? == 0 )) "$art --per-mail warnt vor Übernahme, ohne die Adresse"
+    mkdb; leer; RESET_CODE=500 PDS_MAIL=$ZM run sky konto $art alice --per-mail; t $(( $? != 0 )) "$art: Mail scheitert → Fehler"
+    has "$OUT" 'ging nicht raus \(HTTP 500' && geheim_frei; t $(( $? == 0 )) "… mit Code"
+    mkdb; leer; RESET_CODE=000 PDS_MAIL=$ZM run sky konto $art alice --per-mail; has "$OUT" 'Ausgang unklar – die Mail kann trotzdem noch kommen' && ! has "$OUT" 'ging nicht raus'; t $(( $? == 0 )) "$art: keine Antwort → Ausgang unklar"
+done
+leer; PDS_MAIL=alice@sky.example.org run sky konto abmelden alice --per-mail; ! has "$OUT" 'HTTP 200|unerwartete'; t $(( $? == 0 )) "kein „HTTP 200“ bei fehlender echter Adresse"
+mkdb; leer; FAIL_NSID=updateAccountPassword PDS_MAIL=$ZM run sky konto abmelden alice --per-mail; t $(( $? != 0 )) "abmelden --per-mail: Passwort scheitert"
+grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten" && ! has "$BODIES" '"applied":false|requestPasswordReset' && geheim_frei; t $(( $? == 0 )) "… bleibt gesperrt, keine Mail"
+has "$OUT" 'In der Zentrale entsperren und sofort erneut „Alle Sitzungen beenden“.*--email=ADRESSE' && ! has "$OUT" 'Erneut: ghostnode sky konto abmelden'; t $(( $? == 0 )) "… nennt den Weg über die Zentrale"
+cp "$T/konten.vor-mail" "$CONF_DIR/sky.konten"
+ticket team; sed -i '/^team /d' "$CONF_DIR/sky.konten"; leer; NEXT_DID=did:plc:jjjjjjjjjjjjjjjjjjjjjjjj run sky konto anlegen team --reserviert --per-mail --email-auftrag=$TK; t $(( $? == 0 )) "--reserviert mit --per-mail ($(tail -n 2 "$OUT" | tr '\n' ' '))"
+has "$BODIES" 'createAccount \{"handle":"x[0-9a-f]{12}\.sky\.example\.org"' && has "$BODIES" '"handle":"team.sky.example.org"' && has "$BODIES" "requestPasswordReset \{\"email\":\"$ZM\"\}" && geheim_frei; t $(( $? == 0 )) "… Übergangsname, Handle gesetzt, Mail, nichts sichtbar"
+has "$T/stdout" 'Anbieter sky.example.org · Kontoname team.sky.example.org' && has "$T/stdout" 'gilt 15 Minuten' && has "$T/stdout" 'keine 18\+'; t $(( $? == 0 )) "… Angaben für die neue Person"
 unset -f setsid timeout php ticket leer geheim_frei; unset WEB_DIR
 cp "$T/konten.vor-mail" "$CONF_DIR/sky.konten"; mkdb; : > "$BODIES"; : > "$SKY_TTY"; echo up > "$T/health"; NEXT_DID=$DID1; JWT=$(sky_env_val PDS_JWT_SECRET)
 

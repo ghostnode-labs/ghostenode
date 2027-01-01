@@ -257,6 +257,9 @@ sky_konto_email() {   # sky_konto_email → SKY_EMAIL = hinterlegte echte Adress
     [ "$(printf '%s' "${e##*@}" | tr 'A-Z' 'a-z')" != "$(sky_host)" ] || return 1
     SKY_EMAIL=$e
 }
+sky_mail_ausgang() {   # Text nach gescheitertem sky_reset_mail – ohne Antwort (000) ist nicht bekannt, ob die Mail rausging
+    if [ "$SKY_CODE" = 000 ]; then printf 'Ausgang unklar – die Mail kann trotzdem noch kommen'; else printf 'die Zurücksetzen-Mail ging nicht raus (%s)' "$(sky_fehler)"; fi
+}
 sky_reset_mail() {   # sky_reset_mail ADRESSE – die normale „Passwort vergessen“-Mail des Dienstes (Adresse über stdin)
     sky_api POST com.atproto.server.requestPasswordReset offen < <(printf '{"email":"%s"}' "$1")
     SKY_BODY=''
@@ -277,7 +280,11 @@ sky_json() { printf '%s' "$SKY_BODY" | python3 -I -c 'import json, sys
 try: v = json.load(sys.stdin).get(sys.argv[1], "")
 except Exception: v = ""
 print(v if isinstance(v, str) else "", end="")' "$1"; }
-sky_fehler() { local e; e=$(sky_json error); printf 'HTTP %s%s' "$SKY_CODE" "$([[ "$e" =~ ^[A-Za-z]{1,40}$ ]] && printf ' %s' "$e")"; }   # nie die Antwort selbst ausgeben
+sky_fehler() {   # nie die Antwort selbst ausgeben; ein Code steht nur da, wenn er nicht 200 ist
+    local e; e=$(sky_json error)
+    [ "$SKY_CODE" != 200 ] || { printf 'unerwartete Antwort'; return 0; }
+    printf 'HTTP %s%s' "$SKY_CODE" "$([[ "$e" =~ ^[A-Za-z]{1,40}$ ]] && printf ' %s' "$e")"
+}
 
 # ---- Zertifikate + nginx
 sky_has_cert() { [ -s "$SKY_LE_LIVE/$1/fullchain.pem" ] && [ -s "$SKY_LE_LIVE/$1/privkey.pem" ]; }
@@ -675,9 +682,12 @@ sky_konto_anlegen() {
     sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update"
     ok "Konto $handle angelegt ($did)"
     if [ "$per" = 1 ]; then
-        sky_reset_mail "$mail" || { mail=''; die "Konto ist angelegt, aber die Zurücksetzen-Mail ging nicht raus ($(sky_fehler)) – in der Zentrale „Passwort per Mail“ erneut wählen."; }
+        sky_reset_mail "$mail" || { mail=''; die "Konto ist angelegt; $(sky_mail_ausgang). Sonst in der Zentrale „Passwort per Mail“ erneut wählen."; }
         mail=''
         ok "Mail zum Setzen des Passworts verschickt"
+        echo "  Für die neue Person: Anbieter $host · Kontoname $handle"
+        echo "  Der Code in der Mail gilt 15 Minuten, danach in der App „Passwort vergessen“ wählen."
+        echo "  Beiträge sind öffentlich: keine 18+-Inhalte."
     fi
 }
 sky_konto_liste() {
@@ -876,10 +886,11 @@ sky_konto_zugang() {   # sky_konto_zugang abmelden|passwort|entsperren KENNUNG
         [ "$art" != entsperren ] && [ -z "$mail" ] && [ "$nur" = 0 ] && [ "$ohne" = 0 ] || die "--per-mail gibt es nur bei „konto passwort“ und „konto abmelden“, ohne weitere Optionen."
         [ "$war" != gesperrt ] || die "Das Konto ist gesperrt – zuerst entsperren. Nichts geändert."
         sky_need_mail
-        sky_konto_email || die "Für dieses Konto ist keine echte E-Mail-Adresse hinterlegt bzw. sie ist nicht lesbar ($(sky_fehler)) – nichts geändert. Im Terminal: ghostnode sky konto abmelden $name --email=ADRESSE"
+        sky_konto_email || die "Für dieses Konto ist keine echte E-Mail-Adresse hinterlegt bzw. sie ist nicht lesbar$([ "$SKY_CODE" = 200 ] || printf ' (%s)' "$(sky_fehler)") – nichts geändert. Im Terminal: ghostnode sky konto abmelden $name --email=ADRESSE"
         ziel=$SKY_EMAIL; SKY_EMAIL=''
+        warn "Die Mail geht an die Adresse, die jetzt beim Konto hinterlegt ist. Verdacht auf Übernahme? Nur sperren (ghostnode sky konto sperren $name), dann in der Konsole: ghostnode sky konto abmelden $name --email=ADRESSE"
         if [ "$art" = passwort ]; then   # nur die Mail: Passwort und Anmeldungen bleiben, bis die Person selbst ein neues setzt
-            sky_reset_mail "$ziel" || die "Mail nicht verschickt ($(sky_fehler)) – nichts geändert."
+            sky_reset_mail "$ziel" || die "Am Konto wurde nichts geändert; $(sky_mail_ausgang)."
             ok "Mail zum Zurücksetzen des Passworts verschickt ($(sky_handle "$name"))"; return 0
         fi
     fi
@@ -896,6 +907,7 @@ sky_konto_zugang() {   # sky_konto_zugang abmelden|passwort|entsperren KENNUNG
     fi
     warn "Der Sitzungsschlüssel des Servers wird erneuert, der Dienst startet kurz neu: ALLE Konten müssen sich neu anmelden."
     bleibt="$(sky_handle "$name") bleibt GESPERRT. Erneut: ghostnode sky konto $art $name"
+    [ "$per" = 0 ] || bleibt="$(sky_handle "$name") bleibt GESPERRT. In der Zentrale entsperren und sofort erneut „Alle Sitzungen beenden“; bei Übernahme nur in der Konsole: ghostnode sky konto abmelden $name --email=ADRESSE"
     sky_takedown "$name" true || die "Sperren nicht möglich ($(sky_fehler)) – nichts geändert."
     sky_revoke || die "Abmelden nicht möglich – $bleibt"
     if [ "$art" != entsperren ]; then
@@ -912,7 +924,7 @@ sky_konto_zugang() {   # sky_konto_zugang abmelden|passwort|entsperren KENNUNG
         ok "$(sky_handle "$name"): alle Anmeldungen, App-Passwörter und verbundenen Apps beendet, Konto ist frei"
     fi
     if [ "$per" = 1 ]; then
-        sky_reset_mail "$ziel" || { ziel=''; die "Abgemeldet und Passwort neu gesetzt, aber die Mail ging nicht raus ($(sky_fehler)) – in der Zentrale „Passwort per Mail“ wählen."; }
+        sky_reset_mail "$ziel" || { ziel=''; die "Abgemeldet und Passwort neu gesetzt; $(sky_mail_ausgang). Sonst in der Zentrale „Passwort per Mail“ wählen."; }
         ziel=''
         ok "Mail zum Setzen eines neuen Passworts verschickt"
     fi
