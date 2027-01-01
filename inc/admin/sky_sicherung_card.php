@@ -9,11 +9,36 @@ require_once __DIR__ . '/../modules/sky_sicherung.php';
 
 const SKYS_ADMIN_ACTIONS = ['skys_do' => null];
 const SKYS_VORSCHLAG_TTL = 3600;
+const SKYS_LOG = 'skys_log';
+const SKYS_LOG_MAX = 200;
 
 function skys_owner(?array $me): bool {
     return $me !== null && !empty($me['id']) && empty($me['preview']) && empty($GLOBALS['__log_admin_ctx']) && empty($GLOBALS['__vg_via_api']) && roles_is_real_owner($me);
 }
 function skys_may(?array $me): bool { return skys_owner($me) && twofa_admin_ok($me); }
+
+/** eigene Liste (nur in der Karte sichtbar); im allgemeinen Protokoll steht nur ein neutraler Eintrag */
+function skys_log(string $was, array $me): void {
+    try {
+        $l = skys_log_list();
+        array_unshift($l, ['at' => skys_now(), 'was' => $was]);
+        set_setting(SKYS_LOG, (string)json_encode(array_slice($l, 0, SKYS_LOG_MAX), JSON_UNESCAPED_UNICODE));
+    } catch (Throwable $e) { error_log('skys_log: ' . get_class($e)); }
+    audit('Persönliche Einstellung geändert', '', 'security', $me);
+}
+function skys_log_list(): array { $j = json_decode(setting(SKYS_LOG, '[]'), true); return is_array($j) ? $j : []; }
+
+/** Übersetzungen nur hier (inc/data/sky_sicherung.tsv), nicht im öffentlichen Wörterbuch – die ganze Datei, auch die Meldungen außerhalb der Karte */
+function skys_assets_html(): string {
+    $out = ['en' => [], 'fr' => [], 'ja' => []];
+    foreach (@file(APP_ROOT . '/inc/data/sky_sicherung.tsv', FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+        if ($line === '' || str_starts_with($line, '//')) continue;
+        $c = array_map('trim', explode("\t", $line));
+        if (count($c) === 4) { $out['en'][$c[0]] = $c[1]; $out['fr'][$c[0]] = $c[2]; $out['ja'][$c[0]] = $c[3]; }
+    }
+    return '<script type="application/json" class="gn-dict-extra">' . json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP)
+        . '</script><script src="assets/js/dict-extra.js"></script>';
+}
 
 /** Herunterladen → [Kopfzeilen, Ausgabe(callable $out)] */
 function skys_download(string $what): array {
@@ -36,7 +61,7 @@ function skys_download(string $what): array {
 /** POST skys_do → Meldung */
 function admin_skys_post(array $in): string {
     $me = current_user();
-    if (!skys_may($me)) { audit('Aktion verweigert', 'skys_do', 'security', $me); return ''; }   // nichts verraten
+    if (!skys_may($me)) return '';   // nichts verraten – auch kein Protokoll-Eintrag (wie bei einer unbekannten Aktion)
     if (!skys_ready()) throw new InvalidArgumentException('Der Server-Teil der Sicherung fehlt – auf dem Server „ghostnode update“ ausführen.');
     $s = fn(string $k) => is_string($in[$k] ?? null) ? trim($in[$k]) : '';
     $cmd = $s('befehl');
@@ -55,13 +80,13 @@ function admin_skys_post(array $in): string {
                 if (skys_other_account((string)$v['did'])) throw new InvalidArgumentException('Es liegt schon die Sicherung eines anderen Kontos hier – zuerst herunterladen und löschen.');
                 skys_cfg_save(['did' => $v['did'], 'handle' => $v['handle'], 'name' => $v['name'], 'an' => true, 'an_seit' => skys_now(), 'vorschlag' => null] + $c);
                 skys_request();
-                audit('Bluesky-Sicherung eingeschaltet', '', 'security', $me);
+                skys_log('Eingeschaltet', $me);
                 return 'Eingeschaltet – die erste Sicherung beginnt in Kürze.';
             case 'an': case 'aus':
                 if (!$set) throw new InvalidArgumentException('Zuerst ein Konto eintragen.');
                 skys_cfg_save(['an' => $cmd === 'an', 'an_seit' => $cmd === 'an' ? skys_now() : 0] + $c);
                 if ($cmd === 'an') skys_request();
-                audit($cmd === 'an' ? 'Bluesky-Sicherung eingeschaltet' : 'Bluesky-Sicherung ausgeschaltet', '', 'security', $me);
+                skys_log($cmd === 'an' ? 'Eingeschaltet' : 'Ausgeschaltet', $me);
                 return $cmd === 'an' ? 'Eingeschaltet.' : 'Ausgeschaltet – die vorhandene Sicherung bleibt.';
             case 'jetzt':
                 if (!$set || !$c['an']) throw new InvalidArgumentException('Die Sicherung ist aus.');
@@ -79,11 +104,11 @@ function admin_skys_post(array $in): string {
             case 'loeschen':
                 if ($s('ja') !== '1') throw new InvalidArgumentException('Bitte zuerst das Häkchen zum Löschen setzen.');
                 $now = skys_delete();
-                audit('Bluesky-Sicherung gelöscht', '', 'security', $me);
+                skys_log('Gelöscht', $me);
                 return $now ? 'Sicherung gelöscht.' : 'Gerade läuft eine Sicherung – sie wird abgebrochen und alles gelöscht.';
             case 'laden_car': case 'laden_json':
                 [$head, $emit] = skys_download(substr($cmd, 6));
-                audit('Bluesky-Sicherung heruntergeladen', substr($cmd, 6) === 'car' ? 'CAR' : 'lesbare Fassung', 'security', $me);
+                skys_log(substr($cmd, 6) === 'car' ? 'Heruntergeladen: CAR' : 'Heruntergeladen: lesbare Fassung', $me);
                 if (PHP_SAPI === 'cli') return '';   // Tests rufen skys_download direkt auf
                 session_write_close();
                 @set_time_limit(0);
@@ -116,8 +141,8 @@ function skys_cards(?array $me): string {
     if (!skys_owner($me)) return '';
     $h = '<div class="panel sz-m"><div class="panel-title"><span>// Bluesky-Sicherung</span></div>';
     $about = '<p class="muted small">Gesichert wird nur, was öffentlich ist: Beiträge, Profil, Likes, Follows, Listen, Bilder und Videos. Direktnachrichten und private Einstellungen sind nicht dabei. Es wird kein Passwort gebraucht.</p>'
-        . '<p class="muted small">Im täglichen Server-Backup liegen nur die Datensätze, nicht die Bilder und Videos.</p>';
-    if (!skys_ready()) return $h . '<p class="sv-warn">' . gn_ui('warnung') . ' Der Server-Teil der Sicherung fehlt – auf dem Server „ghostnode update“ ausführen.</p>' . $about . '</div>';
+        . '<p class="muted small">Im täglichen Server-Backup liegen nur die neuesten Datensätze, nicht die Bilder und Videos.</p>';
+    if (!skys_ready()) return $h . '<p class="sv-warn">' . gn_ui('warnung') . ' Der Server-Teil der Sicherung fehlt – auf dem Server „ghostnode update“ ausführen.</p>' . $about . skys_assets_html() . '</div>';
     $dis = twofa_admin_ok($me) ? '' : ' disabled';
     $c = skys_cfg(); $st = skys_stand(); $n = skys_newest(); $set = (string)$c['did'] !== '';
     if ($dis !== '') $h .= '<p class="sv-warn small" role="status">' . gn_ui('schloss') . ' ' . e(twofa_admin_reason($me)) . '</p>';
@@ -133,6 +158,8 @@ function skys_cards(?array $me): string {
             . '<p><span>Größe:</span> <b data-no-i18n>' . e(skys_size(skys_used())) . '</b></p>';
     }
     if ($st['offen'] > 0) $h .= '<p class="muted small"><span>Noch offene Dateien:</span> <b data-no-i18n>' . (int)$st['offen'] . '</b></p>';
+    if ($st['defekt'] > 0) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' <span>Beim Server defekt, nicht gesichert:</span> <b data-no-i18n>' . (int)$st['defekt'] . '</b></p>';
+    if (skys_backup_short()) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' <span>Nicht alle neuesten Stände passen ins Server-Backup (Grenze 2 GB).</span></p>';
     if ($st['fehlend'] > 0) $h .= '<p class="muted small"><span>Beim Server nicht mehr vorhanden:</span> <b data-no-i18n>' . (int)$st['fehlend'] . '</b></p>';
     if ($st['zu_gross'] > 0) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' <span>Über 200 MB, nicht gesichert:</span> <b data-no-i18n>' . (int)$st['zu_gross'] . '</b></p>';
     if ($st['fehler'] !== '') $h .= '<p class="sv-bad" role="status">' . gn_ui('fehler') . ' <span>' . e($st['fehler']) . '</span> <span class="small" data-no-i18n>(' . e(skys_time((int)$st['fehler_zeit'])) . ')</span></p>';
@@ -167,5 +194,11 @@ function skys_cards(?array $me): string {
             . '<p class="small sv-warn">' . gn_ui('warnung') . ' Löscht alle Stände, Bilder, Videos und das eingetragene Konto. Das lässt sich nicht rückgängig machen.</p>'
             . '<label class="gsky-c"><input type="checkbox" name="ja" value="1" required' . $dis . '> <span>Ja, alles löschen</span></label><button class="btn btn-sm btn-danger"' . $dis . '>Sicherung löschen</button></form></details>';
     }
-    return $h . '</div>';
+    $log = array_slice(skys_log_list(), 0, 10);
+    if ($log) {
+        $h .= '<details><summary>Letzte Aktionen</summary>';
+        foreach ($log as $x) $h .= '<p class="small"><span data-no-i18n>' . e(skys_time((int)($x['at'] ?? 0))) . '</span> · <span>' . e((string)($x['was'] ?? '')) . '</span></p>';
+        $h .= '</details>';
+    }
+    return $h . skys_assets_html() . '</div>';
 }

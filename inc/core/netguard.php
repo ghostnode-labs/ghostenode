@@ -46,7 +46,7 @@ function net_resolve(string $host): array {
 }
 /** Ziel prüfen → [scheme, host, port, ip]; wirft NetGuardError. $o['allow_local'] nur für Tests (z. B. PS_ALLOW_LOCAL=1). */
 function net_target(string $url, array $o = []): array {
-    if (strlen($url) > 2000) throw new NetGuardError('Adresse zu lang.');
+    if (strlen($url) > (int)($o['max_url'] ?? 2000)) throw new NetGuardError('Adresse zu lang.');
     $p = parse_url($url);
     $scheme = strtolower((string)($p['scheme'] ?? ''));
     if (!$p || !in_array($scheme, (array)($o['schemes'] ?? ['http', 'https']), true) || empty($p['host'])) throw new NetGuardError('Nur http(s)-Adressen sind erlaubt.');

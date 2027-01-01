@@ -161,7 +161,9 @@ $SU = auth_create('skssu' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkr
 $ADM = auth_create('sksadm' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['system.manage', 'admin.access']), 'Admin');
 $MEM = auth_create('sksmem' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['admin.access']), 'Mitglied');
 file_put_contents(SV_SUPERUSERS_FILE, '@' . user_load($SU)['username'] . "\n");
-$audits = fn(string $a) => (int)$db->query('SELECT COUNT(*) FROM audit_log WHERE action = ' . $db->quote($a))->fetchColumn();
+$logged = fn(string $was) => count(array_filter(skys_log_list(), fn($x) => $x['was'] === $was));   // eigene Liste (nur in der Karte)
+$protokoll = fn() => [(int)$db->query('SELECT COALESCE(MAX(id), 0) FROM audit_log')->fetchColumn(), (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM event_log')->fetchColumn(), (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM admin_audit')->fetchColumn()];
+$protStart = $protokoll();
 $post = fn(array $in) => admin_skys_post($in);
 $view = function () { ob_start(); admin_gsky_view(); return ob_get_clean(); };
 $actions = [['befehl' => 'pruefen', 'konto' => $HANDLE], ['befehl' => 'uebernehmen', 'did' => $DID], ['befehl' => 'an'], ['befehl' => 'aus'], ['befehl' => 'jetzt'], ['befehl' => 'grenze', 'limit_gb' => '1'],
@@ -171,8 +173,8 @@ $nothing = function () use ($dir, $post, $actions) { foreach ($actions as $a) if
 unset($_SESSION['auth']); current_user(true);
 t(!skys_owner(null) && skys_cards(null) === '' && $nothing(), 'Gast: keine Karte, keine Aktion');
 foreach (['Mitglied' => $MEM, 'Admin (system.manage, 2FA)' => $ADM, 'RootAdmin (2FA)' => $SU] as $who => $uid) {
-    $login($uid); $h = $view(); $before = $audits('Aktion verweigert');
-    t(!skys_may(current_user()) && skys_cards(current_user()) === '' && !str_contains($h, 'Bluesky-Sicherung') && !str_contains($h, 'skys_do') && $nothing() && $audits('Aktion verweigert') === $before + count($actions), "$who: nichts sichtbar, jede Aktion still verworfen + protokolliert");
+    $login($uid); $h = $view(); $before = $protokoll();
+    t(!skys_may(current_user()) && skys_cards(current_user()) === '' && !str_contains($h, 'Bluesky-Sicherung') && !str_contains($h, 'skys_do') && $nothing() && $protokoll() === $before && skys_log_list() === [], "$who: nichts sichtbar, jede Aktion still verworfen, kein Protokoll-Eintrag");
 }
 $login($OWN);
 t(skys_may(current_user()) && str_contains($view(), 'Bluesky-Sicherung') && str_contains($view(), 'Direktnachrichten und private Einstellungen sind nicht dabei'), 'Besitzerin: Karte im GhostSky-Reiter, auch ohne GhostSky-Einrichtung');
@@ -188,9 +190,9 @@ $post(['befehl' => 'pruefen', 'konto' => '@' . $HANDLE]);
 $h = skys_cards(current_user());
 t(skys_cfg()['an'] === false && str_contains($h, $DID) && str_contains($h, 'Beispiel &lt;b&gt;Name&lt;/b&gt;') && !str_contains($h, '<b>Name'), 'Prüfen: DID und Anzeigename zur Bestätigung (maskiert), noch nicht an');
 t(msg(fn() => $post(['befehl' => 'uebernehmen', 'did' => 'did:plc:' . str_repeat('b', 24)])) !== '', 'andere DID als geprüft: abgelehnt');
-$a = $audits('Bluesky-Sicherung eingeschaltet');
+$a = $logged('Eingeschaltet');
 $post(['befehl' => 'uebernehmen', 'did' => $DID]);
-t(skys_cfg()['an'] === true && skys_cfg()['did'] === $DID && skys_request_pending() !== null && $audits('Bluesky-Sicherung eingeschaltet') === $a + 1, 'Übernehmen: an, Auftrag, Audit');
+t(skys_cfg()['an'] === true && skys_cfg()['did'] === $DID && skys_request_pending() !== null && $logged('Eingeschaltet') === $a + 1, 'Übernehmen: an, Auftrag, eigene Liste');
 
 // ---------------------------------------------------------------- erster Lauf
 $line = skys_run(false);
@@ -198,14 +200,14 @@ $st = skys_stand(); $s = skys_stands();
 t($line === 'gesichert' && count($s) === 1 && count(glob("$dir/blobs/b*")) === 3 && $st['fehler'] === '' && $st['letzter_ok'] === $NOW && $st['offen'] === 0 && skys_request_pending() === null, 'erster Lauf: CAR + 3 Blobs, Auftrag weg (' . $line . ' ' . $st['fehler'] . ')');
 $modes = array_map(fn($f) => fileperms($f) & 0777, array_merge(glob("$dir/repo/*"), glob("$dir/blobs/*"), glob("$dir/*.json")));
 t(array_unique($modes) === [0600] && (fileperms("$dir/repo") & 0777) === 0700 && !glob("$dir/{,repo/,blobs/}.tmp-*", GLOB_BRACE), 'Dateien 0600, Ordner 0700, keine Reste');
-t($calls('listBlobs') === 2 && $calls('getBlob') === 3 && count($slept) > 0, 'Blobliste seitenweise, nacheinander, gedrosselt');
+t($calls('listBlobs') === 2 && $calls('getBlob') === 3 && array_sum($slept) >= strlen($W['car']) / SKYS_RATE, 'Blobliste seitenweise, nacheinander, gedrosselt');
 $W['calls'] = [];
 t(skys_run(false) === '' && $W['calls'] === [], 'ohne Auftrag tut der Auftrags-Lauf nichts');
 $line = skys_run(true);
 t($line === 'gesichert' && $calls('getRepo') === 0 && $calls('getBlob') === 0 && count(skys_stands()) === 1, 'unveränderte rev: kein neues CAR, vorhandene Blobs nicht noch einmal');
 $h = skys_cards(current_user());
 t(preg_match('/Beiträge:<\/span> <b data-no-i18n>5</', $h) === 1 && preg_match('/Likes:<\/span> <b data-no-i18n>2</', $h) === 1 && preg_match('/Bilder und Videos:<\/span> <b data-no-i18n>3</', $h) === 1
-    && str_contains($h, 'Jetzt sichern') && str_contains($h, '>Aus</button>') && str_contains($h, 'Neuestes CAR') && !str_contains($h, '<script') && !str_contains($h, 'type="password"'), 'Karte: Zahlen und Knöpfe');
+    && str_contains($h, 'Jetzt sichern') && str_contains($h, '>Aus</button>') && str_contains($h, 'Neuestes CAR') && substr_count($h, '<script') === 2 && str_contains($h, 'class="gn-dict-extra"') && !str_contains($h, 'type="password"'), 'Karte: Zahlen, Knöpfe, Übersetzungen nur hier');
 
 // ---------------------------------------------------------------- Echtheit: Fehler lassen den letzten guten Stand
 $later = function (int $s = 86400) { $GLOBALS['__skys_now'] += $s; };
@@ -233,18 +235,19 @@ t(skys_run(true) === 'gesichert' && skys_stand()['fehlend'] === 1 && $calls('boe
 $W['list'] = null;
 
 // ---------------------------------------------------------------- Schrumpf-Schutz
-$later(40 * 86400); $n0 = count(skys_stands());
+$later(40 * 86400); $lastGood = skys_newest()['zeit'];
 $setRepo(records(1), '3kaaaaaaaaaa5'); $W['blobs'] = [];
-t(skys_run(true) === 'gesichert' && count(skys_stands()) === $n0 + 1 && skys_stand()['geschrumpft'] === true, 'weniger als die Hälfte: Warnung, ältere Stände (auch > 30 Tage) bleiben');
+t(skys_run(true) === 'gesichert' && isset(skys_stands()[$lastGood]) && skys_newest()['zeit'] !== $lastGood && skys_stand()['geschrumpft'] === true, 'weniger als die Hälfte: Warnung, der letzte gute Stand (auch > 30 Tage) bleibt');
+$keep = array_keys(skys_stands()); $n0 = count($keep);
 t(str_contains(skys_cards(current_user()), 'Ältere Stände werden deshalb nicht gelöscht'), 'Karte warnt');
 $later(100 * 86400); $setRepo([], '3kaaaaaaaaaa6');
-t(skys_run(true) === 'gesichert' && count(skys_stands()) === $n0 + 2 && count(glob("$dir/blobs/b*")) === 4 && skys_stand()['geschrumpft'], 'leeres Konto löscht nie ältere Stände oder Blobs');
-$later(); $post(['befehl' => 'klein_ok']);
-t(skys_run(false) === 'gesichert' && !skys_stand()['geschrumpft'] && count(skys_stands()) < $n0 + 2, 'erst die Bestätigung „Das war Absicht“ gibt das Aufräumen wieder frei');
+t(skys_run(true) === 'gesichert' && !array_diff($keep, array_keys(skys_stands())) && count(skys_stands()) === $n0 + 1 && count(glob("$dir/blobs/b*")) === 4 && skys_stand()['geschrumpft'], 'leeres Konto löscht nie ältere Stände oder Blobs');
+$later(500 * 86400); $post(['befehl' => 'klein_ok']);
+t($n0 > 1 && skys_run(false) === 'gesichert' && !skys_stand()['geschrumpft'] && count(skys_stands()) === 1, 'erst die Bestätigung „Das war Absicht“ gibt das Aufräumen wieder frei');
 
 // ---------------------------------------------------------------- Aufbewahrung
 $post(['befehl' => 'loeschen', 'ja' => '1']);
-t(!glob("$dir/repo/*") && !glob("$dir/blobs/*") && !is_file("$dir/stand.json") && !is_file("$dir/einstellungen.json") && $audits('Bluesky-Sicherung gelöscht') === 1, 'Löschen: alles weg, Audit');
+t(!glob("$dir/repo/*") && !glob("$dir/blobs/*") && !is_file("$dir/stand.json") && !is_file("$dir/einstellungen.json") && $logged('Gelöscht') === 1, 'Löschen: alles weg, Eintrag in der eigenen Liste');
 $enable = function () use ($post, $HANDLE, $DID) { $post(['befehl' => 'pruefen', 'konto' => $HANDLE]); $post(['befehl' => 'uebernehmen', 'did' => $DID]); };
 $W['blobs'] = $BLOBS; $GLOBALS['__skys_now'] = $NOW; $setRepo($recs, '3kaaaaaaaaaa2'); $enable(); skys_run(false);
 $meta = (string)file_get_contents(skys_newest()['base'] . '.json'); $bytes = (string)file_get_contents(skys_newest()['base'] . '.car');
@@ -307,7 +310,7 @@ $fresh(); $inner = $GLOBALS['__sky_http'];
 $GLOBALS['__sky_http'] = function (string $url) use ($inner, $post) { if (str_contains($url, 'listBlobs')) $post(['befehl' => 'aus']); return $inner($url); };
 t(skys_run(false) === 'abgebrochen' && count(glob("$dir/blobs/b*")) === 0 && skys_request_pending() === null, '„Aus“ bricht den laufenden Lauf ab');
 $GLOBALS['__sky_http'] = $inner;
-t($audits('Bluesky-Sicherung ausgeschaltet') === 1 && msg(fn() => $post(['befehl' => 'jetzt'])) !== '' && skys_run(true) === '', 'ausgeschaltet: kein Lauf');
+t($logged('Ausgeschaltet') === 1 && msg(fn() => $post(['befehl' => 'jetzt'])) !== '' && skys_run(true) === '', 'ausgeschaltet: kein Lauf');
 
 // ---------------------------------------------------------------- SSRF
 foreach (['private Adresse' => 'https://intern.example.org', 'gemischte Adressen' => 'https://mix.example.org', 'IP direkt' => 'https://127.0.0.1', 'ohne https' => 'http://pds.example.org', 'fremder Port' => 'https://pds.example.org:8443', 'Metadaten-IP' => 'https://169.254.169.254'] as $was => $bad) {
@@ -342,9 +345,8 @@ $GLOBALS['__sky_http'] = function () { throw new TypeError('unerwartet'); }; $la
 t(str_contains(skys_stand()['fehler'], 'Unerwarteter Fehler'), 'unerwartete Fehler erscheinen in der Karte');
 $GLOBALS['__sky_http'] = $inner; skys_run(true);
 t(msg(fn() => skys_download('../x')) !== '', 'Herunterladen ohne Pfad-Angaben: nur „car“ oder „json“');
-$a = $audits('Bluesky-Sicherung heruntergeladen'); $post(['befehl' => 'laden_car']);
-$det = (string)json_encode($db->query("SELECT detail FROM audit_log WHERE action LIKE 'Bluesky-Sicherung%'")->fetchAll(PDO::FETCH_COLUMN));
-t($audits('Bluesky-Sicherung heruntergeladen') === $a + 1 && !str_contains($det, 'did:') && !str_contains($det, 'example'), 'Herunterladen protokolliert, ohne Inhalte');
+$a = $logged('Heruntergeladen: CAR'); $post(['befehl' => 'laden_car']);
+t($logged('Heruntergeladen: CAR') === $a + 1 && !str_contains(setting(SKYS_LOG), 'did:') && !str_contains(setting(SKYS_LOG), 'example') && str_contains(skys_cards(current_user()), 'Heruntergeladen: CAR'), 'Herunterladen in der eigenen Liste, ohne Inhalte, in der Karte sichtbar');
 
 // ---------------------------------------------------------------- anderes Konto
 $GLOBALS['__atp_dns'] = fn(string $name) => ['did=did:plc:' . str_repeat('c', 24)];
@@ -352,6 +354,202 @@ $o = $GLOBALS['__net_http'];
 $GLOBALS['__net_http'] = fn(string $m, string $u) => str_starts_with($u, 'https://plc.directory/') ? $json(['id' => 'did:plc:' . str_repeat('c', 24), 'alsoKnownAs' => ['at://zwei.example.org'], 'service' => [['id' => '#atproto_pds', 'type' => 'AtprotoPersonalDataServer', 'serviceEndpoint' => $PDS]]]) : $o($m, $u);
 t(str_contains(msg(fn() => $post(['befehl' => 'pruefen', 'konto' => 'zwei.example.org'])), 'anderen Kontos') && skys_cfg()['did'] === $DID, 'ein zweites Konto erst nach dem Löschen');
 $GLOBALS['__net_http'] = $o;
+
+// ---------------------------------------------------------------- M1: Schrumpf-Schutz übersteht Abbruch und fehlende stand.json
+$GLOBALS['__atp_dns'] = fn(string $name) => $name === '_atproto.' . $HANDLE ? ['did=' . $DID] : [];
+$threeGood = function () use ($fresh, $setRepo, $recs, $later, &$W, $BLOBS) {
+    $fresh(); skys_run(false);
+    foreach (['3kaaaaaaaaaa3' => 'x', '3kaaaaaaaaaa4' => 'y'] as $rev => $x) { $later(40 * 86400); $setRepo($recs + ["app.bsky.feed.post/3k$x" => post($x)], $rev); skys_run(true); }
+    $later(); $setRepo([], '3kaaaaaaaaaa5'); $W['blobs'] = [];
+    return array_keys(skys_stands());
+};
+$survives = function (array $good) use ($later): bool {
+    skys_run(true); $later(200 * 86400); skys_run(true); $later(100 * 86400); skys_run(true);
+    return !array_diff($good, array_keys(skys_stands())) && count(glob($GLOBALS['dir'] . '/blobs/b*')) === 3 && skys_stand()['geschrumpft'];
+};
+$GLOBALS['dir'] = $dir;
+if (function_exists('pcntl_fork') && function_exists('posix_kill')) {
+    $good = $threeGood();
+    $inner2 = $GLOBALS['__sky_http'];
+    $GLOBALS['__sky_http'] = function (string $url) use ($inner2) { if (str_contains($url, 'listBlobs')) posix_kill(posix_getpid(), 9); return $inner2($url); };
+    $pid = pcntl_fork();
+    if ($pid === 0) { skys_run(true); exit(0); }
+    pcntl_waitpid($pid, $status);
+    $GLOBALS['__sky_http'] = $inner2;
+    t(count($good) === 3 && pcntl_wifsignaled($status) && count(skys_stands()) === 4 && $survives($good), 'M1: hart beendet bei listBlobs – alle 4 Stände und 3 Blobs bleiben');
+} else t(false, 'M1: pcntl fehlt');
+foreach (['fehlt' => null, 'ist kaputt' => '{"letzter_'] as $was => $content) {
+    $good = $threeGood(); skys_run(true);
+    $content === null ? unlink("$dir/stand.json") : file_put_contents("$dir/stand.json", $content);
+    $later(40 * 86400);
+    t($survives($good), "M1: stand.json $was – der größte vorhandene Stand ist der Maßstab, nichts wird gelöscht");
+}
+$good = $threeGood(); skys_run(true); unlink("$dir/stand.json"); $later(400 * 86400); $setRepo([], '3kaaaaaaaaaa6'); skys_run(true);
+t(!array_diff($good, array_keys(skys_stands())), 'M1: stand.json fehlt und der Server hat eine neue rev – auch das Vor-Aufräumen löscht nichts');
+$threeGood(); skys_run(true); $post(['befehl' => 'klein_ok']); skys_run(false);
+t(!skys_stand()['geschrumpft'] && skys_stand()['ref_n'] === 0 && skys_run(true) === 'gesichert' && !skys_stand()['geschrumpft'], '„Das war Absicht“ bei leerem Konto bleibt bestätigt');
+
+// ---------------------------------------------------------------- S6: Schrumpf-Schutz im Einzelnen
+$fresh(); skys_run(false);
+$later(); $setRepo(records(3), '3kaaaaaaaaaa3'); skys_run(true);
+$ref = skys_stand()['ref_n'];
+$later(); $setRepo(records(4), '3kaaaaaaaaaa4'); skys_run(true);
+t($ref === 9 && skys_stand()['geschrumpft'] && skys_stand()['ref_n'] === 9, 'Maßstab wandert beim Schrumpfen nicht mit');
+$big = []; foreach (records(9) as $k => $v) $big[$k] = post(str_repeat('a', 3000));
+$fresh(); $setRepo($big, '3kaaaaaaaaaa2'); skys_run(false); $later(); $setRepo(records(9), '3kaaaaaaaaaa3'); skys_run(true);
+t(skys_stand()['geschrumpft'], 'gleich viele Einträge, aber weniger als halb so groß: geschrumpft');
+$fresh(); skys_run(false); $later(); $setRepo(records(1), '3kaaaaaaaaaa3'); skys_run(true);
+$later(); $post(['befehl' => 'klein_ok']); skys_run(false); $ok1 = !skys_stand()['geschrumpft'];
+$later(); $setRepo([], '3kaaaaaaaaaa4'); skys_run(true); $later(); skys_run(true);
+t($ok1 && skys_stand()['geschrumpft'], 'eine alte Bestätigung gilt nicht für späteres Schrumpfen');
+
+// ---------------------------------------------------------------- S1: kaputte Bilder halten die anderen nicht auf
+$many = []; $files = [];
+for ($i = 0; $i < 40; $i++) { $c = "datei $i"; $files[blobcid($c)] = $c; $many[sprintf('app.bsky.feed.post/3kmmmmmmmm%03d', $i)] = post("b$i", ['embed' => ['images' => [['image' => ref($c, 'image/png'), 'alt' => '']]]]); }
+ksort($many);
+$fresh(); $setRepo($many, '3kaaaaaaaaaa2');
+$broken = array_slice(array_keys($files), 0, 5); $W['blobs'] = $files; foreach ($broken as $c) $W['blobs'][$c] = 'falsch';
+$W['list'] = array_keys($files);
+$line = skys_run(false);
+t(str_starts_with($line, 'Fehler') && count(glob("$dir/blobs/b*")) === 35 && skys_stand()['offen'] === 5 && skys_stand()['letzter_ok'] === 0, '5 kaputte vorn: die 35 guten kommen trotzdem');
+for ($i = 0; $i < 3; $i++) { $later(); skys_run(true); }
+$day4 = skys_stand()['letzter_ok'];
+$later(); $line = skys_run(true);
+t($day4 === 0 && $line === 'gesichert' && skys_stand()['defekt'] === 5 && skys_stand()['letzter_ok'] === skys_now() && skys_stand()['offen'] === 0, 'ab dem 5. Tag „beim Server defekt“: der Lauf zählt als gut');
+t(preg_match('/Beim Server defekt, nicht gesichert:<\/span> <b data-no-i18n>5</', skys_cards(current_user())) === 1, 'Anzahl steht in der Karte');
+$W['blobs'] = $files; $later(); skys_run(true);
+t(count(glob("$dir/blobs/b*")) === 40 && skys_stand()['defekt'] === 0 && skys_stand()['fehlversuche'] === [], 'wieder lieferbar: nachgeholt, Merker weg');
+$fresh(); $setRepo($many, '3kaaaaaaaaaa2'); $W['blobs'] = $files; $W['list'] = array_keys($files);
+$inner3 = $GLOBALS['__sky_http']; $dead = array_keys($files)[1];
+$GLOBALS['__sky_http'] = function (string $url) use ($inner3, $dead) { if (str_contains($url, 'getBlob') && str_contains($url, $dead)) throw new SkysError('Verbindung zum Server fehlgeschlagen.'); return $inner3($url); };
+skys_run(false);
+t(count(glob("$dir/blobs/b*")) === 39 && str_contains(skys_stand()['fehler'], '1 Bild'), 'Verbindungsfehler bei einem Bild beendet nicht den Lauf');
+$GLOBALS['__sky_http'] = $inner3; $W['list'] = null;
+
+// ---------------------------------------------------------------- S2: beschädigte Dateien
+$fresh(); skys_run(false);
+$car0 = skys_newest()['base'] . '.car'; $bl = "$dir/blobs/" . blobcid($IMG);
+file_put_contents($car0, ''); file_put_contents($bl, '');
+$W['calls'] = []; $later(3600); $line = skys_run(true);
+t($line === 'gesichert' && $calls('getRepo') === 1 && filesize($bl) === strlen($IMG) && skys_newest_ok(skys_newest(), true), 'leere CAR- und Bild-Datei (gleiche rev) werden neu geholt');
+$np = skys_newest()['base'] . '.car'; $x = (string)file_get_contents($np); $x[strpos($x, 'Beitrag 1')] = 'X'; file_put_contents($np, $x);
+$later(); $W['calls'] = []; skys_run(true);
+t($calls('getRepo') === 1 && skys_newest_ok(skys_newest(), true) && count(glob("$dir/repo/*.defekt")) === 1, 'gleich große, veränderte CAR: tägliche Prüfung merkt es');
+file_put_contents($bl, str_repeat('z', strlen($IMG)));
+for ($i = 0; $i < 30; $i++) { $later(); skys_run(true); }
+t(file_get_contents($bl) === $IMG && !is_file("$bl.defekt"), 'veränderte Bild-Datei: innerhalb von 30 Tagen bemerkt und neu geholt');
+$fresh(); skys_run(false);
+$meta = (string)file_get_contents(skys_newest()['base'] . '.json'); $bytes = (string)file_get_contents(skys_newest()['base'] . '.car');
+$old = gmdate('Ymd-His', $NOW - 500 * 86400); file_put_contents("$dir/repo/$old.car", $bytes); file_put_contents("$dir/repo/$old.json", $meta);
+$x = $bytes; $x[strpos($x, 'Beitrag 1')] = 'X'; file_put_contents(skys_newest()['base'] . '.car', $x);
+$st = skys_stand(); skys_prune($st);
+t(count(skys_stands()) === 2, 'ist der neueste Stand beschädigt, wird nichts gelöscht');
+file_put_contents(skys_newest()['base'] . '.car', $bytes); skys_prune($st);
+t(count(skys_stands()) === 1, 'Gegenprobe: unversehrt → das Abgelaufene geht');
+// der neueste Stand bleibt immer
+$later(900 * 86400); skys_prune($st);
+t(count(skys_stands()) === 1, 'auch wenn alle Fristen abgelaufen sind: der neueste Stand bleibt');
+
+// ---------------------------------------------------------------- S3: nie zwei Konten mischen
+$fresh(); skys_run(false);
+$j = skys_newest(); file_put_contents($j['base'] . '.json', json_encode(['did' => 'did:plc:' . str_repeat('c', 24)] + array_diff_key($j, ['zeit' => 1, 'base' => 1])));
+$later(); $W['calls'] = [];
+t(str_contains(skys_run(true), 'anderen Kontos') && $W['calls'] === [] && count(skys_stands()) === 1, 'Stand eines anderen Kontos im Ordner: Abbruch, nichts geholt');
+$fresh(); $inner4 = $GLOBALS['__sky_http'];
+$GLOBALS['__sky_http'] = function (string $url) use ($inner4) { $a = $inner4($url); if (str_contains($url, 'getRepo')) skys_cfg_save(['did' => 'did:plc:' . str_repeat('c', 24)] + skys_cfg()); return $a; };
+t(skys_run(false) === 'abgebrochen' && !skys_stands(), 'Kontowechsel während des Ladens: nichts wird abgelegt');
+$GLOBALS['__sky_http'] = $inner4;
+
+// ---------------------------------------------------------------- S5: volle Grenze
+$fresh(); skys_run(false);
+$meta = (string)file_get_contents(skys_newest()['base'] . '.json'); $bytes = (string)file_get_contents(skys_newest()['base'] . '.car');
+$later(400 * 86400); $post(['befehl' => 'grenze', 'limit_gb' => '1']);
+foreach ([1, 2] as $i) { $old = gmdate('Ymd-His', $NOW - (500 + $i) * 86400); file_put_contents("$dir/repo/$old.car", $bytes); file_put_contents("$dir/repo/$old.json", $meta); }
+$fh = fopen("$dir/repo/" . gmdate('Ymd-His', $NOW - 501 * 86400) . '.car', 'r+'); ftruncate($fh, 1073741824); fclose($fh);
+$setRepo($recs + ['app.bsky.feed.post/3kn' => post('neu')], '3kaaaaaaaaaa3');
+$line = skys_run(true);
+t($line === 'gesichert' && (skys_newest()['rev'] ?? '') === '3kaaaaaaaaaa3' && skys_used() < 1073741824, 'Grenze voll: zuerst Abgelaufenes weg, dann kommt der neue Stand (' . $line . ')');
+
+// ---------------------------------------------------------------- S6: Zugang, Übernehmen, Platz, Baum, Maskierung
+$GLOBALS['__vg_via_api'] = true; t(!skys_may(current_user()) && skys_cards(current_user()) === '', 'nie über die API'); unset($GLOBALS['__vg_via_api']);
+$fresh(); skys_run(false);
+skys_cfg_save(['vorschlag' => ['did' => $DID, 'handle' => $HANDLE, 'name' => '', 'zeit' => skys_now() - SKYS_VORSCHLAG_TTL - 5]] + skys_cfg());
+t(str_contains(msg(fn() => $post(['befehl' => 'uebernehmen', 'did' => $DID])), 'noch einmal prüfen'), 'Übernehmen: Vorschlag älter als 1 Stunde abgelehnt');
+$other = 'did:plc:' . str_repeat('c', 24);
+skys_cfg_save(['vorschlag' => ['did' => $other, 'handle' => 'zwei.example.org', 'name' => '', 'zeit' => skys_now()]] + skys_cfg());
+t(str_contains(msg(fn() => $post(['befehl' => 'uebernehmen', 'did' => $other])), 'anderen Kontos') && skys_cfg()['did'] === $DID, 'Übernehmen: anderes Konto bei vorhandener Sicherung abgelehnt');
+$fresh(); $inner5 = $GLOBALS['__sky_http'];
+$GLOBALS['__sky_http'] = function (string $url) use ($inner5) { $a = $inner5($url); if (str_contains($url, 'getBlob')) $GLOBALS['__skys_free'] = SKYS_FREE_MIN + 1000; return $a; };
+t(str_contains(skys_run(false), '10 GB') && count(glob("$dir/blobs/b*")) === 1, 'Platzprüfung vor JEDEM Bild');
+$GLOBALS['__sky_http'] = $inner5; $GLOBALS['__skys_free'] = 500 * 1073741824;
+// selbst gebaute Bäume
+$rawcar = function (callable $tree) use ($DID): string {
+    $blocks = []; $put = function (array $v) use (&$blocks): SkysCid { $d = cb($v); $blocks[cidbin($d)] = $d; return new SkysCid(cidbin($d)); };
+    $root = $tree($put);
+    $commit = $put(['did' => $DID, 'version' => 3, 'data' => $root, 'rev' => '3kaaaaaaaaaa2', 'prev' => null, 'sig' => new SkysBytes('x')]);
+    $head = cb(['version' => 1, 'roots' => [$commit]]); $o = vi(strlen($head)) . $head;
+    foreach ($blocks as $c => $d) $o .= vi(36 + strlen($d)) . $c . $d;
+    return $o;
+};
+$entry = fn($put, string $key, int $p = 0) => ['p' => $p, 'k' => new SkysBytes($key), 'v' => $put(post('x')), 't' => null];
+t($car($rawcar(fn($put) => $put(['l' => null, 'e' => [$entry($put, 'app.x.y/eins')]])), $DID)['n'] === 1, 'Gegenprobe: selbst gebauter Baum wird angenommen');
+t(str_contains(msg(fn() => $car($rawcar(function ($put) use ($entry) { $leaf = $put(['l' => null, 'e' => [$entry($put, 'app.x.y/eins')]]); return $put(['l' => $leaf, 'e' => [['t' => $leaf] + $entry($put, 'app.x.y/zwei')]]); }), $DID)), 'Baum'), 'derselbe Knoten zweimal: abgelehnt');
+foreach (['ohne Schrägstrich' => 'kaputt', 'Leerzeichen' => 'app.x.y/a b', 'zwei Schrägstriche' => 'app/x/y', 'zu lang' => 'a/' . str_repeat('b', 1100)] as $was => $key)
+    t(msg(fn() => $car($rawcar(fn($put) => $put(['l' => null, 'e' => [$entry($put, $key)]])), $DID)) !== '', "ungültiger Eintrag abgelehnt: $was");
+t(msg(fn() => $car($rawcar(fn($put) => $put(['l' => null, 'e' => [$entry($put, 'a/b', 7)]])), $DID)) !== '', 'Vorsilbe länger als der vorige Schlüssel: abgelehnt');
+$bomb = $rawcar(function ($put) { $rec = $put(['$type' => 'x', 'text' => str_repeat('a', 1000000)]); $e = [];
+    for ($i = 0; $i < 400; $i++) $e[] = ['p' => 0, 'k' => new SkysBytes(sprintf('a/%04d', $i)), 'v' => $rec, 't' => null];
+    return $put(['l' => null, 'e' => $e]); });
+t(str_contains(msg(fn() => $car($bomb, $DID)), 'übermäßig oft'), 'derselbe große Datensatz vielfach: abgebrochen');
+file_put_contents("$tmp/y.car", $rawcar(function ($put) { $e = []; $rec = $put(post('x'));
+    for ($i = 0; $i < 900; $i++) $e[] = ['p' => 0, 'k' => new SkysBytes(sprintf('a/%04d', $i)), 'v' => $rec, 't' => null];
+    return $put(['l' => null, 'e' => $e]); }));
+t(msg(fn() => skys_car_check("$tmp/y.car", $DID, fn() => 'zeit')) === 'zeit', 'Zeitgrenze und Abbruch gelten auch während der Prüfung');
+$fresh(); skys_run(false);
+skys_cfg_save(['handle' => 'a"><img src=x>', 'name' => '<script>n()</script>', 'did' => 'did:<b>'] + skys_cfg());
+skys_stand_save(['fehler' => '<img src=y onerror=z>', 'fehler_zeit' => $NOW] + skys_stand());
+$h = skys_cards(current_user());
+t(!str_contains($h, '<img') && !str_contains($h, '<script>n()') && !str_contains($h, 'did:<b>') && str_contains($h, '&lt;img src=y') && str_contains($h, '@a&quot;&gt;'), 'Handle, Name, DID und Fehlertext maskiert');
+
+// ---------------------------------------------------------------- SSRF im Einzelnen
+foreach (['http' => 'http://pds.example.org/x', 'fremder Port' => 'https://pds.example.org:8443/x'] as $was => $loc) {
+    $fresh(); $seen = []; $inner6 = $GLOBALS['__sky_http'];
+    $GLOBALS['__sky_http'] = function (string $url) use ($inner6, $loc, &$seen) { $seen[] = $url; return str_contains($url, 'getRepo') ? ['code' => 307, 'headers' => ['location' => $loc], 'body' => ''] : $inner6($url); };
+    t(str_contains(skys_run(false), 'abgelehnt') && !in_array($loc, $seen, true) && !skys_stands(), "Weiterleitung abgelehnt: $was");
+    $GLOBALS['__sky_http'] = $inner6;
+}
+$fresh(); $long = 'https://cdn.example.org/b?sig=' . str_repeat('a', 3000); $inner7 = $GLOBALS['__sky_http'];
+$GLOBALS['__sky_http'] = function (string $url) use ($inner7, $long, &$W) {
+    if (str_starts_with($url, 'https://cdn.example.org/')) return ['code' => 200, 'headers' => [], 'body' => $W['car']];
+    return str_contains($url, 'getRepo') ? ['code' => 307, 'headers' => ['location' => $long], 'body' => ''] : $inner7($url); };
+t(skys_run(false) === 'gesichert' && !net_url_ok($long, ['schemes' => ['https']]), 'lange signierte Weiterleitung geht hier – für andere Abrufe bleibt die Grenze');
+$GLOBALS['__sky_http'] = $inner7;
+
+// ---------------------------------------------------------------- Klein: Uhr, Fehlercodes, Sperre
+$fresh(); $later(1000 * 86400); skys_run(false); $future = skys_newest()['zeit'];
+$GLOBALS['__skys_now'] = $NOW; $setRepo($recs + ['app.bsky.feed.post/3kz1' => post('z')], '3kaaaaaaaaaa3'); skys_run(true); $W['calls'] = []; skys_run(true);
+t(skys_newest()['zeit'] > $future && skys_newest()['rev'] === '3kaaaaaaaaaa3' && $calls('getRepo') === 0, 'nach falsch gehender Uhr bleibt der neue Stand der neueste');
+foreach (['RepoTakendown' => 'gesperrt', 'RepoDeactivated' => 'deaktiviert', 'RepoNotFound' => 'kennt dieses Konto nicht'] as $code => $text) {
+    $fresh(); $inner8 = $GLOBALS['__sky_http'];
+    $GLOBALS['__sky_http'] = fn(string $url) => str_contains($url, 'getRepo') ? $json(['error' => $code], 400) : $inner8($url);
+    t(str_contains(skys_run(false), $text), "klarer Text bei $code");
+    $GLOBALS['__sky_http'] = $inner8;
+}
+if (function_exists('pcntl_fork')) {
+    $fresh(); $pid = pcntl_fork();
+    if ($pid === 0) { $h = skys_lock(); usleep(1500000); posix_kill(posix_getpid(), 9); }
+    usleep(300000); $line = skys_run(false); pcntl_waitpid($pid, $status);
+    t($line === 'gesichert', 'kurz belegte Sperre (Seitenaufruf): warten statt ausfallen (' . $line . ')');
+}
+
+// ---------------------------------------------------------------- M2: weder Protokoll noch öffentliches Wörterbuch nennen die Funktion
+$rows = [];
+foreach (['audit_log' => 0, 'event_log' => 1, 'admin_audit' => 2] as $tb => $i) $rows[$tb] = $db->query("SELECT * FROM $tb WHERE id > " . (int)$protStart[$i])->fetchAll(PDO::FETCH_ASSOC);
+$rows['log_outbox'] = $db->query('SELECT * FROM log_outbox')->fetchAll(PDO::FETCH_ASSOC);
+t($rows['audit_log'] && !preg_match('/bluesky|sicherung|skys/i', (string)json_encode($rows, JSON_UNESCAPED_UNICODE)), 'Protokoll, Ereignis-Log und Audit-Log: kein „Bluesky“, „Sicherung“, „skys“');
+$dict = (string)file_get_contents("$root/assets/js/site-dict.js") . (string)file_get_contents("$root/assets/i18n/site.tsv");
+$own = array_filter(file("$root/inc/data/sky_sicherung.tsv", FILE_IGNORE_NEW_LINES), fn($l) => $l !== '' && !str_starts_with($l, '//'));
+t(!str_contains($dict, 'Bluesky-Sicherung') && !str_contains($dict, 'Sicherung: Konto') && count($own) > 60 && !array_filter($own, fn($l) => count(explode("\t", $l)) !== 4), 'Wörterbuch: nur inc/data, 4 Spalten');
 
 // ---------------------------------------------------------------- Werkzeug „alter“ (für ghostnode check)
 $tool = function (string $cmd) use ($root): array { $p = proc_open([PHP_BINARY, "$root/tools/sky-sicherung.php", $cmd], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $o = stream_get_contents($pp[1]); return [proc_close($p), trim($o)]; };
@@ -365,6 +563,7 @@ t($tool('alter') === [0, '-'] && $tool('auftrag') === [0, ''] && $tool('quatsch'
 $GLOBALS['__skys_now'] = null; unset($GLOBALS['__sky_http']);
 file_put_contents("$tmp/srv.php", '<?php $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);
 if ($p === "/gross") { for ($i = 0; $i < 64; $i++) echo str_repeat("x", 4096); }
+elseif ($p === "/schnell") { echo str_repeat("y", 12000000); }
 elseif ($p === "/um") { header("Location: /klein", true, 302); }
 elseif ($p === "/nein") { http_response_code(404); echo "nicht da"; }
 elseif ($p === "/voll") { http_response_code(429); header("Retry-After: 5"); }
@@ -385,6 +584,10 @@ t($r['code'] === 404 && fstat($f)['size'] === 0, 'curl: Fehlerantworten landen n
 $r = skys_http("$base/voll", null, 1000);
 t($r['code'] === 429 && ($r['headers']['retry-after'] ?? '') === '5', 'curl: Kopfzeilen für die Bremse');
 t(msg(fn() => skys_http("$base/klein", null, 100, fn() => 'zeit')) === 'zeit', 'curl: Abbruch von außen');
+$GLOBALS['__net_resolve'] = fn(string $h) => ['127.0.0.1'];
+t(skys_http("http://nur-geprueft.example.org:$port/klein", null, 100)['body'] === 'hallo', 'curl verbindet genau mit der geprüften IP (kein zweites Nachschlagen)');
+$f2 = fopen("$tmp/dl2", 'w+'); $t0 = microtime(true); $r = skys_http("$base/schnell", $f2, 20000000); $dauer = microtime(true) - $t0; fclose($f2);
+t($r['bytes'] === 12000000 && $dauer >= 1.5, 'curl: höchstens 5 MB/s (12 MB in ' . round($dauer, 1) . ' s)');
 fclose($f); proc_terminate($proc);
 
 // ---------------------------------------------------------------- über admin.php (echter Aufruf: Rechte, CSRF, Herunterladen)
@@ -429,8 +632,8 @@ foreach (['Besitzerin' => $OWN, 'RootAdmin' => $SU, 'Admin' => $ADM, 'Mitglied' 
         [$ac] = $http('admin.php?tab=ghostsky', $jar, ['befehl' => 'aus', '_csrf' => ''] + $send);
         t($ac === 403 && skys_cfg()['an'] === true, 'admin.php: ohne CSRF-Token keine Änderung');
     } else {
-        // Das Protokoll (Recht audit.view) nennt die Aktionen – Karte, Formulare und Daten gibt es nicht
-        t(!str_contains($page, '// Bluesky-Sicherung') && !str_contains($page, 'skys_do') && !str_contains($page, $DID) && $body !== $carBytes && !str_contains($head, 'bluesky-sicherung'), "admin.php: $who sieht und lädt nichts (HTTP $dc)");
+        // weder Karte noch Protokoll noch Übersetzungen verraten etwas
+        t(!str_contains($page, 'Bluesky-Sicherung') && !str_contains($page, 'sky_sicherung') && !str_contains($page, 'Bluesky backup') && !str_contains($page, 'skys_do') && !str_contains($page, $DID) && $body !== $carBytes && !str_contains($head, 'bluesky-sicherung'), "admin.php: $who sieht und lädt nichts (HTTP $dc)");
     }
 }
 [$gc, $gb, $gh] = $http('admin.php?tab=ghostsky', "$tmp/jar-gast", ['action' => 'skys_do', 'befehl' => 'laden_car']);

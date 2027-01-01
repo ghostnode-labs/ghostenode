@@ -30,6 +30,13 @@ const SKYS_LIMIT_MAX = 2000;
 const SKYS_MAX_BLOCK = 4194304;
 const SKYS_MAX_BLOCKS = 2000000;
 const SKYS_MAX_ITEMS = 200000;              // Werte je CBOR-Block
+const SKYS_MAX_ALL_ITEMS = 100000000;       // Werte je Datei beim Durchgehen (gegen Rechenzeit-Fallen)
+const SKYS_URL_MAX = 8000;                  // Weiterleitungen mit langer Signatur
+const SKYS_ROW_MAX = 25;                    // so viele Fehlschläge nacheinander, dann morgen weiter
+const SKYS_DEFECT_DAYS = 5;                 // an so vielen Tagen gescheitert = beim Server defekt
+const SKYS_CHECK_PARTS = 30;                // je Tag 1/30 der Dateien nachrechnen
+const SKYS_BACKUP_MAX = 2147483648;         // Stände im Server-Backup (gleich: Modul 93)
+const SKYS_BACKUP_STANDS = 3;
 const SKYS_MAX_DEPTH = 64;
 const SKYS_KEEP_DAYS = 30;
 const SKYS_KEEP_MONTHS = 12;
@@ -37,6 +44,8 @@ const SKYS_BLOB_GRACE = 7776000;            // 90 Tage
 const SKYS_RESUME = 600;                    // Pause bis zum Fortsetzen
 
 class SkysError extends RuntimeException {}
+/** Platte bzw. Speicher: beendet den Lauf (andere Fehler eines einzelnen Bildes nicht) */
+class SkysFatal extends SkysError {}
 /** Lauf jetzt beenden, später fortsetzen (Zeitgrenze, Bremse des Servers) bzw. Abbruch von außen (wait < 0) */
 class SkysStop extends RuntimeException {
     public function __construct(string $msg, public int $wait = SKYS_RESUME) { parent::__construct($msg); }
@@ -58,10 +67,15 @@ function skys_sub(string $name): string {
 function skys_write(string $path, string $data): void {
     $tmp = dirname($path) . '/.tmp-' . bin2hex(random_bytes(6));
     $old = umask(0077);
-    $ok = @file_put_contents($tmp, $data) === strlen($data) && @chmod($tmp, 0600) && @rename($tmp, $path);
+    $h = @fopen($tmp, 'xb');
+    $ok = $h && fwrite($h, $data) === strlen($data) && skys_sync($h);
+    if ($h) fclose($h);
+    $ok = $ok && @chmod($tmp, 0600) && @rename($tmp, $path);
     umask($old);
     if (!$ok) { @unlink($tmp); throw new SkysError('Schreiben im Sicherungsordner fehlgeschlagen (Platte voll?).'); }
 }
+/** wirklich auf die Platte, bevor umbenannt wird (sonst bleiben nach Stromausfall leere Dateien) */
+function skys_sync($h): bool { return fflush($h) && (!function_exists('fsync') || fsync($h)); }
 function skys_read(string $path): ?array {
     clearstatcache(true, $path);
     $j = is_file($path) ? json_decode((string)@file_get_contents($path), true) : null;
@@ -73,7 +87,7 @@ function skys_cfg(): array {
 function skys_cfg_save(array $c): void { skys_write(skys_dir() . '/einstellungen.json', (string)json_encode($c, JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE)); }
 function skys_stand(): array {
     return (skys_read(skys_dir() . '/stand.json') ?? []) + ['letzter_ok' => 0, 'letzter_lauf' => 0, 'fehler' => '', 'fehler_zeit' => 0, 'geschrumpft' => false, 'geschrumpft_zeit' => 0,
-        'ref_n' => 0, 'ref_bytes' => 0, 'offen' => 0, 'fehlend' => 0, 'zu_gross' => 0, 'blobs_n' => 0, 'bytes' => 0, 'unbenutzt' => []];
+        'ref_n' => null, 'ref_bytes' => null, 'geprueft_tag' => '', 'fehlversuche' => [], 'defekt' => 0, 'offen' => 0, 'fehlend' => 0, 'zu_gross' => 0, 'blobs_n' => 0, 'bytes' => 0, 'unbenutzt' => []];
 }
 function skys_stand_save(array $s): void { skys_write(skys_dir() . '/stand.json', (string)json_encode($s, JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE)); }
 
@@ -117,6 +131,12 @@ function skys_used(): int {
     $n = 0;
     foreach (array_merge((array)glob(skys_dir() . '/repo/*'), (array)glob(skys_dir() . '/blobs/*')) as $f) $n += (int)@filesize($f);
     return $n;
+}
+/** passen die neuesten Stände nicht alle ins Server-Backup? */
+function skys_backup_short(): bool {
+    $sum = 0;
+    foreach (array_slice(array_values(skys_stands()), -SKYS_BACKUP_STANDS) as $base) $sum += (int)@filesize($base . '.car');
+    return $sum > SKYS_BACKUP_MAX;
 }
 function skys_blob_name(string $n): bool { return (bool)preg_match('/^b[a-z2-7]{58}$/D', $n); }
 
@@ -174,7 +194,7 @@ function skys_blob_digest(string $cid): string {
 }
 
 // ---------------------------------------------------------------- DAG-CBOR (nur was DAG-CBOR erlaubt; enge Grenzen)
-function skys_cbor(string $b): mixed {
+function skys_cbor(string $b, ?int &$items = null): mixed {
     $i = 0; $items = 0;
     $v = skys_cbor_item($b, $i, 0, $items);
     if ($i !== strlen($b)) throw new SkysError('Daten hinter dem Wert (CBOR).');
@@ -234,14 +254,19 @@ function skys_cbor_item(string $b, int &$i, int $depth, int &$items): mixed {
 final class SkysCar {
     private $h;
     private array $idx = [];
+    private int $items = 0;
+    private int $read = 0;
+    private int $size = 0;
+    private $stop;
     public string $rev = '';
     private string $root = '';
     private string $data = '';
 
-    public function __construct(string $path, string $did) {
+    public function __construct(string $path, string $did, ?callable $stop = null) {
+        $this->stop = $stop;
         $this->h = @fopen($path, 'rb');
         if (!$this->h) throw new SkysError('Sicherungsdatei nicht lesbar.');
-        $size = (int)fstat($this->h)['size'];
+        $size = $this->size = (int)fstat($this->h)['size'];
         $hl = $this->varint();
         if ($hl === null || $hl < 1 || $hl > 65536) throw new SkysError('Keine gültige CAR-Datei (Kopf).');
         $head = skys_cbor($this->bytes($hl));
@@ -258,6 +283,7 @@ final class SkysCar {
             $d = $this->bytes($l - 36);
             if (!hash_equals($cid[1], hash('sha256', $d, true))) throw new SkysError('Ein Block passt nicht zu seiner Prüfsumme – Datei verworfen.');
             $this->idx[$cid[1]] = ($off << 32) | ($l - 36);
+            if ($n % 500 === 0) $this->halt();
         }
         $c = $this->block($this->root);
         if (!is_array($c) || ($c['did'] ?? null) !== $did) throw new SkysError('Die Sicherung gehört nicht zum eingetragenen Konto – verworfen.');
@@ -289,8 +315,15 @@ final class SkysCar {
         $at = $p ? ($this->idx[$p[1]] ?? null) : null;
         if ($at === null || $p[0] !== 0x71) throw new SkysError('In der CAR-Datei fehlt ein Block – unvollständig, verworfen.');
         fseek($this->h, $at >> 32);
-        return skys_cbor($this->bytes($at & 0xffffffff));
+        // derselbe große Block darf nicht beliebig oft gelesen werden
+        if (($this->read += $at & 0xffffffff) > 3 * $this->size + 67108864) throw new SkysError('Die CAR-Datei verweist übermäßig oft auf dieselben Daten – verworfen.');
+        $n = 0;
+        $v = skys_cbor($this->bytes($at & 0xffffffff), $n);
+        if (($this->items += $n) > SKYS_MAX_ALL_ITEMS) throw new SkysError('Die CAR-Datei ist zu aufwendig zum Prüfen – verworfen.');
+        if ($n > 1000 || ($this->items & 1023) < $n) $this->halt();
+        return $v;
     }
+    private function halt(): void { if ($this->stop && ($why = ($this->stop)()) !== '') skys_halt($why); }
     /** alle Einträge in Baum-Reihenfolge → [„sammlung/schlüssel“, Datensatz] */
     public function records(): Generator {
         $seen = [];
@@ -326,13 +359,13 @@ function skys_blob_refs(mixed $v, array &$out, int $depth = 0): void {
     foreach ($v as $x) skys_blob_refs($x, $out, $depth + 1);
 }
 /** vollständige Prüfung → ['rev', 'root', 'n', 'posts', 'likes', 'follows', 'blobs' => [cid => Art]] */
-function skys_car_check(string $path, string $did): array {
-    $car = new SkysCar($path, $did);
+function skys_car_check(string $path, string $did, ?callable $stop = null): array {
+    $car = new SkysCar($path, $did, $stop);
     $z = ['n' => 0, 'posts' => 0, 'likes' => 0, 'follows' => 0];
     $by = ['app.bsky.feed.post' => 'posts', 'app.bsky.feed.like' => 'likes', 'app.bsky.graph.follow' => 'follows'];
     $blobs = [];
     foreach ($car->records() as [$key, $rec]) {
-        $z['n']++;
+        if (++$z['n'] % 200 === 0 && $stop && ($why = $stop()) !== '') skys_halt($why);
         $col = strstr($key, '/', true);
         if (isset($by[$col])) $z[$by[$col]]++;
         skys_blob_refs($rec, $blobs);
@@ -382,8 +415,8 @@ function skys_posts_json(SkysCar $car, string $did, callable $out): void {
  * $stop(): string – Grund zum Abbrechen ('' = weiter); $max überschritten → SkysError.
  */
 function skys_http(string $url, $sink, int $max, ?callable $stop = null): array {
-    $o = ['schemes' => ['https'], 'ports' => [443]];
-    if (!empty($GLOBALS['__skys_local'])) $o = ['schemes' => ['http', 'https'], 'allow_local' => true];
+    $o = ['schemes' => ['https'], 'ports' => [443], 'max_url' => SKYS_URL_MAX];
+    if (!empty($GLOBALS['__skys_local'])) $o = ['schemes' => ['http', 'https'], 'allow_local' => true, 'max_url' => SKYS_URL_MAX];
     for ($hop = 0; $hop <= 3; $hop++) {
         try { [, $host, $port, $ip] = net_target($url, $o); }
         catch (NetGuardError $e) { throw new SkysError('Server-Adresse abgelehnt: ' . $e->getMessage()); }
@@ -400,7 +433,7 @@ function skys_http_fake(string $url, string $ip, $sink, int $max, ?callable $sto
     if ($stop && ($why = $stop()) !== '') skys_halt($why);
     if (strlen($r['body']) > $max) throw new SkysError('Datei größer als erlaubt.');
     $n = strlen($r['body']);
-    if ($sink !== null) { if ($r['code'] === 200 && fwrite($sink, $r['body']) !== $n) throw new SkysError('Schreiben fehlgeschlagen (Platte voll?).'); $r['body'] = ''; }
+    if ($sink !== null && $r['code'] === 200) { if (fwrite($sink, $r['body']) !== $n) throw new SkysFatal('Schreiben fehlgeschlagen (Platte voll?).'); $r['body'] = ''; }
     return ['code' => (int)$r['code'], 'headers' => $r['headers'], 'body' => $r['body'], 'bytes' => $n];
 }
 function skys_halt(string $why): never { throw new SkysStop($why, $why === 'zeit' ? SKYS_RESUME : -1); }
@@ -420,7 +453,8 @@ function skys_http_curl(string $url, string $host, int $port, string $ip, $sink,
             $n += strlen($d);
             if ($n > $max) { $over = true; return 0; }
             if ($sink === null) $body .= $d;
-            elseif ((int)curl_getinfo($c, CURLINFO_RESPONSE_CODE) === 200 && fwrite($sink, $d) !== strlen($d)) { $wfail = true; return 0; }
+            elseif ((int)curl_getinfo($c, CURLINFO_RESPONSE_CODE) !== 200) { if (strlen($body) < 4096) $body .= $d; }   // nur für den Fehlercode
+            elseif (fwrite($sink, $d) !== strlen($d)) { $wfail = true; return 0; }
             return strlen($d);
         },
         CURLOPT_NOPROGRESS => false, CURLOPT_PROGRESSFUNCTION => function () use ($check) { return $check() ? 1 : 0; }]);
@@ -430,7 +464,7 @@ function skys_http_curl(string $url, string $host, int $port, string $ip, $sink,
     curl_close($ch);
     if ($why !== '') skys_halt($why);
     if ($over) throw new SkysError('Datei größer als erlaubt.');
-    if ($wfail) throw new SkysError('Schreiben fehlgeschlagen (Platte voll?).');
+    if ($wfail) throw new SkysFatal('Schreiben fehlgeschlagen (Platte voll?).');
     if ($ok === false) throw new SkysError('Verbindung zum Server fehlgeschlagen' . ($err !== '' ? ' (' . mb_substr($err, 0, 120) . ')' : '') . '.');
     return ['code' => $code, 'headers' => $hdr, 'body' => $body, 'bytes' => $n];
 }
@@ -473,28 +507,88 @@ function skys_xrpc(array &$run, string $method, array $q): ?array {
     $j = $r['code'] === 200 ? json_decode($r['body'], true) : null;
     return is_array($j) ? $j : null;
 }
+/** Schrumpf-Schutz, bei JEDEM Lauf: der neueste Stand gegen den letzten normalen. Leer oder weniger als die Hälfte → nichts Älteres löschen */
+function skys_shrink(array &$st, array $meta): void {
+    $n = $st['ref_n']; $bytes = $st['ref_bytes'];
+    if ($n === null || $bytes === null) {   // Stand-Datei fehlt: der größte vorhandene Stand desselben Kontos ist der Maßstab
+        $n = (int)$meta['n']; $bytes = (int)$meta['bytes'];
+        foreach (skys_stands() as $base) {
+            $j = skys_read($base . '.json');
+            if ($j && ($j['did'] ?? '') === $meta['did']) { $n = max($n, (int)($j['n'] ?? 0)); $bytes = max($bytes, (int)($j['bytes'] ?? 0)); }
+        }
+    }
+    if (($n > 0 && (int)$meta['n'] * 2 < $n) || ($bytes > 0 && (int)$meta['bytes'] * 2 < $bytes)) {
+        if (!$st['geschrumpft']) $st['geschrumpft_zeit'] = skys_now();
+        $st['geschrumpft'] = true; $st['ref_n'] = $n; $st['ref_bytes'] = $bytes;
+    } else { $st['geschrumpft'] = false; $st['ref_n'] = (int)$meta['n']; $st['ref_bytes'] = (int)$meta['bytes']; }
+}
+/** ist die neueste Sicherungsdatei unversehrt? $full = alles nachrechnen, sonst nur die Größe */
+function skys_newest_ok(array $n, bool $full, ?callable $stop = null): bool {
+    clearstatcache();
+    if ((int)@filesize($n['base'] . '.car') !== (int)($n['bytes'] ?? -1)) return false;
+    if (!$full) return true;
+    try { skys_car_check($n['base'] . '.car', (string)$n['did'], $stop); } catch (SkysError $e) { return false; }
+    return true;
+}
+/** vorhandene Dateien prüfen: neuester Stand immer nach Größe, einmal am Tag ganz, dazu 1/30 der Bilder/Videos. Beschädigtes wird neu geholt */
+function skys_verify(array &$run, array &$st): void {
+    $d = skys_dir();
+    $today = gmdate('Ymd', skys_now());
+    $daily = $st['geprueft_tag'] !== $today;
+    while ($n = skys_newest()) {
+        if (skys_newest_ok($n, $daily, $run['stop'])) break;
+        foreach ((array)glob("$d/repo/*.defekt") as $f) @unlink($f);
+        @rename($n['base'] . '.car', $n['base'] . '.defekt');
+        @unlink($n['base'] . '.json');
+        $daily = true;
+    }
+    if (!$daily) return;
+    $part = (int)(skys_now() / 86400) % SKYS_CHECK_PARTS;
+    foreach ((array)glob("$d/blobs/b*") as $f) {
+        $c = basename($f);
+        if (!skys_blob_name($c) || crc32($c) % SKYS_CHECK_PARTS !== $part) continue;
+        if (($why = ($run['stop'])()) !== '') skys_halt($why);
+        if (!hash_equals(skys_blob_digest($c), (string)hash_file('sha256', $f, true))) @rename($f, $f . '.defekt');
+    }
+    $st['geprueft_tag'] = $today;
+}
+/** Fehlercodes des Servers für getRepo in klarem Deutsch */
+function skys_repo_error(array $r): string {
+    $code = json_decode((string)($r['body'] ?? ''), true)['error'] ?? '';
+    return match ($code) {
+        'RepoTakendown' => 'Das Konto ist beim Server gesperrt – die vorhandene Sicherung bleibt.',
+        'RepoSuspended' => 'Das Konto ist beim Server vorübergehend gesperrt – die vorhandene Sicherung bleibt.',
+        'RepoDeactivated' => 'Das Konto ist deaktiviert – die vorhandene Sicherung bleibt.',
+        'RepoNotFound' => 'Der Server kennt dieses Konto nicht mehr – die vorhandene Sicherung bleibt.',
+        default => 'Der Server des Kontos liefert die Daten nicht (Antwort ' . (int)$r['code'] . ').',
+    };
+}
 /** neues CAR holen und prüfen; unveränderte rev → kein neuer Stand. Rückgabe: Stand (Beiwerk) */
 function skys_run_repo(array &$run, array &$st): array {
     $new = skys_newest();
     $last = skys_xrpc($run, 'com.atproto.sync.getLatestCommit', ['did' => $run['did']]);
     if ($new && ($last['rev'] ?? null) === $new['rev']) return $new;
+    // das Konto lebt: Abgelaufenes schon jetzt wegräumen, sonst käme bei voller Grenze nie wieder ein Stand
+    if (is_string($last['rev'] ?? null) && preg_match('/^[2-7a-z]{13}$/D', $last['rev'])) { skys_prune($st); $run['used'] = skys_used(); }
     $dir = skys_sub('repo');
     $tmp = $dir . '/.tmp-' . bin2hex(random_bytes(6));
     $max = (int)($GLOBALS['__skys_max_car'] ?? SKYS_MAX_CAR);
     $room = skys_room($run, $max);
     $h = fopen($tmp, 'xb');
-    if (!$h) throw new SkysError('Schreiben im Sicherungsordner fehlgeschlagen.');
+    if (!$h) throw new SkysFatal('Schreiben im Sicherungsordner fehlgeschlagen.');
     try {
         chmod($tmp, 0600);
         $r = skys_get($run, $run['pds'] . '/xrpc/com.atproto.sync.getRepo?' . http_build_query(['did' => $run['did']], '', '&', PHP_QUERY_RFC3986), $h, $room);
-        if (!fflush($h)) throw new SkysError('Schreiben fehlgeschlagen (Platte voll?).');
+        if (!skys_sync($h)) throw new SkysFatal('Schreiben fehlgeschlagen (Platte voll?).');
         fclose($h); $h = null;
-        if ($r['code'] !== 200) throw new SkysError('Der Server des Kontos liefert die Daten nicht (Antwort ' . $r['code'] . ').');
-        $info = skys_car_check($tmp, $run['did']);
+        if ($r['code'] !== 200) throw new SkysError(skys_repo_error($r));
+        $info = skys_car_check($tmp, $run['did'], $run['stop']);
         if ($new && $info['rev'] === $new['rev']) return $new;
         if ($new && strcmp($info['rev'], $new['rev']) < 0) throw new SkysError('Der Server liefert einen älteren Stand als den zuletzt gesicherten – verworfen.');
+        if (($why = ($run['stop'])()) !== '') skys_halt($why);   // Konto gewechselt, „Aus“ oder Löschen während des Ladens
         $t = skys_now();
-        while (is_file($dir . '/' . gmdate('Ymd-His', $t) . '.car')) $t++;
+        $top = array_key_last(skys_stands());   // nach einer falsch gehenden Uhr: der neue Stand muss trotzdem der neueste sein
+        if ($top !== null && ($p = DateTimeImmutable::createFromFormat('Ymd-His', (string)$top, new DateTimeZone('UTC')))) $t = max($t, $p->getTimestamp() + 1);
         $base = $dir . '/' . gmdate('Ymd-His', $t);
         $blobs = array_keys($info['blobs']);
         $media = count(array_filter($info['blobs'], fn($m) => preg_match('#^(image|video)/#', $m) === 1));
@@ -502,11 +596,8 @@ function skys_run_repo(array &$run, array &$st): array {
         $meta = ['did' => $run['did'], 'rev' => $info['rev'], 'root' => $info['root'], 'bytes' => $size, 'n' => $info['n'], 'posts' => $info['posts'], 'likes' => $info['likes'],
             'follows' => $info['follows'], 'medien' => $media, 'blobs' => $blobs];
         skys_write($base . '.json', (string)json_encode($meta));
-        if (!rename($tmp, $base . '.car')) { @unlink($base . '.json'); throw new SkysError('Schreiben im Sicherungsordner fehlgeschlagen.'); }
+        if (!rename($tmp, $base . '.car')) { @unlink($base . '.json'); throw new SkysFatal('Schreiben im Sicherungsordner fehlgeschlagen.'); }
         $run['used'] += $size;
-        // Schrumpf-Schutz: leer oder weniger als die Hälfte des letzten normalen Stands → nichts Älteres löschen
-        if (($st['ref_n'] > 0 && $info['n'] * 2 < $st['ref_n']) || ($st['ref_bytes'] > 0 && $size * 2 < $st['ref_bytes'])) { $st['geschrumpft'] = true; $st['geschrumpft_zeit'] = skys_now(); }
-        else { $st['geschrumpft'] = false; $st['ref_n'] = $info['n']; $st['ref_bytes'] = $size; }
         return ['zeit' => basename($base), 'base' => $base] + $meta;
     } finally {
         if (is_resource($h)) fclose($h);
@@ -529,34 +620,60 @@ function skys_run_list(array &$run): array {
 }
 function skys_run_blobs(array &$run, array &$st, array $want): void {
     $dir = skys_sub('blobs');
+    $fails = array_intersect_key((array)$st['fehlversuche'], $want);   // cid => [Tage mit Fehlschlag, letzter Tag]
     $todo = [];
-    foreach (array_keys($want) as $c) if (!is_file($dir . '/' . $c)) $todo[] = $c;
-    $st['offen'] = count($todo); $st['fehlend'] = 0; $st['zu_gross'] = 0;
+    foreach (array_keys($want) as $c) {
+        $f = $dir . '/' . $c;
+        clearstatcache(true, $f);
+        if (is_file($f) && (filesize($f) > 0 || hash_equals(skys_blob_digest($c), hash('sha256', '', true)))) unset($fails[$c]);
+        else $todo[] = $c;
+    }
+    usort($todo, fn($a, $b) => (int)($fails[$a][0] ?? 0) <=> (int)($fails[$b][0] ?? 0));   // was schon scheiterte, zuletzt
+    $st['offen'] = count($todo); $st['fehlend'] = 0; $st['zu_gross'] = 0; $st['defekt'] = 0;
+    $st['fehlversuche'] = $fails;
+    foreach ($fails as $x) if ($x[0] >= SKYS_DEFECT_DAYS) { $st['defekt']++; $st['offen']--; }
     $bad = 0; $row = 0; $err = '';
     $max = (int)($GLOBALS['__skys_max_blob'] ?? SKYS_MAX_BLOB);
+    $today = gmdate('Ymd', skys_now());
     foreach ($todo as $cid) {
         $room = skys_room($run, $max);
         $tmp = $dir . '/.tmp-' . bin2hex(random_bytes(6));
         $h = fopen($tmp, 'xb');
-        if (!$h) throw new SkysError('Schreiben im Sicherungsordner fehlgeschlagen.');
+        if (!$h) throw new SkysFatal('Schreiben im Sicherungsordner fehlgeschlagen.');
+        $known = (int)($st['fehlversuche'][$cid][0] ?? 0) >= SKYS_DEFECT_DAYS;
         try {
             chmod($tmp, 0600);
-            try { $r = skys_get($run, $run['pds'] . '/xrpc/com.atproto.sync.getBlob?' . http_build_query(['did' => $run['did'], 'cid' => $cid], '', '&', PHP_QUERY_RFC3986), $h, $room); }
+            $why = '';
+            try {
+                $r = skys_get($run, $run['pds'] . '/xrpc/com.atproto.sync.getBlob?' . http_build_query(['did' => $run['did'], 'cid' => $cid], '', '&', PHP_QUERY_RFC3986), $h, $room);
+                if (!skys_sync($h)) throw new SkysFatal('Schreiben fehlgeschlagen (Platte voll?).');
+                fclose($h); $h = null;
+                if ($r['code'] === 400 || $r['code'] === 404) { $st['fehlend']++; if (!$known) $st['offen']--; $row = 0; continue; }
+                if ($r['code'] !== 200) $why = 'Antwort ' . $r['code'];
+                elseif (!hash_equals(skys_blob_digest($cid), (string)hash_file('sha256', $tmp, true))) $why = 'Prüfsumme falsch, Datei verworfen';
+            } catch (SkysFatal $e) { throw $e; }
             catch (SkysError $e) {
-                if ($e->getMessage() !== 'Datei größer als erlaubt.') throw $e;
-                if ($room < $max) throw new SkysError('Die Speichergrenze der Sicherung ist erreicht – Grenze erhöhen oder Sicherung löschen.');
-                $st['zu_gross']++; $st['offen']--; continue;
+                if ($e->getMessage() === 'Datei größer als erlaubt.') {
+                    if ($room < $max) throw new SkysFatal('Die Speichergrenze der Sicherung ist erreicht – Grenze erhöhen oder Sicherung löschen.');
+                    $st['zu_gross']++; if (!$known) $st['offen']--; continue;
+                }
+                $why = $e->getMessage();
             }
-            fclose($h); $h = null;
-            if ($r['code'] === 400 || $r['code'] === 404) { $st['fehlend']++; $st['offen']--; $row = 0; continue; }
-            if ($r['code'] !== 200) { $bad++; $err = 'Antwort ' . $r['code']; }
-            elseif (!hash_equals(skys_blob_digest($cid), (string)hash_file('sha256', $tmp, true))) { $bad++; $err = 'Prüfsumme falsch, Datei verworfen'; }
-            else {
+            if ($why === '') {
                 $size = (int)filesize($tmp);
-                if (!rename($tmp, $dir . '/' . $cid)) throw new SkysError('Schreiben im Sicherungsordner fehlgeschlagen.');
-                $run['used'] += $size; $st['offen']--; $row = 0; continue;
+                if (!rename($tmp, $dir . '/' . $cid)) throw new SkysFatal('Schreiben im Sicherungsordner fehlgeschlagen.');
+                @unlink($dir . '/' . $cid . '.defekt');
+                $run['used'] += $size; $row = 0;
+                if ($known) $st['defekt']--; else $st['offen']--;
+                unset($st['fehlversuche'][$cid]);
+                continue;
             }
-            if (++$row >= 5) break;
+            [$days, $last] = (array)($st['fehlversuche'][$cid] ?? [0, '']) + [0, ''];
+            if ($last !== $today) $days++;
+            $st['fehlversuche'][$cid] = [$days, $today];
+            if ($days >= SKYS_DEFECT_DAYS) { if (!$known) { $st['defekt']++; $st['offen']--; } continue; }   // zählt nicht mehr als Fehler
+            $bad++; $err = $why;
+            if (++$row >= SKYS_ROW_MAX) break;
         } finally {
             if (is_resource($h)) fclose($h);
             @unlink($tmp);
@@ -576,6 +693,11 @@ function skys_prune(array &$st): void {
     }
     foreach ($month as $z) $keep[$z] = true;
     if ($stands) $keep[array_key_last($stands)] = true;
+    // gelöscht wird nur, wenn der neueste Stand nachweislich unversehrt ist
+    if ($stands) {
+        $n = skys_newest();
+        if (!$n || $n['base'] !== $stands[array_key_last($stands)] || !skys_newest_ok($n, true)) return;
+    }
     foreach ($stands as $z => $base) if (!isset($keep[$z])) { @unlink($base . '.car'); @unlink($base . '.json'); }
     $used = [];
     foreach (skys_stands() as $base) {
@@ -604,7 +726,8 @@ function skys_quiet_until(int $t): int {
 /** ein Lauf; $daily = vom Tages-Timer, sonst nur mit Auftrag. Rückgabe: Zeile fürs Protokoll ('' = nichts zu tun) */
 function skys_run(bool $daily = false): string {
     if (!skys_ready()) return 'Sicherungsordner fehlt oder ist nicht beschreibbar.';
-    $lock = skys_lock();
+    // ein Seitenaufruf hält die Sperre nur einen Augenblick – kurz warten statt den Tageslauf zu verlieren
+    for ($i = 0; ($lock = skys_lock()) === null && $i < 10; $i++) usleep(500000);
     if ($lock === null) return 'läuft schon';
     try {
         $d = skys_dir();
@@ -618,22 +741,30 @@ function skys_run(bool $daily = false): string {
         foreach (array_merge((array)glob("$d/.tmp-*"), (array)glob("$d/repo/.tmp-*"), (array)glob("$d/blobs/.tmp-*")) as $f) @unlink($f);
 
         $st = skys_stand();
-        if ((int)$cfg['klein_ok'] > 0 && (int)$cfg['klein_ok'] >= (int)$st['geschrumpft_zeit'] && $st['geschrumpft'] && ($n = skys_newest())) {   // bestätigt: kleinerer Stand ist der neue Maßstab
-            $st['geschrumpft'] = false; $st['ref_n'] = (int)$n['n']; $st['ref_bytes'] = (int)$n['bytes'];
-        }
         $st['letzter_lauf'] = skys_now();
         $deadline = skys_mono() + SKYS_RUN_SECS;
         $run = ['did' => (string)$cfg['did'], 'deadline' => $deadline, 'used' => skys_used(), 'limit' => max(1, min(SKYS_LIMIT_MAX, (int)$cfg['limit_gb'])) * 1073741824, 'pds' => '',
-            'stop' => function () use ($deadline, $d): string {
+            'stop' => function () use ($deadline, $d, $cfg): string {
                 clearstatcache();
                 if (is_file("$d/loeschen")) return 'loeschen';
-                if (empty(skys_cfg()['an'])) return 'aus';
+                $c = skys_cfg();
+                if (empty($c['an'])) return 'aus';
+                if ($c['did'] !== $cfg['did']) return 'konto';
                 return skys_mono() >= $deadline ? 'zeit' : '';
             }];
         $line = 'gesichert';
         try {
+            if (($n = skys_newest()) && ($n['did'] ?? '') !== $run['did']) throw new SkysError('Im Sicherungsordner liegt die Sicherung eines anderen Kontos – zuerst herunterladen und löschen.');
+            skys_verify($run, $st);
+            if ($n = skys_newest()) {
+                if ($st['geschrumpft'] && (int)$cfg['klein_ok'] > 0 && (int)$cfg['klein_ok'] >= (int)$st['geschrumpft_zeit']) {   // bestätigt: der kleinere Stand ist der neue Maßstab
+                    $st['geschrumpft'] = false; $st['ref_n'] = (int)$n['n']; $st['ref_bytes'] = (int)$n['bytes'];
+                }
+                skys_shrink($st, $n); skys_stand_save($st);
+            }
             $run['pds'] = atp_did_doc($run['did'], microtime(true) + ATP_DEADLINE)['pds'];
             $meta = skys_run_repo($run, $st);
+            skys_shrink($st, $meta); skys_stand_save($st);   // sofort festhalten – ein Abbruch danach darf den Schutz nicht verlieren
             $list = skys_run_list($run);
             $want = $list + array_fill_keys((array)$meta['blobs'], true);
             $new = array_values(array_unique(array_merge((array)$meta['blobs'], array_keys($list))));
@@ -654,7 +785,7 @@ function skys_run(bool $daily = false): string {
             $line = 'Fehler: ' . get_class($e) . ' ' . basename($e->getFile()) . ':' . $e->getLine();
         }
         if (is_file("$d/loeschen")) { skys_wipe(); return 'Sicherung gelöscht'; }
-        $st['blobs_n'] = count((array)glob("$d/blobs/b*")); $st['bytes'] = skys_used();
+        $st['blobs_n'] = count(array_filter((array)glob("$d/blobs/b*"), fn($f) => skys_blob_name(basename($f)))); $st['bytes'] = skys_used();
         skys_stand_save($st);
         return $line;
     } finally {

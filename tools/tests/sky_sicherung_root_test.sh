@@ -43,20 +43,28 @@ has "$TI" '^OnCalendar=\*-\*-\* 14:05:00 Europe/Berlin$' && has "$TI" '^Randomiz
 has "$LOG" 'systemctl enable --now ghostnode-sky-sicherung.timer' && has "$LOG" 'systemctl enable --now ghostnode-sky-sicherung-auftrag.timer'; t $(( $? == 0 )) "Timer eingeschaltet"
 bash -n "$H" && [ "$(stat -c %a "$H")" = 640 ]; t $(( $? == 0 )) "Backup-Haken 0640, gültig"
 
-# Haken im Backup: Stände + Stand, nie die Bilder
-runuser() { echo "runuser $*" >> "$LOG"; shift 3; "$@"; }
-W=$T/w; mkdir -p "$W"; SKYS_BACKUP_FEHLER=0
+# Haken im Backup: die neuesten 3 Stände + Stand-Dateien, nie die Bilder
+runuser() { echo "runuser ${1} ${2} ${3} ${4}" >> "$LOG"; shift 3; "$@"; }
+W=$T/w; mkdir -p "$W"; ZUSATZ93_BACKUP_FEHLER=0
 ( . "$H" ); t $(( $? == 0 )) "ohne Stand: nichts"; [ ! -e "$W/sky-sicherung.tar" ]; t $(( $? == 0 )) "… kein Archiv"
 mkdir -p "$SKYS_DATA/repo" "$SKYS_DATA/blobs"; echo '{}' > "$SKYS_DATA/stand.json"; echo '{}' > "$SKYS_DATA/einstellungen.json"
-echo c > "$SKYS_DATA/repo/20270101-140500.car"; echo b > "$SKYS_DATA/blobs/bbild"; echo x > "$SKYS_DATA/repo/.tmp-1"
-. "$H"; [ "$SKYS_BACKUP_FEHLER" = 0 ] && [ "$(tar -tf "$W/sky-sicherung.tar" | sort | tr '\n' ' ')" = 'einstellungen.json repo/ repo/20270101-140500.car stand.json ' ]; t $(( $? == 0 )) "Archiv: CAR-Stände + Stand, keine blobs, keine Reste"
-has "$LOG" '^runuser -u www-test -- tar'; t $(( $? == 0 )) "gelesen als Webseiten-Benutzer"
-( runuser() { return 1; }; SKYS_BACKUP_FEHLER=0; . "$H" 2>/dev/null; [ "$SKYS_BACKUP_FEHLER" = 1 ] ); t $(( $? == 0 )) "Fehler im Haken wird gemeldet"
+for d in 20261001 20261101 20261201 20261231 20270101; do echo "c$d" > "$SKYS_DATA/repo/$d-140500.car"; echo '{}' > "$SKYS_DATA/repo/$d-140500.json"; done
+echo b > "$SKYS_DATA/blobs/bbild"; echo x > "$SKYS_DATA/repo/.tmp-1"; echo k > "$SKYS_DATA/repo/20270102-140500.defekt"
+inhalt() { tar -tf "$W/sky-sicherung.tar" | sort | tr '\n' ' '; }
+. "$H"; [ "$ZUSATZ93_BACKUP_FEHLER" = 0 ] && [ "$(inhalt)" = 'einstellungen.json repo/20261201-140500.car repo/20261201-140500.json repo/20261231-140500.car repo/20261231-140500.json repo/20270101-140500.car repo/20270101-140500.json stand.json ' ]; t $(( $? == 0 )) "Archiv: nur die 3 neuesten Stände + Stand, keine blobs, keine Reste ($(inhalt))"
+has "$LOG" '^runuser -u www-test -- bash'; t $(( $? == 0 )) "gelesen als Webseiten-Benutzer"
+has "$H" '^ZUSATZ93_MAX=2147483648$'; t $(( $? == 0 )) "Obergrenze 2 GB"
+has "$HERE/../../inc/modules/sky_sicherung.php" '^const SKYS_BACKUP_MAX = 2147483648;'; t $(( $? == 0 )) "… wie in der Webseite"
+truncate -s 5000 "$SKYS_DATA/repo/20270101-140500.car"
+sed 's/^ZUSATZ93_MAX=.*/ZUSATZ93_MAX=1000/' "$H" > "$T/h2"; out=$( . "$T/h2" 2>&1 )
+[[ "$out" == *'passt nicht ins Backup'* ]] && [ "$(inhalt)" = 'einstellungen.json repo/20261201-140500.car repo/20261201-140500.json repo/20261231-140500.car repo/20261231-140500.json stand.json ' ]; t $(( $? == 0 )) "über der Grenze: weggelassen, mit Hinweis"
+( runuser() { return 1; }; ZUSATZ93_BACKUP_FEHLER=0; . "$H" 2>/dev/null; [ "$ZUSATZ93_BACKUP_FEHLER" = 1 ] ); t $(( $? == 0 )) "Fehler im Haken wird gemeldet"
+! grep -vE '^[[:space:]]*(#|ZUSATZ93_ORDNER=|if \[ -f)' "$H" | grep -E 'echo|_FEHLER' | grep -qiE 'bluesky|skys|sky-sicherung[^.]'; t $(( $? == 0 )) "Ausgaben und Fehlervariable des Hakens sind neutral"
 
 # ghostnode check
 ALTER=3600; timeout() { shift; "$@"; }; runuser() { echo "runuser $*" >> "$LOG"; printf '%s\n' "$ALTER"; }
-: > "$LOG"; skys_check; has "$LOG" '^OK Bluesky-Sicherung: letzte gute Sicherung vor 1 Stunden' && ! has "$LOG" '^FAIL'; t $(( $? == 0 )) "check: frisch"
-: > "$LOG"; ALTER=400000; skys_check; has "$LOG" '^FAIL Bluesky-Sicherung: seit 4 Tagen'; t $(( $? == 0 )) "check: älter als 3 Tage → Fehler"
+: > "$LOG"; skys_check; has "$LOG" '^OK Optionaler Hintergrunddienst \(Modul 93\): letzter guter Lauf vor 1 Stunden' && ! has "$LOG" '^FAIL'; t $(( $? == 0 )) "check: frisch"
+: > "$LOG"; ALTER=400000; skys_check; has "$LOG" '^FAIL Optionaler Hintergrunddienst \(Modul 93\): seit 4 Tagen'; t $(( $? == 0 )) "check: älter als 3 Tage → Fehler"
 : > "$LOG"; ALTER=-; skys_check; ! has "$LOG" '^(OK|FAIL)'; t $(( $? == 0 )) "check: aus → nichts"
 : > "$LOG"; ALTER='1; rm -rf /'; skys_check; ! has "$LOG" '^(OK|FAIL)'; t $(( $? == 0 )) "check: fremde Ausgabe wird nicht übernommen"
 : > "$LOG"; ALTER=60; INAKTIV=1 skys_check; has "$LOG" '^FAIL .*Timer läuft nicht'; t $(( $? == 0 )) "check: Timer aus → Fehler"
@@ -64,7 +72,11 @@ ALTER=3600; timeout() { shift; "$@"; }; runuser() { echo "runuser $*" >> "$LOG";
 # Abschalten: Dienste und Haken weg, Daten bleiben
 : > "$LOG"; WEB=0 skys_auto
 [ ! -e "$S" ] && [ ! -e "$A" ] && [ ! -e "$TI" ] && [ ! -e "$AT" ] && [ ! -e "$H" ] && [ -f "$SKYS_DATA/repo/20270101-140500.car" ]; t $(( $? == 0 )) "Webseiten-Rolle weg: aufgeräumt, Daten bleiben"
-has "$LOG" 'systemctl disable --now ghostnode-sky-sicherung.timer' && has "$LOG" '^WARN .*bleiben in'; t $(( $? == 0 )) "… mit Hinweis"
+has "$LOG" 'systemctl disable --now ghostnode-sky-sicherung.timer' && has "$LOG" '^WARN .*\(Modul 93\) abgeschaltet'; t $(( $? == 0 )) "… mit Hinweis"
+
+# M3: nichts, was in der Zentrale erscheint, nennt die Funktion
+! grep -oE '(^|[^_])(warn|fail|ok) "[^"]*(\$\([^)]*\)[^"]*)*"' "$M" | grep -qiE 'bluesky|sky|sicherung|\$SKYS_(DATA|UNIT)'; t $(( $? == 0 )) "Meldungen des Moduls sind neutral"
+! grep -E '^Description=' "$M" | grep -qiE 'bluesky|sky|sicherung'; t $(( $? == 0 )) "Beschreibungen der Dienste sind neutral"
 
 # nie einem Verweis folgen
 mkdir -p "$T/fremd"; SKYS_DATA=$T/var/link; ln -s "$T/fremd" "$SKYS_DATA"; : > "$LOG"; skys_auto
