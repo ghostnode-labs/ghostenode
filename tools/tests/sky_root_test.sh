@@ -97,7 +97,9 @@ curl() {   # Attrappe für den lokalen PDS: Argumente ins Protokoll, Zugang und 
             # LATE: die nächsten N Abfragen nach einer Änderung zeigen noch den vorigen Handle
             if [ -s "$T/late" ] && [ "$(cat "$T/late")" -gt 0 ] && grep -q updateAccountHandle "$BODIES"; then
                 echo $(( $(cat "$T/late") - 1 )) > "$T/late"; h=$(awk -v d="${url##*did=}" '$1==d {v=h; h=$2} END {print v}' "$T/handles"); fi
-            if [ -n "${INFO_FAIL:-}" ] || [ -z "$h" ]; then code=000; else resp="{\"handle\":\"$h\"}"; fi ;;
+            if [ -n "${PDS_MAIL+x}" ]; then resp="{\"handle\":\"x.sky.example.org\",\"email\":\"$PDS_MAIL\"}"
+            elif [ -n "${INFO_FAIL:-}" ] || [ -z "$h" ]; then code=000; else resp="{\"handle\":\"$h\"}"; fi ;;
+        */com.atproto.server.requestPasswordReset) code=${RESET_CODE:-200} ;;
         */com.atproto.admin.*) code=${ADMIN_CODE:-200}; [ -z "${FAIL_NSID:-}" ] || [[ "$url" != *"$FAIL_NSID" ]] || code=500 ;;
     esac
     if [ -n "$o" ] && [ "$o" != /dev/null ]; then printf '%s' "$resp" > "$o"; elif [ -z "$o" ]; then printf '%s' "$resp"; fi
@@ -229,6 +231,51 @@ has "$BODIES" 'deleteAccount \{"did":"did:plc:dddddddddddddddddddddddd"\}' && [ 
 : > "$BODIES"; NEXT_DID=did:plc:eeeeeeeeeeeeeeeeeeeeeeee run sky konto anlegen ghostnode --reserviert; t $(( $? == 0 )) "Projekt-Konto ghostnode"
 ! has "$BODIES" 'updateAccountHandle'; t $(( $? == 0 )) "… direkt, ohne Umweg"
 NEXT_DID=$DID1; SKY_TTY=$T/gibt-es-nicht/tty run sky konto anlegen dora; t $(( $? != 0 )) "ohne Terminal kein Konto"
+
+# ---- 7b. Weg der Zentrale: ohne Terminal, Passwort nur per Mail (--per-mail, --email-auftrag=)
+cp "$CONF_DIR/sky.konten" "$T/konten.vor-mail"; cp "$E" "$T/env.vor-mail"
+WEB_DIR=$T/web; mkdir -p "$WEB_DIR/tools" "$T/ticket"; : > "$WEB_DIR/tools/ghostsky.php"; TK=0123456789abcdef0123456789abcdef
+setsid() { [ "$1" != -w ] || shift; "$@"; }
+timeout() { shift; "$@"; }
+php() { [ "${1##*/}" = ghostsky.php ] && [ "$2" = mail ] && [ "$(sed -n 1p "$T/ticket/$3" 2>/dev/null)" = "$4" ] || return 1; sed -n 2p "$T/ticket/$3"; rm -f "${T:?}/ticket/${3:?}"; }   # Attrappe: einmalig
+ZM=neue.person@mail.example.net
+ticket() { printf '%s\n%s\n' "$1" "$ZM" > "$T/ticket/$TK"; }
+leer() { : > "$LOG"; : > "$BODIES"; : > "$SKY_TTY"; : > "$OUT"; }
+geheim_frei() { ! grep -qF "$ZM" "$LOG" "$OUT" "$T/stdout" "$CONF_DIR/sky.konten" && [ ! -s "$SKY_TTY" ] && ! grep -q 'Passwort:' "$OUT" "$T/stdout"; }
+ticket erna; leer; NEXT_DID=did:plc:hhhhhhhhhhhhhhhhhhhhhhhh SKY_TTY=$T/gibt-es-nicht/tty run sky konto anlegen erna --per-mail --email-auftrag=$TK; t $(( $? == 0 )) "--per-mail: anlegen ohne Terminal ($(tail -n 2 "$OUT" | tr '\n' ' '))"
+has "$BODIES" "createAccount \{\"handle\":\"erna.sky.example.org\",\"email\":\"$ZM\"" && has "$BODIES" "requestPasswordReset \{\"email\":\"$ZM\"\}" && [ ! -e "$T/ticket/$TK" ]; t $(( $? == 0 )) "… Adresse abgeholt, Konto angelegt, Zurücksetzen-Mail"
+PWX=$(sed -n 's/.*createAccount .*"password":"\([A-Za-z0-9]*\)".*/\1/p' "$BODIES")
+[[ "$PWX" =~ ^[A-Za-z0-9]{20}$ ]] && ! grep -qF "$PWX" "$LOG" "$OUT" "$T/stdout" && [ ! -e "$T/gibt-es-nicht" ] && geheim_frei; t $(( $? == 0 )) "… Passwort und E-Mail nirgends in Ausgabe, Argumenten oder Protokoll"
+has "$LOG" "runuser ghostnode php .*/tools/ghostsky.php mail $TK erna" || has "$LOG" "runuser ghostnode .*mail $TK erna"; t $(( $? == 0 )) "… Abholung als Web-Benutzer"
+leer; run sky konto anlegen fritz --per-mail --email-auftrag=$TK; t $(( $? != 0 )) "Abholschein schon benutzt: Abbruch"; [ ! -s "$BODIES" ] && has "$OUT" 'abgelaufen oder schon abgeholt'; t $(( $? == 0 )) "… kein Konto"
+ticket fritz; leer; run sky konto anlegen gustav --per-mail --email-auftrag=$TK; t $(( $? != 0 )) "Abholschein für anderen Namen: Abbruch"; [ ! -s "$BODIES" ]; t $(( $? == 0 )) "… keine Anfrage"
+leer; run sky konto anlegen fritz --per-mail; t $(( $? != 0 )) "--per-mail ohne E-Mail: kein Konto"; [ ! -s "$BODIES" ]; t $(( $? == 0 )) "… keine Anfrage"
+ticket fritz; leer; run sky konto anlegen fritz --email-auftrag=$TK; t $(( $? != 0 )) "--email-auftrag ohne --per-mail abgelehnt"
+sed -i '/^PDS_EMAIL_/d' "$E"; ticket fritz; leer; run sky konto anlegen fritz --per-mail --email-auftrag=$TK; t $(( $? != 0 )) "ohne Mailversand: Abbruch"
+[ ! -s "$BODIES" ] && has "$OUT" 'Ohne Mailversand' && ! grep -q '^fritz ' "$CONF_DIR/sky.konten" && [ ! -e "$T/ticket/$TK" ] && geheim_frei; t $(( $? == 0 )) "… kein Konto, keine Anfrage, Abholschein verbraucht"
+leer; PDS_MAIL=$ZM run sky konto passwort erna --per-mail; t $(( $? != 0 )) "ohne Mailversand: kein Zurücksetzen"; leer; PDS_MAIL=$ZM run sky konto abmelden erna --per-mail; t $(( $? != 0 )) "… kein Abmelden"
+[ ! -s "$BODIES" ] && ! has "$LOG" 'compose .* stop'; t $(( $? == 0 )) "… nichts geändert"
+cp "$T/env.vor-mail" "$E"
+ticket fritz; leer; RESET_CODE=500 NEXT_DID=did:plc:iiiiiiiiiiiiiiiiiiiiiiii run sky konto anlegen fritz --per-mail --email-auftrag=$TK; t $(( $? != 0 )) "Mail geht nicht raus: Fehler"
+grep -q '^fritz did:plc:iiiiiiiiiiiiiiiiiiiiiiii ok$' "$CONF_DIR/sky.konten" && has "$OUT" 'Konto ist angelegt' && geheim_frei; t $(( $? == 0 )) "… sagt, dass das Konto angelegt ist"
+mkdb; leer; PDS_MAIL=$ZM run sky konto passwort alice --per-mail; t $(( $? == 0 )) "passwort --per-mail ($(tail -n 2 "$OUT" | tr '\n' ' '))"
+has "$BODIES" "requestPasswordReset \{\"email\":\"$ZM\"\}" && ! has "$BODIES" 'updateAccountPassword|updateSubjectStatus' && ! has "$LOG" 'compose .* stop' && [ "$(zahl $DID1)" = 1111111 ] && geheim_frei; t $(( $? == 0 )) "… nur die Mail: nichts geändert, niemand abgemeldet"
+leer; PDS_MAIL=alice@sky.example.org run sky konto passwort alice --per-mail; t $(( $? != 0 )) "Platzhalter-Adresse: keine Mail"
+leer; PDS_MAIL=alice@SKY.example.org run sky konto abmelden alice --per-mail; t $(( $? != 0 )) "… auch kein Abmelden (sonst ausgesperrt)"; ! has "$BODIES" 'updateSubjectStatus|updateAccountPassword' && ! has "$LOG" 'compose .* stop'; t $(( $? == 0 )) "… nichts geändert"
+leer; run sky konto abmelden alice --per-mail; t $(( $? != 0 )) "Adresse nicht lesbar: nichts geändert"; ! has "$BODIES" 'updateSubjectStatus'; t $(( $? == 0 )) "… ohne Sperre"
+mkdb; leer; J1=$(sky_env_val PDS_JWT_SECRET); PDS_MAIL=$ZM SKY_TTY=$T/gibt-es-nicht/tty run sky konto abmelden alice --per-mail; t $(( $? == 0 )) "abmelden --per-mail ohne Terminal ($(tail -n 2 "$OUT" | tr '\n' ' '))"
+PWX=$(sed -n 's/.*updateAccountPassword .*"password":"\([A-Za-z0-9]*\)".*/\1/p' "$BODIES")
+[ "$(zahl $DID1)" = 0000000 ] && [ "$J1" != "$(sky_env_val PDS_JWT_SECRET)" ] && has "$BODIES" '"applied":false' && has "$BODIES" "requestPasswordReset \{\"email\":\"$ZM\"\}" && grep -qxF "alice $DID1 ok" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "… alles beendet, neuer Schlüssel, Konto frei, Mail"
+[[ "$PWX" =~ ^[A-Za-z0-9]{20}$ ]] && ! grep -qF "$PWX" "$LOG" "$OUT" "$T/stdout" && [ ! -e "$T/gibt-es-nicht" ] && geheim_frei; t $(( $? == 0 )) "… Passwort und E-Mail nirgends sichtbar"
+has "$OUT" 'ALLE Konten müssen sich neu anmelden'; t $(( $? == 0 )) "… sagt, dass alle betroffen sind"
+for o in --email=x@example.net --nur-passwort --ohne-abmelden; do
+    leer; PDS_MAIL=$ZM run sky konto abmelden alice --per-mail $o; t $(( $? != 0 )) "--per-mail mit $o abgelehnt"
+done
+leer; run sky konto entsperren alice --per-mail; t $(( $? != 0 )) "--per-mail nicht beim Entsperren"
+run sky konto sperren alice; leer; PDS_MAIL=$ZM run sky konto abmelden alice --per-mail; t $(( $? != 0 )) "gesperrtes Konto: --per-mail lehnt ab (kein stilles Entsperren)"
+! has "$BODIES" 'updateSubjectStatus' && grep -qxF "alice $DID1 gesperrt" "$CONF_DIR/sky.konten"; t $(( $? == 0 )) "… bleibt gesperrt"
+unset -f setsid timeout php ticket leer geheim_frei; unset WEB_DIR
+cp "$T/konten.vor-mail" "$CONF_DIR/sky.konten"; mkdb; : > "$BODIES"; : > "$SKY_TTY"; echo up > "$T/health"; NEXT_DID=$DID1; JWT=$(sky_env_val PDS_JWT_SECRET)
 
 # ---- 8. liste / passwort / sperren / löschen
 echo "name.example.net $DID2 ok" >> "$CONF_DIR/sky.konten"   # z. B. später umgezogenes Konto mit fremdem Handle

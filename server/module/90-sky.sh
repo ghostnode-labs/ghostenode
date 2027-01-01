@@ -23,6 +23,9 @@
 #   Befehl   ghostnode sky [status|install|update|check|an|aus|konto …|remove [--ja] [--daten-loeschen]]
 #            „konto abmelden NAME [--email=…]“ nach einer Übernahme; „passwort“ und „entsperren“ melden ebenfalls alles ab.
 #   Wechsel  Versionswechsel sichert nach $SKY_VORHER; ohne Marke „gelungen“ wird nie weitergestartet, sondern zurückgespielt.
+#   Zentrale „konto anlegen NAME --per-mail“ bzw. „passwort|abmelden NAME --per-mail“: ohne Terminal; ein Passwort wird nie angezeigt, sondern
+#            zufällig gesetzt und verworfen – die Person bekommt die normale Zurücksetzen-Mail des Dienstes. Ohne Mailversand nichts geändert.
+#            Die E-Mail-Adresse eines neuen Kontos holt „--email-auftrag=TICKET“ einmalig über tools/ghostsky.php (nie argv, nie Ausgabe).
 #            Während des Wechsels (und solange er offen ist) zeigt nginx nur 503 – nichts Neues kann ankommen und später verloren gehen.
 #            Eine Version, die nicht startet, wird gemerkt und übersprungen (von Hand: „ghostnode sky update --erneut“).
 #            install/update: [--relay=URL[,URL]|aus] [--appview=URL --appview-did=DID]
@@ -236,6 +239,28 @@ sky_kennung() {   # vorhandenes Konto ansprechen: eigener Name oder ganzer fremd
         [[ "$n" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$ ]] || die "Ungültiger Handle."
     else [[ "$n" =~ ^[a-z0-9][a-z0-9-]{1,16}[a-z0-9]$ ]] || die "Ungültiger Kontoname."; fi
     printf '%s' "$n"
+}
+
+# ---- Passwort per Mail (Weg der Zentrale: nie ein Passwort auf den Bildschirm, in Argumente oder Protokolle)
+sky_mail_an() { [ -n "$(sky_env_val PDS_EMAIL_SMTP_URL)" ]; }
+sky_need_mail() { sky_mail_an || die "Ohne Mailversand geht das nicht (keine Zurücksetzen-Mail möglich) – SMTP bzw. Mailcow einrichten, dann: ghostnode sky update. Nichts geändert."; }
+sky_web_mail() {   # sky_web_mail TICKET NAME → E-Mail-Adresse auf stdout (einmalig; tools/ghostsky.php als Web-Benutzer löscht den Eintrag dabei)
+    [[ "$1" =~ ^[0-9a-f]{32}$ && "$2" =~ ^[a-z0-9-]{3,18}$ ]] && [ -f "${WEB_DIR:-/nonexistent}/tools/ghostsky.php" ] || return 1
+    ( cd /tmp && setsid -w runuser -u "$APP_USER" -- timeout 60 php "$WEB_DIR/tools/ghostsky.php" mail "$1" "$2" </dev/null 2>/dev/null ) 200>&- 9>&-
+}
+sky_konto_email() {   # sky_konto_email → SKY_EMAIL = hinterlegte echte Adresse von SKY_DID, sonst leer (auch beim Platzhalter NAME@sky.<domain>)
+    local e
+    SKY_EMAIL=''
+    sky_api GET "com.atproto.admin.getAccountInfo?did=$SKY_DID" admin
+    e=$(sky_json email); SKY_BODY=''
+    [ "$SKY_CODE" = 200 ] && sky_mail_ok "$e" || return 1
+    [ "$(printf '%s' "${e##*@}" | tr 'A-Z' 'a-z')" != "$(sky_host)" ] || return 1
+    SKY_EMAIL=$e
+}
+sky_reset_mail() {   # sky_reset_mail ADRESSE – die normale „Passwort vergessen“-Mail des Dienstes (Adresse über stdin)
+    sky_api POST com.atproto.server.requestPasswordReset offen < <(printf '{"email":"%s"}' "$1")
+    SKY_BODY=''
+    [ "$SKY_CODE" = 200 ]
 }
 
 # ---- Zugriff auf den Dienst (nur 127.0.0.1; Verwaltungs-Passwort über eine 0600-Datei, Daten über stdin – nie argv)
@@ -590,9 +615,18 @@ sky_account_create() {   # sky_account_create HANDLE MAIL PASSWORT → SKY_CODE/
     SKY_CODE=000; SKY_BODY=''
 }
 sky_konto_anlegen() {
-    local name handle host mail='' pw did a fehler res=0 umweg=''
+    local name handle host mail='' pw did a fehler res=0 umweg='' per=0 ticket='' n
+    for a in "${ARGS[@]}"; do
+        case "$a" in --reserviert) res=1 ;; --per-mail) per=1 ;; --email-auftrag=*) ticket=${a#--email-auftrag=} ;; esac
+    done
+    [ -z "$ticket" ] || [ "$per" = 1 ] || die "--email-auftrag= nur zusammen mit --per-mail."
+    if [ -n "$ticket" ]; then   # zuerst abholen (der Eintrag der Zentrale ist damit gelöscht, auch wenn gleich etwas scheitert)
+        n=$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z')
+        mail=$(sky_web_mail "$ticket" "$n") || mail=''
+        [ -n "$mail" ] || die "Der Auftrag aus der Zentrale ist abgelaufen oder schon abgeholt – bitte dort erneut anlegen. Nichts angelegt."
+    fi
     sky_need_running
-    for a in "${ARGS[@]}"; do [ "$a" = --reserviert ] && res=1; done
+    [ "$per" = 0 ] || sky_need_mail
     name=$(sky_name "${1:-}" "$res") || exit 1
     host=$(sky_host); handle=$name.$host
     [ -z "$(sky_konto_line "$name")" ] || die "Den Namen „$name“ gibt es schon (oder er war früher vergeben)."
@@ -600,11 +634,14 @@ sky_konto_anlegen() {
         sky_konto_set "$name" "$did" ok; sky_nginx an || true
         die "$handle gibt es im Dienst schon – in die Kontenliste aufgenommen. Neues Passwort: ghostnode sky konto passwort $name"
     fi
-    sky_need_tty
+    [ "$per" = 1 ] || sky_need_tty
     sky_has_cert "$host" || die "Noch kein Zertifikat für $host – DNS prüfen, dann: ghostnode sky update"
     dns_ok "$handle" || die "DNS fehlt: $handle zeigt nicht auf diesen Server. Nötig sind A-Einträge für $host UND *.$host – nichts angelegt."
     for a in "${ARGS[@]}"; do [ "$a" = --email-stdin ] && { IFS= read -r mail || true; }; done
-    if [ -z "$mail" ] && [ -t 0 ]; then read -r -p "  E-Mail für „Passwort vergessen“ (leer = keine): " mail || true; fi
+    if [ -z "$mail" ] && [ "$per" = 0 ] && [ -t 0 ]; then read -r -p "  E-Mail für „Passwort vergessen“ (leer = keine): " mail || true; fi
+    if [ "$per" = 1 ]; then   # die Mail ist der einzige Weg zum Passwort: echte Adresse Pflicht
+        [ -n "$mail" ] && [ "$(printf '%s' "${mail##*@}" | tr 'A-Z' 'a-z')" != "$host" ] || die "Für --per-mail ist eine echte E-Mail-Adresse nötig – nichts angelegt."
+    fi
     [ -n "$mail" ] || mail=$name@$host
     sky_mail_ok "$mail" || die "Ungültige E-Mail-Adresse – nichts angelegt."
     sky_cert "$handle" || die "Ohne Zertifikat für $handle kein Konto – nichts angelegt."
@@ -617,7 +654,7 @@ sky_konto_anlegen() {
         [[ "$umweg" =~ ^x[0-9a-f]{12}$ ]] || die "Kein Übergangsname – nichts angelegt."
         sky_account_create "$umweg.$host" "$mail" "$pw"
     fi
-    mail=''
+    [ "$per" = 1 ] || mail=''
     did=$(sky_json did)
     if [ "$SKY_CODE" != 200 ] || [[ ! "$did" =~ ^did:plc:[a-z2-7]{24}$ ]]; then
         pw=''; fehler=$(sky_fehler); SKY_BODY=''
@@ -633,10 +670,15 @@ sky_konto_anlegen() {
         fi
     fi
     sky_konto_set "$name" "$did" ok
-    sky_show_password "$handle" "$pw"
+    [ "$per" = 1 ] || sky_show_password "$handle" "$pw"
     pw=''
     sky_nginx an || warn "nginx nicht aktualisiert – ghostnode sky update"
     ok "Konto $handle angelegt ($did)"
+    if [ "$per" = 1 ]; then
+        sky_reset_mail "$mail" || { mail=''; die "Konto ist angelegt, aber die Zurücksetzen-Mail ging nicht raus ($(sky_fehler)) – in der Zentrale „Passwort per Mail“ erneut wählen."; }
+        mail=''
+        ok "Mail zum Setzen des Passworts verschickt"
+    fi
 }
 sky_konto_liste() {
     local n did st
@@ -816,23 +858,34 @@ sky_revoke() {   # Dienst anhalten, abmelden, Sitzungsschlüssel erneuern, Diens
     trap - INT TERM HUP; eval "$vorher"
     return $rc
 }
-sky_new_password() {   # sky_new_password KENNUNG – neues Passwort, einmal ans Terminal
+sky_new_password() {   # sky_new_password KENNUNG [1=nicht anzeigen] – neues Passwort, einmal ans Terminal (bzw. verworfen)
     local pw
     pw=$(rand 20)
     sky_api POST com.atproto.admin.updateAccountPassword admin < <(printf '{"did":"%s","password":"%s"}' "$SKY_DID" "$pw")
     [ "$SKY_CODE" = 200 ] || return 1
-    sky_show_password "$(sky_handle "$1")" "$pw"
+    [ "${2:-0}" = 1 ] || sky_show_password "$(sky_handle "$1")" "$pw"
 }
 SKY_NACHLAUF="An andere Dienste ausgestellte Tokens laufen spätestens nach 1 Stunde ab."
 sky_hinweis_uebernahme() { warn "Falls das Konto übernommen war, reicht Entsperren nicht (Passwort und E-Mail sind unverändert): ghostnode sky konto abmelden $1 --email=ADRESSE"; }
 sky_konto_zugang() {   # sky_konto_zugang abmelden|passwort|entsperren KENNUNG
-    local art=$1 name=$2 mail='' nur=0 ohne=0 a war=$SKY_STATUS bleibt
+    local art=$1 name=$2 mail='' nur=0 ohne=0 per=0 ziel='' a war=$SKY_STATUS bleibt
     for a in "${ARGS[@]}"; do
-        case "$a" in --email=*) mail=${a#--email=} ;; --nur-passwort) nur=1 ;; --ohne-abmelden) ohne=1 ;; esac
+        case "$a" in --email=*) mail=${a#--email=} ;; --nur-passwort) nur=1 ;; --ohne-abmelden) ohne=1 ;; --per-mail) per=1 ;; esac
     done
+    if [ "$per" = 1 ]; then   # Weg ohne Terminal: nur „passwort“ und „abmelden“, nur freie Konten mit echter Adresse
+        [ "$art" != entsperren ] && [ -z "$mail" ] && [ "$nur" = 0 ] && [ "$ohne" = 0 ] || die "--per-mail gibt es nur bei „konto passwort“ und „konto abmelden“, ohne weitere Optionen."
+        [ "$war" != gesperrt ] || die "Das Konto ist gesperrt – zuerst entsperren. Nichts geändert."
+        sky_need_mail
+        sky_konto_email || die "Für dieses Konto ist keine echte E-Mail-Adresse hinterlegt bzw. sie ist nicht lesbar ($(sky_fehler)) – nichts geändert. Im Terminal: ghostnode sky konto abmelden $name --email=ADRESSE"
+        ziel=$SKY_EMAIL; SKY_EMAIL=''
+        if [ "$art" = passwort ]; then   # nur die Mail: Passwort und Anmeldungen bleiben, bis die Person selbst ein neues setzt
+            sky_reset_mail "$ziel" || die "Mail nicht verschickt ($(sky_fehler)) – nichts geändert."
+            ok "Mail zum Zurücksetzen des Passworts verschickt ($(sky_handle "$name"))"; return 0
+        fi
+    fi
     [ -z "$mail" ] || [ "$art" = abmelden ] || die "--email= gibt es nur bei „konto abmelden“."
     [ -z "$mail" ] || sky_mail_ok "$mail" || die "Ungültige E-Mail-Adresse – nichts geändert."
-    [ "$art" = entsperren ] || sky_need_tty
+    [ "$art" = entsperren ] || [ "$per" = 1 ] || sky_need_tty
     if [ "$art" = passwort ] && [ "$nur" = 1 ]; then
         sky_new_password "$name" || die "Passwort nicht geändert ($(sky_fehler))."
         ok "Neues Passwort gesetzt. App-Passwörter und verbundene Apps bleiben (--nur-passwort)."; return 0
@@ -846,7 +899,7 @@ sky_konto_zugang() {   # sky_konto_zugang abmelden|passwort|entsperren KENNUNG
     sky_takedown "$name" true || die "Sperren nicht möglich ($(sky_fehler)) – nichts geändert."
     sky_revoke || die "Abmelden nicht möglich – $bleibt"
     if [ "$art" != entsperren ]; then
-        sky_new_password "$name" || die "Passwort nicht geändert ($(sky_fehler)) – $bleibt"
+        sky_new_password "$name" "$per" || die "Passwort nicht geändert ($(sky_fehler)) – $bleibt"
     fi
     if [ -n "$mail" ]; then
         sky_api POST com.atproto.admin.updateAccountEmail admin < <(printf '{"account":"%s","email":"%s"}' "$SKY_DID" "$mail")
@@ -858,6 +911,11 @@ sky_konto_zugang() {   # sky_konto_zugang abmelden|passwort|entsperren KENNUNG
         sky_takedown "$name" false || die "Entsperren nicht möglich ($(sky_fehler)) – $bleibt"
         ok "$(sky_handle "$name"): alle Anmeldungen, App-Passwörter und verbundenen Apps beendet, Konto ist frei"
     fi
+    if [ "$per" = 1 ]; then
+        sky_reset_mail "$ziel" || { ziel=''; die "Abgemeldet und Passwort neu gesetzt, aber die Mail ging nicht raus ($(sky_fehler)) – in der Zentrale „Passwort per Mail“ wählen."; }
+        ziel=''
+        ok "Mail zum Setzen eines neuen Passworts verschickt"
+    fi
     warn "$SKY_NACHLAUF"
     [ "$art" != entsperren ] || sky_hinweis_uebernahme "$name"
     [ "$art" != abmelden ] || echo "  Bitte prüfen: Handle, Profil und Beiträge; bei Verdacht auf einen Eingriff ins Namensverzeichnis: https://plc.directory/$SKY_DID/log"
@@ -865,7 +923,7 @@ sky_konto_zugang() {   # sky_konto_zugang abmelden|passwort|entsperren KENNUNG
 }
 sky_konto() {   # ghostnode sky konto anlegen|liste|name|passwort|abmelden|sperren|entsperren|loeschen [NAME]
     local sub=${1:-liste} name='' ans='' a ja=0
-    local use="Aufruf: ghostnode sky konto anlegen NAME [--reserviert] [--email-stdin] | liste | name KENNUNG NEUER-HANDLE [--ja] | passwort NAME [--nur-passwort] | abmelden NAME [--email=ADRESSE] | sperren NAME | entsperren NAME [--ohne-abmelden] | loeschen NAME [--ja]"
+    local use="Aufruf: ghostnode sky konto anlegen NAME [--reserviert] [--email-stdin] [--per-mail] | liste | name KENNUNG NEUER-HANDLE [--ja] | passwort NAME [--nur-passwort|--per-mail] | abmelden NAME [--email=ADRESSE|--per-mail] | sperren NAME | entsperren NAME [--ohne-abmelden] | loeschen NAME [--ja]"
     case "$sub" in
         anlegen|neu) sky_konto_anlegen "${2:-}"; return ;;
         liste|list) sky_konto_liste; return ;;
@@ -988,7 +1046,7 @@ cmd_sky() {   # ghostnode sky …
     local pos=() a use="Aufruf: ghostnode sky [status|install|update|check|an|aus|konto anlegen|liste|name|passwort|abmelden|sperren|entsperren|loeschen NAME|remove [--ja] [--daten-loeschen]]"
     for a in "${ARGS[@]}"; do
         case "$a" in
-            --relay=*|--appview=*|--appview-did=*|--ja|--daten-loeschen|--email-stdin|--reserviert|--erneut|--email=*|--nur-passwort|--ohne-abmelden) ;;
+            --relay=*|--appview=*|--appview-did=*|--ja|--daten-loeschen|--email-stdin|--reserviert|--erneut|--email=*|--nur-passwort|--ohne-abmelden|--per-mail|--email-auftrag=*) ;;
             -*) die "Unbekannte Option: $a ($use)" ;;
             *) pos+=("$a") ;;
         esac
