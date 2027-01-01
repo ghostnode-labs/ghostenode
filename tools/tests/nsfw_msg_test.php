@@ -55,5 +55,21 @@ t(msg(fn() => nsfw_search('rule34', 'wolf', 'nsfw', 'new', 1, 10)) === '', 'leer
 t(nsfw_source_name('https://static1.e621.net/x.json') === 'e621', 'Unterdomain → e621');
 t(nsfw_source_name('https://evil.example/x') === 'evil.example', 'fremder Host → Hostname');
 
+// Selbsttest des Jugendschutz-Filters
+t(nsfw_filter_selftest() === '' && nsfw_filter_note(true) === '', 'Selbsttest: in Ordnung, keine Meldung');
+require_once __DIR__ . '/../../inc/modules/medien.php'; require_once __DIR__ . '/../../inc/modules/medien_nsfw.php';
+$code = 200; $body = '[]'; $G0 = ['mode' => 'nsfw', 'uid' => 1, 'free' => false, 'owner' => false];
+$in = ['provider' => 'rule34', 'q' => 'wolf']; $s = fn(array $g) => medien_nsfw_api($g + $G0, 'search', $in);
+t($s([])['notes'] === [], 'Suche ohne Meldung');
+ini_set('error_log', $tmp . '/fehler.log');
+$GLOBALS['__nsfw_selftest'] = 'streng';
+$a = $s(['owner' => true])['notes'][0] ?? ''; $b = $s([])['notes'][0] ?? '';
+t(str_contains($a, 'systemctl restart php') && str_contains($a, 'blendet zu viel aus'), 'sperrt zu viel: Besitzerin sieht den Befehl');
+t($b !== '' && !str_contains($b, 'systemctl') && !str_contains($b, 'php'), 'andere ohne Server-Angaben');
+t(substr_count((string)file_get_contents($tmp . '/fehler.log'), 'Selbsttest des Filters fehlgeschlagen') === 1, 'Protokoll höchstens alle 10 Minuten');
+$GLOBALS['__nsfw_selftest'] = 'offen';
+t(str_contains(msg(fn() => $s(['owner' => true])), 'nicht richtig'), 'lässt der Filter Eindeutiges durch, gibt es gar keine Treffer – auch nicht für die Besitzerin');
+unset($GLOBALS['__nsfw_selftest']);
+
 echo "\n$engine: $n Tests, $fails Fehler\n";
 exit($fails ? 1 : 0);

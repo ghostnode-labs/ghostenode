@@ -185,7 +185,7 @@
             if (!posts.length) box.innerHTML = '<div class="ns-empty">' + (r.empty ? esc(r.empty) : r.more ? 'Auf diesen Seiten nichts Passendes – mit „Mehr laden“ weitersuchen.' : 'Nichts gefunden.') + (hid ? ' ' + hid : '')
                 + (r.why && r.why.length ? '<div class="ns-small ns-why">Warum: ' + r.why.map(esc).join(' · ') + '</div>' : '') + '</div>';   // nur Besitzerin bekommt „why“
             $('#moreBtn').hidden = !r.more;
-        }).catch(x => { if (!more) box.innerHTML = '<div class="ns-error">' + gnUi('warnung') + ' ' + esc(x.message) + '</div>'; else toast(x.message, true); page = Math.max(1, page - 1); })
+        }).catch(x => { if (!more) $('#moreBtn').hidden = true; if (!more) box.innerHTML = '<div class="ns-error">' + gnUi('warnung') + ' ' + esc(x.message) + '</div>'; else toast(x.message, true); page = Math.max(1, page - 1); })
             .finally(() => { busy = false; if (again) { again = false; search(false); } });
     }
     form.addEventListener('submit', e => { e.preventDefault(); $('#ac').hidden = true; search(false); });
