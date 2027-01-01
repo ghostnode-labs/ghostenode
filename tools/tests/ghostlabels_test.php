@@ -125,6 +125,16 @@ t($why(fn() => admin_lbl_post('lbl_def_reset', ['val' => 'code-fuchs'], $o)) !==
 $d = lbl_defs()['furry'];
 t($d['name_de'] === 'Furry' && $d['text_en'] === LBL_SELF_EN && $d['eigen'] === false && in_array('furry', array_column(lbl_custom(), 'val'), true), 'Original wieder da, Zeile bleibt für den Dienst');
 
+$bad = [];
+foreach (LBL_BASE as $v => $b) {
+    if ($why(fn() => lbl_def_save($o, ['val' => $v, 'name_de' => 'Neuer Name'] + $bd, false)) !== '' || lbl_defs()[$v]['name_de'] !== 'Neuer Name' || lbl_defs()[$v]['art'] !== $b[0]) $bad[] = $v;
+    if ($why(fn() => lbl_def_reset($o, $v)) !== '' || lbl_defs()[$v]['eigen']) $bad[] = $v . ' zurück';
+}
+t($bad === [], 'alle 8 festen Abzeichen: ändern und zurücksetzen ' . implode(', ', $bad));
+lbl_q("UPDATE lbl_badge_def SET art = 'selbst' WHERE val = 'ghostnode-team'");
+t(lbl_defs()['ghostnode-team']['art'] === 'vergabe', 'Art fester Abzeichen kommt immer aus dem Code');
+lbl_q("UPDATE lbl_badge_def SET art = 'vergabe' WHERE val = 'ghostnode-team'");
+
 // ---------- Einwilligung, Abwahl ----------
 $A = 'did:plc:' . str_repeat('b', 24); $B = 'did:plc:' . str_repeat('c', 24);
 $row = fn(string $did, string $val) => lbl_badges($did)[$val] ?? null;

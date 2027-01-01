@@ -50,7 +50,7 @@ const textOk = (s, max) => typeof s === 'string' && s.trim() !== '' && [...s].le
 // → null (ok) oder Grund
 function check(d) {
   if (!d || typeof d !== 'object') return 'Form';
-  if (typeof d.val !== 'string' || !VAL_RE.test(d.val)) return 'Kürzel';
+  if (typeof d.val !== 'string' || (!BASE_VALS.has(d.val) && !VAL_RE.test(d.val))) return 'Kürzel';   // feste Kürzel gelten, wie sie sind („dj“)
   if (RESERVED.has(d.val)) return 'reserviert';
   if (BASE_VALS.has(d.val) && (d.art !== BASE_VALS.get(d.val).art || d.angelegt !== 1)) return 'Grundwert';   // Art bleibt; „angelegt“ ist hier fest 1
   if (d.art !== 'selbst' && d.art !== 'vergabe') return 'Art';

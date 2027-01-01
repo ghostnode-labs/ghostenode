@@ -69,7 +69,7 @@ Ohne gültige Antwort-Signatur verwirft der Dienst alles.
 | `ok` | immer `true`; alles andere wird ignoriert |
 | `v` | `1` |
 | `stand` | Unixzeit der Antwort (nur zur Anzeige) |
-| `fassung` | Fassungsnummer der **Definitionen**: Unixzeit der letzten Änderung einer Definition, `0` wenn es keine eigenen gibt, **nie kleiner als früher**. Auf allen Seiten eines Abrufs gleich |
+| `fassung` | Fassungsnummer der **Definitionen**: Unixzeit der letzten Änderung einer Definition, `0` wenn es weder eigene noch geänderte Abzeichen gibt, **nie kleiner als früher**. Auf allen Seiten eines Abrufs gleich |
 | `vollstaendig` | `true` = letzte Seite. `false` = es folgt eine Seite, dann ist `weiter` Pflicht |
 | `weiter` | nur bei `vollstaendig:false`: `^[A-Za-z0-9_-]{1,400}$` (z. B. base64url des letzten Paars), muss sich je Seite ändern |
 | `abzeichen` | **nur erste Seite, dort Pflicht** (auch leer `[]`): alle eigenen Abzeichen, auch stillgelegte, dazu die **geänderten** Grundwerte (unveränderte fehlen) |
@@ -95,7 +95,7 @@ nicht nach Position.
 
 | Feld | Regel |
 |---|---|
-| `val` | `^[a-z][a-z-]{1,30}[a-z]$` – **keine Ziffern** (die Bluesky-App zeigt eigene Labels nur, wenn sie zu `^[a-z-]+$` passen). Nie neu vergeben |
+| `val` | `^[a-z][a-z-]{1,30}[a-z]$` – **keine Ziffern** (die Bluesky-App zeigt eigene Labels nur, wenn sie zu `^[a-z-]+$` passen). Nie neu vergeben. Grundwerte gelten, wie sie sind (`dj`) |
 | `art` | `selbst` oder `vergabe`; nach dem ersten Speichern unveränderlich |
 | `zustand` | `aktiv` oder `stillgelegt` (keine neuen Vergaben; Entzug nur über `soll:"aus"`) |
 | `angelegt` | Unixzeit des ersten Speicherns, unveränderlich (daran erkennt der Dienst ein wiederverwendetes Kürzel) |

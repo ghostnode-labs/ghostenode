@@ -105,7 +105,7 @@ function admin_lbl_view(): void {
                 . '<details><summary>Bearbeiten</summary><p>Eine neue Bedeutung braucht ein neues Abzeichen – Name und Beschreibung nur berichtigen.</p>' . $form('lbl_def_save') . '<input type="hidden" name="val" value="' . $h($d['val']) . '">' . $fields($d)
                 . '<label>Zustand<br><select name="zustand">' . $state('aktiv') . $state('stillgelegt') . '</select></label>'
                 . '<label><input type="checkbox" name="remove" value="1"> Beim Stilllegen auch bestehende Abzeichen entfernen</label><button class="btn">Speichern</button></form>'
-                . ($base && $d['eigen'] ? $form('lbl_def_reset') . '<input type="hidden" name="val" value="' . $h($d['val']) . '"><button class="btn btn-sm">Ursprünglichen Text wiederherstellen</button></form>' : '') . '</details></div>';
+                . ($base ? $form('lbl_def_reset') . '<input type="hidden" name="val" value="' . $h($d['val']) . '"><button class="btn btn-sm">Ursprünglichen Text wiederherstellen</button></form>' : '') . '</details></div>';
         };
         echo '<div class="panel sz-l"><div class="panel-title"><span>// Feste Abzeichen (' . count(LBL_BASE) . ')</span></div><p>Kürzel und Art bleiben, Name, Beschreibung und Zustand kannst du ändern.</p>';
         foreach (array_intersect_key($defs, LBL_BASE) as $d) echo $edit($d, true);

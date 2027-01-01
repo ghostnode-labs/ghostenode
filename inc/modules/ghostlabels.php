@@ -105,7 +105,7 @@ function lbl_rate(string $k, int $max, int $window): bool {
 function lbl_defs(): array {
     $o = [];
     foreach (LBL_BASE as $val => [$art, $de, $en, $td, $te]) $o[$val] = ['val' => $val, 'art' => $art, 'zustand' => 'aktiv', 'angelegt' => 0, 'name_de' => $de, 'name_en' => $en, 'text_de' => $td, 'text_en' => $te, 'eigen' => false];
-    foreach (lbl_custom() as $d) $o[$d['val']] = $d + ['eigen' => !isset(LBL_BASE[$d['val']]) || lbl_base_changed($d)];
+    foreach (lbl_custom() as $d) $o[$d['val']] = (isset(LBL_BASE[$d['val']]) ? ['art' => LBL_BASE[$d['val']][0]] : []) + $d + ['eigen' => !isset(LBL_BASE[$d['val']]) || lbl_base_changed($d)];
     return $o;
 }
 /** weicht ein Grundwert im Text vom Original ab? */
@@ -135,7 +135,8 @@ function lbl_adult_word(string $text): bool {
 /** → '' (gültig) oder Fehlertext; $base: ein vorhandener Grundwert wird bearbeitet */
 function lbl_def_why(array $d, bool $base = false): string {
     $val = (string)($d['val'] ?? '');
-    if (!preg_match('/^[a-z][a-z-]{1,30}[a-z]$/D', $val)) return 'Kürzel: 3 bis 32 Zeichen, nur a–z und „-“, keine Ziffern.';
+    $base = $base && isset(LBL_BASE[$val]);   // feste Kürzel gelten, wie sie sind („dj“ hat nur zwei Zeichen)
+    if (!$base && !preg_match('/^[a-z][a-z-]{1,30}[a-z]$/D', $val)) return 'Kürzel: 3 bis 32 Zeichen, nur a–z und „-“, keine Ziffern.';
     if ((isset(LBL_BASE[$val]) && !$base) || in_array($val, LBL_RESERVED, true)) return 'Dieses Kürzel ist reserviert.';
     if (!in_array($d['art'] ?? '', ['selbst', 'vergabe'], true)) return 'Bitte eine Art wählen.';
     if (!in_array($d['zustand'] ?? '', ['aktiv', 'stillgelegt'], true)) return 'Unbekannter Zustand.';

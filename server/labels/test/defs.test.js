@@ -75,6 +75,7 @@ test('Grundwerte: Name, Text und Zustand änderbar, Kürzel und Art nie; zählen
   assert.equal(d.get('furry').name_de, 'Furry');
   const name = (i) => 'wert-' + String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26));
   assert.deepEqual(d.merge(11, [furry(), ...Array.from({ length: 40 }, (_, i) => custom(name(i)))]), []);
+  for (const b of BASE) assert.equal(check({ ...b, angelegt: 1, name_de: 'Neu' }), null, b.val);
   d = open(dir);
   assert.equal(d.get('furry').name_de, 'Furry-Fan', 'nach Neustart noch da');
   assert.equal(d.all().length, 48); assert.equal(d.all()[0].val, 'furry'); assert.equal(d.all()[1].name_de, 'Fursuiter');
