@@ -194,13 +194,18 @@ function fg_log(string $what, array $row, ?array $actor, string $detail = '', st
         'level' => 'warn', 'result' => $result], $actor !== null);
 }
 
+/** Anfrage wird nie ausgeführt: abgelegte Angaben außerhalb der Tabelle wegräumen (GhostSky: E-Mail-Adresse eines neuen Kontos) */
+function fg_drop_extras(array $r): void {
+    if ((string)$r['action'] !== 'ghostsky') return;
+    require_once __DIR__ . '/ghostsky.php'; gsky_mail_drop_arg('ghostsky', (string)$r['arg']);
+}
 /** offene, abgelaufene Anfragen schließen (und protokollieren) → Anzahl */
 function fg_expire(): int {
     fg_schema();
     $db = site_db(); $now = fg_now(); $n = 0;
     $st = $db->prepare("SELECT * FROM admin_approvals WHERE status = 'offen' AND expires < ?"); $st->execute([$now]);
     $up = $db->prepare("UPDATE admin_approvals SET status = 'abgelaufen', decided = ?, extra = '' WHERE id = ? AND status = 'offen'");
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $up->execute([$now, (int)$r['id']]); if ($up->rowCount() === 1) { $n++; fg_log('abgelaufen', $r, null, 'nach 10 Minuten ohne Entscheidung'); } }
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $up->execute([$now, (int)$r['id']]); if ($up->rowCount() === 1) { $n++; fg_drop_extras($r); fg_log('abgelaufen', $r, null, 'nach 10 Minuten ohne Entscheidung'); } }
     $db->prepare('DELETE FROM admin_approvals WHERE created < ?')->execute([$now - 90 * 86400]);   // Verlauf 90 Tage (das Protokoll bleibt)
     return $n;
 }
@@ -339,6 +344,10 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
         if ($approve && site_settings()['maintenance'] && !((string)$r['action'] === FG_MAINT_ACTION && (string)$r['arg'] === 'aus'))
             throw new AdmError(423, 'Wartungsmodus ist an – über Claude geht gerade nur „Wartung aus“.');
     }
+    if ($approve && (string)$r['action'] === 'ghostsky') {   // wie beim Auftrag selbst (gsky_request_check): bei Not-Aus nichts, was Schutz senkt
+        require_once __DIR__ . '/../admin/ghostsky_tab.php'; require_once __DIR__ . '/nexusacct.php';
+        if (gsky_su_only((string)$r['arg']) && nx_panic_on()) throw new AdmError(423, 'Not-Aus ist an – Konten anlegen, entsperren und Handles ändern gehen erst danach wieder.');
+    }
     if (fg_dr_dienst($r) && !fg_dr_viewer_ok($u)) {   // 🔞 Darkroom-Konten sieht und bestätigt nur, wer selbst durchs Tor dürfte (auch RootAdmin sonst nicht)
         fg_log('Darkroom-Aufgabe: Entscheidung ohne Darkroom-Zugang abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
         throw new AdmError(403, 'Darkroom-Aufgaben entscheidet nur, wer selbst gerade in den Darkroom dürfte (Verified 18+, kein Not-Aus).');
@@ -347,6 +356,7 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
         $up = $db->prepare("UPDATE admin_approvals SET status = 'abgelehnt', decided = ?, decided_by = ?, device_id = ?, extra = '' WHERE id = ? AND status = 'offen'");
         $up->execute([$now, mb_substr($who, 0, 120), (int)$dev['id'], (int)$r['id']]);
         if ($up->rowCount() !== 1) throw new AdmError(409, 'Diese Anfrage wurde gerade schon entschieden.');
+        fg_drop_extras($r);
         fg_log('abgelehnt', $r, $u, 'auf ' . adm_device_label($dev));
         return ['ok' => true, 'status' => 'abgelehnt', 'message' => 'Abgelehnt – der Auftrag wird nicht ausgeführt.'];
     }

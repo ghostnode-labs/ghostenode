@@ -4,7 +4,9 @@
  * GhostSky (eigener Bluesky-Server, Root-Script „ghostnode sky“, server/module/90-sky.sh): die Webseite liest nur die öffentliche
  * Angaben-Datei sky.public (Adressen, keine Geheimnisse, keine Konten) – für Statusseite und Datenschutzerklärung.
  * Dazu der Abholschein der Zentrale (Konto anlegen): die E-Mail-Adresse liegt kurz in den Einstellungen, der Auftrag nennt nur das Ticket; das
- * Root-Script holt sie einmal ab (tools/ghostsky.php), dabei wird der Eintrag gelöscht. Nicht abgeholte laufen ab (cron.php, Zentrale).
+ * Root-Script holt sie einmal ab (tools/ghostsky.php), dabei wird der Eintrag gelöscht. Wird eine Geräte-Freigabe dafür abgelehnt oder läuft sie
+ * ab, ist er sofort weg. Sonst nicht abgeholte sind nach GSKY_MAIL_TTL unbrauchbar und werden alle 5 Minuten gelöscht (Aufgabe „ghostpush“ des
+ * Aufgabenplaners), außerdem beim Öffnen der Zentrale und beim nächsten Anlegen. Ohne laufenden Aufgabenplaner nur bei den letzten beiden.
  */
 const GSKY_PUBLIC_FILE = '/etc/ghostnode/sky.public';
 const GSKY_MAIL_PREFIX = 'gsky_mail_';
@@ -17,6 +19,10 @@ function gsky_setting_drop(string $key): int {
     $st = site_db()->prepare('DELETE FROM settings WHERE key = ?'); $st->execute([$key]);
     $c = &setting_cache(); unset($c[$key]);
     return $st->rowCount();
+}
+/** Auftrag bzw. Freigabe-Anfrage „anlegen“ wird nie ausgeführt (abgelehnt, abgelaufen) → Adresse sofort weg */
+function gsky_mail_drop_arg(string $action, string $arg): void {
+    if ($action === 'ghostsky' && preg_match('/^anlegen [a-z0-9-]+ ([0-9a-f]{32})\b/', $arg, $m)) gsky_setting_drop(GSKY_MAIL_PREFIX . $m[1]);
 }
 /** abgelaufene oder unlesbare Abholscheine löschen → Anzahl */
 function gsky_mail_purge(?int $now = null): int {

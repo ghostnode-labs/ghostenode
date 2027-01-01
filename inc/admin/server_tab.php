@@ -392,7 +392,7 @@ function sv_fg_card(): string {
         if ($open) {
             $h .= '<div class="panel-title" style="margin-top:10px"><span>// Offen – in der Admin-App bestätigen</span></div><table class="sv-t">';
             $drok = null;
-            foreach ($open as $r) $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(fg_dr_dienst($r) && !($drok ??= fg_dr_viewer_ok($me)) ? 'darkroom …' : mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">von @' . e((string)$r['requester']) . ((int)$r['self_req'] === FG_SELF_CLAUDE ? ' (Claude – entscheidet nur die Besitzerin)' : ((int)$r['self_req'] ? ' (eigene Bestätigung)' : '')) . ' · bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td></tr>';
+            foreach ($open as $r) if ($r['action'] !== 'ghostsky' || gsky_allowed($me)) $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(fg_dr_dienst($r) && !($drok ??= fg_dr_viewer_ok($me)) ? 'darkroom …' : mb_substr($r['action'] === 'ghostsky' ? fg_arg_logged('ghostsky', (string)$r['arg']) : (string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">von @' . e((string)$r['requester']) . ((int)$r['self_req'] === FG_SELF_CLAUDE ? ' (Claude – entscheidet nur die Besitzerin)' : ((int)$r['self_req'] ? ' (eigene Bestätigung)' : '')) . ' · bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td></tr>';
             $h .= '</table>';
         }
     }
@@ -400,6 +400,10 @@ function sv_fg_card(): string {
     if ($mine) {
         $h .= '<div class="panel-title" style="margin-top:10px"><span>// Deine Anfragen</span></div><table class="sv-t" aria-live="polite">';
         foreach ($mine as $r) {
+            if ($r['action'] === 'ghostsky') {   // nur mit Zugang, nie den Abholschein zeigen
+                if (!gsky_allowed($me)) continue;
+                $r['arg'] = fg_arg_logged('ghostsky', (string)$r['arg']);
+            }
             $st = (string)$r['status'];
             $ag = $r['agent_state'] === 'angenommen' ? ' · Server: angenommen' : ($r['agent_state'] === 'abgelehnt' ? ' · Server: abgelehnt' . ($r['agent_note'] !== '' ? ' (' . $r['agent_note'] . ')' : '') : ($st === 'freigegeben' ? ' · Server prüft …' : ''));
             $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">' . e(date('d.m. H:i', (int)$r['created']))
@@ -600,7 +604,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
         <?php if (!$res): ?><p class="muted">Noch keine.</p><?php endif; ?>
         <?php foreach ($res as $r): $st = (string)($r['state'] ?? ''); ?>
             <details<?= $st === 'läuft' ? ' open' : '' ?>><summary><b class="<?= $st === 'ok' ? 'sv-ok' : ($st === 'läuft' ? 'sv-warn' : 'sv-bad') ?>"><?= $st === 'ok' ? '✔' : ($st === 'läuft' ? '⏳' : '✖') ?></b>
-                <?= e((string)($r['action'] ?? '')) ?><?= !empty($r['arg']) ? ' ' . e((string)$r['arg']) : '' ?> · <?= e($when($r['started'] ?? 0)) ?> · von <?= e((string)($r['by'] ?? '')) ?><?= isset($r['finished']) ? ' · ' . ((int)$r['finished'] - (int)$r['started']) . ' s' : '' ?></summary>
+                <?= e((string)($r['action'] ?? '')) ?><?= !empty($r['arg']) ? ' ' . e(($r['action'] ?? '') === 'ghostsky' ? fg_arg_logged('ghostsky', (string)$r['arg']) : (string)$r['arg']) : '' ?> · <?= e($when($r['started'] ?? 0)) ?> · von <?= e((string)($r['by'] ?? '')) ?><?= isset($r['finished']) ? ' · ' . ((int)$r['finished'] - (int)$r['started']) . ' s' : '' ?></summary>
                 <?php if (!empty($r['out'])): ?><div class="sv-log"><?= e((string)$r['out']) ?></div><?php endif; ?></details>
         <?php endforeach; ?>
     </div>
