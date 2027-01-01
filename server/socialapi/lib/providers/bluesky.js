@@ -9,7 +9,10 @@
 const M = require('../model');
 
 const HANDLE = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, DID = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]{4,200})$/, RKEY = /^[A-Za-z0-9._~-]{1,64}$/;
-const ADULT_LABELS = new Set(['porn', 'sexual', 'nudity', 'graphic-media', 'gore']);
+const ADULT_LABELS = new Set(['porn', 'sexual', 'nudity', 'graphic-media', 'gore', 'sexual-figurative', 'sensitive']);
+const ALT_MAX = 4000;   // ungekürzt genug für die Wortprüfung der Webseite
+/** Von Bluesky verborgene oder gesperrte Beiträge und Konten nie weitergeben */
+const hiddenBy = l => Array.isArray(l) && l.some(x => x && (x.val === '!hide' || x.val === '!takedown') && !x.neg);
 const CURSOR = /^[A-Za-z0-9:._+\/=-]{1,200}$/, TAG = /^[\p{L}\p{N}_]{1,64}$/u, MEDIA_PAGES = 3;
 const hasMedia = p => p.media.some(m => m.type === 'image' || m.type === 'video');
 /** Schlagwörter aus den Facetten (#…) und „tags“ des Beitrags */
@@ -35,8 +38,8 @@ module.exports = function create({ cfg, http }) {
     function embedMedia(e, out = []) {
         if (!e || typeof e !== 'object') return out;
         const t = String(e.$type || '');
-        if (t.startsWith('app.bsky.embed.images')) for (const i of e.images || []) out.push(M.media('image', i.fullsize, { preview: i.thumb, alt: i.alt, width: i.aspectRatio && i.aspectRatio.width, height: i.aspectRatio && i.aspectRatio.height }));
-        else if (t.startsWith('app.bsky.embed.video')) out.push(M.media('video', e.playlist, { hls: e.playlist, preview: e.thumbnail, alt: e.alt, width: e.aspectRatio && e.aspectRatio.width, height: e.aspectRatio && e.aspectRatio.height }));
+        if (t.startsWith('app.bsky.embed.images')) for (const i of e.images || []) out.push(M.media('image', i.fullsize, { preview: i.thumb, alt: i.alt, altMax: ALT_MAX, width: i.aspectRatio && i.aspectRatio.width, height: i.aspectRatio && i.aspectRatio.height }));
+        else if (t.startsWith('app.bsky.embed.video')) out.push(M.media('video', e.playlist, { hls: e.playlist, preview: e.thumbnail, alt: e.alt, altMax: ALT_MAX, width: e.aspectRatio && e.aspectRatio.width, height: e.aspectRatio && e.aspectRatio.height }));
         else if (t.startsWith('app.bsky.embed.external') && e.external) out.push(M.media('link', e.external.uri, { preview: e.external.thumb, alt: e.external.title }));
         else if (t.startsWith('app.bsky.embed.recordWithMedia')) embedMedia(e.media, out);
         return out;
@@ -44,7 +47,7 @@ module.exports = function create({ cfg, http }) {
     const profileUrl = a => 'https://bsky.app/profile/' + (HANDLE.test(String(a.handle || '')) ? a.handle : a.did);
     function postOf(p) {
         const m = /^at:\/\/(did:[a-z0-9:.-]+)\/app\.bsky\.feed\.post\/([A-Za-z0-9._~-]{1,64})$/.exec(String(p.uri || '')), a = p.author || {}, rec = p.record || {};
-        if (!m || membersOnly(a)) return null;
+        if (!m || membersOnly(a) || hiddenBy(p.labels) || hiddenBy(a.labels)) return null;
         return M.post({
             provider: 'bluesky', id: m[1] + '/' + m[2], url: profileUrl(a) + '/post/' + m[2],
             author: { id: a.did, handle: a.handle, name: a.displayName || a.handle, url: profileUrl(a), avatar: a.avatar },

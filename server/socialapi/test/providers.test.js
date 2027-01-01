@@ -98,6 +98,11 @@ test('Bluesky: Suche über eigenen Rechner mit Hashtag-Parameter und Cursor, „
     const zu = mk({ routes: [[/searchPosts/, { json: { posts: [nur(), nur(true)] } }], [/getPostThread/, { json: { thread: { post: nur() } } }]] });
     assert.equal((await zu.get('/v1/bluesky/search?type=media&q=hallo')).body.items.length, 1, 'nur für Angemeldete: weggelassen');
     assert.equal((await zu.get('/v1/bluesky/post/anna.bsky.social/3nur')).status, 404);
+    const kz = (val, am) => ({ ...p('3' + val.replace(/[^a-z]/g, ''), video), ...(am === 'konto' ? { author: { ...author, labels: [{ val }] } } : { labels: [{ val }] }) });
+    const kn = mk({ routes: [[/searchPosts/, { json: { posts: [kz('sexual-figurative'), kz('!hide'), kz('!hide', 'konto'), p('3ok', { ...video, alt: 'x'.repeat(900) })] } }]] });
+    r = await kn.get('/v1/bluesky/search?type=media&q=hallo');
+    assert.deepEqual([r.body.items.map(i => i.id.split('/')[1]), r.body.items[0].media[0].alt.length], [['3ok'], 900], 'gezeichnete 18+ nicht ohne adult, Verborgenes nie, Alt-Text lang');
+    assert.equal((await kn.get('/v1/bluesky/search?type=media&q=hallo&adult=1')).body.items.length, 2);
     const own = mk({ env: { SOCIALAPI_BLUESKY_SEARCH_HOST: 'suche.example.org' }, routes: [[/searchPosts/, { json: { posts: [] } }]] });
     await own.get('/v1/bluesky/search?q=hallo');
     assert.ok(own.calls[0].url.startsWith('https://suche.example.org/'));

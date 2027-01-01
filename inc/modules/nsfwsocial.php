@@ -192,6 +192,33 @@ function nsfw_social_blocked(array $texts, array $whole, array $extra = [], ?arr
     return false;
 }
 
+/** „cub“/„kid“ als Wortteil in Hashtags und Namen – außer in Wörtern, die nichts damit zu tun haben */
+const NSFW_SOCIAL_TEIL_RX = '/(?<!in|suc|s|con|ac|de)cub(?!e|ic|is|an|a(?![a-z]))|(?<!s)kid(?!ney|nap|d)|(?:little|small|lil)(?:girl|boy)/';
+/** Schutz-Hinweise („minors dni“, „no minors“) sind kein Treffer – nur für die zusätzliche Wortprüfung, die übrigen Listen sehen den ganzen Text */
+const NSFW_SOCIAL_HINWEIS_RX = '/(?<![\p{L}\p{N}])(?:no minors(?: allowed)?|minors? (?:dni|do not interact|don[\x27’]?t interact|(?:will be |get )?blocked))(?![\p{L}\p{N}])/iu';
+const NSFW_BSKY_SETUP = 'Bluesky kommt über die GhostSocial API. Auf dem Server als root: „ghostnode socialapi install“ bzw. „ghostnode update“.';
+const NSFW_BSKY_REFUSED = 'Bluesky lehnt die Suche ohne Anmeldung gerade ab (HTTP 403). Konten („@name“) gehen meist weiter – die Suche bitte später noch einmal versuchen.';
+/**
+ * Zusätzliche Minderjährigen-Prüfung für Beiträge aus sozialen Netzen (X, Bluesky), gilt für alle, auch die Besitzerin: nsfw_minor_term auf jeden
+ * Text, Hashtag und Handle, dazu „cub“/„kid“/„littlegirl“ als Wortteil in Hashtags und Handles. Nicht prüfbar → true.
+ */
+function nsfw_social_minor(array $texts, array $names, array $tags): bool {
+    foreach ($names as $h) $tags[] = strtr((string)preg_replace('/\.bsky\.social$/iD', '', (string)$h), '.-', '  ');
+    foreach ($tags as $t) {
+        $k = preg_replace('/[\s_]+/u', '', mb_strtolower((string)$t));
+        if (!is_string($k) || nsfw_minor_term((string)$t, false, true) || preg_match(NSFW_SOCIAL_TEIL_RX, $k) !== 0) return true;
+        $k = (string)preg_replace('/(?:eigh|nine|velve|can)teen/', '', $k);   // kein „teen“
+        foreach (NSFW_FORCED_BLACKLIST as $b) if (strlen($b = str_replace('_', '', $b)) >= 4 && !str_contains($b, '(') && str_contains($k, $b)) return true;   // auch mitten im Wort
+    }
+    foreach ($texts as $t) {
+        $x = preg_replace(NSFW_SOCIAL_HINWEIS_RX, ' ', (string)$t);
+        if (!is_string($x) || nsfw_minor_term($x, false, true)) return true;
+        $y = strtr(mb_strtolower($x), NSFW_MINOR_LOOKALIKE);   // fremde Buchstaben zwischen lateinischen, auch einzeln geschrieben („с u b“)
+        if ($y !== $x && preg_match('/[a-z]/i', $x) && nsfw_minor_term($y, false, true)) return true;
+    }
+    return false;
+}
+
 /** Medienliste eines Beitrags der GhostSocial API → geprüfte Liste für den Browser [['t' => image|video|gif, 'src', 'poster', 'hls'?, 'sd'?, 'audio'?, 'w', 'h', 'alt']] */
 function nsfw_social_media(string $p, array $list, int $max = 20): array {
     $out = [];

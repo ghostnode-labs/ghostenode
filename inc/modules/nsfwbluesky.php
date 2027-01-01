@@ -18,8 +18,9 @@ require_once __DIR__ . '/nsfwpixiv.php';   // NSFW_PIXIV_BLOCK_JA / _RX
 const NSFW_BSKY_TAGS_MAX = 8;
 const NSFW_BSKY_ACC_MAX = 8;
 const NSFW_BSKY_Q_MAX = 200;
-const NSFW_BSKY_SETUP = 'Bluesky kommt über die GhostSocial API. Auf dem Server als root: „ghostnode socialapi install“ bzw. „ghostnode update“.';
-const NSFW_BSKY_REFUSED = 'Bluesky lehnt die Suche ohne Anmeldung gerade ab (HTTP 403). Konten („@name“) gehen meist weiter – die Suche bitte später noch einmal versuchen.';
+const NSFW_BSKY_UNITS = 6;          // Einträge der Liste je Seite (je höchstens 3 Abrufe im Dienst), die übrigen folgen beim Weiterblättern
+const NSFW_BSKY_ZEIT = 20;          // danach (Sekunden) keinen weiteren Eintrag mehr beginnen
+const NSFW_BSKY_ALT_MAX = 4000;     // so lang liefert der Dienst Alt-Texte; Längeres ist nicht prüfbar
 
 /** „@name“, „name.bsky.social“, bsky.app-Profiladresse oder did:plc → Konto (klein) bzw. ''; ein nacktes Wort ist Suchtext */
 function nsfw_bsky_account(string $s): string {
@@ -40,6 +41,8 @@ function nsfw_bsky_account(string $s): string {
 function nsfw_bsky_blocked(array $texts, array $names, array $tags, array $block): bool {
     if (nsfw_social_blocked($texts, array_merge($names, $tags), $block)) return true;
     foreach ($tags as $t) if (nsfw_x_tag_blocked(mb_strtolower((string)$t), $block)) return true;
+    if (nsfw_social_minor($texts, $names, $tags)) return true;
+    foreach ($names as $h) if (nsfw_x_tag_blocked(mb_strtolower(str_replace(['.', '-'], '', (string)preg_replace('/\.bsky\.social$/iD', '', (string)$h))), $block)) return true;
     foreach (array_merge($texts, $names, $tags) as $t) {
         $n = nsfw_pixiv_norm((string)$t);
         if (!mb_check_encoding((string)$t, 'UTF-8') || preg_match(NSFW_PIXIV_BLOCK_RX, $n) !== 0) return true;
@@ -110,7 +113,8 @@ function nsfw_bsky_post(array $it, array $P, array $block, ?bool &$blocked = nul
     $alts = array_map(fn($x) => (string)($x['alt'] ?? ''), $raw);
     preg_match_all('/[#＃]([\p{L}\p{N}_]+)/u', $text . ' ' . implode(' ', $alts), $found);
     $all = array_values(array_filter(array_merge(array_map(fn($t) => is_string($t) ? $t : '', array_slice((array)($it['tags'] ?? []), 0, 60)), $found[1] ?? []), 'strlen'));
-    if (nsfw_bsky_blocked(array_merge([$text, $name], $alts), [$handle], $all, $block)) { $blocked = true; return null; }
+    $lang = array_filter($alts, fn($a) => mb_strlen($a) >= NSFW_BSKY_ALT_MAX - 5);   // abgeschnitten → nicht prüfbar
+    if ($lang || nsfw_bsky_blocked(array_merge([$text, $name], $alts), [$handle], $all, $block)) { $blocked = true; return null; }
     $handle = nsfw_bsky_account('@' . $handle);
     if ($handle === 'handle.invalid') $handle = '';
     $tags = array_slice(array_values(array_unique(array_filter(array_map('nsfw_x_tag', $all), 'strlen'))), 0, 30);
@@ -186,9 +190,12 @@ function nsfw_bsky_search(array $P, string $q, string $rating, int $page, int $l
     $prev = $page > 1 ? nsfw_bsky_cursor_unpack($cursor) : [];
     if ($page > 1) $units = array_intersect_key($units, $prev);
     if (!$units) return $none;
-    $all = []; $next = []; $errors = []; $hidden = 0;
+    $all = []; $next = []; $errors = []; $hidden = 0; $done = 0; $t0 = microtime(true);
+    if ($prev) uksort($units, fn($a, $b) => ($prev[$a] !== '-') <=> ($prev[$b] !== '-'));   // „-“ = noch nicht drangewesen: zuerst
     foreach ($units as $key => [$label, $path, $query]) {
-        if (isset($prev[$key])) $query['cursor'] = $prev[$key];
+        if ($done >= NSFW_BSKY_UNITS || ($done && microtime(true) - $t0 > NSFW_BSKY_ZEIT)) { $next[$key] = $prev[$key] ?? '-'; continue; }
+        $done++;
+        if (isset($prev[$key]) && $prev[$key] !== '-') $query['cursor'] = $prev[$key];
         [$code, $j] = nsfw_social_call('bluesky', $path, $query, true, 20);
         if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) {
             $errors[$label] = nsfw_bsky_err($code, $j);
@@ -206,7 +213,7 @@ function nsfw_bsky_search(array $P, string $q, string $rating, int $page, int $l
         }
     }
     if (nsfw_social_panic()) return $none;   // Not-Aus während der Abrufe
-    if ($errors && !$all && count($errors) === count($units)) throw new NsfwError(reset($errors));
+    if ($errors && !$all && count($errors) === $done) throw new NsfwError(reset($errors));
     $all = array_values($all);
     usort($all, fn($a, $b) => strcmp((string)$b['created'], (string)$a['created']));
     if ($page === 1) foreach ($errors as $label => $e) $notes[] = $label . ': ' . $e;

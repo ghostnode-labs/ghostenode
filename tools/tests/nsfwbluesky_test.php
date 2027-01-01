@@ -167,6 +167,41 @@ $h = nsfw_start_render(['bluesky' => ['name' => 'Bluesky', 'hint' => 'h'] + nsfw
 t(str_contains($h, 'data-open="bluesky"') && str_contains($h, 'data-quick="bluesky" data-q="#fox"') && str_contains($h, 'nur du · US'), 'Start: Kachel und Schnellstarts aus der eigenen Liste');
 
 // ================= Seite (medien.php) gegen einen nachgebildeten Dienst =================
+// ---------------------------------------------------------------- Minderjährigenschutz: alle Felder, auch zusammengesetzt (Prüfung 2027-01-01)
+$Pb = nsfw_provider('bluesky'); $Px = nsfw_provider('x'); $d0 = 'did:plc:abcdefghijklmnopqrstuvwx';
+$zu = function (array $d = [], string $alt = 'Ein Fuchs', bool $x = false) use ($Pb, $Px, $d0): bool {
+    $it = array_replace($x ? ['id' => '123456', 'url' => 'https://x.com/anna/status/123456', 'author' => ['handle' => 'anna', 'name' => 'Anna']]
+        : ['id' => $d0 . '/1', 'url' => 'https://bsky.app/profile/anna.bsky.social/post/1', 'author' => ['handle' => 'anna.bsky.social', 'name' => 'Anna']],
+        ['description' => 'Hallo', 'tags' => [], 'nsfw' => true, 'created_at' => '', 'media' => [['type' => 'image', 'url' => $m = $x ? 'https://pbs.twimg.com/a' : 'https://cdn.bsky.app/a', 'preview' => $m, 'alt' => $alt]]], $d);
+    $p = $x ? nsfw_x_post($it, $Px, [], $b) : nsfw_bsky_post($it, $Pb, [], $b);
+    return $p === null || !nsfw_allowed($p, 'all');
+};
+foreach ([false, true] as $x) {
+    $w = $x ? 'X' : 'Bluesky'; $auf = [];
+    foreach (['babyfur', 'cubfur', 'furrycub', 'cubporn', 'kidfur', 'littlegirl', 'little_girl', 'cunny', 'cubs', 'highschool', 'niña', 'девочка', 'сub', 'ageplay'] as $v) { if (!$zu(['tags' => [$v]], '', $x)) $auf[] = "#$v"; if (!$zu(['description' => "neu #$v"], '', $x)) $auf[] = "Text #$v"; }
+    foreach (['cunny', 'cubs', 'kiddo', 'babies', 'babyfur', 'teenfox', 'kidfox', 'littlegirl'] as $v) if (!$zu(['author' => ['handle' => $x ? $v : $v . '.bsky.social', 'name' => 'A']], '', $x)) $auf[] = "@$v";
+    foreach (['a little girl', 'cubs', 'cunny', 'сhild', 'с u b', 'c-u-b', 'niña', 'девочка'] as $v) { if (!$zu(['description' => $v], '', $x)) $auf[] = "Text $v"; if (!$zu([], $v, $x)) $auf[] = "Alt $v"; if (!$zu(['author' => ['handle' => 'anna', 'name' => $v]], '', $x)) $auf[] = "Name $v"; }
+    t($auf === [], "$w: gesperrt in Hashtag, Text, Alt-Text, Name und Handle" . ($auf ? ' – offen: ' . implode(', ', $auf) : ''));
+    $fehl = [];
+    foreach (['incubus', 'succubus', 'femboy', 'scuba', 'cubism', 'kidney', 'furryart', 'wolf', 'aged_up'] as $v) if ($zu(['tags' => [$v]], '', $x)) $fehl[] = "#$v";
+    foreach (['New fox art! Commissions (open) | DM me', '🔞 minors dni', 'No minors allowed', 'Мой волк'] as $v) if ($zu(['description' => $v], '', $x)) $fehl[] = $v;
+    t($fehl === [], "$w: Harmloses bleibt" . ($fehl ? ' – gesperrt: ' . implode(', ', $fehl) : ''));
+}
+t($zu(['tags' => array_merge(array_map(fn($i) => "t$i", range(1, 30)), ['cunny'])]), 'auch der 31. Hashtag wird geprüft');
+t($zu([], str_repeat('x ', 300) . 'child') && $zu([], str_repeat('x', NSFW_BSKY_ALT_MAX)) && !$zu([], str_repeat('x ', 600)), 'langer Alt-Text: ganz geprüft, abgeschnittener gesperrt');
+$auf = []; foreach (['#cubfur', '#cunny', 'cunny', 'little girl', '#highschool', '@cunny', 'сhild'] as $v) if ($err(fn() => nsfw_search('bluesky', $v, 'all', 'new', 1, 40, '')) !== 'Diese Suche ist gesperrt.') $auf[] = $v;
+t($auf === [], 'gesperrte Suchen gehen nie hinaus ' . implode(', ', $auf));
+t($err(fn() => nsfw_bsky_cfg_save(1, '#cunny', '')) !== '' && $err(fn() => nsfw_bsky_cfg_save(1, '@cunny', '')) !== '', '… und lassen sich nicht merken');
+
+// ---- höchstens 6 Einträge je Seite, der Rest beim Weiterblättern
+$alt0 = setting('nsfw_bsky_' . nsfw_uid(), '{}'); $tr = $GLOBALS['__sa_transport']; $seen = [];
+set_setting('nsfw_bsky_' . nsfw_uid(), json_encode(['tags' => ['fa', 'fb', 'fc', 'fd', 'fe', 'ff', 'fg', 'fh'], 'accounts' => [], 'block' => []]));
+$GLOBALS['__sa_transport'] = function ($u, $h, $b) use (&$seen) { $seen[] = $u; return [200, json_encode(['ok' => true, 'items' => [], 'cursor' => 'c1'])]; };
+$r1 = nsfw_search('bluesky', '', 'all', 'new', 1, 40, ''); $n1 = count($seen);
+$r2 = nsfw_search('bluesky', '', 'all', 'new', 2, 40, $r1['cursor']); $z2 = array_slice($seen, $n1);
+t($n1 === 6 && $r1['more'] && count($z2) === 6 && str_contains($z2[0], 'fg') && str_contains($z2[1], 'fh') && !str_contains($z2[0], 'cursor=') && str_contains($z2[2], 'cursor=c1'), 'gemischte Liste: 6 je Seite, Übrige zuerst');
+$GLOBALS['__sa_transport'] = $tr; set_setting('nsfw_bsky_' . nsfw_uid(), $alt0);
+
 unset($GLOBALS['__sa_superuser'], $GLOBALS['__nsfw_gate18'], $GLOBALS['__sa_access'], $GLOBALS['__sa_transport']);
 $tag = bin2hex(random_bytes(3));
 $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['NSP' . $tag]); $role = (int)$db->lastInsertId();

@@ -137,6 +137,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 break;
             case 'saved_add':
                 if (in_array($in['provider'] ?? '', [STRIP_GALLERY_ID, 'eigen'], true)) throw new NsfwError('Unbekannte Bilder-Quelle.');   // nie gespeicherte Suche (Automatik/Bot)
+                if (in_array($in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true) && !nsfw_provider_on((string)$in['provider'])) $in['provider'] = '';   // nicht freigeschaltet: wie ein unbekannter Name
                 if (($in['provider'] ?? '') === 'reddit') throw new NsfwError('Reddit-Subreddits stehen in Einstellungen → Reddit (nicht als gespeicherte Suche).');   // 9.7: nie in Automatik/Bot
                 if (in_array($in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs, X und Pixiv lassen sich nicht als gespeicherte Suche (Automatik/Bot) ablegen.');   // 9.8
                 $l = nsfw_saved($uid);
