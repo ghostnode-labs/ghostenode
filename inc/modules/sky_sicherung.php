@@ -368,7 +368,9 @@ function skys_posts_json(SkysCar $car, string $did, callable $out): void {
     $first = true;
     foreach ($car->records() as [$key, $rec]) {
         if (!str_starts_with($key, 'app.bsky.feed.post/')) continue;
-        $out(($first ? "\n" : ",\n") . json_encode(skys_post_row($did, $key, $rec), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+        try { $row = skys_post_row($did, $key, $rec); }
+        catch (Error $e) { $row = ['uri' => 'at://' . $did . '/' . $key, 'fehler' => 'Datensatz hat eine unerwartete Form – steht vollständig im CAR.']; }
+        $out(($first ? "\n" : ",\n") . json_encode($row, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         $first = false;
     }
     $out("\n]\n");
@@ -647,6 +649,9 @@ function skys_run(bool $daily = false): string {
         } catch (SkysError | AtpError $e) {
             $st['fehler'] = mb_substr($e->getMessage(), 0, 300); $st['fehler_zeit'] = skys_now();
             $line = 'Fehler: ' . $st['fehler'];
+        } catch (Throwable $e) {   // nie still verschwinden: die Karte soll es zeigen
+            $st['fehler'] = 'Unerwarteter Fehler – Einzelheiten im Server-Protokoll.'; $st['fehler_zeit'] = skys_now();
+            $line = 'Fehler: ' . get_class($e) . ' ' . basename($e->getFile()) . ':' . $e->getLine();
         }
         if (is_file("$d/loeschen")) { skys_wipe(); return 'Sicherung gelöscht'; }
         $st['blobs_n'] = count((array)glob("$d/blobs/b*")); $st['bytes'] = skys_used();

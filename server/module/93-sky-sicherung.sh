@@ -64,8 +64,9 @@ Description=GhostNode Bluesky-Sicherung ($1)
 EOT
     if [ "$1" = taeglich ]; then   # einmal am Tag zwischen 14:05 und 17:05 – nicht mittags um 12:30, nicht neben dem Server-Backup nachts
         printf '%s\n' "OnCalendar=*-*-* 14:05:00 Europe/Berlin" "RandomizedDelaySec=3h" "AccuracySec=1min" "Unit=$SKYS_UNIT.service"
-    else   # Knopf „Jetzt sichern“ und Fortsetzen: nur bei vorhandenem Auftrag (ConditionPathExists)
-        printf '%s\n' "OnBootSec=5min" "OnUnitInactiveSec=1min" "AccuracySec=10s" "Unit=$SKYS_UNIT-auftrag.service"
+    else   # Knopf „Jetzt sichern“ und Fortsetzen: nur bei vorhandenem Auftrag (ConditionPathExists). Kalender statt „OnUnitInactiveSec“:
+        # scheitert die Bedingung, lief die Einheit nie – ein solcher Abstands-Timer käme dann nicht wieder
+        printf '%s\n' "OnCalendar=minutely" "AccuracySec=10s" "Unit=$SKYS_UNIT-auftrag.service"
     fi
     printf '%s\n' "" "[Install]" "WantedBy=timers.target"
 }

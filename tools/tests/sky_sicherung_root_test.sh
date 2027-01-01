@@ -38,7 +38,7 @@ for k in NoNewPrivileges=true ProtectSystem=strict ProtectHome=true PrivateTmp=t
 [ "$(grep -c '^ReadWritePaths=' "$S")" = 1 ]; t $(( $? == 0 )) "Schreibrecht nur auf den Sicherungsordner"
 ! grep -qiE 'password|passwort|EnvironmentFile' "$S" "$A"; t $(( $? == 0 )) "keine Zugangsdaten in den Dienst-Dateien"
 has "$A" "^ConditionPathExists=$SKYS_DATA/auftrag$" && ! has "$S" '^ConditionPathExists'; t $(( $? == 0 )) "Auftrags-Dienst nur mit Auftrag"
-has "$TI" '^OnCalendar=\*-\*-\* 14:05:00 Europe/Berlin$' && has "$TI" '^RandomizedDelaySec=3h$' && has "$AT" '^OnUnitInactiveSec=1min$'; t $(( $? == 0 )) "täglich mit Zufallsverzögerung (14–17 Uhr), Aufträge jede Minute"
+has "$TI" '^OnCalendar=\*-\*-\* 14:05:00 Europe/Berlin$' && has "$TI" '^RandomizedDelaySec=3h$' && has "$AT" '^OnCalendar=minutely$'; t $(( $? == 0 )) "täglich mit Zufallsverzögerung (14–17 Uhr), Aufträge jede Minute"
 ! command -v systemd-analyze >/dev/null 2>&1 || systemd-analyze calendar '*-*-* 14:05:00 Europe/Berlin' >/dev/null 2>&1; t $(( $? == 0 )) "Zeitangabe gültig"
 has "$LOG" 'systemctl enable --now ghostnode-sky-sicherung.timer' && has "$LOG" 'systemctl enable --now ghostnode-sky-sicherung-auftrag.timer'; t $(( $? == 0 )) "Timer eingeschaltet"
 bash -n "$H" && [ "$(stat -c %a "$H")" = 640 ]; t $(( $? == 0 )) "Backup-Haken 0640, gültig"

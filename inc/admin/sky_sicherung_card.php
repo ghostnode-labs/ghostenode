@@ -82,7 +82,6 @@ function admin_skys_post(array $in): string {
                 audit('Bluesky-Sicherung gelöscht', '', 'security', $me);
                 return $now ? 'Sicherung gelöscht.' : 'Gerade läuft eine Sicherung – sie wird abgebrochen und alles gelöscht.';
             case 'laden_car': case 'laden_json':
-                @ini_set('memory_limit', '768M');
                 [$head, $emit] = skys_download(substr($cmd, 6));
                 audit('Bluesky-Sicherung heruntergeladen', substr($cmd, 6) === 'car' ? 'CAR' : 'lesbare Fassung', 'security', $me);
                 if (PHP_SAPI === 'cli') return '';   // Tests rufen skys_download direkt auf
@@ -139,7 +138,7 @@ function skys_cards(?array $me): string {
     if ($st['fehler'] !== '') $h .= '<p class="sv-bad" role="status">' . gn_ui('fehler') . ' <span>' . e($st['fehler']) . '</span> <span class="small" data-no-i18n>(' . e(skys_time((int)$st['fehler_zeit'])) . ')</span></p>';
     if ($st['geschrumpft']) {
         $h .= '<p class="sv-warn" role="status">' . gn_ui('warnung') . ' Die neue Sicherung ist leer oder nicht einmal halb so groß wie vorher. Ältere Stände werden deshalb nicht gelöscht.</p>'
-            . skys_form('klein_ok', 'Den kleineren Stand als normal übernehmen? Alte Stände werden dann wieder nach Plan gelöscht.') . '<button class="btn btn-sm"' . $dis . '>Das war Absicht</button></form>';
+            . '<div class="gsky-acts" style="margin-bottom:8px">' . skys_form('klein_ok', 'Den kleineren Stand als normal übernehmen? Alte Stände werden dann wieder nach Plan gelöscht.') . '<button class="btn btn-sm"' . $dis . '>Das war Absicht</button></form></div>';
     }
     if ($set) {
         $h .= '<div class="gsky-acts">';

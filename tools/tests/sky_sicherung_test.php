@@ -335,6 +335,12 @@ t(is_array($j) && count($j) === 5 && ($bild['links'] ?? []) === ['https://exampl
     && $bild['antwort_auf'] === 'at://eltern' && $bild['zitat'] === 'at://did:plc:q/app.bsky.feed.post/1' && $bild['zeit'] === '2027-01-01T12:00:00Z' && str_starts_with($bild['uri'], "at://$DID/app.bsky.feed.post/"), 'lesbare Fassung: Text, Zeit, Links, Bilder, Verweise');
 t(count(preg_grep('/attachment; filename="beitraege-\d{8}\.json"/', $head)) === 1, 'JSON als Anhang');
 foreach (['laden_../../etc', 'laden_', 'laden_json/..', 'x'] as $c) if (msg(fn() => $post(['befehl' => $c, 'datei' => '../../x'])) === '') t(false, "Befehl $c angenommen");
+$fresh(); $setRepo($recs + ['app.bsky.feed.post/3kq' => post('schief', ['facets' => [new SkysCid(cidbin('q'))]])], '3kaaaaaaaaaa2'); skys_run(false);
+t(count((array)json_decode($get('json')[1], true)) === 6, 'schief geformter Datensatz: lesbare Fassung bleibt gültiges JSON');
+$fresh(); skys_run(false);
+$GLOBALS['__sky_http'] = function () { throw new TypeError('unerwartet'); }; $later(); skys_run(true);
+t(str_contains(skys_stand()['fehler'], 'Unerwarteter Fehler'), 'unerwartete Fehler erscheinen in der Karte');
+$GLOBALS['__sky_http'] = $inner; skys_run(true);
 t(msg(fn() => skys_download('../x')) !== '', 'Herunterladen ohne Pfad-Angaben: nur „car“ oder „json“');
 $a = $audits('Bluesky-Sicherung heruntergeladen'); $post(['befehl' => 'laden_car']);
 $det = (string)json_encode($db->query("SELECT detail FROM audit_log WHERE action LIKE 'Bluesky-Sicherung%'")->fetchAll(PDO::FETCH_COLUMN));
