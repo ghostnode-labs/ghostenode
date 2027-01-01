@@ -367,6 +367,14 @@ ed() { : > "$OUT"; local b; b=$(cat "$CLOUD_CONF_D/box.conf"); ( co; eval "$1"; 
 is "$(ed 'CO_KEEP=0')$(ed 'CO_KEEP=366')$(ed 'CO_DIR=../etc')$(ed 'CO_DIR=/a//b')$(ed 'CO_BW="1M;reboot"')$(ed 'CO_LOCK=30')$(ed 'CO_AN=2')$(ed '')$(ed 'CO_KEEP=5' fehlt)" "000000000" "aendern: ungültige Werte, Lock bei sftp, nichts angegeben, unbekanntes Ziel → nichts verändert"
 ( co; CO_LOCK=0; CO_AN=0; cloud_edit hs3 ) >/dev/null 2>&1; (cloud_use hs3; cloud_load; [ "$CLOUD_LOCK_DAYS/$CLOUD_ENABLED" = 0/0 ]); t $(( $? == 0 )) "aendern s3: Object Lock und aus"
 grep -q "^CLOUD_KEEP='20'$" "$CLOUD_CONF_D/box.conf" && [ "$(stat -c %a "$CLOUD_CONF_D/box.conf")" = 640 ]; t $(( $? == 0 )) "aendern: nur über cloud_save (640)"
+# Vorfall 01.01.2027: beim alphabetisch letzten Ziel brach „aendern“ unter set -e ab, und jedes andere Ziel galt als „gleicher Ordner“
+( mkdir -p "$T/zwei" && CLOUD_CONF_D=$T/zwei && for z in 1:ordner-a:r1 zbox:ordner-b:r2 zbox2:ordner-b:r2; do IFS=: read -r zn zd zr <<<"$z"
+    printf "CLOUD_ENABLED='1'\nCLOUD_REMOTE='%s'\nCLOUD_TYPE='sftp'\nCLOUD_DIR='%s'\nCLOUD_KEEP='14'\nCLOUD_HOST='h.example'\nCLOUD_USER='u'\n" "$zr" "$zd" > "$CLOUD_CONF_D/$zn.conf"; done
+  printf '%s|%s|%s|%s\n' "$(cloud_andere 1 r1 ordner-a | paste -sd, -)" "$(cloud_andere zbox r2 ordner-b | paste -sd, -)" "$(cloud_andere zbox r2 | paste -sd, -)" "$(cloud_andere 1 r1 ordner-b | paste -sd, -)" > "$T/zwei.aus"
+  rm -f "$CLOUD_CONF_D/zbox2.conf"
+  for z in 1 zbox; do : > "$OUT"; ( set -Eeuo pipefail; co; CO_BW=10M; cloud_edit "$z" ) >/dev/null 2>&1; echo "$z $? $(grep -c 'nutzt schon denselben' "$OUT") $(sed -n "s/^CLOUD_BWLIMIT='\(.*\)'$/\1/p" "$CLOUD_CONF_D/$z.conf")" >> "$T/zwei.aus"; done )
+is "$(paste -sd' ' "$T/zwei.aus")" "|zbox2|zbox2| 1 0 0 10M zbox 0 0 10M" "aendern mit zwei Zielen: auch das letzte wird gespeichert, keine falsche Warnung; gleicher Ordner wird weiter erkannt"
+is "$(grep -cE '=\$\(while .*&& echo' "$HERE/../../server/module/39-cloud.sh")" "0" "kein „x=\$(while … && echo …)“ mehr (bricht unter set -e ab)"
 # liste → .list für die Zentrale
 mkdir -p "$MOCK_ROOT/gn-box/gn-neu"; printf x > "$MOCK_ROOT/gn-box/gn-neu/ghostnode-2026-12-01_0317.tar.age"; printf y > "$MOCK_ROOT/gn-box/gn-neu/fremd.txt"
 ( cloud_use box; cloud_list ) >/dev/null 2>&1; L=$CLOUD_STATUS_D/box.list

@@ -122,6 +122,14 @@ cloud_cred_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9+/=._~-]{8,128}$ ]]; }   # S3-Schlü
 CLOUD_RC_PAR=(--transfers 4 --checkers 4)
 cloud_rc() { "$CLOUD_BIN" --config "$CLOUD_RCLONE_CONF" "$@"; }
 cloud_target() { printf '%s:%s' "$CLOUD_REMOTE" "$CLOUD_DIR"; }
+cloud_andere() {   # cloud_andere AUSSER ZUGANG [ORDNER] → Namen der anderen Ziele mit demselben Zugang (und Ordner), je Zeile; Rückgabe immer 0
+    local skip=$1 rem=$2 dir=${3:-} n
+    while IFS= read -r n; do
+        if [ -z "$n" ] || [ "$n" = "$skip" ]; then continue; fi
+        if ( cloud_use "$n" && cloud_load && [ "$CLOUD_REMOTE" = "$rem" ] && { [ -z "$dir" ] || [ "$CLOUD_DIR" = "$dir" ]; } ); then printf '%s\n' "$n"; fi
+    done < <(cloud_names)
+    return 0
+}
 # Zeitgrenze (Vorfall 29./30.12.2026: der Upload ins zweite Ziel wurde nie fertig) – nie hält ein hängendes rclone die Backup-Sperre ewig.
 # Rückgabe 124/137 = Zeit abgelaufen.
 # Im Terminal --foreground (Strg+C erreicht rclone), sonst eigene Prozessgruppe – dann enden mit der Zeit auch alle Kinder.
@@ -775,8 +783,8 @@ EOF
         [ -z "$cu" ] || spi_conflict "$ch" "$cu" || die "Nie der Zugang des Cloud-Imports – nichts gespeichert."
         [ -z "$cu" ] || ! declare -F ma_conflict >/dev/null || ma_conflict "$cu" || die "Nie der Zugang der Medien-Ablage – nichts gespeichert."   # 🖼
     fi
-    local other n
-    other=$(while IFS= read -r n; do [ -n "$n" ] && [ "$n" != "$CLOUD_NAME" ] && ( cloud_use "$n" && cloud_load && [ "$(cloud_target)" = "$CLOUD_REMOTE:$CLOUD_DIR" ] ) && echo "$n"; done <<<"$names")
+    local other
+    other=$(cloud_andere "$CLOUD_NAME" "$CLOUD_REMOTE" "$CLOUD_DIR" | paste -sd, -)
     [ -n "$other" ] && warn "Ziel „$other“ nutzt schon denselben Ordner $CLOUD_REMOTE:$CLOUD_DIR – beide räumen dort auf (anderen Ordner nehmen ist sicherer)."
     CLOUD_ENABLED=1; cloud_save || die "Einstellungen ließen sich nicht speichern ($CLOUD_CONF)."
     cloud_install_uploader || warn "Upload-Script ließ sich nicht schreiben ($CLOUD_UPLOADER)."
@@ -845,7 +853,7 @@ cloud_remove() {   # ghostnode cloud entfernen NAME – nur im Terminal, mit Bes
     mv -f "$CLOUD_CONF" "$CLOUD_CONF.entfernt-$stamp" || die "Umbenennen fehlgeschlagen."
     [ -f "$CLOUD_STATUS" ] && mv -f "$CLOUD_STATUS" "$CLOUD_STATUS.entfernt-$stamp"
     ok "Ziel „$name“ entfernt (Einstellungen bleiben als ${CLOUD_CONF##*/}.entfernt-$stamp)."
-    used=$(while IFS= read -r n; do [ -n "$n" ] && ( cloud_use "$n" && cloud_load && [ "$CLOUD_REMOTE" = "$rem" ] ) && echo "$n"; done < <(cloud_names))
+    used=$(cloud_andere "$name" "$rem")
     if [ "$CLOUD_WIPE" = 1 ]; then cloud_forget_access "$name" "$rem" "$used"
     elif [ -z "$used" ]; then echo "  Zugang „$rem“ nutzt kein anderes Ziel mehr – löschen, falls nicht mehr gebraucht: ghostnode cloud entfernen NAME --zugang-loeschen (oder rclone --config $CLOUD_RCLONE_CONF config delete $rem)"; fi
     return 0
@@ -980,8 +988,8 @@ cloud_edit() {   # ghostnode cloud aendern NAME [--dir=…] [--keep=N] [--bwlimi
     cloud_valid || die "Eingabe ungültig – nichts verändert."
     if [ "$CLOUD_ENABLED" = 1 ]; then [ -s "$CLOUD_RCLONE_CONF" ] || die "Zugang fehlt ($CLOUD_RCLONE_CONF) – Ziel bleibt aus."; fi
     if [ "$before" = "$CLOUD_ENABLED|$CLOUD_DIR|$CLOUD_KEEP|$CLOUD_BWLIMIT|$CLOUD_LOCK_DAYS" ]; then echo "  Keine Änderung."; return 0; fi
-    local other n
-    other=$(while IFS= read -r n; do [ -n "$n" ] && [ "$n" != "$CLOUD_NAME" ] && ( cloud_use "$n" && cloud_load && [ "$(cloud_target)" = "$CLOUD_REMOTE:$CLOUD_DIR" ] ) && echo "$n"; done < <(cloud_names))
+    local other
+    other=$(cloud_andere "$CLOUD_NAME" "$CLOUD_REMOTE" "$CLOUD_DIR" | paste -sd, -)
     [ -n "$other" ] && warn "Ziel „$other“ nutzt schon denselben Ordner $CLOUD_REMOTE:$CLOUD_DIR – beide räumen dort auf (anderen Ordner nehmen ist sicherer)."
     cloud_save || die "Speichern fehlgeschlagen ($CLOUD_CONF)."
     cloud_install_uploader || true
