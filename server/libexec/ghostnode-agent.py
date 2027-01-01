@@ -1051,6 +1051,7 @@ def seal_open(b64, rid, name):
 BACKUP_DIR = '/var/backups/ghostnode'; BACKUP_HOOKS_D = '/etc/ghostnode/backup.d'; BACKUP_RECIPIENTS = '/etc/ghostnode/backup-recipients.txt'
 BACKUP_KEEP_DAYS = 14; BACKUP_SCHEDULE = '17 3 * * *'   # Standard wie ghostnode-backup und /etc/cron.d/ghostnode (ohne backup.conf)
 BACKUP_CONF = '/etc/ghostnode/backup.conf'; BACKUP_VERIFY = S + '/backup-verify.status'   # „ghostnode backup einstellen|pruefen“
+BACKUP_RUN = S + '/backup-lauf.status'   # Laufstand von ghostnode-backup
 BACKUP_RESTORETEST = S + '/backup-restoretest.status'   # „ghostnode backup test“: Monatslauf
 BACKUP_RESTORETEST_HAND = S + '/backup-restoretest-hand.status'   # … von Hand
 def backup_plan():
@@ -1097,6 +1098,24 @@ def backup_verify_info(path=None):
     except (OSError, UnicodeDecodeError): return None
     return st if st.get('time') else None
 BACKUP_NAME_RE = re.compile(r'ghostnode-[A-Za-z0-9_.-]{1,80}\.tar(\.age)?')
+def backup_run_info():
+    # Laufstand von ghostnode-backup: „laeuft“/„archiv“ gelten nur, solange der Prozess noch lebt – sonst „offen“ (nicht zu Ende gekommen)
+    st = {}
+    try:
+        for l in open(BACKUP_RUN).read(4096).splitlines():
+            k, _, v = l.partition('=')
+            if k in ('time', 'start', 'rc', 'pid') and re.fullmatch(r'[0-9]{1,15}', v): st[k] = int(v)
+            elif k == 'state' and v in ('laeuft', 'archiv', 'fertig', 'abgebrochen'): st[k] = v
+            elif k == 'file' and BACKUP_NAME_RE.fullmatch(v): st[k] = v
+    except (OSError, UnicodeDecodeError): return None
+    if not st.get('time') or 'state' not in st: return None
+    pid = st.pop('pid', 0)
+    if st['state'] in ('laeuft', 'archiv'):
+        try:
+            with open('/proc/%d/cmdline' % pid, 'rb') as f: alive = b'ghostnode-backup' in f.read(4096)
+        except OSError: alive = False
+        st['alive'] = alive
+    return st
 def backup_info():
     # Server-Backups für die Webseite: nur Name, Größe, Zeit (Archive werden nie geöffnet), Namen der Hooks, ob ein age-Empfänger eingetragen ist
     arch = []
@@ -1120,6 +1139,8 @@ def backup_info():
     except OSError: pass
     v = backup_verify_info()
     if v: out['verify'] = v
+    run = backup_run_info()
+    if run: out['run'] = run
     r = backup_verify_info(BACKUP_RESTORETEST)
     if r: out['restoretest'] = r
     h = backup_verify_info(BACKUP_RESTORETEST_HAND)

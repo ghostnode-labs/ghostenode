@@ -304,10 +304,25 @@ function page_visible_in_index(array $p, bool $edit_mode, bool $ignoreCat = fals
         if (!ext_present(PAGE_REQUIRES_EXT[$p['slug']])) return false;
     }
     if (!$ignoreCat && page_guest_closed($p)) return false;
+    if (!is_logged_in() && !empty($GLOBALS['__wa_user']) && $p['access'] === 'members') return true;   // API-Schlüssel = bekannte Person, kein Gast
     if (!is_logged_in()) return !in_array($p['access'], ['roles', 'members'], true);   // Gäste: öffentliche + "nur angemeldet" (mit Schloss); „unsichtbar“ und Mitglieder-Kategorien gar nicht
     if (!page_access_ok($p)) return false;
     $perm = PAGE_REQUIRED_PERMISSION[$p['slug']] ?? null;
     return !$perm || can($perm);
+}
+
+/** Adressen der Seiten, die für Gäste unsichtbar sind („members“ bzw. „roles“) – für fest eingebaute Verweise (Menü, Suche, Startseite). Pflichtseiten nie. */
+function page_guest_hidden_hrefs(): array {
+    $out = [];
+    try {
+        foreach (site_db()->query("SELECT * FROM pages WHERE access IN ('members', 'roles')")->fetchAll() as $p)
+            if (!page_always_public($p)) $out[page_href($p)] = true;
+    } catch (Throwable $e) { /* Seitenverwaltung nicht verfügbar */ }
+    return $out;
+}
+/** Führt $href (auch mit ?… oder #…) auf eine für Gäste unsichtbare Seite? $hidden = page_guest_hidden_hrefs() */
+function page_href_hidden(string $href, array $hidden): bool {
+    return isset($hidden[$href]) || isset($hidden[(string)strtok($href, '?#')]);
 }
 
 /** Aus einem Titel eine URL-taugliche Kennung machen */

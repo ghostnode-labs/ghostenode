@@ -13,6 +13,7 @@ return [
     'version' => '1.0',
     'author' => 'GHOST NODE',
     'size' => 'm',
+    'page' => 'feed.php',   // Gäste sehen das Widget nur, wenn sie diese Seite öffnen dürfen
     'refresh' => 900,
     'settings' => [
         'src' => ['label' => 'Quelle oder Kategorie', 'type' => 'select', 'default' => '', 'options' => $opts],

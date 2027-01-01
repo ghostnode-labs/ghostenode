@@ -116,9 +116,10 @@ function sitenav_target(string $href, ?string $perm, ?array $u): string {
 function sitenav_model(?array $u): array {
     require_once __DIR__ . '/pages.php';
     $main = []; $hideMap = $u ? SITENAV_HIDE : SITENAV_HIDE_GUEST;
+    $hidden = $u ? [] : page_guest_hidden_hrefs();   // fest eingebaute Einträge folgen der Seitenverwaltung („members“ = für Gäste unsichtbar)
     foreach ($u ? SITENAV_MAIN_USER : SITENAV_MAIN_GUEST as [$href, $icon, $title, $perm]) {
         $t = sitenav_target($href, $perm, $u);
-        if ($t !== '') $main[] = ['key' => $href, 'href' => $t, 'icon' => $icon, 'title' => $title, 'hide' => $hideMap[$href] ?? 0];
+        if ($t !== '' && !page_href_hidden($href, $hidden)) $main[] = ['key' => $href, 'href' => $t, 'icon' => $icon, 'title' => $title, 'hide' => $hideMap[$href] ?? 0];
     }
     // Kandidaten für „Mehr ▾“: Seitenverwaltung (nur sichtbare; Rechte, Rollen und „nur Besitzerin“ prüft page_visible_in_index) + Steckbriefe (nicht in der Verwaltung)
     $cand = []; $known = [];
@@ -273,10 +274,22 @@ function sitenav_heads(string $body, string $page): string {
     return $h1 === '' && !$cards ? $body : gn_heads($body, $h1, $cards);
 }
 
+/** Wartungsmodus: Verweise auf andere Seiten der Webseite werden zu reinem Text – nur Pflichtseiten, Anker, fremde Adressen und Dateien bleiben */
+function sitenav_nur_pflicht_links(string $buf): string {
+    return preg_replace_callback('#<a\b[^>]*?\shref="([^"]*)"[^>]*>(.*?)</a>#is', static function (array $m): string {
+        $h = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8');
+        if ($h === '' || $h[0] === '#' || str_starts_with($h, '//') || preg_match('#^[a-z][a-z0-9+.-]*:#i', $h)) return $m[0];
+        $pfad = (string)strtok($h, '?#');
+        if (!str_ends_with($pfad, '.php') && !str_ends_with($pfad, '/') && $pfad !== '.') return $m[0];
+        return in_array(basename($pfad), PAGE_ALWAYS_PUBLIC, true) ? $m[0] : '<span>' . $m[2] . '</span>';
+    }, $buf) ?? $buf;
+}
+
 function sitenav_inject(string $buf): string {
     try {
         foreach (headers_list() as $h) if (stripos($h, 'content-type:') === 0 && stripos($h, 'text/html') === false) return $buf;
         $pos = stripos($buf, '<body');
+        if ($pos !== false && !empty($GLOBALS['__gn_wartung_pflicht'])) return sitenav_nur_pflicht_links(a11y_fix($buf));   // Wartung: Pflichtseite ohne Menü
         if ($pos === false || strpos($buf, 'data-no-sitenav') !== false || strpos($buf, 'class="gn-nav"') !== false) return $buf;
         $end = strpos($buf, '>', $pos);
         if ($end === false) return $buf;

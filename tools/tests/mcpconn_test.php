@@ -236,6 +236,12 @@ $list = $res(mcc_dispatch('server', $ctxS, $mkreq(['jsonrpc' => '2.0', 'id' => 1
 t(array_column($list['result']['tools'], 'name') === ['get_overview', 'get_status', 'get_backup', 'get_safety', 'get_social_api', 'get_versions'] && !array_filter($list['result']['tools'], fn($x) => empty($x['annotations']['readOnlyHint'])), 'Server: nur lesende Werkzeuge');
 $r = $call('server', $ctxS, 'get_backup');
 t($r['result']['isError'] === false && $r['result']['structuredContent']['latest']['encrypted'] === true && $r['result']['structuredContent']['last_run']['ok'] === true, 'Server: letztes Backup');
+$st0 = file_get_contents(SV_DIR . '/status.json');
+$st1 = json_decode($st0, true); $st1['backup']['run'] = ['state' => 'archiv', 'alive' => false, 'start' => time() - 1800, 'time' => time() - 1700, 'file' => 'ghostnode-2026-12-07.tar.age'];
+file_put_contents(SV_DIR . '/status.json', json_encode($st1));
+$r = $call('server', $ctxS, 'get_backup'); $lr = $r['result']['structuredContent']['last_run'];
+t($lr['ok'] === false && $lr['state'] === 'nicht zu Ende gekommen' && $lr['archive'] === 'ghostnode-2026-12-07.tar.age' && str_contains(json_encode($r['result']['structuredContent']['warnings'], JSON_UNESCAPED_UNICODE), 'nicht zu Ende gekommen'), 'Server: Archiv fertig, Lauf nicht zu Ende → nicht „ok“, mit Warnung');
+file_put_contents(SV_DIR . '/status.json', $st0);
 $r = $call('server', $ctxS, 'get_versions');
 t($r['result']['structuredContent']['installed'][0]['commit'] === 'abc1234', 'Server: Versionen');
 $r = $call('server', $ctxS, 'get_overview');

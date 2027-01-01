@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 47;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto, 43: Kontolöschung in den Diensten, Sperrfrist für Namen, 44: GhostMedia-Webhooks, 45: GhostBuild-Setups, 46: zweite Mail-Adresse je Konto, 47: GhostLabels
+const SITE_SCHEMA_VERSION = 48;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto, 43: Kontolöschung in den Diensten, Sperrfrist für Namen, 44: GhostMedia-Webhooks, 45: GhostBuild-Setups, 46: zweite Mail-Adresse je Konto, 47: GhostLabels, 48: Seiten-Zugriff „members“ speicherbar
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -289,6 +289,56 @@ function site_db_file(): string { return db_sqlite_file('site'); }
 
 /** Datenbank für Benutzer, Rollen, Seiten, Protokoll & Einstellungen (SQLite oder MySQL, siehe database.php) */
 function site_db(): PDO { return db_get('site'); }
+
+/**
+ * Migration 48: die CHECK-Regel von pages.access um 'members' erweitern (PAGE_ACCESS kannte den Wert, die Tabelle nicht). Wiederholbar.
+ * SQLite kann eine Regel nicht ändern: Tabelle mit derselben Definition neu anlegen, alles kopieren, umbenennen – innerhalb der
+ * Migrations-Transaktion, ein Abbruch lässt die alte Tabelle unverändert. MySQL/MariaDB: ein einziges ALTER TABLE.
+ */
+function site_pages_access_members(PDO $db): void {
+    $werte = "'public', 'users', 'members', 'roles'";
+    if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') { site_pages_access_members_mysql($db, $werte); return; }
+    $sql = (string)$db->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'pages'")->fetchColumn();
+    if (!preg_match('/CHECK\s*\(\s*access\s+IN\s*\(([^)]*)\)/i', $sql, $m) || str_contains($m[1], "'members'")) return;
+    $neu = str_replace($m[0], str_replace($m[1], $werte, $m[0]), $sql);
+    $neu = preg_replace('/^\s*CREATE\s+TABLE\s+(["`\[]?)pages(["`\]]?)/i', 'CREATE TABLE pages_neu', $neu, 1, $n);
+    if ($n !== 1) throw new RuntimeException('Migration 48: Definition der Tabelle pages nicht erkannt.');
+    $extra = $db->query("SELECT sql FROM sqlite_master WHERE tbl_name = 'pages' AND type IN ('index', 'trigger') AND sql IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
+    $seq = $db->query("SELECT seq FROM sqlite_sequence WHERE name = 'pages'")->fetchColumn();
+    $db->exec('DROP TABLE IF EXISTS pages_neu');
+    $db->exec($neu);
+    $db->exec('INSERT INTO pages_neu SELECT * FROM pages');
+    $db->exec('DROP TABLE pages');
+    $db->exec('ALTER TABLE pages_neu RENAME TO pages');
+    foreach ($extra as $x) $db->exec($x);
+    if ($seq !== false) {   // Nummern gelöschter Seiten nie neu vergeben
+        $db->exec("DELETE FROM sqlite_sequence WHERE name = 'pages'");
+        $db->exec("INSERT INTO sqlite_sequence (name, seq) VALUES ('pages', " . (int)$seq . ")");
+    }
+}
+function site_pages_access_members_mysql(Db $db, string $werte): void {
+    $t = $db->prefix . 'pages';
+    $maria = stripos((string)$db->getAttribute(PDO::ATTR_SERVER_VERSION), 'mariadb') !== false;
+    $st = $db->rawPrepare("SELECT tc.CONSTRAINT_NAME AS n, cc.CHECK_CLAUSE AS c FROM information_schema.TABLE_CONSTRAINTS tc JOIN information_schema.CHECK_CONSTRAINTS cc
+        ON cc.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA AND cc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME" . ($maria ? ' AND cc.TABLE_NAME = tc.TABLE_NAME' : '') . "
+        WHERE tc.TABLE_SCHEMA = DATABASE() AND tc.TABLE_NAME = ? AND tc.CONSTRAINT_TYPE = 'CHECK'");
+    $st->execute([$t]);
+    $alt = array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($r) => preg_match('/\baccess\b/i', (string)$r['c']) && str_contains((string)$r['c'], 'roles')));
+    if (!$alt || array_filter($alt, fn($r) => str_contains((string)$r['c'], 'members'))) return;
+    $teile = [];
+    if ($maria) {   // MariaDB: die Regel an der Spalte fällt mit der neuen Definition weg; eine Tabellen-Regel wird gesondert entfernt
+        $st = $db->rawPrepare("SELECT COLUMN_TYPE AS t, COLLATION_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'access'");
+        $st->execute([$t]);
+        $col = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$col || !preg_match('/^[a-z0-9() ]+$/i', (string)$col['t']) || !preg_match('/^\w+$/', (string)$col['c'])) throw new RuntimeException('Migration 48: Spalte pages.access nicht erkannt.');
+        $teile[] = "MODIFY `access` {$col['t']} COLLATE {$col['c']} NOT NULL DEFAULT 'public' CHECK (`access` IN ($werte))";
+        foreach ($alt as $r) if ($r['n'] !== 'access') $teile[] = 'DROP CONSTRAINT `' . str_replace('`', '``', (string)$r['n']) . '`';
+    } else {
+        foreach ($alt as $r) $teile[] = 'DROP CHECK `' . str_replace('`', '``', (string)$r['n']) . '`';
+        $teile[] = "ADD CONSTRAINT `{$t}_access_chk` CHECK (`access` IN ($werte))";
+    }
+    $db->rawExec("ALTER TABLE `$t` " . implode(', ', $teile));
+}
 
 function site_migrate(PDO $db): void {
     $version = (int)$db->query('PRAGMA user_version')->fetchColumn();
@@ -1717,6 +1767,7 @@ function site_migrate(PDO $db): void {
             );
         ");
     }
+    if ($version < 48) site_pages_access_members($db);   // Zugriff „members“ (für Gäste unsichtbar) in der CHECK-Regel von pages.access
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();
     if ($version < 12) site_roles_seed($db);

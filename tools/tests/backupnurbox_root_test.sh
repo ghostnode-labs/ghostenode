@@ -227,7 +227,7 @@ tpl=$(cat "$HERE/../../server/libexec/ghostnode-backup.sh"; printf x); tpl=${tpl
 for p in "CONF_DIR=$CONF_DIR" "WEB_DIR=$T/web" DB_ENGINE=sqlite DB_NAME=gn APP_USER=gnweb "BACKUP_RECIPIENTS=$CLOUD_RECIPIENTS" "BACKUP_CONF=$BACKUP_CONF" WANT_WEB= "CLOUD_BACKUP_HOOK=$(cloud_backup_hook)"; do tpl=${tpl//"@${p%%=*}@"/"${p#*=}"}; done
 tpl=${tpl//"D=/var/backups/ghostnode"/"D=$CLOUD_BACKUP_DIR"}; tpl=${tpl//"/run/ghostnode-backup.lock"/"$CLOUD_BACKUP_LOCK"}
 tpl=${tpl//"-C / etc/ghostnode"/"-C $T etc"}; tpl=${tpl//"/var/lib/mumble-server"/"$T/x1"}; tpl=${tpl//"/opt/ghostnode/discord-bot/data"/"$T/x2"}; tpl=${tpl//"/usr/local/bin/ghostnode"/"$T/x3"}
-tpl=${tpl//"/var/lib/ghostnode/backup-groesse.status"/"$BACKUP_SIZE_STATE"}; tpl=${tpl//"/usr/local/sbin/ghostnode-cloud-upload"/"$CLOUD_UPLOADER"}
+tpl=${tpl//"/var/lib/ghostnode/backup-groesse.status"/"$BACKUP_SIZE_STATE"}; tpl=${tpl//"/var/lib/ghostnode/backup-lauf.status"/"$T/var/backup-lauf.status"}; tpl=${tpl//"/usr/local/sbin/ghostnode-cloud-upload"/"$CLOUD_UPLOADER"}
 printf '%s' "$tpl" > "$T/backup.sh"; chmod 700 "$T/backup.sh"
 lauf() { env -i TMPDIR="$T/tmp" FAKE_T="$1" PATH="$T/stub:/usr/bin:/bin" MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" MOCK_DF_KB="${MOCK_DF_KB:-}" bash "$T/backup.sh" > "$T/o" 2>&1; }
 leer() { LEER=1 neu; if [ -f "$CONF_DIR/backup.d/x.sh" ]; then unlink "$CONF_DIR/backup.d/x.sh"; fi; cloud_install_uploader; }
@@ -305,14 +305,77 @@ leer; cp "$CLOUD_UPLOADER" "$T/uploader.echt"; cp "$T/sbin/haengt" "$CLOUD_UPLOA
 env -i TMPDIR="$T/tmp" FAKE_T=2026-12-02_0317 PATH="$T/stub:/usr/bin:/bin" bash "$T/backup.sh" > "$T/o" 2>&1 & BK=$!
 for i in $(seq 1 100); do [ -s "$T/kind.pid" ] && break; sleep 0.2; done
 KIND=$(cat "$T/kind.pid" 2>/dev/null); s=$SECONDS; kill -TERM "$BK"; wait "$BK"; rc=$?
-is "$rc" "143" "TERM: Backup endet mit 143"; t $(( SECONDS - s < 15 )) "… sofort"
+is "$rc" "143" "TERM: Backup endet mit 143"
+is "$(sed -n 's/^state=//p' "$T/var/backup-lauf.status")/$(sed -n 's/^rc=//p' "$T/var/backup-lauf.status")" "abgebrochen/143" "… Laufstand „abgebrochen“"; t $(( SECONDS - s < 15 )) "… sofort"
 sleep 1; [ -n "$KIND" ] && ! kill -0 "$KIND" 2>/dev/null; t $(( $? == 0 )) "… das Programm in der eigenen Prozessgruppe ist beendet"
 flock -n "$CLOUD_BACKUP_LOCK" true; t $(( $? == 0 )) "… die Sperre ist frei"
 cp "$T/uploader.echt" "$CLOUD_UPLOADER"
+# HUP (Verbindung weg) vor dem fertigen Archiv: nie „fertig“
+printf '#!/bin/bash\necho x > "%s/tar.da"\nsleep 2\nexec /usr/bin/tar "$@"\n' "$T" > "$T/stub/tar"; chmod 700 "$T/stub/tar"
+leer; env -i TMPDIR="$T/tmp" FAKE_T=2026-12-02_0317 PATH="$T/stub:/usr/bin:/bin" bash "$T/backup.sh" > "$T/o" 2>&1 & BK=$!
+for i in $(seq 1 100); do [ -s "$T/tar.da" ] && break; sleep 0.1; done
+kill -HUP "$BK"; wait "$BK"; rc=$?
+is "$rc/$(sed -n 's/^state=//p' "$T/var/backup-lauf.status")" "129/abgebrochen" "HUP vor dem fertigen Archiv: Laufstand „abgebrochen“"
+unlink "$T/stub/tar"
+
+# ---- „einstellen --groesse=ok“: nur die Vergleichsgröße neu, nichts löschen, ohne Ziel, danach „pruefen“
+BACKUP_VERIFY_STATUS=$T/var/backup-verify.status
+vfeld() { sed -n "s/^$1=//p" "$BACKUP_VERIFY_STATUS"; }
+mac() { local t; t=$(date -r "$CLOUD_BACKUP_DIR/$A3" +%s); printf -- '--- %043d\n' 0 >> "$CLOUD_BACKUP_DIR/$A3"; touch -d "@$t" "$CLOUD_BACKUP_DIR/$A3"; }   # vollständiger age-Kopf
+neu; mac; an; rm -rf "${CLOUD_CONF_D:?}"; ref 100000; unset MOCK_FAIL_COPY
+bk_verify > "$T/o" 2>&1; is "$?/$(vfeld rc)" "2/2" "auffällig klein → pruefen warnt"
+vfeld msg | grep -qF 'ghostnode backup einstellen --groesse=ok'; t $(( $? == 0 )) "… und nennt den Befehl"
+: > "$MOCK_LOG"; ( ARGS=(einstellen --groesse=ok); bk_settings ) > "$T/o" 2>&1 < /dev/null; rc=$?
+is "$rc/$(da)/$(wc -l < "$MOCK_LOG")" "0/111/0" "--groesse=ok ohne Ziel: ok, nichts gelöscht, kein rclone"
+is "$(sed -n 's/^size=//p' "$BACKUP_SIZE_STATE")/$(sed -n 's/^file=//p' "$BACKUP_SIZE_STATE")" "$(stat -c %s "$CLOUD_BACKUP_DIR/$A3")/$A3" "… Vergleichsgröße = neuestes vollständiges Archiv"
+is "$(vfeld rc)/$(vfeld file)" "0/$A3" "… „pruefen“ lief danach, Warnung ist weg"
+P=ghostnode-2026-12-04_0317-unvollstaendig.tar.age; neu; mac; mk "$P" '2026-12-04 03:17'; ref 100000
+( ARGS=(einstellen --groesse=ok); bk_settings ) > "$T/o" 2>&1 < /dev/null
+is "$(sed -n 's/^file=//p' "$BACKUP_SIZE_STATE")" "$A3" "… ein unvollständiges Archiv ist nie die Vergleichsgröße"
+for bad in "--groesse=ja" "--groesse=ok --tage=5" "--groesse="; do
+    neu; ref 100000; ( ARGS=(einstellen $bad); bk_settings ) > "$T/o" 2>&1 < /dev/null
+    if [ "$bad" != "--groesse=" ]; then is "$(sed -n 's/^size=//p' "$BACKUP_SIZE_STATE")" "100000" "„$bad“ → nichts verändert"; fi
+done
+neu; printf 'kaputt' > "$CLOUD_BACKUP_DIR/$A3"; touch -d '2026-12-03 03:17' "$CLOUD_BACKUP_DIR/$A3"; ref 100000; ( ARGS=(einstellen --groesse=ok); bk_settings ) > "$T/o" 2>&1 < /dev/null; is "$?/$(sed -n 's/^size=//p' "$BACKUP_SIZE_STATE")" "1/100000" "--groesse=ok bei beschädigtem Archiv: abgelehnt, Vergleichsgröße bleibt"
+LEER=1 neu; ref 100000; ( ARGS=(einstellen --groesse=ok); bk_settings ) > "$T/o" 2>&1 < /dev/null; is "$?/$(sed -n 's/^size=//p' "$BACKUP_SIZE_STATE")" "1/100000" "ohne Archiv → Abbruch, nichts verändert"
+
+# ---- nach 3 Fehlschlägen in Folge kommt ein Ziel zuletzt dran (weiter versucht), nach Erfolg wieder normal
+feld() { sed -n "s/^$2=//p" "$CLOUD_STATUS_D/$1.status"; }
+zwei; CLOUD_UPLOAD_TIMEOUT=1
+for i in 1 2 3; do MOCK_HANG_COPY=sb cloud_each cloud_upload > "$T/o" 2>&1; is "$(feld sb fails)/$(feld zwei fails)" "$i/0" "Lauf $i: Fehlschläge in Folge gezählt"; done
+grep -q 'Ziel „sb“ ist 3-mal in Folge fehlgeschlagen' "$T/o"; t $(( $? == 0 )) "… klar gemeldet"
+feld sb msg | grep -q '^3-mal in Folge fehlgeschlagen'; t $(( $? == 0 )) "… auch im Zielstatus"
+st() { cloud_use "$1"; printf 'ok_time=%s\nfails=%s\n' "$2" "$3" > "$CLOUD_STATUS"; }
+: > "$OUT"; cloud_check > /dev/null 2>&1; grep -q 'WARN Cloud-Kopie „sb“: 3-mal in Folge' "$OUT"; t $(( $? == 0 )) "… und in check"
+is "$(cloud_fair_order sb zwei | tr '\n' ' ')" "zwei sb " "… kommt zuletzt, obwohl es nie Erfolg hatte"
+: > "$MOCK_LOG"; MOCK_HANG_COPY=sb cloud_each cloud_upload > "$T/o" 2>&1
+is "$(grep '^copyto' "$MOCK_LOG" | sed 's/.* \([a-z]*\):gn.*/\1/' | tr '\n' ' ')/$(feld sb fails)" "zwei sb /4" "… und wird weiter versucht"
+st sb 0 2; st zwei 2000 0; is "$(cloud_fair_order sb zwei | tr '\n' ' ')" "sb zwei " "bei zwei Fehlschlägen noch nach letztem Erfolg"
+st sb 0 4; CLOUD_UPLOAD_TIMEOUT=; cloud_each cloud_upload > "$T/o" 2>&1; is "$(feld sb fails)" "0" "Erfolg → Zähler wieder 0"
+is "$(cloud_fair_order sb zwei | wc -l)" "2" "… beide wieder normal"
+CLOUD_DEADLINE=1; st sb 0 2; ( cloud_use sb; cloud_upload ) > "$T/o" 2>&1; unset CLOUD_DEADLINE; is "$(feld sb fails)" "2" "nicht versucht (Gesamtgrenze) zählt nicht"
+
+# ---- Laufstand für die Zentrale: fertig / Archiv fertig, aber Lauf nicht zu Ende
+LS=$T/var/backup-lauf.status; lf() { sed -n "s/^$1=//p" "$LS"; }
+leer; lauf 2026-12-01_0317; is "$(lf state)/$(lf rc)/$(lf file)" "fertig/0/ghostnode-2026-12-01_0317.tar.age" "Laufstand: fertig mit Code und Archiv"
+leer; cp "$CLOUD_UPLOADER" "$T/uploader.echt"; printf '#!/bin/bash\ncp "%s" "%s"\nkill -9 $PPID\n' "$LS" "$T/lauf.mitte" > "$CLOUD_UPLOADER"
+lauf 2026-12-02_0317
+is "$(sed -n 's/^state=//p' "$T/lauf.mitte")/$(sed -n 's/^file=//p' "$T/lauf.mitte")" "archiv/ghostnode-2026-12-02_0317.tar.age" "Laufstand beim Hochladen: Archiv fertig"
+is "$(lf state)" "archiv" "hart beendet beim Hochladen → bleibt „archiv“ (nicht „fertig“)"
+cp "$T/uploader.echt" "$CLOUD_UPLOADER"
+python3 -I - "$HERE/../../server/libexec/ghostnode-agent.py" "$LS" <<'PY'; t $(( $? == 0 )) "Agent: toter Prozess → nicht mehr „am Laufen“"
+import ast, re, sys
+src = open(sys.argv[1], encoding='utf-8').read()
+fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == 'backup_run_info')
+g = {'re': re, 'BACKUP_RUN': sys.argv[2], 'BACKUP_NAME_RE': re.compile(r'ghostnode-[A-Za-z0-9_.-]{1,80}\.tar(\.age)?')}
+exec(compile(ast.Module([fn], []), 'agent', 'exec'), g)
+r = g['backup_run_info']()
+assert r['state'] == 'archiv' and r['alive'] is False and r['file'].endswith('.tar.age') and 'pid' not in r, r
+PY
 
 # ---- B4: Root-Tests, die ghostnode-backup ausführen, schreiben nie an die echten Orte
 for f in libexec_trust backupsqlite; do
-    grep -qF 'backup-groesse.status"/"$R/' "$HERE/${f}_root_test.sh" && grep -qF 'ghostnode-cloud-upload"/"$R/' "$HERE/${f}_root_test.sh" && grep -qF 'ghostnode-backup.lock"/"$R/' "$HERE/${f}_root_test.sh"; t $(( $? == 0 )) "$f: Statusdatei, Uploader und Sperre umgeleitet"
+    grep -qF 'backup-groesse.status"/"$R/' "$HERE/${f}_root_test.sh" && grep -qF 'backup-lauf.status"/"$R/' "$HERE/${f}_root_test.sh" && grep -qF 'ghostnode-cloud-upload"/"$R/' "$HERE/${f}_root_test.sh" && grep -qF 'ghostnode-backup.lock"/"$R/' "$HERE/${f}_root_test.sh"; t $(( $? == 0 )) "$f: Statusdatei, Uploader und Sperre umgeleitet"
 done
 
 echo "backupnurbox_root_test: $PASS ok, $FAILN Fehler"

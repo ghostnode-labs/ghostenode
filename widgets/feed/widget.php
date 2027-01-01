@@ -7,6 +7,7 @@ return [
     'version' => '1.0',
     'author' => 'GHOST NODE',
     'size' => 'm',
+    'page' => 'feed.php',   // Gäste sehen das Widget nur, wenn sie diese Seite öffnen dürfen
     'refresh' => 600,
     'settings' => [
         'count' => ['label' => 'Anzahl', 'type' => 'number', 'default' => 6, 'min' => 1, 'max' => 20],

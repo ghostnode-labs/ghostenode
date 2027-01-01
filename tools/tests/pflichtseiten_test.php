@@ -56,6 +56,21 @@ try {
         [$code, , $to] = $get('moderation.php');
         t($code === 302 && str_contains($to, 'admin.php?next=moderation.php'), "$name: eigene Moderations-Hinweise bleiben privat ($code)");
     }
+    // Wartungsmodus: Pflichtseiten bleiben erreichbar, ohne Menü und ohne Verweise in gesperrte Bereiche; alles andere bleibt zu
+    set_setting('maintenance', '1'); set_setting('maintenance_from', ''); set_setting('maintenance_until', '');
+    t(site_settings()['maintenance'] === true || setting('maintenance', '0') === '1', 'Wartung an');
+    foreach (PAGE_ALWAYS_PUBLIC as $f) {
+        [$code, $body, $to] = $get($f);
+        t($code === 200 && $to === '' && str_contains($body, '</html>') && !str_contains($body, 'Wartungsarbeiten</h1>'), "Wartung: Gast sieht $f ($code)");
+        preg_match_all('#<a\b[^>]*?\shref="([^"]*)"#i', $body, $m);
+        $zu = array_values(array_filter($m[1], fn($h) => !preg_match('~^(#|https?:|mailto:|tel:|//)~i', $h) && preg_match('~(\.php|/)([?#]|$)~', $h) && !in_array(basename((string)strtok($h, '?#')), PAGE_ALWAYS_PUBLIC, true)));
+        t(!$zu && !str_contains($body, 'class="gn-nav"'), "Wartung: $f ohne Menü und ohne Verweise in gesperrte Bereiche" . ($zu ? ': ' . implode(' ', array_slice($zu, 0, 5)) : ''));
+    }
+    t(str_contains($get('impressum.php')[1], 'href="datenschutz.php"'), 'Wartung: Verweise zwischen Pflichtseiten bleiben');
+    foreach (['index.php', 'feedback.php', 'linkcheck.php', 'medien.php', 'page.php?p=x'] as $f) t($get($f)[0] === 503, "Wartung: $f bleibt gesperrt");
+    set_setting('maintenance', '0');
+    t(str_contains($get('impressum.php')[1], 'class="gn-nav"'), 'ohne Wartung wieder mit Menü');
+
     // Link-Check: Gäste sehen nur Links aus Seiten, die sie selbst öffnen dürfen
     $db->exec("UPDATE pages SET access = 'public', allowed_roles = ''");
     $db->exec('UPDATE page_categories SET members_only = 0');
@@ -132,6 +147,7 @@ try {
     $db->exec("UPDATE pages SET access = 'users' WHERE slug = 'medien.php'");
     pages_sync();
     t(page_get('medien.php')['access'] === 'users', 'danach wieder schließbar');
+    t(str_contains((string)file_get_contents($root . '/lizenzen.php'), "empty(\$GLOBALS['__gn_wartung_pflicht']) && hw18_viewer_ok("), 'Wartung: lizenzen.php ohne den geschützten Teil');
     t(!page_always_public(['kind' => 'custom', 'slug' => 'impressum.php']), 'gilt nur für Dateiseiten, nicht für selbst angelegte');
     [$code, $body] = $get('index.php');
     foreach (['impressum.php', 'datenschutz.php', 'regeln.php', 'transparenz.php'] as $f) t($code === 200 && str_contains($body, 'href="' . $f . '"'), "Startseite verlinkt $f für Gäste");

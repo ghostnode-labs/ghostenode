@@ -36,7 +36,9 @@ foreach ($db->query('SELECT * FROM pages ORDER BY sort, title')->fetchAll() as $
     $p['href'] = $p['ok'] ? page_href($p) : 'admin.php?next=' . urlencode(page_href($p));
     $pages[$p['slug']] = $p;
 }
-$services = landing_services($urls, $pages);
+$hidden = $user ? [] : page_guest_hidden_hrefs();   // Seiten „nur angemeldet – unsichtbar“: auch feste Verweise weglassen
+$services = landing_services($urls, $pages, $hidden);
+$zeig = fn(string $href): bool => !page_href_hidden($href, $hidden);
 require_once __DIR__ . '/inc/core/support.php';
 $support = support_cfg();
 $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNode' : $settings['site_title'];
@@ -148,25 +150,25 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
             <?php echo landing_shot_html('app-vrc', 'Die Desktop-App VRC Nexus mit Freunden, Welten und Verlauf', '🥽', '#38d5e6'); ?>
             <h3><span aria-hidden="true"><?php echo gn_img('nexus', 24); ?></span> VRC Nexus</h3>
             <p>Der Begleiter für VRChat. Am PC, auf dem Handy und an der Uhr.</p>
-            <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Downloads →</a></div>
+            <?php if ($zeig('downloads.php')): ?><div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Downloads →</a></div><?php endif; ?>
         </article>
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-d2', 'Die App D2 Nexus für Destiny 2', '💠', '#6a9bcc'); ?>
             <h3><span aria-hidden="true"><?php echo gn_img('d2nexus', 24); ?></span> D2 Nexus</h3>
             <p>Inventar, Loadouts und Builds für Destiny 2.</p>
-            <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Downloads →</a></div>
+            <?php if ($zeig('downloads.php')): ?><div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Downloads →</a></div><?php endif; ?>
         </article>
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-bot', 'Das Dashboard des GhostNode-Bots für Discord', '🤖', '#8b95ff'); ?>
             <h3><span aria-hidden="true"><?php echo gn_img('ghostbot', 24); ?></span> Discord-Bot</h3>
             <p>Willkommen, Rollen, Level und Moderation für euren Discord-Server.</p>
-            <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Mehr →</a></div>
+            <?php if ($zeig('downloads.php')): ?><div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Mehr →</a></div><?php endif; ?>
         </article>
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-all', 'Die Downloadseite mit allen Apps und Werkzeugen', '⬇️', '#f3c262'); ?>
             <h3><span aria-hidden="true"><?= gn_ui('herunterladen') ?></span> Alle Downloads</h3>
             <p>Android, Uhr, Stream Deck, Twitch und Unity-Werkzeuge. Alles an einem Ort.</p>
-            <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Zu den Downloads →</a><a class="btn btn-sm" href="market.php">Marktplatz →</a></div>
+            <div class="ld-svc-foot"><?php if ($zeig('downloads.php')): ?><a class="btn btn-sm" href="downloads.php">Zu den Downloads →</a><?php endif; ?><?php if ($zeig('market.php')): ?><a class="btn btn-sm" href="market.php">Marktplatz →</a><?php endif; ?></div>
         </article>
     </div>
     <p class="ld-note ld-sign"><span data-no-i18n lang="en">Free code signing provided by <a href="https://about.signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a></span> · <a href="<?php echo e(LANDING_LINKS['signing']); ?>" target="_blank" rel="noopener">Code-Signing-Richtlinie</a></p>
@@ -180,7 +182,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('schild') ?></span><b>Datenschutz</b><p>Kein Tracking, keine Werbung. Du bestimmst, was du teilst.</p></div>
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('buch') ?></span><b>Offener Quelltext</b><p>Unser Code steht unter AGPL-3.0. Jede und jeder darf nachlesen.</p></div>
         <div class="ld-card sz-m"><span class="ld-ic" aria-hidden="true"><?= gn_ui('personen') ?></span><b>Moderation aus der Community</b><p>Ein Team aus Moderatorinnen, Moderatoren und Admins achtet auf einen freundlichen Ton. Entscheidungen sind nachvollziehbar, und du kannst Einspruch einlegen.</p>
-            <p><a href="moderation.php">Moderations-Hinweise</a></p></div>
+            <?php if ($zeig('moderation.php')): ?><p><a href="moderation.php">Moderations-Hinweise</a></p><?php endif; ?></div>
         <div class="ld-card sz-m"><span class="ld-ic" aria-hidden="true"><?= gn_ui('herz') ?></span><b>Spenden sind freiwillig</b><p>Alles hier ist kostenlos und bleibt es. Wer mag, hilft bei den Serverkosten. Dafür gibt es keine Gegenleistung.</p>
             <p><a href="<?php echo e($support['kofi']); ?>" target="_blank" rel="noopener noreferrer">Ko-fi (US-Anbieter, freiwillig)</a></p></div>
     </div>
@@ -196,7 +198,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
         <div class="ld-card ld-step sz-s"><span class="ld-num" aria-hidden="true">3</span><b>Mitquatschen</b><p>Komm in den GhostChat und sag Hallo.</p>
             <p><?php if ($chatUrl !== ''): ?><a href="<?php echo e($chatUrl); ?>" target="_blank" rel="noopener">GhostChat öffnen →</a><?php else: ?><span class="ld-soon">GhostChat kommt bald</span><?php endif; ?></p></div>
         <div class="ld-card ld-step sz-s"><span class="ld-num" aria-hidden="true">＋</span><b>Mithelfen</b><p>Ideen, Fehler, Übersetzungen – alles ist willkommen.</p>
-            <p><a href="<?php echo e(LANDING_LINKS['github']); ?>" target="_blank" rel="noopener">GitHub →</a> · <a href="feedback.php">Feedback</a></p></div>
+            <p><a href="<?php echo e(LANDING_LINKS['github']); ?>" target="_blank" rel="noopener">GitHub →</a><?php if ($zeig('feedback.php')): ?> · <a href="feedback.php">Feedback</a><?php endif; ?></p></div>
         <?php echo dcwidget_card_html(LANDING_LINKS['discord']); ?>
     </div>
 </section>
@@ -206,7 +208,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
 
 </main>
 <footer class="ld-foot">
-    <nav aria-label="Rechtliches und Regeln"><a href="impressum.php">Impressum</a> · <a href="datenschutz.php">Datenschutz</a> · <a href="regeln.php">Regeln</a> · <a href="transparenz.php">Transparenz</a> · <a href="infrastruktur.php">Infrastruktur</a> · <a href="lizenzen.php">Quellen &amp; Lizenzen</a> · <a href="changelog.php">Neuigkeiten</a></nav>
+    <nav aria-label="Rechtliches und Regeln"><a href="impressum.php">Impressum</a> · <a href="datenschutz.php">Datenschutz</a> · <a href="regeln.php">Regeln</a> · <a href="transparenz.php">Transparenz</a> · <a href="infrastruktur.php">Infrastruktur</a> · <a href="lizenzen.php">Quellen &amp; Lizenzen</a><?php if ($zeig('changelog.php')): ?> · <a href="changelog.php">Neuigkeiten</a><?php endif; ?></nav>
     <span>◈ <?php echo e($title); ?> · <?php echo date('Y'); ?></span>
 </footer>
 <?php echo site_i18n_tags(); ?>

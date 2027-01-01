@@ -149,7 +149,7 @@ tune_db_cnf() {
 tune_db_validate() {   # Konfiguration prüfen, ohne den laufenden Server anzufassen
     local bin; bin=$(command -v mariadbd || command -v mysqld || ls /usr/sbin/mariadbd /usr/sbin/mysqld 2>/dev/null | head -1 || true)
     [ -n "$bin" ] || return 1
-    if ! "$bin" --version 2>/dev/null | grep -qi mariadb; then "$bin" --validate-config --user=mysql; return; fi   # MySQL ≥ 8.0.16
+    if ! "$bin" --version 2>/dev/null | grep -i mariadb >/dev/null; then "$bin" --validate-config --user=mysql; return; fi   # MySQL ≥ 8.0.16
     # MariaDB: bricht bei unbekannten/falschen Einträgen ab. Als root mit --user=root: kein Benutzerwechsel nötig – auf manchen VPS
     # (Container ohne setuid/setgroups) scheitert --user=mysql sonst mit „Cannot change uid/gid (errno: 1)“, obwohl die Datei stimmt.
     local u=mysql; [ "$(id -u)" = 0 ] && u=root

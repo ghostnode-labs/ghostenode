@@ -57,14 +57,33 @@ function bk_archives(?array $s): array {
     usort($out, fn($a, $b) => $b['time'] <=> $a['time']);
     return $out;
 }
-/** letzter Lauf von ghostnode-backup (Cron „backup“ oder Auftrag „web-backup“) → ['time', 'rc', 'web'] oder null */
+/** Laufstand von ghostnode-backup (jeder Aufruf): ['time', 'start', 'state' => laeuft|fertig|offen, 'rc', 'file'] oder null.
+ *  „offen“ = nicht zu Ende gekommen (abgebrochen, hart beendet oder Neustart) – mit „file“ lag das Archiv schon, das Hochladen fehlt. */
+function bk_run_state(?array $s): ?array {
+    $v = $s['backup']['run'] ?? null;
+    if (!is_array($v) || !is_int($v['time'] ?? null) || $v['time'] <= 0 || !in_array($v['state'] ?? null, ['laeuft', 'archiv', 'fertig', 'abgebrochen'], true)) return null;
+    $state = $v['state'] === 'fertig' ? 'fertig' : (in_array($v['state'], ['laeuft', 'archiv'], true) && ($v['alive'] ?? null) === true ? 'laeuft' : 'offen');
+    $file = is_string($v['file'] ?? null) && preg_match(BK_ARCHIVE_RX, $v['file']) ? $v['file'] : '';
+    if ($state === 'fertig' && $file === '' && in_array($v['rc'] ?? null, [0, 3, 4], true)) $state = 'offen';   // „gespeichert“ ohne Archiv gibt es nicht
+    return ['time' => $v['time'], 'start' => is_int($v['start'] ?? null) ? $v['start'] : $v['time'], 'state' => $state, 'rc' => is_int($v['rc'] ?? null) ? $v['rc'] : null, 'file' => $file];
+}
+/** Text für einen nicht zu Ende gekommenen Lauf */
+function bk_open_text(array $run): string {
+    return $run['file'] !== '' ? 'Archiv ' . $run['file'] . ' ist fertig, aber der Lauf (Hochladen) ist nicht zu Ende gekommen – prüfen: ghostnode cloud status, nachholen: ghostnode cloud jetzt.'
+        : 'Der letzte Backup-Lauf ist nicht zu Ende gekommen – es entstand kein neues Archiv (ghostnode backup).';
+}
+/** letzter Lauf von ghostnode-backup (Laufstand, Cron „backup“ oder Auftrag „web-backup“) → ['time', 'rc', 'web', 'state', 'file'] oder null */
 function bk_last_run(?array $s): ?array {
     $best = null;
     foreach ((array)($s['cron'] ?? []) as $c) {
         if (!is_array($c) || !in_array($c['name'] ?? '', ['backup', 'web-backup'], true)) continue;
         $t = (int)($c['time'] ?? 0);
-        if ($t > 0 && (!$best || $t > $best['time'])) $best = ['time' => $t, 'rc' => (int)($c['rc'] ?? 1), 'web' => ($c['name'] ?? '') === 'web-backup'];
+        if ($t > 0 && (!$best || $t > $best['time'])) $best = ['time' => $t, 'rc' => (int)($c['rc'] ?? 1), 'web' => ($c['name'] ?? '') === 'web-backup', 'state' => 'fertig', 'file' => ''];
     }
+    $run = bk_run_state($s);
+    // Ein nicht beendeter Lauf zählt immer (der Cron-Stand stammt dann vom Lauf davor); ein fertiger nur, wenn er neuer ist (z. B. von Hand).
+    if ($run && ($run['state'] !== 'fertig' || !$best || $run['time'] > $best['time']))
+        $best = ['time' => $run['state'] === 'fertig' ? $run['time'] : $run['start'], 'rc' => $run['state'] === 'fertig' ? ($run['rc'] ?? 1) : null, 'web' => false, 'state' => $run['state'], 'file' => $run['file']];
     return $best;
 }
 /** Uhrzeit des täglichen Backups [Stunde, Minute] – vom Agent („M H * * *“ aus backup.conf), sonst 03:17 */
@@ -131,7 +150,9 @@ function bk_health(?array $s, array $web, int $now): array {
         $arch = bk_archives($s); $last = bk_last_run($s);
         if (!$arch) $it[] = ['bad', 'Noch kein Server-Backup vorhanden.'];
         elseif ($now - $arch[0]['time'] > BK_MAX_AGE) $it[] = ['bad', 'Letztes Server-Backup ist älter als 36 Stunden.'];
-        if ($last && !in_array($last['rc'], [0, 3], true)) $it[] = ['bad', 'Letzter Backup-Lauf fehlgeschlagen (Code ' . $last['rc'] . ').'];
+        if ($last && $last['state'] === 'offen') $it[] = [$last['file'] !== '' ? 'warn' : 'bad', bk_open_text($last)];
+        elseif ($last && $last['state'] === 'laeuft') { if ($now - $last['time'] > 21600) $it[] = ['warn', 'Ein Backup-Lauf läuft seit mehr als 6 Stunden.']; }
+        elseif ($last && !in_array($last['rc'], [0, 3], true)) $it[] = ['bad', 'Letzter Backup-Lauf fehlgeschlagen (Code ' . $last['rc'] . ').'];
         elseif ($last && $last['rc'] === 3) $it[] = ['warn', 'Backup gespeichert, aber die SQLite-Kopie der Webseiten-Datenbank fehlt (Grund im Protokoll des Laufs).'];
         if (($s['backup']['recipients'] ?? null) === false && !($arch && !$arch[0]['enc'])) $it[] = ['bad', 'Kein age-Schlüssel eingetragen – das nächste Backup wird unverschlüsselt. Öffentlichen Schlüssel (age1…) in /etc/ghostnode/backup-recipients.txt eintragen (server/SECURITY.md).'];
         $dk = $s['backup']['disk'] ?? null;
@@ -296,7 +317,8 @@ function bk_overview_card(?array $s, array $web, int $now, bool $limited = false
     $h = '<div class="panel sz-xl bk-ov"><div class="panel-title"><span>// Übersicht</span><span class="bk-health ' . $cls . '" role="status"><span aria-hidden="true">' . gn_sym((string)$sym) . '</span> ' . $txt . '</span></div><div class="bk-kv">';
     if ($s) {
         $arch = bk_archives($s); $last = bk_last_run($s); $a0 = $arch[0] ?? null;
-        $state = !$last ? ['', '–'] : ($last['rc'] === 0 ? ['sv-ok', 'ok'] : ($last['rc'] === 3 ? ['sv-warn', '▲ ok, SQLite-Kopie fehlte'] : ['sv-bad', 'Fehler (Code ' . $last['rc'] . ')']));
+        $state = !$last ? ['', '–'] : ($last['state'] === 'offen' ? ['sv-warn', '▲ nicht zu Ende gekommen' . ($last['file'] !== '' ? ' (Archiv fertig)' : '')]
+            : ($last['state'] === 'laeuft' ? ['', 'läuft noch'] : ($last['rc'] === 0 ? ['sv-ok', 'ok'] : ($last['rc'] === 3 ? ['sv-warn', '▲ ok, SQLite-Kopie fehlte'] : ['sv-bad', 'Fehler (Code ' . $last['rc'] . ')']))));
         $h .= '<div class="sv-k"><span>Letztes Server-Backup</span><b>' . ($a0 ? bk_when($a0['time']) . ' · ' . e(sv_bytes((float)$a0['size'])) . ($a0['enc'] ? ' · verschlüsselt' : ' · unverschlüsselt') : 'noch keins') . '</b></div>'
             . '<div class="sv-k"><span>Letzter Lauf</span><b class="' . $state[0] . '">' . ($last ? bk_when($last['time']) . ' · ' : '') . $state[1] . '</b></div>'
             . '<div class="sv-k"><span>Nächster Lauf</span><b>' . bk_when(bk_next_run($now, bk_schedule($s))) . ' (täglich ' . bk_hm(bk_schedule($s)) . ')</b></div>'

@@ -112,7 +112,7 @@ pel_db_choose() {   # → PEL_DB=mariadb|sqlite (sicherste dokumentierte Wahl: M
         if [[ "$v" == *MariaDB* ]] && pel_ver_ge "${v%%-*}" 10.11; then PEL_DB=mariadb; ok "vorhandene MariaDB ${v%%-*} wird mitbenutzt (eigene Datenbank „$PEL_DB_NAME“)"; return 0; fi
         if [[ "$v" != *MariaDB* ]] && [ -n "$v" ] && pel_ver_ge "${v%%-*}" 8.4; then PEL_DB=mariadb; ok "vorhandene MySQL ${v%%-*} wird mitbenutzt"; return 0; fi
         warn "Datenbank-Server ${v:-?} ist älter als von Pelican verlangt (MariaDB 10.11 / MySQL 8.4) – Panel nutzt SQLite."
-    elif ! dpkg -l 'mariadb-server' 'mysql-server*' 2>/dev/null | grep -q '^ii'; then
+    elif ! dpkg -l 'mariadb-server' 'mysql-server*' 2>/dev/null | grep '^ii' >/dev/null; then
         cand=$(apt-cache policy mariadb-server 2>/dev/null | awk '/Candidate:/{print $2}' | sed 's/^[0-9]*://')
         if [ -n "$cand" ] && [ "$cand" != "(none)" ] && pel_ver_ge "$cand" 10.11; then
             apt-get install -y -qq mariadb-server >/dev/null; svc enable mariadb
@@ -135,14 +135,14 @@ pel_php_repo() {   # PHP $PEL_PHP aus dem Paketquellen-Zusatz (Debian: packages.
     if [ "$ID" = debian ]; then
         curl -fsSL --proto '=https' -m 60 -o "$tmp/k.deb" https://packages.sury.org/debsuryorg-archive-keyring.deb || { rm -rf "$tmp"; die "Schlüssel von packages.sury.org nicht ladbar."; }
         dpkg-deb -x "$tmp/k.deb" "$tmp/x"
-        gpg --show-keys --with-colons "$tmp/x/usr/share/keyrings/debsuryorg-archive-keyring.gpg" 2>/dev/null | grep -q "^fpr:*:*:*:*:*:*:*:*:$PEL_SURY_FPR:" \
+        gpg --show-keys --with-colons "$tmp/x/usr/share/keyrings/debsuryorg-archive-keyring.gpg" 2>/dev/null | grep "^fpr:*:*:*:*:*:*:*:*:$PEL_SURY_FPR:" >/dev/null \
             || { rm -rf "$tmp"; die "Schlüssel von packages.sury.org hat nicht den erwarteten Fingerabdruck – abgebrochen."; }
         install -m 0644 "$tmp/x/usr/share/keyrings/debsuryorg-archive-keyring.gpg" /etc/apt/keyrings/ghostnode-php.gpg
         echo "deb [signed-by=/etc/apt/keyrings/ghostnode-php.gpg] https://packages.sury.org/php/ $VERSION_CODENAME main" > /etc/apt/sources.list.d/ghostnode-php.list
         origin='origin packages.sury.org'
     else
         curl -fsSL --proto '=https' -m 60 "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$PEL_ONDREJ_FPR" | gpg --dearmor > "$tmp/k.gpg" 2>/dev/null || true
-        gpg --show-keys --with-colons "$tmp/k.gpg" 2>/dev/null | grep -q "^fpr:*:*:*:*:*:*:*:*:$PEL_ONDREJ_FPR:" || { rm -rf "$tmp"; die "PPA-Schlüssel (ondrej/php) hat nicht den erwarteten Fingerabdruck – abgebrochen."; }
+        gpg --show-keys --with-colons "$tmp/k.gpg" 2>/dev/null | grep "^fpr:*:*:*:*:*:*:*:*:$PEL_ONDREJ_FPR:" >/dev/null || { rm -rf "$tmp"; die "PPA-Schlüssel (ondrej/php) hat nicht den erwarteten Fingerabdruck – abgebrochen."; }
         install -m 0644 "$tmp/k.gpg" /etc/apt/keyrings/ghostnode-php.gpg
         echo "deb [signed-by=/etc/apt/keyrings/ghostnode-php.gpg] https://ppa.launchpadcontent.net/ondrej/php/ubuntu $VERSION_CODENAME main" > /etc/apt/sources.list.d/ghostnode-php.list
         origin='release o=LP-PPA-ondrej-php'
@@ -678,7 +678,7 @@ pel_docker() {
     install -d -m 0755 /etc/apt/keyrings
     local tmp; tmp=$(mktemp)
     curl -fsSL --proto '=https' -m 60 -o "$tmp" "https://download.docker.com/linux/$ID/gpg" || { rm -f "$tmp"; die "Docker-Schlüssel nicht ladbar."; }
-    gpg --show-keys --with-colons "$tmp" 2>/dev/null | grep -q "^fpr:*:*:*:*:*:*:*:*:$PEL_DOCKER_FPR:" || { rm -f "$tmp"; die "Docker-Schlüssel hat nicht den erwarteten Fingerabdruck – abgebrochen."; }
+    gpg --show-keys --with-colons "$tmp" 2>/dev/null | grep "^fpr:*:*:*:*:*:*:*:*:$PEL_DOCKER_FPR:" >/dev/null || { rm -f "$tmp"; die "Docker-Schlüssel hat nicht den erwarteten Fingerabdruck – abgebrochen."; }
     install -m 0644 "$tmp" /etc/apt/keyrings/docker.asc; rm -f "$tmp"
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" > /etc/apt/sources.list.d/docker.list
     printf 'Package: docker-ce docker-ce-cli docker-ce-rootless-extras\nPin: version 5:%s.*\nPin-Priority: 1001\n' "$PEL_DOCKER_MAJOR" > /etc/apt/preferences.d/ghostnode-docker

@@ -42,6 +42,7 @@ CLOUD_BACKUP_LOCK=/run/ghostnode-backup.lock   # Sperre von ghostnode-backup (�
 CLOUD_LIST_TIMEOUT=300                     # Sekunden für Abfragen und Löschen in einem Ziel (beim lokalen Aufräumen danach: nichts löschen)
 CLOUD_UPLOAD_TIMEOUT=                      # Sekunden je Ziel für das Hochladen; leer = 1 Stunde + 1 s je MiB (bei Bandbreite darunter entsprechend länger)
 CLOUD_PROMPT_TIMEOUT=300                   # Sekunden für die Rückfrage von „backup aufraeumen“ (hält solange die Backup-Sperre)
+CLOUD_FAIL_MAX=3                           # nach so vielen Fehlschlägen in Folge kommt ein Ziel als letztes dran (wird weiter versucht)
 CLOUD_TOTAL_TIMEOUT=12600                  # Sekunden für das Hochladen in ALLE Ziele zusammen (3,5 h; der Agent bricht ein Backup nach 5 h ab)
 CLOUD_MAX_AGE=172800                       # „check“ warnt, wenn die letzte erfolgreiche Cloud-Kopie älter ist (2 Tage)
 CLOUD_CONF_VARS=(CLOUD_ENABLED CLOUD_REMOTE CLOUD_TYPE CLOUD_DIR CLOUD_KEEP CLOUD_BWLIMIT CLOUD_LOCK_DAYS CLOUD_HOST CLOUD_USER CLOUD_PORT)   # HOST/USER/PORT nur zur Anzeige (ohne Geheimnisse)
@@ -176,7 +177,7 @@ cloud_client_hint() {   # Hinweis, wenn ein Google-Drive-Ziel die Standard-clien
     echo "Ziel „$CLOUD_NAME“ (Google Drive) nutzt die Standard-client_id von rclone – sie wird 2026 abgeschaltet. Eigenen Client anlegen (Desktop-App, Bereich drive.file): server/ROOTSERVER.md → Cloud-Kopie, dann: ghostnode cloud einrichten $CLOUD_NAME"
 }
 cloud_last() {   # Ergebnis lesen → CL_TIME CL_RC CL_FILE CL_SIZE CL_COUNT CL_OK CL_MSG CL_TOTAL CL_CLIENT CL_LOCK (nur bekannte Schlüssel, Zahlen geprüft)
-    CL_TIME=0; CL_RC=; CL_FILE=; CL_SIZE=0; CL_COUNT=; CL_OK=0; CL_MSG=; CL_TOTAL=; CL_CLIENT=; CL_LOCK=0
+    CL_TIME=0; CL_RC=; CL_FILE=; CL_SIZE=0; CL_COUNT=; CL_OK=0; CL_MSG=; CL_TOTAL=; CL_CLIENT=; CL_LOCK=0; CL_FAILS=0
     [ -n "$CLOUD_STATUS" ] && [ -r "$CLOUD_STATUS" ] || return 0
     local k v
     while IFS='=' read -r k v; do
@@ -189,6 +190,7 @@ cloud_last() {   # Ergebnis lesen → CL_TIME CL_RC CL_FILE CL_SIZE CL_COUNT CL_
             total) [[ "$v" =~ ^[0-9]{1,18}$ ]] && CL_TOTAL=$v ;;
             client) [[ "$v" =~ ^(eigen|standard)$ ]] && CL_CLIENT=$v ;;
             lock_days) [[ "$v" =~ ^[0-9]{1,4}$ ]] && CL_LOCK=$v ;;
+            fails) [[ "$v" =~ ^[0-9]{1,5}$ ]] && CL_FAILS=$((10#$v)) ;;
             file) CL_FILE=${v:0:120} ;;
             msg) CL_MSG=${v:0:300} ;;
         esac
@@ -196,13 +198,21 @@ cloud_last() {   # Ergebnis lesen → CL_TIME CL_RC CL_FILE CL_SIZE CL_COUNT CL_
     return 0
 }
 cloud_status_write() {   # cloud_status_write CODE DATEI GRÖSSE ANZAHL MELDUNG [GESAMTGRÖSSE] – letzter Erfolg, Anzahl, Gesamtgröße bleiben bei Fehlern
-    local okt cnt tot msg d
-    cloud_last; okt=$CL_OK; cnt=${4:-$CL_COUNT}; tot=${6:-$CL_TOTAL}
-    [ "$1" = 0 ] && okt=$(date +%s)
-    msg=$(printf '%s' "${5:-}" | tr '\r\n\t' '   ' | tr -d '\000-\037\177' | cloud_mask | cut -c1-300 || true)
+    local okt cnt tot msg d fails text=${5:-}
+    cloud_last; okt=$CL_OK; cnt=${4:-$CL_COUNT}; tot=${6:-$CL_TOTAL}; fails=$CL_FAILS
+    [ "$1" = 0 ] && { okt=$(date +%s); fails=0; }
+    # Code 1 = das Ziel selbst ist gescheitert (2 = kein/unverschlüsseltes Archiv; CLOUD_NICHT_VERSUCHT = gar nicht dran gewesen)
+    if [ "$1" = 1 ] && [ "${CLOUD_NICHT_VERSUCHT:-0}" != 1 ]; then
+        fails=$((fails + 1))
+        if [ "$fails" -ge "${CLOUD_FAIL_MAX:-3}" ]; then
+            text="$fails-mal in Folge fehlgeschlagen, kommt zuletzt dran – $text"
+            cloud_err "WARNUNG: Ziel „$CLOUD_NAME“ ist $fails-mal in Folge fehlgeschlagen – es wird weiter versucht, aber erst nach den anderen. Prüfen: ghostnode cloud test $CLOUD_NAME"
+        fi
+    fi
+    msg=$(printf '%s' "$text" | tr '\r\n\t' '   ' | tr -d '\000-\037\177' | cloud_mask | cut -c1-300 || true)
     d=$(dirname "$CLOUD_STATUS"); [ -d "$d" ] || mkdir -p "$d"
     { echo "time=$(date +%s)"; echo "rc=$1"; echo "file=${2:-}"; echo "size=${3:-0}"; echo "count=${cnt}"; echo "ok_time=${okt:-0}"
-      echo "total=${tot}"; echo "client=${CLOUD_CLIENT:-$CL_CLIENT}"; echo "lock_days=${CLOUD_LOCK_DAYS:-0}"; echo "msg=$msg"; } > "$CLOUD_STATUS.tmp" \
+      echo "total=${tot}"; echo "client=${CLOUD_CLIENT:-$CL_CLIENT}"; echo "lock_days=${CLOUD_LOCK_DAYS:-0}"; echo "fails=$fails"; echo "msg=$msg"; } > "$CLOUD_STATUS.tmp" \
         && chmod 640 "$CLOUD_STATUS.tmp" && mv -f "$CLOUD_STATUS.tmp" "$CLOUD_STATUS"
 }
 cloud_ready() {   # aktuelles Ziel eingerichtet + rclone + Zugang da? (für test/liste/jetzt)
@@ -298,7 +308,7 @@ cloud_upload() {   # neuestes verschlüsseltes Backup ins aktuelle Ziel → 0 ok
         if [ "$urc" -gt 0 ] && [ "${CLOUD_SHARE:-1}" -gt 1 ]; then urc=$((urc / CLOUD_SHARE)); [ "$urc" -gt 0 ] || urc=1; fi
         if [ "$urc" -lt 1 ]; then
             cloud_err "Zeitüberschreitung: Gesamtgrenze für alle Ziele erreicht – „$CLOUD_NAME“ nicht hochgeladen."
-            cloud_status_write 1 "$name" "$size" "" "Zeitüberschreitung: Gesamtgrenze für alle Ziele erreicht, nicht hochgeladen"; return 1
+            CLOUD_NICHT_VERSUCHT=1 cloud_status_write 1 "$name" "$size" "" "Zeitüberschreitung: Gesamtgrenze für alle Ziele erreicht, nicht hochgeladen"; return 1
         fi
         [ "$limit" -le "$urc" ] || limit=$urc
         urc=0
@@ -324,8 +334,8 @@ cloud_upload() {   # neuestes verschlüsseltes Backup ins aktuelle Ziel → 0 ok
         cloud_status_write 0 "$name" "$size" "" "hochgeladen; Aufräumen fehlgeschlagen"
     else
         if [ "${CLOUD_HELD:-0}" = 1 ]; then
-            note="ok – im Ziel nichts gelöscht: neuestes Backup auffällig klein (gewollt: ghostnode backup aufraeumen)"
-            cloud_err "WARNUNG: Ziel „$CLOUD_NAME“: nichts gelöscht – das neueste Backup ist weniger als halb so groß wie das letzte vollständige. Gewollt: ghostnode backup aufraeumen (mit „ja“)."
+            note="ok – im Ziel nichts gelöscht: neuestes Backup auffällig klein (gewollt: ghostnode backup einstellen --groesse=ok)"
+            cloud_err "WARNUNG: Ziel „$CLOUD_NAME“: nichts gelöscht – das neueste Backup ist weniger als halb so groß wie das letzte vollständige. Gewollt: ghostnode backup einstellen --groesse=ok (löscht nichts) oder ghostnode backup aufraeumen (mit „ja“)."
         fi
         [ -z "${CLOUD_FUTURE:-}" ] || note="$note · $CLOUD_FUTURE Archive mit Datum in der Zukunft (Uhr prüfen)"
         cloud_status_write 0 "$name" "$size" "$CLOUD_COUNT" "$note" "$CLOUD_TOTAL"
@@ -336,9 +346,9 @@ cloud_upload() {   # neuestes verschlüsseltes Backup ins aktuelle Ziel → 0 ok
     cloud_say "✔ Cloud-Kopie „$CLOUD_NAME“: $name ($size Bytes) → $tgt$extra"
     return 0
 }
-cloud_fair_order() {   # cloud_fair_order NAME… → wer am längsten kein Archiv bekam (letzter Erfolg), zuerst
+cloud_fair_order() {   # cloud_fair_order NAME… → wer am längsten kein Archiv bekam (letzter Erfolg), zuerst – dauerhaft gescheiterte zuletzt
     local n
-    for n in "$@"; do ( cloud_use "$n" && cloud_last && echo "$CL_OK $n" ); done | LC_ALL=C sort -s -n -k1,1 | cut -d' ' -f2-
+    for n in "$@"; do ( cloud_use "$n" && cloud_last && echo "$((CL_FAILS >= ${CLOUD_FAIL_MAX:-3} ? 1 : 0)) $CL_OK $n" ); done | LC_ALL=C sort -s -k1,1n -k2,2n | cut -d' ' -f3-
 }
 cloud_each() {   # cloud_each FUNKTION [NAME] – ein Ziel oder alle, jedes in einer eigenen Subshell → höchster Code (4 nur, wenn alle aus sind)
     local fn=$1 one=${2:-} n rc worst=0 off=0 names=()
@@ -431,7 +441,7 @@ cloud_local_plan() {   # cloud_local_plan [hand] → CLP_DEL (nachgewiesen, „G
     if [ -f "$f" ] && ns=$(stat -c %s -- "$f") && cloud_shrunk "$ns"; then CLP_SHRUNK=1; fi
     mapfile -t cand < <(cloud_local_older)
     if [ "$CLP_SHRUNK" = 1 ] && [ "${1:-}" != hand ]; then
-        CLP_STAY=(${cand[@]+"${cand[@]}"}); CLP_WHY="das neueste Archiv ($nn, $(cloud_size "$ns")) ist weniger als halb so groß wie das letzte vollständige ($(cloud_size "$CLP_REF")) – war das gewollt: ghostnode backup aufraeumen (mit „ja“)"; return 0
+        CLP_STAY=(${cand[@]+"${cand[@]}"}); CLP_WHY="das neueste Archiv ($nn, $(cloud_size "$ns")) ist weniger als halb so groß wie das letzte vollständige ($(cloud_size "$CLP_REF")) – war das gewollt: ghostnode backup einstellen --groesse=ok (oder ghostnode backup aufraeumen mit „ja“)"; return 0
     fi
     [ "${#cand[@]}" -gt 0 ] || return 0
     CLP_STAY=("${cand[@]}")
@@ -494,7 +504,7 @@ cloud_local_manual() {   # ghostnode backup aufraeumen [--ja] – Liste und Plat
     [ "$rc" = 0 ] || die "$CLP_WHY – nichts gelöscht."
     [ -z "$CLP_WHY" ] || cloud_err "$CLP_WHY"
     if [ "$CLP_SHRUNK" = 1 ]; then
-        cloud_err "ACHTUNG: Das neueste Archiv ist weniger als halb so groß wie das letzte vollständige ($(cloud_size "$CLP_REF")). Nur mit „ja“, wenn die Verkleinerung gewollt ist – sonst zuerst: ghostnode backup pruefen"
+        cloud_err "ACHTUNG: Das neueste Archiv ist weniger als halb so groß wie das letzte vollständige ($(cloud_size "$CLP_REF")). Nur mit „ja“, wenn die Verkleinerung gewollt ist (nur die Größe bestätigen: ghostnode backup einstellen --groesse=ok) – sonst zuerst: ghostnode backup pruefen"
     fi
     for n in ${CLP_STAY[@]+"${CLP_STAY[@]}"}; do cloud_say "bleibt (keine Kopie mit gleicher Größe nachgewiesen): $n · $(cloud_size "$(stat -c %s -- "$CLOUD_BACKUP_DIR/$n" 2>/dev/null)")"; done
     [ "${#CLP_STAY[@]}" = 0 ] || cloud_say "  Diese löscht erst die normale Tage-Grenze nach einem erfolgreichen Backup."
@@ -531,7 +541,7 @@ cloud_uploader_script() {   # eigenständiges Script für das tägliche Backup �
     echo '# Aufruf: ghostnode-cloud-upload [--auto CODE | --ziel NAME]   (von Hand besser: ghostnode cloud jetzt [NAME])'
     echo 'set -uo pipefail'
     echo 'umask 077'
-    for v in CLOUD_OLD_CONF CLOUD_OLD_STATUS CLOUD_CONF_D CLOUD_STATUS_D CLOUD_RCLONE_CONF CLOUD_BACKUP_DIR CLOUD_BIN CLOUD_RECIPIENTS CLOUD_LIST_TIMEOUT CLOUD_UPLOAD_TIMEOUT CLOUD_TOTAL_TIMEOUT BACKUP_CONF BACKUP_SIZE_STATE; do printf '%s=%q\n' "$v" "${!v}"; done
+    for v in CLOUD_OLD_CONF CLOUD_OLD_STATUS CLOUD_CONF_D CLOUD_STATUS_D CLOUD_RCLONE_CONF CLOUD_BACKUP_DIR CLOUD_BIN CLOUD_RECIPIENTS CLOUD_LIST_TIMEOUT CLOUD_UPLOAD_TIMEOUT CLOUD_TOTAL_TIMEOUT CLOUD_FAIL_MAX BACKUP_CONF BACKUP_SIZE_STATE; do printf '%s=%q\n' "$v" "${!v}"; done
     echo 'CLOUD_NAME=; CLOUD_CONF=; CLOUD_STATUS=; CLOUD_CLIENT='
     declare -p CLOUD_CONF_VARS CLOUD_RC_PAR
     echo 'die() { echo "  ✖ $*" >&2; exit 1; }'
@@ -621,6 +631,7 @@ cloud_status_one() {   # Status des aktuellen Ziels
         echo "  Letzter Lauf: $(cloud_when "$CL_TIME") · $([ "$CL_RC" = 0 ] && echo ok || echo "FEHLER (Code $CL_RC)")${CL_FILE:+ · $CL_FILE}${CL_MSG:+ · $CL_MSG}"
         echo "  Letzter Erfolg: $(cloud_when "$CL_OK")${CL_COUNT:+ · $CL_COUNT Backups in der Cloud}${CL_TOTAL:+ · $(cloud_size "$CL_TOTAL") gesamt}"
     else echo "  Letzter Lauf: noch keiner (jetzt: ghostnode cloud jetzt $CLOUD_NAME)"; fi
+    [ "$CL_FAILS" -lt "$CLOUD_FAIL_MAX" ] || echo "  ⚠ $CL_FAILS-mal in Folge fehlgeschlagen – wird weiter versucht, aber erst nach den anderen Zielen (ghostnode cloud test $CLOUD_NAME)"
     [ "${CR_CLIENT:-$CL_CLIENT}" = standard ] && echo "  ⚠ $(cloud_client_hint)"
     case "$typ" in s3|b2) [ "${CLOUD_LOCK_DAYS:-0}" -gt 0 ] || echo "  Tipp: Object Lock im Bucket schützt die Backups auch bei gestohlenem Zugang – Tage eintragen mit: ghostnode cloud einrichten $CLOUD_NAME" ;; esac
     return 0
@@ -637,7 +648,7 @@ cloud_status() {   # ghostnode cloud status [NAME]
 }
 cloud_check() {   # für „ghostnode check“ (nur Warnungen, keine Fehler) – je Ziel
     local n names on=0 now klein=0; names=$(cloud_names); now=$(date +%s)
-    if cloud_newest_shrunk; then klein=1; warn "Neuestes Backup ist weniger als halb so groß wie das letzte vollständige – nichts wird gelöscht (lokal und im Ziel). Prüfen: ghostnode backup pruefen · gewollt: ghostnode backup aufraeumen (mit „ja“)"; fi
+    if cloud_newest_shrunk; then klein=1; warn "Neuestes Backup ist weniger als halb so groß wie das letzte vollständige – nichts wird gelöscht (lokal und im Ziel). Prüfen: ghostnode backup pruefen · gewollt: ghostnode backup einstellen --groesse=ok (löscht nichts) oder ghostnode backup aufraeumen (mit „ja“)"; fi
     if [ -z "$names" ]; then
         if cloud_local_on; then warn "„Archive nur in der Cloud“ ist an, aber kein Cloud-Ziel eingerichtet – lokal wird nichts aufgeräumt (ghostnode cloud einrichten)"; fi
         return 0
@@ -651,6 +662,7 @@ cloud_check() {   # für „ghostnode check“ (nur Warnungen, keine Fehler) –
         else
             warn "Cloud-Kopie „$n“: letzte erfolgreiche $(cloud_when "$CL_OK") – älter als 2 Tage${CL_MSG:+ (zuletzt: $CL_MSG)}. Prüfen: ghostnode cloud test $n"
         fi
+        [ "$CL_FAILS" -lt "$CLOUD_FAIL_MAX" ] || warn "Cloud-Kopie „$n“: $CL_FAILS-mal in Folge fehlgeschlagen – kommt erst nach den anderen Zielen dran (weiter versucht). Prüfen: ghostnode cloud test $n"
         [ "$CL_CLIENT" = standard ] && warn "$(cloud_client_hint)"
     done <<<"$names"
     [ "$on" -gt 0 ] && [ ! -x "$CLOUD_BIN" ] && warn "Cloud-Kopie: rclone fehlt – ghostnode update"

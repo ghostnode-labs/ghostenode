@@ -72,15 +72,16 @@ function landing_shot_html(string $k, string $alt, string $icon, string $color):
 
 /**
  * Dienste für die Anzeige: [Schlüssel, Name, Symbol, Farbe, Satz, Projekt, Lizenz, Projekt-Adresse, live (Adresse oder ''), lock (nur mit Konto: Link führt zur Anmeldung)]
- * $urls = sitenav_service_urls(); $pages = Seitenregister (Slug => Zeile mit 'ok' und 'href').
+ * $urls = sitenav_service_urls(); $pages = Seitenregister (Slug => Zeile mit 'ok' und 'href'); $hidden = page_guest_hidden_hrefs() für Gäste.
  */
-function landing_services(array $urls, array $pages): array {
+function landing_services(array $urls, array $pages, array $hidden = []): array {
     $out = [];
     foreach (LANDING_SERVICES as $key => [$name, $icon, $color, $sentence, $proj, $lic, $purl, $src]) {
         if ($key === 'live') { require_once __DIR__ . '/ghostlive.php'; if (!glive_installed()) continue; }   // nur, wenn der Dienst eingerichtet ist
         $live = '';
         if (str_starts_with($src, 'svc:')) $live = (string)($urls[substr($src, 4)] ?? '');
         $lock = false;
+        if (str_starts_with($src, 'page:') && isset($hidden[substr($src, 5)])) continue;   // für Gäste unsichtbar: keine Karte (auch kein „Bald“)
         if (str_starts_with($src, 'page:')) { $p = $pages[substr($src, 5)] ?? null; if ($p) { $live = (string)$p['href']; $lock = empty($p['ok']); } }   // nur mit Konto: Link zur Anmeldung
         $out[] = ['key' => $key, 'name' => $name, 'icon' => $icon, 'color' => $color, 'text' => $sentence, 'project' => $proj, 'license' => $lic, 'purl' => $purl, 'live' => $live, 'lock' => $lock];
     }

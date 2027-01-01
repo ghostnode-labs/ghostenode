@@ -163,7 +163,7 @@ dsk_ufw_remove() {
 dsk_ufw_apply() {   # 3389/tcp nur aus dem GhostVPN-Netz
     command -v ufw >/dev/null 2>&1 || { warn "Desktop: ufw fehlt – ohne Firewall schützt nur die Bindung an die WireGuard-Adresse (ghostnode update --only=fw richtet ufw ein)."; return 0; }
     local net ip; net=$(dsk_wg_net); ip=$(dsk_wg_ip)
-    ufw show added 2>/dev/null | grep -F -- "comment '$DSK_MARK'" | grep -qF -- "allow in on $VPN_IF from $net to $ip port $DSK_PORT proto tcp" && return 0
+    ufw show added 2>/dev/null | grep -F -- "comment '$DSK_MARK'" | grep -F -- "allow in on $VPN_IF from $net to $ip port $DSK_PORT proto tcp" >/dev/null && return 0
     dsk_ufw_remove
     ufw allow in on "$VPN_IF" from "$net" to "$ip" port "$DSK_PORT" proto tcp comment "$DSK_MARK" >/dev/null 2>&1 || { warn "Desktop: ufw-Regel für $DSK_PORT/tcp aus $net ließ sich nicht setzen"; return 1; }
     ok "ufw: $DSK_PORT/tcp nur auf $VPN_IF aus $net (GhostVPN)"
@@ -212,7 +212,7 @@ dsk_sshd_apply() {   # SSH für gn-desktop sperren: bei PasswordAuthentication y
         warn "Desktop: sshd nahm „DenyUsers $DSK_USER“ nicht an (sshd -t) – Drop-in zurückgenommen; vor dem Kennwort prüfen: sshd -T | grep -i -e denyusers -e passwordauthentication"
         return 1
     fi
-    { sshd -T 2>/dev/null || true; } | grep -qiE "^denyusers .*\b$DSK_USER\b" \
+    { sshd -T 2>/dev/null || true; } | grep -iE "^denyusers .*\b$DSK_USER\b" >/dev/null \
         || warn "Desktop: sshd meldet „DenyUsers $DSK_USER“ nicht (Include von /etc/ssh/sshd_config.d fehlt?) – prüfen: sshd -T | grep -i denyusers"
     return 0
 }

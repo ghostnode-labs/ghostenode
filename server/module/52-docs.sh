@@ -770,11 +770,11 @@ docs_admin_cmd() {   # ghostnode docs admin add|entfernen SCHLÜSSEL | liste
         liste|list|'') if [ -z "$(docs_admin_list)" ]; then echo "  Noch keine CryptPad-Admins – ghostnode docs admin add '[name@$DOCS_HOST/…]'"; else docs_admin_list | sed 's/^/  /'; fi; return 0 ;;
         add|hinzufuegen)
             docs_admin_ok "$key" || die "Ungültiger Schlüssel. Form: [name@$DOCS_HOST/<44 Zeichen>] – in CryptPad unter Einstellungen → Konto („Öffentlicher Signaturschlüssel“). In einfache Anführungszeichen setzen."
-            if docs_admin_list | grep -qxF -- "$key"; then ok "Schon Admin."; return 0; fi
+            if docs_admin_list | grep -xF -- "$key" >/dev/null; then ok "Schon Admin."; return 0; fi
             install -d -m 0750 "$CONF_DIR"; ( umask 027; printf '%s\n' "$key" >> "$DOCS_ADMINS" ); chmod 640 "$DOCS_ADMINS"
             ok "CryptPad-Admin eingetragen" ;;
         entfernen|remove|del)
-            docs_admin_list | grep -qxF -- "$key" || die "Diesen Schlüssel gibt es nicht (ghostnode docs admin liste)."
+            docs_admin_list | grep -xF -- "$key" >/dev/null || die "Diesen Schlüssel gibt es nicht (ghostnode docs admin liste)."
             tmp=$(mktemp "$DOCS_ADMINS.XXXXXX"); docs_admin_list | grep -vxF -- "$key" > "$tmp" || true; chmod 640 "$tmp"; mv -f "$tmp" "$DOCS_ADMINS"
             ok "CryptPad-Admin entfernt" ;;
         *) die "Aufruf: ghostnode docs admin add|entfernen '[name@$DOCS_HOST/…]' | liste" ;;

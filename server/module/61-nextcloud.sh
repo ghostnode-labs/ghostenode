@@ -684,7 +684,7 @@ if [ -f $NC_CONF ] && [ -f $NC_DIR/docker-compose.yml ]; then
     # Wartung nur für den Dump. War sie schon an (z. B. über die Werkzeuge der Zentrale), bleibt sie an – außer die Marke zeigt, dass ein
     # früheres, abgebrochenes Backup sie eingeschaltet hat: dann beendet dieses Backup sie wieder.
     NC_BK_MARK=$NC_BK_MARK; NC_BK_MM=0
-    if [ -e "\$NC_BK_MARK" ] || ! \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode 2>/dev/null | grep -q "currently enabled"; then
+    if [ -e "\$NC_BK_MARK" ] || ! \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode 2>/dev/null | grep "currently enabled" >/dev/null; then
         : > "\$NC_BK_MARK"; if \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode --on >/dev/null 2>&1; then NC_BK_MM=1; else rm -f "\$NC_BK_MARK"; fi
     fi
     { mysqldump --protocol=socket -uroot --single-transaction --default-character-set=utf8mb4 $NC_DB_NAME > "\$W/nextcloud-datenbank.sql" \\
@@ -780,7 +780,7 @@ nc_wait_ver() {   # nc_wait_ver VERSION – wartet auf das Upgrade im Einstieg; 
     local i
     for i in $(seq 1 "$NC_WAIT_UP"); do
         nc_ready_ver "$1" && return 0
-        if [ "$i" -gt 3 ] && ! nc_dc ps --status running --services </dev/null 2>/dev/null | grep -qx app; then return 1; fi
+        if [ "$i" -gt 3 ] && ! nc_dc ps --status running --services </dev/null 2>/dev/null | grep -x app >/dev/null; then return 1; fi
         sleep 5
     done
     return 1
@@ -1318,7 +1318,7 @@ nc_sync() {   # nc_sync [auto|jetzt|alle|status] → 0 abgeglichen/nichts zu tun
         return 0
     fi
     if ! want web || [ ! -f "${WEB_DIR:-/nonexistent}/tools/nextcloud-oidc.php" ]; then [ "$mode" = auto ] || warn "Zugangs-Abgleich: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
-    nc_dc ps --status running --services </dev/null 2>/dev/null | grep -qx app || { [ "$mode" = auto ] || warn "Zugangs-Abgleich: Nextcloud läuft nicht – übersprungen."; return 0; }
+    nc_dc ps --status running --services </dev/null 2>/dev/null | grep -x app >/dev/null || { [ "$mode" = auto ] || warn "Zugangs-Abgleich: Nextcloud läuft nicht – übersprungen."; return 0; }
     tmp=$(mktemp -d)   # 0700 root – Listen können groß sein, darum Dateien statt Umgebung (E2BIG)
     if ! (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/nextcloud-oidc.php" liste) > "$tmp/web" 2>/dev/null; then rm -rf "$tmp"; warn "Zugangs-Abgleich: Webseite antwortet nicht – nichts verändert."; return 1; fi
     if ! nc_occ user:list --info --output=json --limit=100000 </dev/null 2>/dev/null | sed -n '/^{/,$p' > "$tmp/nc"; then rm -rf "$tmp"; warn "Zugangs-Abgleich: Nextcloud-Konten nicht lesbar – nichts verändert."; return 1; fi
@@ -1360,7 +1360,7 @@ nc_selfcheck() {   # nach install/update: laut, wenn etwas nicht stimmt → 0 ok
     td=$(nc_occ config:system:get trusted_domains </dev/null 2>/dev/null) || td=''
     if [ "$td" = "$NC_HOST" ]; then ok "Selbsttest: trusted_domains = $NC_HOST"; else fail "Selbsttest: trusted_domains ist nicht genau $NC_HOST"; bad=1; fi
     if [ "${NC_SSO:-0}" = 1 ]; then
-        if nc_occ user_oidc:provider </dev/null 2>/dev/null | grep -qw "$NC_PROVIDER"; then ok "Selbsttest: Anbieter „$NC_PROVIDER“ in user_oidc eingetragen"
+        if nc_occ user_oidc:provider </dev/null 2>/dev/null | grep -w "$NC_PROVIDER" >/dev/null; then ok "Selbsttest: Anbieter „$NC_PROVIDER“ in user_oidc eingetragen"
         else fail "Selbsttest: Anbieter „$NC_PROVIDER“ fehlt in user_oidc"; bad=1; fi
         o=$(nc_dc exec -T -u www-data app php -d error_reporting=0 -r '$c = stream_context_create(["http" => ["timeout" => 10]]); echo (string)@file_get_contents("https://'"$DOMAIN"'/.well-known/openid-configuration", false, $c);' </dev/null 2>/dev/null) || o=''
         if [ "$(nc_st "${o:-x}" issuer)" = "https://$DOMAIN" ]; then ok "Selbsttest: Container erreicht die Anmeldung der Webseite (https://$DOMAIN)"
@@ -2233,7 +2233,7 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
         status)
             if nc_hb_on; then
                 echo "Hauptspeicher von Nextcloud: Storage Box //$NC_HB_HOST/$NC_HB_USER (SMB $NC_HB_SMB, verschlüsselt) → $NC_HB_MNT – $(nc_hb_mounted && echo eingehängt || echo 'NICHT eingehängt (Nextcloud startet so nicht)')"
-                echo "  Vorschau-/App-Cache lokal: $NC_DATA/data/$NC_HB_APPDATA · Dateisperren: $(! nc_svc_running app && echo '? (Nextcloud läuft nicht)' || { nc_occ config:system:get memcache.locking 2>/dev/null </dev/null | grep -qi redis && echo 'Valkey (Redis-Protokoll)' || echo 'NICHT über Valkey – bitte prüfen'; })"
+                echo "  Vorschau-/App-Cache lokal: $NC_DATA/data/$NC_HB_APPDATA · Dateisperren: $(! nc_svc_running app && echo '? (Nextcloud läuft nicht)' || { nc_occ config:system:get memcache.locking 2>/dev/null </dev/null | grep -i redis >/dev/null && echo 'Valkey (Redis-Protokoll)' || echo 'NICHT über Valkey – bitte prüfen'; })"
                 echo "  Backup: Datenbank + config/ täglich lokal – die DATEIEN sind NICHT im täglichen Backup, nur die Snapshots der Storage Box sichern sie."
                 echo "          Hetzner Console → Storage Box → Snapshots: automatische Snapshots einschalten (z. B. täglich, 14 behalten)."
                 [ "$NC_HB_ALT" = 1 ] && echo "  Alte lokale Kopie (Stand vor dem Umzug): $NC_DATA/data – nach Prüfung: ghostnode nextcloud hauptspeicher alte-kopie-loeschen"
@@ -2285,7 +2285,7 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
             [[ "$need" =~ ^[0-9]+$ ]] && [[ "$free" =~ ^[0-9]+$ ]] || die "Größe/Platz nicht ermittelbar – nichts umgezogen."
             [ "$free" -gt $(( need + need / 10 + 1073741824 )) ] || die "Zu wenig Platz auf der Storage Box: nötig $(( need / 1048576 )) MB + 10 % + 1 GB, frei $(( free / 1048576 )) MB – nichts umgezogen."
             ok "Platz: $(( need / 1048576 )) MB Daten, $(( free / 1048576 )) MB frei auf der Box"
-            nc_occ config:system:get memcache.locking </dev/null 2>/dev/null | grep -qi redis && ok "Dateisperren über Valkey (Redis-Protokoll) – keine Sperren im SMB-Ordner" \
+            nc_occ config:system:get memcache.locking </dev/null 2>/dev/null | grep -i redis >/dev/null && ok "Dateisperren über Valkey (Redis-Protokoll) – keine Sperren im SMB-Ordner" \
                 || warn "Dateisperren laufen NICHT über Valkey (memcache.locking) – auf SMB langsam/unsicher. Bitte prüfen: ghostnode nextcloud occ config:system:get memcache.locking"
             nc_backup_before "Umzug des Datenordners" || die "Ohne frisches Backup kein Umzug – erst „ghostnode backup“ reparieren, dann erneut. Nichts umgezogen."
             step "Datenordner → Storage Box (Wartungsmodus)"
@@ -2518,7 +2518,7 @@ nc_tool_cmd() {   # ghostnode nextcloud werkzeug NAME [WERT …] – nur feste A
     nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
     nc_load
     [ "$NC_READY" = 1 ] || die "Nextcloud ist noch nicht fertig eingerichtet – ghostnode nextcloud status"
-    nc_dc ps --status running --services 2>/dev/null </dev/null | grep -qx app || die "Nextcloud läuft nicht – ghostnode nextcloud status (Dienst neu starten: systemctl restart $NC_UNIT)"
+    nc_dc ps --status running --services 2>/dev/null </dev/null | grep -x app >/dev/null || die "Nextcloud läuft nicht – ghostnode nextcloud status (Dienst neu starten: systemctl restart $NC_UNIT)"
     case "$name" in
         status|pruefen|apps|app_updates|gruppen|jobs|extern|db|aufraeumen|app_update|mimetype) [ "$n" = 0 ] || nc_tool_bad "$name" ;;
         benutzer_info|zweifaktor_status|aktivieren|deaktivieren|zweifaktor_aus) [ "$n" = 1 ] && nc_uid_ok "${v[0]}" || nc_tool_bad "$name" ;;

@@ -60,8 +60,8 @@ search_preflight() {
         [ -f "$WEB_DIR/$f" ] || die "Webseite zu alt für GhostSearch ($f fehlt) – zuerst: ghostnode update"
     done
     [ -e "$SEARCH_WEB_SOCK" ] || die "PHP-Pool der Webseite ($SEARCH_WEB_SOCK) fehlt – zuerst: ghostnode update"
-    nginx -V 2>&1 | grep -q -- '--with-http_auth_request_module' || die "nginx ohne auth_request-Modul – ohne Tor wird GhostSearch nicht eingerichtet."
-    nginx -V 2>&1 | grep -q -- '--with-http_sub_module' || die "nginx ohne sub_filter-Modul."
+    nginx -V 2>&1 | grep -- '--with-http_auth_request_module' >/dev/null || die "nginx ohne auth_request-Modul – ohne Tor wird GhostSearch nicht eingerichtet."
+    nginx -V 2>&1 | grep -- '--with-http_sub_module' >/dev/null || die "nginx ohne sub_filter-Modul."
     python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null || die "GhostSearch braucht Python ≥ 3.11 (Debian 12 / Ubuntu 24.04 oder neuer)."
     command -v git >/dev/null || install_quiet git || die "git fehlt."
     python3 -c 'import ensurepip, venv' 2>/dev/null || install_quiet python3-venv || die "python3-venv fehlt."
@@ -203,7 +203,7 @@ search_watch_script() {   # Skript statt Zeile in der Unit (systemd würde Anfü
     cat <<EOF
 #!/bin/sh
 # erzeugt von ghostnode-root.sh – GhostSearch: Regel noch da? sonst neu laden; geht das nicht, Dienst stoppen (zu statt offen)
-$nft list table inet $SEARCH_NFT_TABLE 2>/dev/null | grep -q 'oifname "lo" reject' && exit 0
+$nft list table inet $SEARCH_NFT_TABLE 2>/dev/null | grep 'oifname "lo" reject' >/dev/null && exit 0
 $nft -f $SEARCH_CONF_DIR/search.nft 2>/dev/null || systemctl stop --no-block $SEARCH_UNIT.service
 EOF
 }

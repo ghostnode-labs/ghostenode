@@ -633,7 +633,7 @@ mp_auto_site() {   # mp_auto_site AN(0|1) – nginx-Block: autoconfig./autodisco
     local cert=$MAIL_CERT_DIR v6="" tls="" h names="" bak=""
     [ -s /proc/net/if_inet6 ] && v6=1
     for h in $(mp_auto_hosts); do   # HTTPS nur für Namen, die im Zertifikat stehen
-        if [ -s "$cert/fullchain.pem" ] && openssl x509 -in "$cert/fullchain.pem" -noout -text 2>/dev/null | grep -q "DNS:$h\b"; then names+="${names:+ }$h"; fi
+        if [ -s "$cert/fullchain.pem" ] && openssl x509 -in "$cert/fullchain.pem" -noout -text 2>/dev/null | grep "DNS:$h\b" >/dev/null; then names+="${names:+ }$h"; fi
     done
     [ -n "$names" ] && tls=1
     [ -f "$f" ] && { bak=$(mktemp); cp -a "$f" "$bak"; }
@@ -755,7 +755,7 @@ mp_apply_host() {   # mp_apply_host AN(0|1) – nach dem Postfix-Neustart: Dovec
     fi
     return 0
 }
-mp_port_open() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
+mp_port_open() { ss -ltnH "sport = :$1" 2>/dev/null | grep . >/dev/null; }
 mp_status() {
     mp_load
     echo "  Mail-Programme: $(mp_on && echo an || echo aus) – Server $MAIL_HOST, Anmeldung: volle Adresse + App-Passwort aus dem Postfach der Webseite"
@@ -771,7 +771,7 @@ mp_check() {   # nur Dienste, Ports und Zertifikat – nie eine Anmeldung mit ec
     local p rc=0 end
     is_active dovecot && ok "Dovecot läuft" || { warn "Dovecot läuft nicht – journalctl -u dovecot -n 30"; rc=1; }
     for p in "${MP_PORTS[@]}"; do if mp_port_open "$p"; then ok "Port $p offen"; else warn "Port $p lauscht nicht"; rc=1; fi; done
-    if mail_tls_ok && openssl x509 -in "$MAIL_CERT_DIR/fullchain.pem" -noout -text 2>/dev/null | grep -q "DNS:$MAIL_HOST\b"; then
+    if mail_tls_ok && openssl x509 -in "$MAIL_CERT_DIR/fullchain.pem" -noout -text 2>/dev/null | grep "DNS:$MAIL_HOST\b" >/dev/null; then
         end=$(openssl x509 -in "$MAIL_CERT_DIR/fullchain.pem" -noout -enddate 2>/dev/null | cut -d= -f2)
         if openssl x509 -in "$MAIL_CERT_DIR/fullchain.pem" -noout -checkend 604800 >/dev/null 2>&1; then ok "Zertifikat für $MAIL_HOST gültig bis $end"; else warn "Zertifikat für $MAIL_HOST läuft in weniger als 7 Tagen ab ($end) – ghostnode certs"; rc=1; fi
     else warn "Zertifikat enthält $MAIL_HOST nicht – ghostnode certs"; rc=1; fi
@@ -797,7 +797,7 @@ mp_on_cmd() {   # ghostnode mail programme an
     # autoconfig./autodiscover.<domain> ins Zertifikat aufnehmen – nur, wenn ein Name hierher zeigt und noch fehlt (sonst bleibt alles, wie es ist)
     local h ext=0
     for h in $(mp_auto_hosts); do
-        if declare -F dns_ok >/dev/null && dns_ok "$h" && ! openssl x509 -in "$MAIL_CERT_DIR/fullchain.pem" -noout -text 2>/dev/null | grep -q "DNS:$h\b"; then ext=1; fi
+        if declare -F dns_ok >/dev/null && dns_ok "$h" && ! openssl x509 -in "$MAIL_CERT_DIR/fullchain.pem" -noout -text 2>/dev/null | grep "DNS:$h\b" >/dev/null; then ext=1; fi
     done
     if [ "$ext" = 1 ] && declare -F setup_tls >/dev/null && [ "${NO_TLS:-0}" != 1 ]; then ( setup_tls ) || warn "Zertifikat nicht um autoconfig/autodiscover erweitert – später: ghostnode certs"; fi
     ok "Mail-Programme an – Server $MAIL_HOST: IMAP 993 (SSL/TLS), POP3 995 (SSL/TLS), SMTP 465 (SSL/TLS) / 587 (STARTTLS)."

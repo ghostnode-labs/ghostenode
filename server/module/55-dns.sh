@@ -160,7 +160,7 @@ dns_ext_lines() {   # geprüfte Einträge → „NAME<TAB>NS-IPS<TAB>TRANSFER-IP
         case "$m" in tsig|ohne) printf '%s\t%s\t%s\t%s\n' "$n" "$i" "$x" "$m" ;; esac
     done < "$DNS_EXTLIST" | awk -F'\t' '!s[$1]++' | head -n "$DNS_EXT_MAX"
 }
-dns_ext_any() { dns_ext_lines | grep -q .; }
+dns_ext_any() { dns_ext_lines | grep . >/dev/null; }
 dns_own_ns2() { [ -n "${DNS_NS2:-}" ] && { [ -n "${DNS_PEER_IP:-}" ] || ! dns_ext_any; }; }   # eigenes ns2: gekoppelt – oder (wie bisher) solange es keine externen gibt
 dns_ns_set() {   # NS-Namen jeder Zone: eigenes ns1, eigenes ns2 (siehe dns_own_ns2), externe Nameserver
     { echo "$DNS_NS1"; dns_own_ns2 && echo "$DNS_NS2"; dns_ext_lines | cut -f1; } | awk 'NF && !s[$0]++'
@@ -193,7 +193,7 @@ dns_ext_export() {   # Schlüssel + Angaben für den Anbieter → $DNS_EXT_EXPOR
 dns_zone_file() { echo "$KNOT_ZDIR/$1.zone"; }
 dns_rr_file() { echo "$DNS_RR_DIR/$1.rr"; }
 dns_zones() { [ -f "$DNS_ZLIST" ] && grep -E '^[a-z0-9.-]+$' "$DNS_ZLIST" | while read -r z; do dns_domain_ok "$z" && echo "$z"; done; return 0; }
-dns_has_zone() { dns_zones | grep -qxF -- "$1"; }
+dns_has_zone() { dns_zones | grep -xF -- "$1" >/dev/null; }
 dns_dnssec_on() { [ -f "$DNS_SECLIST" ] && grep -qxF -- "$1" "$DNS_SECLIST"; }
 dns_zone_serial() { [ -f "$1" ] && awk '$4=="SOA" && $7 ~ /^[0-9]+$/ {print $7; exit}' "$1"; return 0; }
 dns_serial_next() {   # JJJJMMTTnn; nie kleiner als der alte Wert + 1
@@ -397,7 +397,7 @@ dns_write_conf() {   # knot.conf schreiben, vorher prüfen (knotc conf-check), O
     [ -f "$KNOT_CONF" ] && [ ! -f "$KNOT_CONF.orig-ghostnode" ] && ! grep -q 'erzeugt von ghostnode-root.sh' "$KNOT_CONF" && cp -p "$KNOT_CONF" "$KNOT_CONF.orig-ghostnode"
     tmp=$(mktemp "$(dirname "$KNOT_CONF")/.knot.conf.XXXXXX")
     dns_knot_text > "$tmp"
-    if ! dns_zones | grep -q .; then sed -i '/^zone:$/d' "$tmp"; fi
+    if ! dns_zones | grep . >/dev/null; then sed -i '/^zone:$/d' "$tmp"; fi
     chmod 640 "$tmp"; chgrp "$KNOT_USER" "$tmp" 2>/dev/null || true
     if ! out=$(knotc -c "$tmp" conf-check 2>&1); then rm -f "$tmp"; printf '%s\n' "$out" | head -5 | sed 's/^/    /' >&2; DNS_WHY="knot.conf ungültig – nicht übernommen"; return 1; fi
     if [ -f "$KNOT_CONF" ] && cmp -s "$tmp" "$KNOT_CONF"; then rm -f "$tmp"; DNS_CONF_CHANGED=0; return 0; fi
@@ -445,7 +445,7 @@ dns_port_busy() {   # fremdes Programm auf PORT 53 der eigenen Adresse oder auf 
           if (h=="0.0.0.0" || h=="*" || h=="::" || h==a || h==b) { if ($0 !~ /"knotd"/) { match($0, /users:\(\("[^"]*"/); if (RSTART) print substr($0, RSTART+9, RLENGTH-9) } } }' | head -1
 }
 dns_firewall() {   # 53/udp + 53/tcp
-    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep '^Status: active' >/dev/null; then
         ufw allow 53 comment 'DNS (Knot)' >/dev/null 2>&1 && ok "Firewall: 53/udp + 53/tcp offen (DNS)" || warn "ufw-Regel für Port 53 nicht gesetzt – von Hand: ufw allow 53"
     else
         dns_say "  Firewall: ufw ist nicht aktiv – Port 53 (UDP und TCP) muss offen sein (auch in der Firewall des Anbieters, falls es eine gibt)."
@@ -552,7 +552,7 @@ dns_mail_records() {   # dns_mail_records DOMAIN → „NAME<TAB>TTL<TAB>TYP<TAB
     declare -F mcow_site_ok >/dev/null && mcow_site_ok || return 0
     declare -F mcow_load >/dev/null && mcow_load
     out=$(mcow_site domain list 2>/dev/null) || return 0
-    awk '{print $1}' <<<"$out" | grep -qxF -- "$d" || return 0
+    awk '{print $1}' <<<"$out" | grep -xF -- "$d" >/dev/null || return 0
     out=$(mcow_site domain add "$d" 2>/dev/null) || out=""   # idempotent: liefert Selektor + öffentlichen DKIM-Schlüssel
     while IFS='=' read -r k v; do case "$k" in selector) [[ "$v" =~ ^[A-Za-z0-9_-]{1,40}$ ]] && sel=$v ;; dkim_txt) txt=$v ;; esac; done <<<"$out"
     mcow_dns_records "$d" "$sel" "$txt"
@@ -1264,7 +1264,7 @@ dns_ext_del() {   # ghostnode dns sekundaer extern entfernen NAME
     dns_need_primary
     n=$(printf '%s' "${n%.}" | tr 'A-Z' 'a-z')
     dns_domain_ok "$n" || die "Aufruf: ghostnode dns sekundaer extern entfernen NAME"
-    dns_ext_lines | cut -f1 | grep -qxF -- "$n" || die "$n ist nicht als externer Nameserver eingetragen (Liste: ghostnode dns sekundaer extern liste)."
+    dns_ext_lines | cut -f1 | grep -xF -- "$n" >/dev/null || die "$n ist nicht als externer Nameserver eingetragen (Liste: ghostnode dns sekundaer extern liste)."
     step "Externen Sekundär-Nameserver $n entfernen"
     new=$(mktemp "$DNS_DIR/.extern.XXXXXX")
     dns_ext_lines | awk -F'\t' -v n="$n" '$1!=n' > "$new"
@@ -1416,7 +1416,7 @@ dns_status() {
         fi
         echo "      $z: Serial ${s:-keine Antwort}$p$(dns_dnssec_on "$z" && echo ' · DNSSEC')"
     done < <(dns_zones)
-    dns_zones | grep -q . || echo "      (keine)"
+    dns_zones | grep . >/dev/null || echo "      (keine)"
     return 0
 }
 dns_export() {   # Stand für die Zentrale → $DNS_STATE/dns.json (0640, Gruppe der Webseite) – nie der Schlüssel

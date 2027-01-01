@@ -5,6 +5,8 @@
 # >>> gn-backupcfg (Einstellungen + Prüfung der Server-Backups – Tests lösen diesen Block heraus: tools/tests/cloud_root_test.sh)
 # ghostnode backup einstellen [--tage=N] [--zeit=HH:MM]  Aufbewahrung (3–365 Tage) + Uhrzeit (/etc/ghostnode/backup.conf, Cron-Zeile)
 # ghostnode backup einstellen --nur-cloud=an|aus          lokal nur das neueste Archiv (BACKUP_LOCAL_NEWEST; Löschen: Block gn-cloud)
+# ghostnode backup einstellen --groesse=ok               Größe des neuesten vollständigen Archivs als neue Vergleichsgröße bestätigen
+#                                                        (nach bewusstem Verkleinern; löscht nichts, braucht kein Ziel), danach „pruefen“
 # ghostnode backup pruefen                               neuestes Archiv prüfen: echte Datei, Größe > 0, age-Kopf (Empfänger + MAC-Zeile);
 #                                                        unverschlüsselt nur „tar -t“. Es wird NIE entschlüsselt (privater Schlüssel liegt nie hier).
 # Eigene Umsetzung. Gelesen (nur zur Orientierung): age-Format (github.com/C2SP/C2SP, age.md: Kopfzeile, Empfänger „-> “, MAC „--- “).
@@ -14,7 +16,7 @@ BACKUP_SIZE_STATE=/var/lib/ghostnode/backup-groesse.status   # Größe des letzt
 BACKUP_VERIFY_STATUS=/var/lib/ghostnode/backup-verify.status
 BACKUP_CRON_FILE=/etc/cron.d/ghostnode
 BACKUP_SCRIPT=/usr/local/sbin/ghostnode-backup
-BK_OPT_TAGE=; BK_OPT_ZEIT=; BK_OPT_NURCLOUD=
+BK_OPT_TAGE=; BK_OPT_ZEIT=; BK_OPT_NURCLOUD=; BK_OPT_GROESSE=
 bk_days_ok() { [[ "${1:-}" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$1" -ge 3 ] && [ "$1" -le 365 ]; }
 bk_time_ok() { [[ "${1:-}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; }
 bk_conf_load() {   # nur bekannte Schlüssel, geprüft – die Datei wird nie ausgeführt
@@ -28,14 +30,20 @@ bk_conf_load() {   # nur bekannte Schlüssel, geprüft – die Datei wird nie au
 }
 bk_cron_spec() { bk_conf_load; local h=${BACKUP_TIME%%:*} m=${BACKUP_TIME##*:}; echo "$((10#$m)) $((10#$h)) * * *"; }
 bk_settings() {
-    local a; for a in "${ARGS[@]}"; do case "$a" in --tage=*) BK_OPT_TAGE=${a#*=} ;; --zeit=*) BK_OPT_ZEIT=${a#*=} ;; --nur-cloud=*) BK_OPT_NURCLOUD=${a#*=} ;; esac; done
+    local a; for a in "${ARGS[@]}"; do case "$a" in --tage=*) BK_OPT_TAGE=${a#*=} ;; --zeit=*) BK_OPT_ZEIT=${a#*=} ;; --nur-cloud=*) BK_OPT_NURCLOUD=${a#*=} ;; --groesse=*|--größe=*) BK_OPT_GROESSE=${a#*=} ;; esac; done
+    if [ -n "$BK_OPT_GROESSE" ]; then
+        [ "$BK_OPT_GROESSE" = ok ] || die "--groesse=ok – nichts verändert."
+        [ -z "$BK_OPT_TAGE$BK_OPT_ZEIT$BK_OPT_NURCLOUD" ] || die "--groesse=ok nur allein verwenden – nichts verändert."
+        local r=0; bk_size_ok || r=$?; exit "$r"
+    fi
     bk_conf_load
     if [ -z "$BK_OPT_TAGE$BK_OPT_ZEIT$BK_OPT_NURCLOUD" ]; then
         if [ "$BACKUP_LOCAL_NEWEST" = 1 ]; then
             echo "Server-Backup: täglich $BACKUP_TIME · lokal nur das neueste, $(cloud_local_older | wc -l) Archive warten noch auf ihre Kopie ($BACKUP_ARCH_DIR)"
             echo "  ohne nachgewiesene Kopie höchstens $BACKUP_KEEP_DAYS Tage · Liste und von Hand: ghostnode backup aufraeumen"
         else echo "Server-Backup: täglich $BACKUP_TIME · aufbewahrt $BACKUP_KEEP_DAYS Tage ($BACKUP_ARCH_DIR)"; fi
-        echo "  ändern: ghostnode backup einstellen --tage=N (3–365) --zeit=HH:MM --nur-cloud=an|aus"; return 0
+        echo "  ändern: ghostnode backup einstellen --tage=N (3–365) --zeit=HH:MM --nur-cloud=an|aus"
+        echo "  gewollt verkleinert: ghostnode backup einstellen --groesse=ok (löscht nichts)"; return 0
     fi
     case "$BK_OPT_NURCLOUD" in
         '') ;;
@@ -65,15 +73,29 @@ bk_settings() {
         done < <(cloud_enabled_names)
     else ok "Server-Backup: täglich $BACKUP_TIME · aufbewahrt $BACKUP_KEEP_DAYS Tage (ältere Archive löscht der nächste Lauf)"; fi
 }
+bk_size_ok() {   # gewollt verkleinert: nur die Vergleichsgröße neu merken (neuestes VOLLSTÄNDIGES Archiv) und neu prüfen – löscht nichts
+    local f size rc=0
+    f=$(find "$BACKUP_ARCH_DIR" -maxdepth 1 -type f \( -name 'ghostnode-*.tar.age' -o -name 'ghostnode-*.tar' \) ! -name '*-unvollstaendig.tar*' -printf '%T@ %p\n' 2>/dev/null | sort -k1,1nr | head -n 1 | cut -d' ' -f2- || true)
+    [ -n "$f" ] || die "Kein vollständiges Backup in $BACKUP_ARCH_DIR – nichts verändert (zuerst: ghostnode backup)."
+    size=$(stat -c %s -- "$f" 2>/dev/null) && [ "$size" -gt 0 ] || die "${f##*/} ist leer oder nicht lesbar – nichts verändert."
+    bk_verify "$f" >/dev/null 2>&1 || rc=$?
+    [ "$rc" != 1 ] || die "${f##*/} ist beschädigt – Vergleichsgröße unverändert (ghostnode backup pruefen)."
+    mkdir -p "$(dirname "$BACKUP_SIZE_STATE")" && printf 'size=%s\nfile=%s\n' "$size" "${f##*/}" > "$BACKUP_SIZE_STATE.tmp" && chmod 640 "$BACKUP_SIZE_STATE.tmp" && mv -f "$BACKUP_SIZE_STATE.tmp" "$BACKUP_SIZE_STATE" \
+        || die "Speichern fehlgeschlagen ($BACKUP_SIZE_STATE)."
+    ok "Neue Vergleichsgröße: ${f##*/} ($size Bytes) – gelöscht wurde nichts."
+    rc=0; bk_verify || rc=$?
+    return "$rc"
+}
 bk_verify_write() {   # bk_verify_write CODE DATEI GRÖSSE MELDUNG
     local d; d=$(dirname "$BACKUP_VERIFY_STATUS"); mkdir -p "$d"
     { echo "time=$(date +%s)"; echo "rc=$1"; echo "file=${2:-}"; echo "size=${3:-0}"; echo "msg=$(printf '%s' "${4:-}" | tr '\r\n\t' '   ' | tr -d '\000-\037\177' | cut -c1-300)"; } > "$BACKUP_VERIFY_STATUS.tmp" \
         && chmod 640 "$BACKUP_VERIFY_STATUS.tmp" && mv -f "$BACKUP_VERIFY_STATUS.tmp" "$BACKUP_VERIFY_STATUS"
 }
-bk_verify() {   # → 0 in Ordnung, 1 beschädigt/fehlt, 2 lesbar, aber Warnung (unverschlüsselt, deutlich kleiner als das vorige)
+bk_verify() {   # bk_verify [DATEI] (sonst das neueste) → 0 in Ordnung, 1 beschädigt/fehlt, 2 lesbar, aber Warnung (unverschlüsselt, deutlich kleiner als das vorige)
     local list f prev name size psize hdr rc=0 msg n
     list=$(find "$BACKUP_ARCH_DIR" -maxdepth 1 -type f \( -name 'ghostnode-*.tar.age' -o -name 'ghostnode-*.tar' \) -printf '%T@ %p\n' 2>/dev/null | sort -k1,1nr | cut -d' ' -f2- || true)
     f=$(sed -n 1p <<<"$list"); prev=$(sed -n 2p <<<"$list")
+    [ -z "${1:-}" ] || { prev=$(grep -vxF -- "$1" <<<"$list" | head -n 1 || true); f=$1; }
     if [ -z "$f" ]; then cloud_err "Kein Backup in $BACKUP_ARCH_DIR – zuerst: ghostnode backup"; bk_verify_write 1 "" 0 "kein Backup gefunden"; return 1; fi
     name=${f##*/}
     if [ -L "$f" ] || [ ! -f "$f" ]; then bk_verify_write 1 "$name" 0 "keine echte Datei"; cloud_err "$name ist keine echte Datei."; return 1; fi
@@ -96,7 +118,7 @@ bk_verify() {   # → 0 in Ordnung, 1 beschädigt/fehlt, 2 lesbar, aber Warnung 
     if [ "$rc" != 1 ]; then
         psize=; [ ! -r "$BACKUP_SIZE_STATE" ] || psize=$(sed -n 's/^size=\([0-9]\{1,15\}\)$/\1/p' "$BACKUP_SIZE_STATE" | head -n 1 || true)
         [ -n "$psize" ] || { [ -z "$prev" ] || psize=$(stat -c %s "$prev" 2>/dev/null || echo 0); }
-        if [ "${psize:-0}" -gt 0 ] && [ $((size * 2)) -lt "$psize" ]; then msg="$msg · ⚠ weniger als halb so groß wie das letzte vollständige ($psize Bytes)"; rc=2; fi
+        if [ "${psize:-0}" -gt 0 ] && [ $((size * 2)) -lt "$psize" ]; then msg="$msg · ⚠ weniger als halb so groß wie das letzte vollständige ($psize Bytes) – gewollt: ghostnode backup einstellen --groesse=ok"; rc=2; fi
     fi
     if [ "$rc" != 1 ] && [[ "$name" == *-unvollstaendig.tar* ]]; then msg="$msg · ⚠ unvollständig (ein Teil-Backup fehlte)"; rc=2; fi
     if [ "$rc" != 1 ] && [ "$(stat -c %Y "$f" 2>/dev/null || echo 0)" -gt $(($(date +%s) + 300)) ]; then msg="$msg · ⚠ Änderungszeit in der Zukunft (Uhr prüfen)"; rc=2; fi

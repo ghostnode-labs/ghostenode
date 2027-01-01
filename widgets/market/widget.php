@@ -9,6 +9,7 @@ return [
     'version' => '1.0',
     'author' => 'GHOST NODE',
     'size' => 's',
+    'page' => 'market.php',   // Gäste sehen das Widget nur, wenn sie diese Seite öffnen dürfen
     'refresh' => 1800,
     'settings' => [
         'limit' => ['label' => 'Einträge', 'type' => 'number', 'default' => 6, 'min' => 2, 'max' => 20],

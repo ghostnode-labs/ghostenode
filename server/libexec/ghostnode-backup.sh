@@ -29,10 +29,21 @@ gn_vertraut() {   # gn_vertraut DATEI ZWECK → 0 = darf verwendet werden; sonst
 # Arbeitsordner (Vorfall 21.12.2026): auf dem Backup-Datenträger statt in /tmp – /tmp ist dort ein tmpfs (RAM); abgebrochene Läufe haben es mit mehreren GB
 # gefüllt, danach scheiterten mysqldump/gzip/MariaDB. W = Teile des Archivs (root, 0700) in $D/.arbeit.*; S = Übergabeordner für den Web-Benutzer
 # (SQLite-Export) in ${D}-arbeit/.arbeit.* (Ordner 0711: der Web-Benutzer darf hindurch, aber nichts auflisten; $D selbst bleibt 0700).
-# Der trap räumt beides bei Ende, Fehler, INT und TERM weg – ohne den Rückgabecode zu ändern; Reste älter als 1 Tag räumt der nächste Lauf.
+# Der trap räumt beides bei Ende, Fehler, HUP, INT und TERM weg – ohne den Rückgabecode zu ändern; Reste älter als 1 Tag räumt der nächste Lauf.
 # Gelöscht wird im trap nur, was genau nach $D/.arbeit.* bzw. $DW/.arbeit.* aussieht (nie ein leerer oder fremder Pfad).
 D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=; S=; GN_TEILE=(); DW=${D}-arbeit
+# Laufstand für die Zentrale: „laeuft“ → „archiv“ (Archiv liegt, Hochladen/Aufräumen folgt) → „fertig“ bzw. „abgebrochen“. Bleibt „laeuft“/„archiv“
+# ohne lebenden Prozess stehen (hart beendet, Neustart), ist der Lauf nicht zu Ende gekommen. Gilt für jeden Aufruf (Cron, Zentrale, von Hand).
+GN_LAUF=/var/lib/ghostnode/backup-lauf.status; GN_LAUF_AKTIV=0; GN_LAUF_START=0; GN_LAUF_DATEI=
+gn_lauf() {   # gn_lauf STAND [CODE] – Fehler beim Schreiben ändern nie das Backup
+    [ -d "${GN_LAUF%/*}" ] || mkdir -p "${GN_LAUF%/*}" 2>/dev/null || return 0
+    { printf 'time=%s\nstart=%s\nstate=%s\nrc=%s\npid=%s\nfile=%s\n' "$(date +%s)" "$GN_LAUF_START" "$1" "${2:-}" "$$" "$GN_LAUF_DATEI" > "$GN_LAUF.tmp" \
+        && chmod 640 "$GN_LAUF.tmp" && mv -f "$GN_LAUF.tmp" "$GN_LAUF"; } 2>/dev/null || true
+}
 gn_aufraeumen() {
+    local rc=$?
+    if [ "$GN_LAUF_AKTIV" = 1 ]; then GN_LAUF_AKTIV=0   # „gespeichert“ (0, 3, 4) gibt es nur mit Archiv – sonst wurde der Lauf abgebrochen
+        if [ "$rc" -ge 128 ] || { [ -z "$GN_LAUF_DATEI" ] && case "$rc" in 0|3|4) true ;; *) false ;; esac; }; then gn_lauf abgebrochen "$rc"; else gn_lauf fertig "$rc"; fi; fi
     case "$W" in "$D"/.arbeit.?*) rm -rf -- "$W" 2>/dev/null || true ;; esac
     case "$S" in "$DW"/.arbeit.?*) rm -rf -- "$S" 2>/dev/null || true ;; esac
     local f; for f in ${GN_TEILE[@]+"${GN_TEILE[@]}"}; do   # halbes Archiv dieses Laufs (nur ghostnode-*.tmp in $D)
@@ -40,7 +51,7 @@ gn_aufraeumen() {
     done
     return 0
 }
-trap gn_aufraeumen EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
+trap gn_aufraeumen EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM   # HUP: Verbindung weg bei einem Lauf von Hand
 # Hochladen als eigene Sitzung (setsid) und mit „wait“: TERM/INT/HUP an das Backup beendet so auch timeout/rclone (eigene Prozessgruppen) – die Sperre wird frei
 gn_stopp_sitzung() {   # gn_stopp_sitzung SITZUNG → alles darin beenden, nach 5 s hart
     local i; pkill -TERM -s "$1" 2>/dev/null || true
@@ -53,13 +64,14 @@ gn_hochladen() {   # gn_hochladen PROGRAMM ARGUMENTE… → dessen Rückgabe
     $s "$@" & p=$!
     trap "gn_stopp_sitzung $p; exit 129" HUP; trap "gn_stopp_sitzung $p; exit 130" INT; trap "gn_stopp_sitzung $p; exit 143" TERM
     wait "$p" || rc=$?
-    trap - HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+    trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
     return "$rc"
 }
 mkdir -p "$D"
 # eigene Sperre: nie zwei Backups gleichzeitig (Rückgabe 75 = läuft schon, nichts getan)
 exec 9>/run/ghostnode-backup.lock
 flock -w 7200 9 || { echo "Backup läuft schon (Sperre /run/ghostnode-backup.lock) – nichts getan." >&2; exit 75; }
+GN_LAUF_START=$(date +%s); GN_LAUF_AKTIV=1; gn_lauf laeuft
 # Drosselung (Vorfall 25.12.2026: Server blieb während eines Backups am Tag stehen): niedrige Priorität und höchstens GN_BACKUP_MBS MB/s Schreiben
 # (Vorgabe 80; 0 = ohne Grenze). Der laufende Prozess zieht dafür in einen eigenen systemd-Bereich um; MemoryHigh hält ungeschriebene Daten im RAM klein
 # (sonst steht das Archiv noch minutenlang nicht auf der Platte). Klappt der Umzug nicht, läuft das Backup ohne Grenze weiter – nie ohne Backup.
@@ -182,6 +194,7 @@ fi
 if command -v sync >/dev/null && ! sync "$GN_TMP"; then echo "FEHLER: Archiv nicht auf die Platte geschrieben (Platte voll oder defekt?) – kein neues Backup." >&2; exit 2; fi   # erst melden, wenn es wirklich liegt
 mv -f "$GN_TMP" "$GN_ZIEL"
 sync "$D" 2>/dev/null || true   # auch der neue Name übersteht einen Ausfall
+GN_LAUF_DATEI=${GN_ZIEL##*/}; gn_lauf archiv
 chmod 600 "$D"/ghostnode-* 2>/dev/null || true
 GN_TEILE=()
 rm -rf "$W"; W=
@@ -189,7 +202,7 @@ if [ -z "$GN_TEIL" ]; then
     GN_G=$(stat -c %s -- "$GN_ZIEL" 2>/dev/null || echo 0)
     if [[ "$GN_REF_G" =~ ^[0-9]{1,15}$ ]] && [ $((GN_G * 2)) -lt "$GN_REF_G" ]; then
         GN_KLEIN=1
-        echo "WARNUNG: Das neue Archiv ($GN_G Bytes) ist weniger als halb so groß wie das letzte vollständige ($GN_REF_G Bytes) – lokal wird nichts gelöscht. Prüfen: ghostnode backup pruefen. War das gewollt: ghostnode backup aufraeumen (mit „ja“)." >&2
+        echo "WARNUNG: Das neue Archiv ($GN_G Bytes) ist weniger als halb so groß wie das letzte vollständige ($GN_REF_G Bytes) – lokal wird nichts gelöscht. Prüfen: ghostnode backup pruefen. War das gewollt: ghostnode backup einstellen --groesse=ok (löscht nichts) oder ghostnode backup aufraeumen (mit „ja“)." >&2
     elif [ -d "${GN_REF%/*}" ] || mkdir -p "${GN_REF%/*}"; then
         { printf 'size=%s\nfile=%s\n' "$GN_G" "${GN_ZIEL##*/}" > "$GN_REF.tmp" && chmod 640 "$GN_REF.tmp" && mv -f "$GN_REF.tmp" "$GN_REF"; } || echo "WARNUNG: Größe des Backups nicht gemerkt ($GN_REF)." >&2
     fi

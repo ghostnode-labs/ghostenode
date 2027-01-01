@@ -2027,7 +2027,7 @@ mx_adm_preflight() {
         [ -f "$WEB_DIR/$f" ] || die "Webseite zu alt für den GhostChat-Admin ($f fehlt) – zuerst: ghostnode update"
     done
     [ -e "$MX_ADM_SOCK" ] || die "PHP-Pool der Webseite ($MX_ADM_SOCK) fehlt – zuerst: ghostnode update"
-    nginx -V 2>&1 | grep -q -- '--with-http_auth_request_module' || die "nginx ohne auth_request-Modul – ohne Tor wird der GhostChat-Admin nicht eingerichtet."
+    nginx -V 2>&1 | grep -- '--with-http_auth_request_module' >/dev/null || die "nginx ohne auth_request-Modul – ohne Tor wird der GhostChat-Admin nicht eingerichtet."
     [ -s "$MX_LE_LIVE/$MX_HOST/fullchain.pem" ] || die "GhostChat hat noch kein HTTPS-Zertifikat – zuerst: ghostnode matrix install"
     [ "${MX_SSO:-0}" = 1 ] || warn "„Mit GhostID anmelden“ ist in GhostChat noch aus – im GhostChat-Admin kann sich so niemand anmelden."
     return 0

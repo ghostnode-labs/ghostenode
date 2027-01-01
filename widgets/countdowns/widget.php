@@ -8,6 +8,7 @@ return [
     'version' => '1.0',
     'author' => 'GHOST NODE',
     'size' => 's',
+    'page' => 'countdown.php',   // Gäste sehen das Widget nur, wenn sie diese Seite öffnen dürfen
     'settings' => [
         'count' => ['label' => 'Anzahl', 'type' => 'number', 'default' => 4, 'min' => 1, 'max' => 12],
         'big' => ['label' => 'Ersten Countdown groß anzeigen', 'type' => 'checkbox', 'default' => true],

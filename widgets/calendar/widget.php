@@ -8,6 +8,7 @@ return [
     'version' => '1.0',
     'author' => 'GHOST NODE',
     'size' => 'm',
+    'page' => 'calendar.php',   // Gäste sehen das Widget nur, wenn sie diese Seite öffnen dürfen
     'refresh' => 900,
     'settings' => [
         'count' => ['label' => 'Nächste Termine', 'type' => 'number', 'default' => 5, 'min' => 0, 'max' => 15],

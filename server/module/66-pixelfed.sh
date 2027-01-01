@@ -474,8 +474,8 @@ pxf_php_distro() {   # pxf_php_distro PAKET → Paketversion auf stdout, wenn Ub
     command -v dpkg-query >/dev/null 2>&1 && command -v apt-cache >/dev/null 2>&1 || return 1
     local inst cand
     inst=$(dpkg-query -W -f='${Version}' "$1" 2>/dev/null) || return 1
-    printf '%s' "$inst" | grep -Eq '(ubuntu|\+deb[0-9]+|\+deb|-[0-9]+$)' || return 1
-    printf '%s' "$inst" | grep -Eq 'sury|~deb' && return 1   # fremde Quelle (z. B. Sury) → dort gibt es echte neue Versionen
+    printf '%s' "$inst" | grep -E '(ubuntu|\+deb[0-9]+|\+deb|-[0-9]+$)' >/dev/null || return 1
+    printf '%s' "$inst" | grep -E 'sury|~deb' >/dev/null && return 1   # fremde Quelle (z. B. Sury) → dort gibt es echte neue Versionen
     cand=$(apt-cache policy "$1" 2>/dev/null | sed -n 's/^ *Candidate: *//p' | head -n 1)
     [ -n "$cand" ] && [ "$cand" = "$inst" ] || return 1
     printf '%s\n' "$inst"

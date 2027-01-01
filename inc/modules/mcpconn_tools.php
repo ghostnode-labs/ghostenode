@@ -61,7 +61,8 @@ function mccs_backup(): array {
         $arch = bk_archives($s); $last = bk_last_run($s); $vf = bk_verify($s);
         $data['latest'] = $arch ? ['time' => mccs_iso($arch[0]['time']), 'size_bytes' => $arch[0]['size'], 'encrypted' => $arch[0]['enc']] : null;
         $data['archives'] = count($arch);
-        $data['last_run'] = $last ? ['time' => mccs_iso($last['time']), 'ok' => in_array($last['rc'], [0, 3], true)] : null;
+        $data['last_run'] = $last ? ['time' => mccs_iso($last['time']), 'ok' => $last['state'] === 'laeuft' ? null : ($last['state'] === 'fertig' && in_array($last['rc'], [0, 3], true)),
+            'state' => ['fertig' => 'fertig', 'laeuft' => 'läuft', 'offen' => 'nicht zu Ende gekommen'][$last['state']], 'archive' => $last['file']] : null;
         $data['verify'] = $vf ? ['time' => mccs_iso($vf['time']), 'ok' => $vf['rc'] === 0] : null;
         $data['keep_days'] = bk_keep_days($s);
         $data['local_newest_only'] = bk_local_newest($s);   // lokal nur das neueste Archiv, keep_days gilt dann nur ohne Cloud-Kopie
