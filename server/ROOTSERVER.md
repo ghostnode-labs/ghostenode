@@ -663,6 +663,18 @@ ghostnode sky konto abmelden NAME --email=ADRESSE   # sperren, alles abmelden (A
 `konto passwort` und `konto entsperren` melden ebenfalls alles ab (überspringen mit `--nur-passwort` bzw. `--ohne-abmelden`; bei einer Übernahme reicht `entsperren` nicht – `abmelden --email=` nehmen). Beim Abmelden steht der Dienst kurz und der Sitzungsschlüssel (`PDS_JWT_SECRET`) wird erneuert, damit auch Zugangs-Token sofort ungültig sind: **alle** Konten müssen sich neu anmelden. Verwaltungs-Passwort und PLC-Schlüssel bleiben unverändert. Scheitert ein Schritt, bleibt das Konto gesperrt. An andere Dienste ausgestellte Tokens laufen spätestens nach 1 Stunde ab. Danach Handle, Profil, Beiträge und den Eintrag im Namensverzeichnis (`https://plc.directory/<DID>/log`) ansehen.
 
 
+### Bluesky-Sicherung (ein Konto der Besitzerin)
+
+Zentrale → GhostSky → „Bluesky-Sicherung“, nur für das Konto der Besitzerin (Anmeldung mit 2FA; nicht für RootAdmin). Dort Handle oder DID eintragen, Konto prüfen und bestätigen. Gesichert wird nur, was das AT-Protokoll ohne Anmeldung öffentlich liefert (`com.atproto.sync.getRepo`, `listBlobs`, `getBlob` vom Server des Kontos): **kein Passwort**, keine Direktnachrichten, keine privaten Einstellungen. GhostSky muss dafür nicht eingerichtet sein. `ghostnode update` legt Ordner, Dienste und Backup-Haken an (Modul `server/module/93-sky-sicherung.sh`).
+
+- **Ablage:** `/var/lib/ghostnode-sky-sicherung` (0700, Webseiten-Benutzer): `repo/<Zeit>.car`, `blobs/<cid>`, `stand.json`, `einstellungen.json`.
+- **Ablauf:** `ghostnode-sky-sicherung.timer` täglich zwischen 14:05 und 17:05; `ghostnode-sky-sicherung-auftrag.timer` für „Jetzt sichern“ und das Fortsetzen. Höchstens 5 MB/s, 30 Minuten je Lauf, 200 MB je Datei, 1 GB je CAR, Vorgabe 20 GB gesamt, 10 GB bleiben auf der Platte frei.
+- **Prüfung:** jede CID wird nachgerechnet und die DID im Commit verglichen; die Signatur des Commits wird nicht geprüft. Ist die neue Sicherung leer oder weniger als halb so groß, werden keine älteren Stände gelöscht.
+- **Aufbewahrung:** alle Stände der letzten 30 Tage, je Monat einer für 12 Monate; nicht mehr genannte Bilder/Videos nach 90 Tagen.
+- **Server-Backup:** nur CAR-Stände und die beiden JSON-Dateien, **nicht** die Bilder und Videos.
+- **Kontrolle:** `ghostnode check` meldet, wenn die letzte gute Sicherung älter als 3 Tage ist; Protokoll: `journalctl -u ghostnode-sky-sicherung -u ghostnode-sky-sicherung-auftrag`.
+- **Nicht enthalten:** Zurückspielen bzw. Umzug des Kontos.
+
 ## GhostLabels (🏷 `ghostnode labels`, eigener Bluesky-Labeler)
 
 Freiwillige, rein informative Abzeichen (Labels am Bluesky-Profil). Eigener kleiner Dienst (`server/labels`, Node ≥ 22, ohne npm-Pakete),
