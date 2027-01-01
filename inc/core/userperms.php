@@ -281,6 +281,10 @@ function uperm_deny(array $actor, string $who, string $perm, string $what, strin
 /** nach jeder Änderung: dieselben Folgen wie bei Rollen (Marktplatz, GhostSocials) */
 function uperm_followup(int $uid, string $perm): void {
     if (in_array($perm, ['market.sell', 'market.manage'], true)) roles_market_recheck([$uid]);
+    // GhostSearch: offene Such-Sitzungen sofort beenden
+    if ($perm === 'search.use' && !in_array($perm, uperm_live($uid), true)) {
+        try { require_once APP_ROOT . '/inc/modules/ghostsearch.php'; gs_revoke_user($uid); } catch (Throwable $e) { error_log('uperm_followup: ' . get_class($e)); }
+    }
     // Austritt/Ablauf der Grauzonen-Gruppe: dieselben Folgen wie beim Entzug jedes betroffenen Werkzeugs
     if ($perm === ROLE_GREY_GROUP) foreach (array_diff(array_intersect(uperm_active($uid), ROLE_GREY_PERMS), [ROLE_GREY_GROUP]) as $p) uperm_followup($uid, $p);
     // Entzug/Ablauf: Wartendes sofort beenden (die Aufgabe prüft das Recht zusätzlich vor jeder Nachricht)

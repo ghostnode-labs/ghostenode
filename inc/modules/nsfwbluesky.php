@@ -153,6 +153,7 @@ function nsfw_bsky_cursor_unpack(string $s): array {
 
 function nsfw_bsky_err(int $code, array $j): string {
     if (($j['error']['code'] ?? '') === 'provider_refused') return NSFW_BSKY_REFUSED;
+    if (($j['error']['code'] ?? '') === 'local_limit') return 'Gerade sehr viele Abrufe – bitte in einer Minute noch einmal.';
     return nsfw_social_err('Bluesky', $code, $j, NSFW_BSKY_SETUP);
 }
 
@@ -173,7 +174,7 @@ function nsfw_bsky_search(array $P, string $q, string $rating, int $page, int $l
         $units['s' . substr(md5($s), 0, 8)] = [$s, '/v1/bluesky/search', ['type' => 'media', 'q' => $s, 'limit' => min($limit, 50)]];
     };
     if ($q === '') {
-        if (!$cfg['tags'] && !$cfg['accounts']) throw new NsfwError('Noch keine Hashtags oder Konten – unter Einstellungen → Bluesky hinzufügen.');
+        if (!$cfg['tags'] && !$cfg['accounts']) throw new NsfwError('Noch keine Hashtags oder Konten – unter Einstellungen → GhostSky 18+ hinzufügen.');
         foreach ($cfg['tags'] as $t) {
             if (nsfw_bsky_blocked([], [], [$t], $cfg['block'])) { $notes[] = '#' . $t . ' steht auf einer Sperrliste – übersprungen.'; continue; }
             $search('#' . $t);

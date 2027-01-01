@@ -86,7 +86,7 @@ const ROLE_MANAGED = [
     'markt_verkaeufer' => ['VRChat-Abzeichen „Verkäufer in der Creator-Economy“ auf dem verbundenen, geprüften VRChat-Konto (inc/modules/marktverkauf.php) – gibt nur das Recht „Im Marktplatz verkaufen“, nie VIP', false],
 ];
 /** Rechte, die die Rolle „Verified 18+“ nie geben kann (18+ prüft immer die Verifizierung selbst) */
-const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age', 'darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf', 'adult.moderate', 'medien.storagebox'];
+const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age', 'darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf', 'adult.moderate', 'medien.storagebox', 'medien.ghostsky18'];
 /** Rechte, die nur die Besitzerin einer Rolle HINZUFÜGEN darf (Entziehen darf, wer die Rolle verwalten darf) – 🔞 Darkroom */
 const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf', 'grauzone.gruppe', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.admin', 'downloads.extra', 'medien.telegram', 'medien.ghostsky18'];   // 🔞 GhostStrip Chat moderieren und 🔞 Ghost18: ebenso nur die Besitzerin; 🔎 GhostSearch
 /**

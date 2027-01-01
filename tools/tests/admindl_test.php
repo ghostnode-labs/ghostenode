@@ -228,6 +228,16 @@ file_put_contents($tmp . '/mitte.php', '<?php site_db()->prepare("DELETE FROM us
 $d = $req('/market.php?adl=' . str_repeat('d', 24) . '&mitte=1', $jar['frei']);
 t(strlen($d['body']) < strlen($big), 'Entzug während des Abrufs: bricht ab');
 uperm_grant($as($oid), $F, 'downloads.admin', null, 'Test', $web);
+// Grauzonen-Gruppe während des Abrufs entzogen (weitere Werkzeuge): das Recht bleibt gespeichert, der Abruf bricht ab
+$lx = $list; $lx['reihen'][1] = array_merge($lx['reihen'][1], ['ordner' => 'x-2-gh', 'dateien' => [['id' => str_repeat('e', 24), 'name' => 'gross.bin', 'size' => strlen($big), 'sha256' => hash('sha256', $big)]]]);
+mkdir($tmp . '/adl/dateien/x-2-gh', 0750); file_put_contents($tmp . '/adl/dateien/x-2-gh/gross.bin', $big); $put($lx);
+file_put_contents($tmp . '/mitte.php', '<?php /* nichts */');
+$d = $req('/market.php?adl=' . str_repeat('e', 24) . '&mitte=1', $jar['extra']);
+t($d['code'] === 200 && $d['body'] === $big, 'weitere Werkzeuge mit Gruppe: ganze Datei (' . strlen($d['body']) . ')');
+file_put_contents($tmp . '/mitte.php', '<?php site_db()->prepare("DELETE FROM user_permissions WHERE user_id = ? AND permission = ?")->execute([' . $X . ', "grauzone.gruppe"]);');
+$d = $req('/market.php?adl=' . str_repeat('e', 24) . '&mitte=1', $jar['extra']);
+t(strlen($d['body']) < strlen($big) && in_array('downloads.extra', uperm_active($X), true), 'Gruppe während des Abrufs entzogen: bricht ab');
+uperm_grant($as($oid), $X, 'grauzone.gruppe', null, '', $web);
 $put($list);
 // Entzug wirkt sofort
 uperm_revoke($as($oid), $F, 'downloads.admin', $web);

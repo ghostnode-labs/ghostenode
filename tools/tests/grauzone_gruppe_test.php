@@ -24,6 +24,8 @@ require_once $root . '/inc/modules/medien_tg.php';
 require_once $root . '/inc/modules/nsfwbluesky.php';
 require_once $root . '/inc/modules/nsfw.php';
 require_once $root . '/inc/admin/roles_tab.php';
+require_once $root . '/inc/modules/webapi.php';
+require_once $root . '/inc/modules/me.php';
 require_once __DIR__ . '/_2fa.php';
 test_2fa_boot($tmp . '/data'); ob_start();
 $fails = 0; $n = 0;
@@ -138,6 +140,34 @@ $h = admin_uperm_section(current_user(), user_load($F));
 t(str_contains($h, 'id="einzelrechte"') && !preg_match('/Grauzone|grauzone|search\.use|GhostSearch|Bluesky|ghostsky/', $h) && str_contains($h, 'Einzelne Rechte (0)') && (uperm_counts(user_load($SU))[$F] ?? 0) === 0, 'RootAdmin: kein Block, keine Zahl, keine Namen');
 $log = json_encode($db->query('SELECT username, action, detail FROM audit_log')->fetchAll(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE);
 t(!preg_match('/grauzone\.|Grauzonen|search\.use|ghostsky/i', $log), 'allgemeines Protokoll ohne Gruppe und Werkzeuge');
+
+// Web-API: Grauzonen-Rechte stehen in keiner Antwort
+uperm_grant(user_load($oid), $F, $G, null, '', $web);
+uperm_grant(user_load($oid), $F, 'search.use', null, '', $web);
+$geheim = fn(array $p) => array_values(array_intersect($p, roles_secret_perms()));
+$as($oid);
+$me = wa_route('GET', 'me', [['id' => 1, 'scopes' => ['read', 'admin']], user_load($oid)]);
+t(in_array('admin.access', $me['permissions'], true) && $geheim($me['permissions']) === [], 'API „me“: ohne Grauzonen- und verdeckte Rechte');
+$ov = wa_route('GET', 'admin/overview', [['id' => 1, 'scopes' => ['read', 'admin']], user_load($oid)]);
+t(in_array('admin.access', $ov['permissions'], true) && $geheim($ov['permissions']) === [], 'API „admin/overview“: ebenso');
+
+// GhostSearch: Entzug der Gruppe beendet offene Such-Sitzungen sofort
+set_setting('ghostsearch_schema', '0'); gs_schema();
+$offene = function () use ($db, $F): int { $q = $db->prepare('SELECT COUNT(*) FROM gs_sessions WHERE user_id = ?'); $q->execute([$F]); return (int)$q->fetchColumn(); };
+$neue = function () use ($F) { gs_session_create($F, '', 0); };
+$neue(); uperm_followup($F, 'search.use');
+t($offene() === 1, 'Folgeaktion mit bestehendem Recht lässt die Sitzung');
+uperm_revoke(user_load($oid), $F, $G, $web);
+t($offene() === 0, 'Gruppe entzogen: Such-Sitzung beendet');
+uperm_grant(user_load($oid), $F, $G, null, '', $web);
+$neue(); $db->prepare("DELETE FROM user_permissions WHERE user_id = ? AND permission = 'search.use'")->execute([$F]); uperm_followup($F, 'search.use');
+t($offene() === 0, 'Recht weg: Such-Sitzung beendet');
+
+// Datenexport ohne Verified 18+: GhostSky 18+ nur neutral (wie andere 18+-Rechte)
+$N = auth_create('ggn' . $tag, 'Test-Passwort-123!', 1, 'Nora');
+uperm_grant(user_load($oid), $N, 'medien.ghostsky18', null, 'geheim', $web);
+$ex = json_encode(me_export(user_load($N))['einzelne_rechte'] ?? [], JSON_UNESCAPED_UNICODE);
+t(uperm_is_adult('medien.ghostsky18') && str_contains($ex, 'auf Anfrage') && !preg_match('/ghostsky|Bluesky|geheim/i', $ex), 'Export ohne 18+-Tor: neutral');
 
 echo ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . ' (' . (db_is_mysql() ? 'MySQL' : 'SQLite') . ")\n";
 ob_end_flush();
