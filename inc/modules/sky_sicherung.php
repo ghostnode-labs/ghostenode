@@ -569,7 +569,7 @@ function skys_prune(array &$st): void {
     $oldest = gmdate('Ym', strtotime(gmdate('Y-m-01', $now) . ' UTC -' . (SKYS_KEEP_MONTHS - 1) . ' months'));
     foreach ($stands as $z => $base) {
         $t = DateTimeImmutable::createFromFormat('Ymd-His', (string)$z, new DateTimeZone('UTC'));
-        if (!$t || $t->getTimestamp() >= $now - SKYS_KEEP_DAYS * 86400) { $keep[$z] = true; continue; }
+        if (!$t || $t->getTimestamp() >= $now - SKYS_KEEP_DAYS * 86400) $keep[$z] = true;
         if (substr((string)$z, 0, 6) >= $oldest) $month[substr((string)$z, 0, 6)] = $z;   // der neueste des Monats gewinnt
     }
     foreach ($month as $z) $keep[$z] = true;
