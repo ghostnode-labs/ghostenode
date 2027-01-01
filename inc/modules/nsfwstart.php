@@ -15,6 +15,7 @@
  */
 
 require_once __DIR__ . '/quellbild.php';
+require_once __DIR__ . '/medien_sfav.php';   // lesbare Beschriftung gespeicherter Suchen
 
 /** Schlüssel → [Art (title|line|footer|block|list), Beschreibung für den Platzhalter (de), (en)] */
 const NSFW_START_KEYS = [
@@ -215,7 +216,7 @@ function nsfw_start_render(array $providers, array $ctx): string {
     // Schnellstarts (M)
     $h .= '<section class="panel sz-m nl-quick" aria-labelledby="nlQ"><h3 id="nlQ">Schnellstart</h3><p class="ns-small">' . $T('quickstart_hint') . '</p>';
     $saved = array_slice(array_values(array_filter((array)($ctx['saved'] ?? []), fn($s) => is_array($s) && isset($providers[$s['provider'] ?? '']))), 0, 6);
-    $h .= '<h4>Gespeicherte Suchen</h4>' . ($saved ? '<div class="nl-row">' . implode('', array_map(fn($s) => '<button type="button" class="ns-chip" data-runsaved="' . e((string)$s['id']) . '">' . quellbild((string)$s['provider'], 18) . ' ' . e((string)$s['name']) . '</button>', $saved)) . '</div>'
+    $h .= '<h4>Gespeicherte Suchen</h4>' . ($saved ? '<div class="nl-row">' . implode('', array_map(fn($s) => '<button type="button" class="ns-chip" data-runsaved="' . e((string)$s['id']) . '" title="' . e((string)($s['q'] ?? '')) . '">' . quellbild((string)$s['provider'], 18) . ' ' . e(msf_label($s, (string)($providers[$s['provider']]['name'] ?? ''))) . '</button>', $saved)) . '</div>'
         : '<p class="ns-small">' . $T('empty_saved') . '</p>');
     $favs = (array)($ctx['favs'] ?? []);
     $h .= '<h4>Favoriten <span class="nl-count">' . count($favs) . '</span></h4>';

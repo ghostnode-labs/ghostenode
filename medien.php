@@ -144,7 +144,7 @@ if ($method === 'POST') {
             $send(200, $r);
         }
         // ---- SFW-Modus
-        $needMember = ['favs', 'fav_toggle', 'saved', 'saved_add', 'saved_delete'];
+        $needMember = ['favs', 'fav_toggle', 'saved', 'saved_add', 'saved_delete', 'sfav_list', 'sfav_toggle', 'sfav_term', 'sfav_delete', 'sfav_move'];
         if (in_array($act, $needMember, true) && !$G['member']) throw new NsfwError('Dafür fehlt deiner Rolle das Recht „Medien“.');
         if (str_starts_with($act, 'yt_')) {   // YouTube: Abos, Sperrliste, Einstellungen, SponsorBlock (nur Mitglieder, nur SFW; inc/modules/medien_yt.php)
             require_once __DIR__ . '/inc/modules/medien_yt.php';
@@ -156,6 +156,7 @@ if ($method === 'POST') {
             require_once __DIR__ . '/inc/modules/medien_tg.php';
             if (($r = mtg_search_api($me, $G, $in)) !== null) $send(200, $r);
         }
+        if (str_starts_with($act, 'sfav_') && in_array($act, $needMember, true)) $send(200, msf_api($uid, 'sfw', $act, $in));   // Favoriten für Suchen/Begriffe
         switch ($act) {
             case 'search':
                 $favs = $G['member'] ? array_flip(array_column(medien_sfw_favs($uid, $me), 'key')) : [];
@@ -211,6 +212,7 @@ $host = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_H
 $ma = '';
 if (!$guest) { require_once __DIR__ . '/inc/modules/medien_ablage.php'; if (ma_allowed($me)) $ma = 'own'; }   // nur dann steht etwas davon im HTML
 $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'uid' => $uid, 'saved' => $saved, 'parent' => preg_match('/^[a-z0-9.-]{1,253}$/', $host) ? $host : '', 'default' => isset($sources['e926']) ? 'e926' : (string)array_key_first($sources)];
+if ($G['member']) $data['sfav'] = msf_view($uid, 'sfw');   // Gäste: kein Stern
 $yt = null;   // YouTube-Zusätze (Abos, Verlauf, Einstellungen): nur Mitglieder und nur bei eingeschalteter Quelle – sonst steht nichts davon im HTML
 if ($G['member'] && medien_video_on('youtube')) { require_once __DIR__ . '/inc/modules/medien_yt.php'; $yt = yt_page_data($uid); $data['yt'] = $yt; }
 ?>
@@ -232,6 +234,7 @@ if ($G['member'] && medien_video_on('youtube')) { require_once __DIR__ . '/inc/m
     <link rel="stylesheet" href="assets/css/fastatus.css">
     <link rel="stylesheet" href="assets/css/hubside.css">
     <link rel="stylesheet" href="assets/css/medien-leisten.css">
+    <link rel="stylesheet" href="assets/css/medien-suchfav.css">
 <?php if ($yt !== null): ?>    <link rel="stylesheet" href="assets/css/medien-yt.css">
 <?php endif; ?></head>
 <?php
@@ -293,7 +296,7 @@ foreach ($sources as $id => $s): ?>
 <?php if ($saved): ?>
             <ul class="md-saved">
 <?php foreach (array_slice($saved, 0, 8) as $s): ?>
-                <li><button type="button" class="btn btn-sm" data-run="<?php echo e($s['id']); ?>"><?php echo quellbild($s['provider'], 18) . ' ' . e($s['name']); ?></button></li>
+                <li><button type="button" class="btn btn-sm" data-run="<?php echo e($s['id']); ?>" title="<?php echo e($s['q'] ?? ''); ?>"><?php echo quellbild($s['provider'], 18) . ' ' . e(msf_label($s, (string)($sources[$s['provider']]['name'] ?? ''))); ?></button></li>
 <?php endforeach; ?>
             </ul>
 <?php else: ?>
@@ -388,6 +391,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 <script src="assets/js/bild-auswahl.js"></script>
 <script src="assets/js/medien-player.js"></script>
 <script src="assets/js/medien-art.js"></script>
+<script src="assets/js/medien-suchfav.js"></script>
 <script src="assets/js/medien.js"></script>
 <?php if ($yt !== null): ?><script src="assets/js/medien-yt.js"></script>
 <?php endif; ?><script src="assets/js/medien-leisten.js"></script>

@@ -21,6 +21,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
     // Besitzerin ohne Inhaltsfilter (nsfw_owner_unfiltered): nur für diese Anfrage, nie beim Posten nach Discord; Minderjährigenschutz bleibt immer
     $GLOBALS['__nsfw_owner_free'] = !empty($G['free']) && $act !== 'discord_post';
     if ($act !== 'settings_save') session_write_close();
+    if (str_starts_with($act, 'sfav_')) return msf_api($uid, 'nsfw', $act, $in);   // favorisierte Suchen/Begriffe (eigener Speicher)
         switch ($act) {
             case 'search':
                 $filter = nsfw_filter_note(!empty($G['owner']));   // läuft der Jugendschutz-Filter in diesem Prozess richtig?
@@ -144,7 +145,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 if (in_array($in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs, X und Pixiv lassen sich nicht als gespeicherte Suche (Automatik/Bot) ablegen.');   // 9.8
                 $l = nsfw_saved($uid);
                 $q = implode(' ', nsfw_parse_tags((string)($in['q'] ?? '')));
-                $item = ['id' => bin2hex(random_bytes(5)), 'name' => mb_substr(trim((string)($in['name'] ?? '')) ?: ($q ?: 'Suche'), 0, 60), 'provider' => isset(NSFW_PROVIDERS[$in['provider'] ?? '']) ? $in['provider'] : 'e621',
+                $item = ['id' => bin2hex(random_bytes(5)), 'name' => msf_name((string)($in['name'] ?? ''), $q, (string)($in['q'] ?? '')), 'provider' => isset(NSFW_PROVIDERS[$in['provider'] ?? '']) ? $in['provider'] : 'e621',
                          'q' => $q, 'rating' => isset(NSFW_RATINGS[$in['rating'] ?? '']) ? $in['rating'] : 'nsfw', 'order' => in_array($in['order'] ?? '', ['new', 'score', 'favs', 'random'], true) ? $in['order'] : 'new', 'mode' => 'nsfw'];
                 array_unshift($l, $item);
                 nsfw_saved_save($uid, $l);
@@ -283,6 +284,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     <link rel="stylesheet" href="assets/css/fastatus.css">
     <link rel="stylesheet" href="assets/css/hubside.css">
     <link rel="stylesheet" href="assets/css/medien-leisten.css">
+    <link rel="stylesheet" href="assets/css/medien-suchfav.css">
 </head>
 <body class="ns-body mdl-page">
 <?php auth_corner(); ?>
@@ -491,7 +493,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     </div>
 </div>
 <script type="application/json" id="nsData"><?php echo json_encode(['age' => true, 'providers' => $providers, 'default' => $cfg['default'], 'blur' => (bool)$cfg['blur'], 'discord' => $discord, 'reddit' => $reddit, 'x' => $xsrc, 'redgifs' => $redgifs, 'pixiv' => $pixiv,
-    'uid' => $uid, 'start' => ['saved' => $startSaved, 'owner' => $owner, 'texts' => $owner ? nsfw_start_export() : null],
+    'uid' => $uid, 'sfav' => msf_view($uid, 'nsfw'), 'start' => ['saved' => $startSaved, 'owner' => $owner, 'texts' => $owner ? nsfw_start_export() : null],
     'social' => array_values(array_filter(NSFW_SOCIAL_SOURCES, fn($s) => !in_array($s, NSFW_SOCIAL_OWNER_ONLY, true) || isset($providers[$s]))), 'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma || $wh) echo medien_auswahl_assets(); ?>
 <?php if ($ma) echo ma_assets_html($G, $uid); ?>
@@ -500,6 +502,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <?php if ($bs !== null || $boxOwner) echo mbx_assets_html($G, current_user()); /* vor nsfw.js: fängt Ladefehler der eigenen Bilder zuerst */ ?>
 <script src="assets/js/medien-player.js"></script>
 <script src="assets/js/medien-art.js"></script>
+<script src="assets/js/medien-suchfav.js"></script>
 <script src="assets/js/nsfw.js"></script>
 <script src="assets/js/medien-leisten.js"></script>
 </body>
