@@ -71,6 +71,7 @@ def su_only(act, arg):
     if act == 'cloud_remove': return len(p) > 1 and p[1] == 'zugang'              # Zugang (+ SSH-Schlüssel) mit löschen
     if act == 'mstdn_quelle': return arg in ('original', 'ghostnode')               # Mastodon-Abbilder umschalten (Neubau/Neustart)
     if act == 'nc_tool': return nct_su_only(arg)                                    # ☁️ 2FA abschalten, Papierkorb/Versionen aller Konten leeren
+    if act == 'ghostsky': return sky_su_only(arg)                                   # GhostSky: anlegen, entsperren, Handle ändern
     if act == 'dienst': return dst_su_only(arg)                                     # 🧩 Rollen, entsperren, freigeben, Registrierung/Föderation/Import an
     if act in ('fw_pelican', 'mail_server'): return arg == 'an'                     # Ports automatisch öffnen / Port 25 öffentlich
     if act == 'backup_plan':                                                        # kürzere Aufbewahrung (löscht ältere Archive)
@@ -818,6 +819,7 @@ def job_allowed(act, arg, by, otp, appr, rid):
     if act == 'matrix_bruecke': return False, 'GhostChat-Brücken steuern nur RootAdmins und die eingetragene Besitzerin – nie mit Server-Code oder Freigabe.', ''   # 🔗 gn-matrixbruecke-agent
     if act == 'regeln' and arg not in ('mastodon', 'pixelfed', 'matrix sfw'): return False, '🔞-Regeln verteilen nur RootAdmins und die eingetragene Besitzerin – nie mit Server-Code oder Freigabe.', ''   # 📜 gn-regeln-agent
     if act == 'dienst': return False, 'Dienste-Aufträge geben nur RootAdmins und die eingetragene Besitzerin (ghostnode rootadmin besitzerin NAME) – nie mit Server-Code oder Freigabe.', ''   # 🧩 gn-dienste-agent
+    if act == 'ghostsky': return False, 'GhostSky-Aufträge geben nur RootAdmins und die eingetragene Besitzerin (ghostnode rootadmin besitzerin NAME) – nie mit Server-Code oder Freigabe.', ''   # gn-ghostsky-agent
     if appr is not None:   # 🔐 normaler Admin mit Freigabe: statt Server-Code, nie RootAdmin-Aufträge
         if su_only(act, arg): return False, 'Das dürfen nur RootAdmins – auch mit Freigabe nicht.', ''
         ok, why = approval_check(appr, rid, act, arg, by)
@@ -1440,6 +1442,10 @@ def status():
             except Exception: pass
             out['nextcloud'] = n
     except Exception: pass
+    try:   # GhostSky (optional, Block „gn-sky“): Zustand und Kontenliste ohne Mailadressen
+        sk = sky_info()
+        if sk: out['sky'] = sk
+    except Exception: pass
     try:   # 📸 Pixelfed (optional, Block „gn-pixelfed“): Stand vom Root-Script (ohne Geheimnisse) + Dienste/Timer live
         x = json.load(open(S + '/pixelfed.json'))
         if isinstance(x, dict) and x.get('installed'):
@@ -1833,6 +1839,75 @@ def dst_action(arg):
     else: a, t = ['einstellen'] + sorted(DST_SET[k][0] + x for k, _, x in (tk.partition('=') for tk in v)) + ['--yes'], 1800
     return (['bash', ROOT_SCRIPT, svc] + a, t)
 # <<< gn-dienste-agent
+# >>> gn-ghostsky-agent
+# GhostSky (Zentrale → GhostSky, inc/admin/ghostsky_tab.php): Auftrag „ghostsky“, Argument nur in diesen Formen (gleiche Regeln wie gsky_parse auf der
+# Webseite; das Root-Script, Block „gn-sky“, prüft ein drittes Mal):
+#   liste | anlegen NAME TICKET [reserviert] | sperren K | entsperren K ja | abmelden K ja | passwort K | name K HANDLE ja [reserviert]
+# TICKET ist nur ein Abholschein: die E-Mail-Adresse steht nie im Auftrag, das Root-Script holt sie einmalig von der Webseite. Passwörter nie
+# (anlegen/passwort/abmelden laufen mit --per-mail). Löschen gibt es hier nicht. Nur RootAdmins (job_allowed: nie Server-Code/Fremd-Freigabe).
+SKY_NEW_RE = re.compile(r'[a-z0-9][a-z0-9-]{1,16}[a-z0-9]')
+SKY_HANDLE_RE = re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]')
+SKY_TICKET_RE = re.compile(r'[0-9a-f]{32}')
+def _sky_new(v): return bool(SKY_NEW_RE.fullmatch(v)) and '--' not in v
+def _sky_handle(v): return len(v) <= 253 and bool(SKY_HANDLE_RE.fullmatch(v))
+def _sky_k(v): return bool(SKY_NEW_RE.fullmatch(v)) or _sky_handle(v)
+def sky_parse(arg):
+    # → (Befehl, [Werte], Art) oder None. Art: lesen | aendern | su
+    if not isinstance(arg, str) or not arg or len(arg) > 600 or arg != arg.strip() or '  ' in arg or not re.fullmatch(r'[a-z0-9. -]+', arg): return None
+    p = arg.split(' ')
+    cmd, v = p[0], p[1:]; n = len(v)
+    if cmd == 'liste' and n == 0: return cmd, v, 'lesen'
+    if cmd == 'anlegen' and n in (2, 3) and _sky_new(v[0]) and SKY_TICKET_RE.fullmatch(v[1]) and (n == 2 or v[2] == 'reserviert'): return cmd, v, 'su'
+    if cmd in ('sperren', 'passwort') and n == 1 and _sky_k(v[0]): return cmd, v, 'aendern'
+    if cmd == 'abmelden' and n == 2 and _sky_k(v[0]) and v[1] == 'ja': return cmd, v, 'aendern'
+    if cmd == 'entsperren' and n == 2 and _sky_k(v[0]) and v[1] == 'ja': return cmd, v, 'su'
+    if cmd == 'name' and n in (3, 4) and _sky_k(v[0]) and (_sky_new(v[1]) or _sky_handle(v[1])) and v[2] == 'ja' and (n == 3 or v[3] == 'reserviert'): return cmd, v, 'su'
+    return None
+def sky_su_only(arg):
+    p = sky_parse(arg)
+    return True if p is None else p[2] == 'su'   # unbekannt → so streng wie möglich (wird ohnehin abgelehnt)
+def sky_action(arg):
+    p = sky_parse(arg)
+    if p is None: return (['sh', '-c', 'echo "Ungültiger GhostSky-Auftrag oder ungültige Angabe"; exit 1'], 5)
+    cmd, v, _ = p
+    t = 900
+    if cmd == 'liste': a, t = ['liste'], 120
+    elif cmd == 'anlegen': a = ['anlegen', v[0], '--per-mail', '--email-auftrag=' + v[1]] + (['--reserviert'] if len(v) == 3 else [])
+    elif cmd == 'sperren': a, t = ['sperren', v[0]], 300
+    elif cmd == 'passwort': a, t = ['passwort', v[0], '--per-mail'], 300
+    elif cmd == 'abmelden': a = ['abmelden', v[0], '--per-mail']
+    elif cmd == 'entsperren': a = ['entsperren', v[0]]
+    else: a = ['name', v[0], v[1], '--ja'] + (['--reserviert'] if len(v) == 4 else [])
+    return (['bash', ROOT_SCRIPT, 'sky', 'konto'] + a, t)
+# Stand für die Zentrale (status.json): nur Zustand, Version, Adresse, Mailversand ja/nein und Konten als Name/DID/Status – nie Mailadressen oder Schlüssel
+SKY_ENV_FILE = '/etc/ghostnode/sky.env'; SKY_PUBLIC_FILE = '/etc/ghostnode/sky.public'; SKY_KONTEN_FILE = '/etc/ghostnode/sky.konten'
+SKY_DIR_PATH = '/opt/ghostnode/sky'; SKY_HEALTH_URL = 'http://127.0.0.1:18180/xrpc/_health'
+def _sky_read(f):
+    try:
+        with open(f, encoding='utf-8', errors='replace') as h: return h.read(262144)
+    except OSError: return ''
+def sky_health():
+    import urllib.request
+    try:
+        op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with op.open(SKY_HEALTH_URL, timeout=3) as r: return b'"version"' in r.read(2000)
+    except Exception: return False
+def sky_info():
+    compose = _sky_read(SKY_DIR_PATH + '/docker-compose.yml')
+    env = _sky_read(SKY_ENV_FILE)
+    if not compose or not env: return None
+    m = re.search(r'^    image: \S+:([0-9]+\.[0-9]+\.[0-9]+)@', compose, re.M)
+    u = re.search(r"^SKY_URL='https://([a-z0-9.-]{4,253})'$", _sky_read(SKY_PUBLIC_FILE), re.M)
+    host = u.group(1) if u else ''
+    konten = []
+    for line in _sky_read(SKY_KONTEN_FILE).splitlines():
+        f = line.split()
+        if len(f) != 3 or f[2] not in ('ok', 'gesperrt') or not _sky_k(f[0]) or not re.fullmatch(r'did:(?:plc:[a-z2-7]{24}|web:[a-z0-9.-]{1,200})', f[1]): continue
+        konten.append({'name': f[0], 'handle': f[0] if '.' in f[0] else (f[0] + '.' + host if host else f[0]), 'did': f[1], 'status': f[2]})
+    state = 'aus' if os.path.exists(SKY_DIR_PATH + '/aus') else ('an' if sky_health() else 'stumm')
+    return {'installed': True, 'state': state, 'version': m.group(1) if m else '', 'host': host, 'mail': bool(re.search(r"^PDS_EMAIL_SMTP_URL='.+'$", env, re.M)),
+            'anzahl': len(konten), 'konten': konten[:500]}
+# <<< gn-ghostsky-agent
 # >>> gn-matrixbruecke-agent
 # 🔗 GhostChat ↔ Discord/Telegram (Zentrale → Server, Karte „🔗 GhostChat-Brücken“, inc/admin/matrix_bruecken_card.php): Auftrag „matrix_bruecke“,
 # Argument „BRÜCKE an|aus“ | „BRÜCKE verbinden !RAUM FERN“ | „BRÜCKE trennen !RAUM“ → bash ROOT_SCRIPT matrix bruecke … (Block „gn-matrixbruecke“ prüft
@@ -1868,6 +1943,7 @@ def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben
     if act == 'nc_tool': return nct_action(arg)   # ☁️ Nextcloud-Werkzeuge (Block gn-nctool-agent)
     if act == 'dienst': return dst_action(arg)   # 🧩 Zentrale → Dienste (Block gn-dienste-agent)
+    if act == 'ghostsky': return sky_action(arg)   # GhostSky-Konten (Block gn-ghostsky-agent)
     if act == 'matrix_bruecke': return mxb_action(arg)   # 🔗 GhostChat-Brücken (Block gn-matrixbruecke-agent)
     if act == 'regeln': return rz_action(arg)   # 📜 Regeln verteilen (Block gn-regeln-agent)
     if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)   # 👑 eigener Abschnitt gn-superuser-agent (Namen hier als Text: Tests laden special_action allein)

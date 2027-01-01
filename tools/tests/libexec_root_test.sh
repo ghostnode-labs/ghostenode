@@ -419,6 +419,10 @@ SPEC['ghostnode-backup.sh'][1].insert(0, ('# Prüfung des neuen Archivs („back
 SPEC['ghostnode-backup.sh'][1].insert(0, ('GN_LAUF_DATEI=${GN_ZIEL##*/}; gn_lauf archiv\n', ''))
 SPEC.setdefault('ghostnode-agent.py', ([], []))
 SPEC['ghostnode-agent.py'][1][:0] = [
+    # 2027-01-01: GhostSky in der Zentrale (Auftrag ghostsky; Block gn-ghostsky-agent und Stand stecken in den Abschnitten u21/u19)
+    ("    if act == 'ghostsky': return sky_su_only(arg)                                   # GhostSky: anlegen, entsperren, Handle ändern\n", ''),
+    ("    if act == 'ghostsky': return False, 'GhostSky-Aufträge geben nur RootAdmins und die eingetragene Besitzerin (ghostnode rootadmin besitzerin NAME) – nie mit Server-Code oder Freigabe.', ''   # gn-ghostsky-agent\n", ''),
+    ("    if act == 'ghostsky': return sky_action(arg)   # GhostSky-Konten (Block gn-ghostsky-agent)\n", ''),
     ("BACKUP_RUN = S + '/backup-lauf.status'   # Laufstand von ghostnode-backup\n", ''),
     ("def backup_run_info():\n    # Laufstand von ghostnode-backup: „laeuft“/„archiv“ gelten nur, solange der Prozess noch lebt – sonst „offen“ (nicht zu Ende gekommen)\n    st = {}\n    try:\n        for l in open(BACKUP_RUN).read(4096).splitlines():\n            k, _, v = l.partition('=')\n            if k in ('time', 'start', 'rc', 'pid') and re.fullmatch(r'[0-9]{1,15}', v): st[k] = int(v)\n            elif k == 'state' and v in ('laeuft', 'archiv', 'fertig', 'abgebrochen'): st[k] = v\n            elif k == 'file' and BACKUP_NAME_RE.fullmatch(v): st[k] = v\n    except (OSError, UnicodeDecodeError): return None\n    if not st.get('time') or 'state' not in st: return None\n    pid = st.pop('pid', 0)\n    if st['state'] in ('laeuft', 'archiv'):\n        try:\n            with open('/proc/%d/cmdline' % pid, 'rb') as f: alive = b'ghostnode-backup' in f.read(4096)\n        except OSError: alive = False\n        st['alive'] = alive\n    return st\n", ''),
     ("    run = backup_run_info()\n    if run: out['run'] = run\n", ''),
