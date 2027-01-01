@@ -60,7 +60,7 @@ const seite = (prov, s) => Array.from({ length: 12 }, (_, i) => { const id = Str
             t(await zahl() >= 24 && !/GIF|mp4|webm/.test((await page.locator(res + ' [data-i]').evaluateAll(l => l.slice(0, 8).map(e => e.textContent))).join()), name + ': Bilder ohne Videos und GIFs');
             await page.reload(); await page.evaluate(() => document.querySelector('[data-tab="search"]').click()); await page.waitForTimeout(600);
             t(await chip('bild').getAttribute('aria-pressed') === 'true', name + ': Wahl bleibt nach dem Neuladen');
-            art = 'bilder'; await chip('gif').click(); await suche(); await page.waitForTimeout(900);
+            art = 'bilder'; await chip('gif').click(); await page.waitForTimeout(900); await suche(); await page.waitForTimeout(900);   // vor der neuen Suche das Nachladen zur alten abwarten
             t(await zahl() === 0 && seiten === 5 && (await page.locator(res).innerText()).includes('keine GIFs dabei') && await page.locator(more).isVisible(), name + ': nichts Passendes → Hinweis und „Mehr laden“ (Seiten ' + seiten + ')');
             kaputt = true; seiten = 0; await page.locator(more).click(); await page.waitForTimeout(600);
             t(seiten === 1, name + ': nach einem Fehler nicht von selbst weiter');
