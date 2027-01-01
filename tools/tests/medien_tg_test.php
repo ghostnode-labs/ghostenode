@@ -112,11 +112,13 @@ $mode($F, 'sfw');
 $s = mtg_source($u($F), $G($u($F)));
 t($s !== null && $names($s) === ['Fuchsbau', 'Kleine Gruppe'], 'SFW: nur sfw-Kanäle, unzulässiger Kanalname fehlt');
 $mode($F, 'nsfw');
-t($names(mtg_source($u($F), $G($u($F)))) === ['Fuchsbau', 'Kleine Gruppe', 'Nachtkanal (18+)'], 'NSFW: auch der 18er-Kanal');
-t($names(mtg_source($u($oid), $G($u($oid)))) === ['Fuchsbau', 'Kleine Gruppe', 'Nachtkanal (18+)'], 'Minderjährigenschutz gilt auch für die Besitzerin (Kanalname)');
+t($names(mtg_source($u($F), $G($u($F)))) === ['Nachtkanal'], 'NSFW: nur der 18er-Kanal');
+t($names(mtg_source($u($oid), $G($u($oid)))) === ['Nachtkanal'], 'Minderjährigenschutz gilt auch für die Besitzerin (Kanalname)');
 t(mtg_source($u($V), $G($u($V))) === null && mtg_source($u($SU), $G($u($SU))) === null, 'ohne Recht gibt es die Quelle nicht');
 $search = fn(int $id, array $in = []) => mtg_search_api($u($id), $G($u($id)), $in);
 $ids = fn(array $r) => array_column($r['posts'], 'id');
+t(err(fn() => $search($F, ['folder' => 'c5'])) === 'Nicht gefunden.' && $ids($search($F)) === ['c6_21'], 'NSFW: sfw-Kanäle gibt es hier nicht, ohne Auswahl der erste 18er');
+$mode($F, 'sfw'); $mode($oid, 'sfw');
 foreach ([$oid, $F] as $who) {
     $r = $search($who, ['folder' => 'c5']);
     t($ids($r) === ['c5_9', 'c5_1'] && $r['hidden'] === 14 && !preg_match('/loli|shota|young|12yo/iu', json_encode(array_map(fn($p) => array_diff_key($p, ['dl' => 1, 'wh' => 1]), $r['posts']), JSON_UNESCAPED_UNICODE)),
@@ -127,6 +129,7 @@ $vp = $r['posts'][0];
 t($vp['video'] && $vp['rating'] === 's' && $vp['priv'] && $vp['url'] === 'medien.php?tg=c5_9&k=v' && $vp['preview'] === 'medien.php?tg=c5_9&k=t' && $vp['page'] === '' && !isset($vp['wh']) && !isset($vp['dl']), 'Beitrag: eigene Adressen, keine Quelle, keine Belege');
 t($ids($search($F, ['folder' => 'c5', 'q' => 'wald'])) === ['c5_1'] && $ids($search($F, ['folder' => 'c5', 'q' => '-wald'])) === ['c5_9'], 'Suchfeld filtert die geladenen Beiträge');
 t($ids($search($F, ['folder' => 'g8'])) === ['g8_41'], 'kleine Gruppe: nur ihre Nachrichten');
+$mode($F, 'nsfw'); $mode($oid, 'nsfw');
 t($ids($search($F, ['folder' => 'c6'])) === ['c6_21'] && $search($F, ['folder' => 'c6'])['posts'][0]['rating'] === 'e', '18er-Kanal hinter dem Tor');
 $mode($F, 'sfw');
 $before = $calls();
@@ -240,10 +243,10 @@ foreach (['sfw', 'nsfw'] as $m) {
         t($p['code'] === 200 && !preg_match($specific, $p['body']) && !preg_match('/>Telegram</', $p['body']), "Seite ($m, $who): keine Spur");
     }
     $p = req('/medien.php', $jF)['body'];
-    t(str_contains($p, '"tg"') && str_contains($p, 'Fuchsbau') && str_contains($p, 'data-quelle="tg"') && str_contains($p, 'Nachtkanal') === ($m === 'nsfw') && !str_contains($p, 'Loli Club'), "Seite ($m, mit Recht): Quelle mit passenden Kanälen");
-    $p = req('/medien.php', $jF, ['act' => 'search', 'provider' => 'tg', 'folder' => 'c5']);
+    t(str_contains($p, '"tg"') && str_contains($p, 'Fuchsbau') === ($m === 'sfw') && str_contains($p, 'data-quelle="tg"') && str_contains($p, 'Nachtkanal') === ($m === 'nsfw') && !str_contains($p, 'Loli Club'), "Seite ($m, mit Recht): Quelle mit passenden Kanälen");
+    $p = req('/medien.php', $jF, ['act' => 'search', 'provider' => 'tg', 'folder' => $m === 'sfw' ? 'c5' : 'c6']);
     $j = json_decode($p['body'], true);
-    t($p['code'] === 200 && array_column($j['posts'] ?? [], 'id') === ['c5_9', 'c5_1'] && !preg_match('/"(wh|dl|dlt)":/', $p['body']), "Aktion ($m, mit Recht): Beiträge ohne Weitergabe-Belege");
+    t($p['code'] === 200 && array_column($j['posts'] ?? [], 'id') === ($m === 'sfw' ? ['c5_9', 'c5_1'] : ['c6_21']) && !preg_match('/"(wh|dl|dlt)":/', $p['body']), "Aktion ($m, mit Recht): Beiträge ohne Weitergabe-Belege");
     foreach ([['ohne Recht', $jV], ['RootAdmin', $jS]] as [$who, $jar]) {
         $a = req('/medien.php', $jar, ['act' => 'search', 'provider' => 'tg']);
         $b = req('/medien.php', $jar, ['act' => 'search', 'provider' => 'gibtsnicht']);
@@ -312,7 +315,7 @@ $auswahl(); $aenderung(); $neubau(); $inhalt($jpeg, $mp4);
 $warm = function () use ($aenderung, $neubau) { $aenderung(); $neubau(); foreach (['c5', 'c6'] as $c) mtg_json('/v1/kanaele/' . $c . '/beitraege?umfang=all&anzahl=40'); };
 
 $holen = function (string $folder, string $m) use ($mode, $oid, $search): array { $mode($oid, $m); return array_column($search($oid, ['folder' => $folder])['posts'], null, 'id'); };
-$s5 = $holen('c5', 'sfw'); $n5 = $holen('c5', 'nsfw'); $n6 = $holen('c6', 'nsfw');
+$s5 = $holen('c5', 'sfw'); $n5 = ['c5_1' => ['dl' => ['f' => [ma_issue_tg('c5_1', 'image/jpeg', false, 'nsfw', $oid)]]]]; $n6 = $holen('c6', 'nsfw');   // älterer Beleg aus der NSFW-Ansicht
 $pl = fn(string $t) => ma_verify($t, $oid);
 $T = fn(array $p) => $p['dl']['f'][0]['t'];
 $a = $pl($T($s5['c5_1']));
@@ -323,7 +326,7 @@ t(preg_match('/^bild_[0-9a-f]{16}\.jpg$/D', $B1) === 1 && preg_match('/^video_[0
     && $s5['c5_9']['dl']['f'][0]['n'] === $V9, 'Dateiname neutral (ohne Quelle und Kanalnummer) und stabil');
 t($pl($T($n5['c5_1']))['m'] === 'nsfw' && $pl($T($n6['c6_21']))['m'] === 'nsfw' && $pl($T($n6['c6_21']))['r'] === 'e', 'NSFW-Seite bzw. 18er-Kanal: 18+-Teil');
 t(isset($s5['c5_1']['wh']) && $s5['c5_1']['whs'] === 1 && !isset($s5['c5_9']['wh']) && $n6['c6_21']['whs'] === 0 && !isset($s5['c5_1']['whx']), 'Webhook-Beleg nur für Bilder; Stufe 18 nie SFW');
-$mode($F, 'nsfw');
+$mode($F, 'sfw');
 $fr = $search($F, ['folder' => 'c5'])['posts'];
 t(mwh_may($u($F)) && $fr && !array_filter($fr, fn($p) => isset($p['dl']) || isset($p['wh'])), 'Freigeschaltete (auch mit Webhook-Recht): keine Belege');
 $pv = $u($oid); $pv['preview'] = ['role' => 'Mitglied'];
