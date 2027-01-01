@@ -35,6 +35,7 @@ require_once __DIR__ . '/darkroom_card.php';   // 🔞 Darkroom – Sperre hart/
 require_once __DIR__ . '/nextcloud_card.php';   // ☁️ Nextcloud – nur Anzeige, prüft system.manage selbst
 require_once __DIR__ . '/nextcloud_tools.php';   // ☁️ Nextcloud → Werkzeuge: feste occ-Aufgaben (Auftrag nc_tool, Agent-Block gn-nctool-agent)
 require_once __DIR__ . '/dienste_tab.php';   // 🧩 Dienste: Mastodon/Pixelfed/Darkroom verwalten (Auftrag dienst, Agent-Block gn-dienste-agent; nur RootAdmins + Besitzerin)
+require_once __DIR__ . '/ghostsky_tab.php';   // GhostSky-Konten (Auftrag ghostsky, Agent-Block gn-ghostsky-agent; nur RootAdmins + Besitzerin)
 require_once __DIR__ . '/cloud_card.php';
 require_once __DIR__ . '/speicher_card.php';   // 🗄 Zusatzspeicher (Aufträge speicher_test/speicher_bereich, Anzeige im Bereich 💾 Backup & Speicher)
 require_once __DIR__ . '/versionen_card.php';   // 🔄 Updates (ghostnode versionen, Block „gn-versionen“)
@@ -87,6 +88,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'backup_plan': return sv_backup_plan_ok($arg);   // 💾 „tage=N zeit=HH:MM“
         case 'superuser_add': case 'superuser_del': return sv_su_name_ok($arg);   // 👑 Benutzername (Agent + Root-Script prüfen gleich)
         case 'matrix_bruecke': return mxb_arg_ok($arg);   // 🔗 GhostChat-Brücken (matrix_bruecken_card.php)
+        case 'ghostsky': return gsky_arg_ok($arg);   // GhostSky: nur feste Formen (ghostsky_tab.php)
         case 'dienst': return dst_arg_ok($arg);   // 🧩 Dienste: nur feste Befehle + geprüfte Werte (dienste_tab.php)
         case 'regeln': return rz_arg_ok($arg);   // 📜 Regeln verteilen: nur feste Zielnamen (regeln.php RZ_AGENT_ARGS)
         case 'nc_tool': return nct_arg_ok($arg);   // ☁️ Nextcloud-Werkzeuge: nur feste Namen + geprüfte Werte (nextcloud_tools.php)
@@ -142,6 +144,7 @@ function sv_superuser_only(string $action, string $arg = ''): bool {
     $p = explode(' ', trim($arg));
     if ($action === 'cloud_remove') return ($p[1] ?? '') === 'zugang';                          // Zugang mit löschen
     if ($action === 'mstdn_quelle') return in_array($arg, ['original', 'ghostnode'], true);       // 🔌 Mastodon-Abbilder umschalten (wie su_only im Agent)
+    if ($action === 'ghostsky') return gsky_su_only($arg);                                      // GhostSky: anlegen, entsperren, Handle (wie sky_su_only im Agent)
     if ($action === 'dienst') return dst_su_only($arg);                                         // 🧩 Rollen, entsperren, freigeben, Registrierung/Föderation/Import an (wie dst_su_only im Agent)
     if ($action === 'nc_tool') return nct_superuser_only($arg);                                   // ☁️ 2FA abschalten, Papierkorb/Versionen aller Konten (wie nct_su_only im Agent)
     if ($action === 'fw_pelican' || $action === 'mail_server') return $arg === 'an';             // Ports automatisch / Port 25 öffnen
@@ -188,7 +191,7 @@ function sv_stepup_fields(array $u, string|bool $scope = ''): string {
 
 /** bekannter Auftrag? (fest erlaubte Liste – der Agent hat seine eigene) */
 function sv_action_known(string $action): bool {
-    return isset(SV_ACTIONS[$action]) || isset(SV_PXF_ACTIONS[$action]) || isset(SV_MX_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || in_array($action, SV_NCT_ACTIONS, true) || in_array($action, SV_DST_ACTIONS, true) || in_array($action, SV_MXB_ACTIONS, true) || in_array($action, SV_RZ_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    return isset(SV_ACTIONS[$action]) || isset(SV_PXF_ACTIONS[$action]) || isset(SV_MX_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || in_array($action, SV_NCT_ACTIONS, true) || in_array($action, SV_DST_ACTIONS, true) || in_array($action, SV_MXB_ACTIONS, true) || in_array($action, SV_RZ_ACTIONS, true) || in_array($action, SV_GSKY_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
 }
 /**
  * Auftragsdatei für den Agent ablegen (atomar, nie für andere lesbar). $approval (🔐 Freigabe): ['rid', 'key', 'sig', 'exp', 'by'] – prüft der Agent
@@ -225,6 +228,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
     if (in_array($action, SV_SU_ACTIONS, true)) sv_su_check($action, $arg, $me, $as);   // 👑 nie Admin-App, Server-Code eingerichtet, Step-up, Ziel/letzter RootAdmin
     if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur RootAdmins; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
+    if ($action === 'ghostsky') gsky_request_check($arg, $as, $me);   // nur RootAdmins/Besitzerin, 2FA-Anmeldung, nie Admin-App
     if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
     if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
     if ($action === 'regeln' && rz_arg_is18($arg) && ($as !== null || !rz_is_owner($me))) throw new InvalidArgumentException('18+-Regeln verteilt nur die Besitzerin bzw. RootAdmin – in der Zentrale (Regeln).');   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
@@ -247,7 +251,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     $id = (string)($extra['id'] ?? bin2hex(random_bytes(8)));
     sv_job_write($id, $action, $arg, (string)($u['username'] ?? '?'), $otp, $extra);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : fg_arg_logged($action, $arg);   // 🔞 Darkroom-Kontonamen nie ins Protokoll
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'update_dienste', 'update_dienst', 'pixelfed_update', 'matrix_update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || ($action === 'nc_tool' && nct_kind($arg) !== 'lesen') || $action === 'dienst' || $action === 'matrix_bruecke' || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'update_dienste', 'update_dienst', 'pixelfed_update', 'matrix_update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || ($action === 'nc_tool' && nct_kind($arg) !== 'lesen') || $action === 'dienst' || $action === 'matrix_bruecke' || ($action === 'ghostsky' && $arg !== 'liste') || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
@@ -271,6 +275,7 @@ function admin_server_post(string $act, array $in): string {
     if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 RootAdmin ernennen/entfernen
     if (isset(VPN_ADMIN_ACTIONS[$act])) return admin_vpn_post($act, $in);   // 🛡 GhostVPN (Besitzerin/eigene Geräte + echte 2FA prüft die Karte)
     if (isset(UF_ADMIN_ACTIONS[$act])) return sv_upd_post($in);   // ⬆️ Update-Freigabe anfragen (freigegeben wird nur per Passkey)
+    if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_GSKY_ACTIONS, true)) throw new InvalidArgumentException('GhostSky-Aufträge bitte über „GhostSky“ (mit Bestätigung).');
     if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_DST_ACTIONS, true)) throw new InvalidArgumentException('Dienste-Aufträge bitte über „Dienste“ (mit Bestätigung).');
     if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_NCT_ACTIONS, true)) throw new InvalidArgumentException('Nextcloud-Werkzeuge bitte über „Nextcloud → Werkzeuge“ (mit Bestätigung).');
     if ($act === 'sv_do' && !empty($in['fg'])) return fg_request(current_user(), (string)($in['do'] ?? ''), (string)($in['arg'] ?? ''));   // 🔐 statt Server-Code
@@ -436,7 +441,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
     if ($page === 'dienste') $sub = zs_dienst_sub($sub, current_user());
     zs_ctx($page, $sub);
     $s = sv_status();
-    $res = dst_results_visible(sv_results(), current_user()); $pend = array_values(array_filter(sv_pending(), fn($p) => ($p['action'] ?? '') !== 'dienst' || dst_allowed(current_user())));   // 🧩 Dienste-Ergebnisse nur RootAdmins/Besitzerin
+    $res = dst_results_visible(sv_results(), current_user()); $pend = array_values(array_filter(sv_pending(), fn($p) => !in_array($p['action'] ?? '', ['dienst', 'ghostsky'], true) || dst_allowed(current_user())));   // 🧩 Dienste-Ergebnisse nur RootAdmins/Besitzerin
     $when = fn($t) => $t ? date('d.m. H:i', (int)$t) : '–';
     $btn = sv_btn_factory();
     $su = sv_stepup_ok();

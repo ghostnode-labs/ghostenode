@@ -3305,3 +3305,45 @@ Pfand	Deposit	Consigne	デポジット
 kompostieren	compost	composter	堆肥化
 ins Altpapier	to paper recycling	au bac à papier	古紙回収へ
 Nichts Passendes gefunden.	Nothing suitable found.	Rien d’adapté trouvé.	該当する商品は見つかりませんでした。
+// GhostSky in der Zentrale
+abgeschaltet	switched off	désactivé	停止中
+Version:	Version:	Version :	バージョン：
+Konten: #	Accounts: #	Comptes : #	アカウント：#
+Adresse:	Address:	Adresse :	アドレス：
+Mailversand eingerichtet	Email sending is set up	Envoi d’e-mails configuré	メール送信は設定済みです
+Kein Mailversand	No email sending	Pas d’envoi d’e-mails	メール送信なし
+Auf diesem Server ist kein Mailversand eingerichtet – ohne Zurücksetzen-Mail kommt niemand an ein Passwort. SMTP bzw. Mailcow einrichten, dann: ghostnode sky update.	This server has no email sending set up – without the reset email nobody can get a password. Set up SMTP or Mailcow, then run: ghostnode sky update.	L’envoi d’e-mails n’est pas configuré sur ce serveur – sans e-mail de réinitialisation, personne ne peut obtenir de mot de passe. Configurez SMTP ou Mailcow, puis : ghostnode sky update.	このサーバーはメール送信が未設定です。再設定メールがないと誰もパスワードを取得できません。SMTP または Mailcow を設定してから実行してください：ghostnode sky update
+Auf diesem Server nicht eingerichtet (oder der Server hat noch keinen Stand gemeldet).	Not set up on this server (or the server has not reported a status yet).	Non configuré sur ce serveur (ou le serveur n’a pas encore transmis d’état).	このサーバーには未設定です（またはサーバーがまだ状態を報告していません）。
+Auf dem Server als root:	On the server as root:	Sur le serveur, en tant que root :	サーバーで root として実行：
+Konto anlegen	Create account	Créer un compte	アカウントを作成
+Kontoname (3–18 Zeichen: a–z, 0–9, Bindestrich)	Account name (3–18 characters: a–z, 0–9, hyphen)	Nom du compte (3 à 18 caractères : a–z, 0–9, trait d’union)	アカウント名（3～18文字：a～z、0～9、ハイフン）
+E-Mail-Adresse (Pflicht)	Email address (required)	Adresse e-mail (obligatoire)	メールアドレス（必須）
+Reservierter Name (Projekt-Konto)	Reserved name (project account)	Nom réservé (compte du projet)	予約名（プロジェクト用アカウント）
+Ein Passwort wird hier nie angezeigt: die Person bekommt eine Mail und setzt es selbst.	A password is never shown here: the person gets an email and sets it themselves.	Aucun mot de passe n’est affiché ici : la personne reçoit un e-mail et le définit elle-même.	ここにパスワードが表示されることはありません。本人にメールが届き、自分で設定します。
+Noch keine Konten.	No accounts yet.	Aucun compte pour le moment.	アカウントはまだありません。
+Ja, alle Konten abmelden	Yes, sign out all accounts	Oui, déconnecter tous les comptes	はい、全アカウントをログアウトします
+Passwort per Mail	Password by email	Mot de passe par e-mail	メールでパスワード
+Dieses Konto sperren? Anmelden geht dann nicht mehr.	Lock this account? Signing in will no longer work.	Bloquer ce compte ? La connexion ne sera plus possible.	このアカウントをロックしますか？ログインできなくなります。
+Mail zum Zurücksetzen des Passworts an die hinterlegte Adresse senden?	Send a password reset email to the stored address?	Envoyer un e-mail de réinitialisation à l’adresse enregistrée ?	登録済みアドレスにパスワード再設定メールを送りますか？
+Alle Sitzungen beenden	End all sessions	Terminer toutes les sessions	すべてのセッションを終了
+Setzt ein neues Passwort, beendet alle Anmeldungen und App-Passwörter dieses Kontos und schickt die Zurücksetzen-Mail. Der Sitzungsschlüssel des Servers wird erneuert: ALLE Konten müssen sich neu anmelden.	Sets a new password, ends all sign-ins and app passwords of this account and sends the reset email. The server’s session key is renewed: ALL accounts have to sign in again.	Définit un nouveau mot de passe, met fin à toutes les connexions et aux mots de passe d’application de ce compte et envoie l’e-mail de réinitialisation. La clé de session du serveur est renouvelée : TOUS les comptes doivent se reconnecter.	新しいパスワードを設定し、このアカウントのすべてのログインとアプリパスワードを終了して、再設定メールを送ります。サーバーのセッション鍵が更新されるため、すべてのアカウントが再ログインする必要があります。
+Handle ändern	Change handle	Modifier l’identifiant	ハンドルを変更
+Neuer Handle (Kontoname oder eigene Domain)	New handle (account name or own domain)	Nouvel identifiant (nom de compte ou domaine personnel)	新しいハンドル（アカウント名または独自ドメイン）
+Eine eigene Domain muss nachweislich auf die Kennung zeigen (DNS-Eintrag) – das prüft der Server.	Your own domain must verifiably point to the identifier (DNS record) – the server checks this.	Un domaine personnel doit pointer de façon vérifiable vers l’identifiant (enregistrement DNS) – le serveur le vérifie.	独自ドメインは、識別子を指していることが確認できる必要があります（DNS レコード）。サーバーが確認します。
+Ja, Handle ändern (alte Profil-Links gehen nicht mehr)	Yes, change the handle (old profile links stop working)	Oui, modifier l’identifiant (les anciens liens de profil ne fonctionneront plus)	はい、ハンドルを変更します（古いプロフィールリンクは使えなくなります）
+Beim Entsperren wird der Sitzungsschlüssel des Servers erneuert: ALLE Konten müssen sich neu anmelden.	Unlocking renews the server’s session key: ALL accounts have to sign in again.	Le déblocage renouvelle la clé de session du serveur : TOUS les comptes doivent se reconnecter.	ロックを解除するとサーバーのセッション鍵が更新され、すべてのアカウントが再ログインする必要があります。
+Endgültig löschen geht nur in der Konsole:	Permanent deletion is only possible in the console:	La suppression définitive n’est possible que dans la console :	完全な削除はコンソールでのみ可能です：
+Die Liste meldet der Server jede Minute.	The server reports the list every minute.	Le serveur transmet la liste chaque minute.	サーバーが毎分一覧を報告します。
+Liste vom Server holen	Fetch list from server	Récupérer la liste du serveur	サーバーから一覧を取得
+Nur in der Konsole	Console only	Uniquement dans la console	コンソールのみ
+Dort auch: ein neues Passwort direkt am Terminal und die E-Mail-Adresse eines Kontos ändern.	Also there: set a new password directly in the terminal and change an account’s email address.	Également là : définir un nouveau mot de passe directement dans le terminal et modifier l’adresse e-mail d’un compte.	端末で新しいパスワードを直接設定したり、アカウントのメールアドレスを変更したりすることもコンソールで行います。
+Noch keine GhostSky-Aufträge.	No GhostSky jobs yet.	Aucune tâche GhostSky pour le moment.	GhostSky の処理はまだありません。
+Die GhostSky-Verwaltung ist nur für RootAdmin und die Besitzerin.	GhostSky management is only for RootAdmins and the owner.	La gestion de GhostSky est réservée aux RootAdmins et à la propriétaire.	GhostSky の管理は RootAdmin とオーナー専用です。
+Bitte zuerst das Häkchen setzen: dabei werden ALLE Konten abgemeldet.	Please tick the box first: this signs out ALL accounts.	Cochez d’abord la case : tous les comptes seront déconnectés.	先にチェックを入れてください。すべてのアカウントがログアウトされます。
+Bitte zuerst das Häkchen zum Handle-Wechsel setzen.	Please tick the box for the handle change first.	Cochez d’abord la case pour le changement d’identifiant.	先にハンドル変更のチェックを入れてください。
+Bitte eine gültige E-Mail-Adresse angeben – dorthin geht die Mail zum Setzen des Passworts.	Please enter a valid email address – the email for setting the password goes there.	Indiquez une adresse e-mail valide – l’e-mail pour définir le mot de passe y sera envoyé.	有効なメールアドレスを入力してください。パスワード設定用のメールがそこに届きます。
+Ungültiger Kontoname – 3 bis 18 Zeichen: a–z, 0–9, einzelne Bindestriche, nicht am Rand.	Invalid account name – 3 to 18 characters: a–z, 0–9, single hyphens, not at the start or end.	Nom de compte non valide – 3 à 18 caractères : a–z, 0–9, traits d’union simples, ni au début ni à la fin.	アカウント名が無効です。3～18文字：a～z、0～9、ハイフンは連続せず、先頭と末尾以外。
+Diesen Kontonamen gibt es schon.	This account name already exists.	Ce nom de compte existe déjà.	このアカウント名はすでに存在します。
+Ungültiges Konto.	Invalid account.	Compte non valide.	アカウントが無効です。
+Ungültiger Handle.	Invalid handle.	Identifiant non valide.	ハンドルが無効です。
+Not-Aus ist an – Konten anlegen, entsperren und Handles ändern gehen erst danach wieder.	Emergency stop is on – creating and unlocking accounts and changing handles will only work again afterwards.	L’arrêt d’urgence est activé – la création, le déblocage de comptes et le changement d’identifiant ne reprendront qu’ensuite.	緊急停止中です。アカウントの作成、ロック解除、ハンドル変更は解除後に可能になります。

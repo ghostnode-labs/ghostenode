@@ -72,7 +72,7 @@ const FG_SELF_CLAUDE = 2;           // self_req: Anfrage aus dem Claude-Konnekto
 const FG_STATES = ['offen' => 'offen', 'freigegeben' => 'freigegeben', 'abgelehnt' => 'abgelehnt', 'abgelaufen' => 'abgelaufen'];
 /** lesbare Namen der Aufträge (Rest: SV_ACTIONS bzw. der Auftragsname) */
 const FG_LABELS = [
-    'dienst' => 'Dienste (Mastodon/Pixelfed/Darkroom)', 'matrix_bruecke' => 'GhostChat-Brücken (Discord/Telegram)', 'regeln' => 'Regeln verteilen', 'ssh_key_add' => 'SSH-Schlüssel hinzufügen', 'ssh_key_del' => 'SSH-Schlüssel entfernen', 'ssh_password' => 'SSH-Passwort-Anmeldung umschalten',
+    'dienst' => 'Dienste (Mastodon/Pixelfed/Darkroom)', 'ghostsky' => 'GhostSky (Konten)', 'matrix_bruecke' => 'GhostChat-Brücken (Discord/Telegram)', 'regeln' => 'Regeln verteilen', 'ssh_key_add' => 'SSH-Schlüssel hinzufügen', 'ssh_key_del' => 'SSH-Schlüssel entfernen', 'ssh_password' => 'SSH-Passwort-Anmeldung umschalten',
     'f2b_unban' => 'IP entsperren (fail2ban)', 'logs' => 'Protokoll ansehen', 'mail_server' => 'Öffentlicher Mailserver an/aus',
     'pel_local_login' => 'Panel: eigene Anmeldung an/aus', 'mstdn_local_login' => 'Mastodon: eigene Anmeldung an/aus',
     'fw_open' => 'Firewall: Port öffnen', 'fw_close' => 'Firewall: Port schließen', 'fw_pelican' => 'Firewall: Spielserver-Ports automatisch',
@@ -180,6 +180,7 @@ function fg_row(string $rid): ?array {
  */
 function fg_arg_logged(string $action, string $arg): string {
     if ($action === 'pp_grant' || $action === 'age_grant_acc') return '[Konto]';   // 🔞 18++: wer es bekommt, steht nur im 18+-markierten Protokoll
+    if ($action === 'ghostsky') return (string)preg_replace('/^(anlegen [a-z0-9-]+) [0-9a-f]{32}/', '$1', $arg);   // Abholschein gehört nicht ins Protokoll
     if ($action !== 'dienst' || !str_starts_with($arg, 'darkroom ')) return $arg;
     $p = explode(' ', $arg);
     if (isset($p[2]) && in_array($p[1] ?? '', ['suche', 'rolle', 'sperren', 'entsperren', 'bestaetigen', 'freigeben'], true)) $p[2] = '[Konto]';
@@ -253,6 +254,7 @@ function fg_request(?array $me, string $action, string $arg = ''): string {
     if (sv_superuser_only($action, $arg)) throw new InvalidArgumentException('Das dürfen nur RootAdmins – auch mit Freigabe nicht.');
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException('Ungültige Angabe.');
     if ($action === 'nc_tool' && function_exists('nct_request_check')) nct_request_check($arg, null, $me);   // ☁️ geschützte Konten, Step-up, nicht bei Not-Aus
+    if ($action === 'ghostsky') { if (!function_exists('gsky_request_check')) throw new InvalidArgumentException('Unbekannter Auftrag.'); gsky_request_check($arg, null, $me); }
     if ($action === 'dienst') { if (!function_exists('dst_request_check')) throw new InvalidArgumentException('Unbekannter Auftrag.'); dst_request_check($arg, null, $me); }   // 🧩 nur RootAdmins/Besitzerin + Step-up
     if ($action === 'regeln' && (!function_exists('rz_arg_is18') || rz_arg_is18($arg))) throw new InvalidArgumentException('18+-Regeln verteilt nur die Besitzerin bzw. RootAdmin – in der Zentrale (Regeln), nie über eine Freigabe.');   // 📜 wie der Agent (gn-regeln-agent)
     if (!fg_active()) throw new InvalidArgumentException('Auf diesem Server ist noch kein Freigabe-Gerät eingetragen (als root: ghostnode freigabe geraet add <fingerabdruck>) – bitte den Server-Code benutzen.');

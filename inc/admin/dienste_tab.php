@@ -182,6 +182,7 @@ function admin_dst_post(string $act, array $in): string {
 function dst_results_visible(array $results, ?array $me): array {
     $ok = dst_allowed($me); $dr = null; $out = [];
     foreach ($results as $r) {
+        if (($r['action'] ?? '') === 'ghostsky' && !$ok) continue;   // GhostSky-Ergebnisse (Konten) ebenso
         if (($r['action'] ?? '') !== 'dienst') { $out[] = $r; continue; }
         if (!$ok) continue;
         if (str_starts_with((string)($r['arg'] ?? ''), 'darkroom ')) {

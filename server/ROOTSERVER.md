@@ -612,6 +612,7 @@ ghostnode sky konto anlegen NAME [--email-stdin]     # Passwort erscheint genau 
 ghostnode sky konto liste
 ghostnode sky konto name NAME NEUER-HANDLE [--ja]    # Handle ändern (auch zurück auf NAME)
 ghostnode sky konto passwort|abmelden|sperren|entsperren|loeschen NAME
+ghostnode sky konto anlegen|passwort|abmelden NAME --per-mail   # ohne Terminal: Passwort nur per Mail
 ghostnode sky status | check               # check prüft auch die Sperren von außen
 ghostnode sky aus | an                     # aus = nur noch 503, Daten bleiben
 ghostnode sky update                       # feste Version; Versionswechsel: erst Sicherung, bei Fehler zurück
@@ -619,7 +620,9 @@ ghostnode sky remove [--ja]                # Dienst und nginx weg; Daten, Schlü
 ghostnode sky remove --daten-loeschen      # zusätzlich alles endgültig löschen (zweite Bestätigung)
 ```
 
-- **Konten nur per Konsole.** Von außen antwortet nginx auf Kontoanlage, Einladungen, Verwaltung (`com.atproto.admin.*`) und Namenswechsel mit 403, auch über die Anmeldeseite; Einladungspflicht ist zusätzlich an. Folge: Nutzende können ihren Handle nicht selbst ändern (auch nicht auf eine eigene Domain). Diese Sperre gilt **nur auf unserem Server** – wer die Schlüssel einer Kennung hat, kann den Handle im Namensverzeichnis trotzdem ändern.
+- **Konten nur vom Server aus** (Konsole oder Zentrale). Von außen antwortet nginx auf Kontoanlage, Einladungen, Verwaltung (`com.atproto.admin.*`) und Namenswechsel mit 403, auch über die Anmeldeseite; Einladungspflicht ist zusätzlich an. Folge: Nutzende können ihren Handle nicht selbst ändern (auch nicht auf eine eigene Domain). Diese Sperre gilt **nur auf unserem Server** – wer die Schlüssel einer Kennung hat, kann den Handle im Namensverzeichnis trotzdem ändern.
+- **Zentrale → GhostSky** (nur RootAdmin und Besitzerin, Anmeldung mit 2FA, nie Server-Code/Admin-App): Liste, anlegen, sperren, entsperren, Handle ändern, alle Sitzungen beenden, Passwort per Mail. Löschen nur in der Konsole.
+- **`--per-mail`** (der Weg der Zentrale, auch von Hand nutzbar): Es wird nie ein Passwort angezeigt. `anlegen` braucht eine echte E-Mail-Adresse (`--email-stdin`) und schickt danach die Zurücksetzen-Mail des Dienstes; `passwort` schickt nur diese Mail; `abmelden` beendet alles, setzt ein zufälliges Passwort und schickt die Mail (nur freie Konten mit echter Adresse). Ohne Mailversand wird nichts geändert. Die Zentrale legt die Adresse eines neuen Kontos höchstens 25 Minuten in den Einstellungen der Webseite ab; das Root-Script holt sie einmal ab (`--email-auftrag=TICKET`, `tools/ghostsky.php`).
 - **Handle ändern** (`sky konto name`): Follower und Beiträge bleiben, alte Profil-Links mit dem alten Namen gehen danach nicht mehr. Ein fremder Handle (z. B. `alice.kurz.example`) wird nur gesetzt, wenn er nachweislich auf die DID zeigt: DNS-TXT `_atproto.HANDLE` = `did=…` (geht immer vor) oder `https://HANDLE/.well-known/atproto-did` (siehe „Team-Namen“ bei GhostLinks). Der frühere eigene Name bleibt für dieses Konto reserviert (Rückweg `sky konto name alice.kurz.example alice`). Gesperrte Konten zuerst entsperren. Danach meldet man sich mit dem neuen Handle an (Programme anpassen). Bricht der Wechsel mittendrin ab: denselben Befehl erneut ausführen.
 - **Reservierte Namen** (`ghostnode`, `team`, `support`, `official` …) nur mit `--reserviert`. Namen, die auch der PDS sperrt, werden unter einem Übergangsnamen angelegt und dann über die Verwaltung gesetzt. Gelöschte Namen werden nie neu vergeben.
 - **Relay und AppView:** Voreinstellung `https://bsky.network` und `https://api.bsky.app`; ändern mit `ghostnode sky update --relay=URL[,URL]|aus --appview=URL --appview-did=DID`. Namensverzeichnis: `plc.directory`.

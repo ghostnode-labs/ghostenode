@@ -3,8 +3,48 @@
 /**
  * GhostSky (eigener Bluesky-Server, Root-Script „ghostnode sky“, server/module/90-sky.sh): die Webseite liest nur die öffentliche
  * Angaben-Datei sky.public (Adressen, keine Geheimnisse, keine Konten) – für Statusseite und Datenschutzerklärung.
+ * Dazu der Abholschein der Zentrale (Konto anlegen): die E-Mail-Adresse liegt kurz in den Einstellungen, der Auftrag nennt nur das Ticket; das
+ * Root-Script holt sie einmal ab (tools/ghostsky.php), dabei wird der Eintrag gelöscht. Nicht abgeholte laufen ab (cron.php, Zentrale).
  */
 const GSKY_PUBLIC_FILE = '/etc/ghostnode/sky.public';
+const GSKY_MAIL_PREFIX = 'gsky_mail_';
+const GSKY_MAIL_TTL = 1500;   // Sekunden – länger als ein Auftrag bzw. eine Geräte-Freigabe gültig ist (höchstens 900)
+
+/** gleiche Form wie sky_mail_ok im Root-Script */
+function gsky_mail_ok(string $mail): bool { return (bool)preg_match('/^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/D', $mail); }
+
+function gsky_setting_drop(string $key): int {
+    $st = site_db()->prepare('DELETE FROM settings WHERE key = ?'); $st->execute([$key]);
+    $c = &setting_cache(); unset($c[$key]);
+    return $st->rowCount();
+}
+/** abgelaufene oder unlesbare Abholscheine löschen → Anzahl */
+function gsky_mail_purge(?int $now = null): int {
+    $now = $now ?? time(); $n = 0;
+    $st = site_db()->prepare('SELECT key, value FROM settings WHERE key LIKE ?'); $st->execute([GSKY_MAIL_PREFIX . '%']);
+    foreach ($st->fetchAll(PDO::FETCH_NUM) as [$k, $v]) {
+        $j = json_decode((string)$v, true);
+        if (!is_array($j) || (int)($j['e'] ?? 0) < $now) $n += gsky_setting_drop((string)$k);
+    }
+    return $n;
+}
+/** Adresse für den Auftrag ablegen → Ticket (32 Hex) */
+function gsky_mail_put(string $name, string $mail): string {
+    gsky_mail_purge();
+    $t = bin2hex(random_bytes(16));
+    set_setting(GSKY_MAIL_PREFIX . $t, (string)json_encode(['n' => $name, 'm' => $mail, 'e' => time() + GSKY_MAIL_TTL]));
+    return $t;
+}
+/** einmal abholen: Eintrag weg, Adresse nur bei passendem Namen und solange gültig (sonst '') */
+function gsky_mail_take(string $ticket, string $name): string {
+    if (!preg_match('/^[0-9a-f]{32}$/D', $ticket)) return '';
+    $st = site_db()->prepare('SELECT value FROM settings WHERE key = ?'); $st->execute([GSKY_MAIL_PREFIX . $ticket]); $v = $st->fetchColumn(); $st->closeCursor();
+    if ($v === false || gsky_setting_drop(GSKY_MAIL_PREFIX . $ticket) !== 1) return '';   // nur wer den Eintrag löscht, bekommt ihn
+    $j = json_decode((string)$v, true);
+    if (!is_array($j) || ($j['n'] ?? null) !== $name || (int)($j['e'] ?? 0) < time()) return '';
+    $m = (string)($j['m'] ?? '');
+    return gsky_mail_ok($m) ? $m : '';
+}
 
 /** [SKY_URL, SKY_APPVIEW, SKY_RELAY, SKY_PLC] oder null = nicht eingerichtet (SKY_RELAY darf leer sein oder mehrere mit Komma nennen) */
 function gsky_conf(): ?array {

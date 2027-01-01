@@ -42,6 +42,7 @@ require_once __DIR__ . '/inc/admin/ghosttranslate_tab.php';  // 🌍 GhostTransl
 require_once __DIR__ . '/inc/admin/bahn_tab.php';   // GhostPlaner – Bahn: Schalter, Verbrauch (system.manage)
 require_once __DIR__ . '/inc/admin/ghostlive_tab.php';  // 📺 GhostLive: Stand und Not-Stopp (live.moderate)
 require_once __DIR__ . '/inc/admin/ghostlabels_tab.php';  // GhostLabels: Vergaben, Sperren, eigene Abzeichen (labels.manage / labels.flausch + 2FA)
+require_once __DIR__ . '/inc/admin/ghostsky_tab.php';   // GhostSky: Konten des eigenen Bluesky-Servers (nur RootAdmin/Besitzerin)
 require_once __DIR__ . '/inc/admin/ghostlinks_tab.php';  // 🔗 GhostLinks: Meldungen, Sperren, Regeln (ghostlinks.manage + 2FA)
 require_once __DIR__ . '/inc/admin/dsp_tab.php';     // 9.6: Wegwerf-Mails (users.manage)
 require_once __DIR__ . '/inc/admin/st_tab.php';      // 9.6: Status-Hinweise (status.manage, erbt von system.manage)
@@ -297,6 +298,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $perm_for += MV_ADMIN_ACTIONS;   // 🎬 GhostMovie (inc/admin/movie_tab.php)
     $perm_for += KDL_ADMIN_ACTIONS;   // Kontolöschung in den Diensten (inc/modules/konto_dienste.php)
     $perm_for += GH_ADMIN_ACTIONS;   // 🎮 GhostGames (inc/admin/gamehub_tab.php)
+    $perm_for += GSKY_ADMIN_ACTIONS;   // GhostSky (RootAdmin/Besitzerin + 2FA prüft das Modul)
     $perm_for += DST_ADMIN_ACTIONS;   // 🧩 Dienste (inc/admin/dienste_tab.php, über sv_request; RootAdmin/Besitzerin + Step-up prüft das Modul)
     $perm_for += NCT_ADMIN_ACTIONS;   // ☁️ Nextcloud → Werkzeuge (inc/admin/nextcloud_tools.php, über sv_request)
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
@@ -420,6 +422,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(BK_ADMIN_ACTIONS[$act])) { $msg = admin_bk_post($act, $_POST); $act = '__done'; }   // 💾 Backup: Server-Backup + Cloud-Ziele (über sv_request)
         if (isset(DNS_ADMIN_ACTIONS[$act])) { $msg = admin_dns_post($act, $_POST); $act = '__done'; }   // 🌐 DNS (über sv_request)
         if (isset(NCT_ADMIN_ACTIONS[$act])) { $msg = admin_nct_post($act, $_POST); $act = '__done'; }   // ☁️ Nextcloud-Werkzeuge (über sv_request)
+        if (isset(GSKY_ADMIN_ACTIONS[$act])) { $msg = admin_gsky_post($act, $_POST); $act = '__done'; }   // GhostSky (über sv_request)
         if (isset(DST_ADMIN_ACTIONS[$act])) { $msg = admin_dst_post($act, $_POST); $act = '__done'; }   // 🧩 Dienste (über sv_request)
         if (isset(GB_ADMIN_ACTIONS[$act])) { $msg = admin_gb_post($act, $_POST); $act = '__done'; }   // 🤖 GhostBot-Plattformen
         if (isset(MCP_ADMIN_ACTIONS[$act])) { $msg = admin_mcp_post($act, $_POST); $act = '__done'; }   // 🧠 MCP-Zugänge (RootAdmin-Prüfung in admin_mcp_post)
@@ -1273,7 +1276,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (gwf_tab_visible($me) ? GWF_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + VM_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GL_ADMIN_TABS + GT_ADMIN_TABS + BAHN_ADMIN_TABS + (gs_tab_visible($me) ? GS_ADMIN_TABS : []) + GLIVE_ADMIN_TABS + LBL_ADMIN_TABS + GSA_ADMIN_TABS + MRG_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (gwf_tab_visible($me) ? GWF_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + VM_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GL_ADMIN_TABS + GT_ADMIN_TABS + BAHN_ADMIN_TABS + (gs_tab_visible($me) ? GS_ADMIN_TABS : []) + GLIVE_ADMIN_TABS + LBL_ADMIN_TABS + (gsky_tab_visible($me) ? GSKY_ADMIN_TABS : []) + GSA_ADMIN_TABS + MRG_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     if (mxa_is_rootadmin($me)) {   // 💬 GhostChat: nur RootAdmins/Besitzerin (Regel „A“ und Bestätigung prüft der Reiter selbst, gc_view)
@@ -2469,6 +2472,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_poster_view(); ?>
 <?php elseif (isset(SV_ADMIN_TABS[$tab])): ?>
         <?php admin_server_view('server'); ?>
+<?php elseif (isset(GSKY_ADMIN_TABS[$tab])): ?>
+        <?php admin_gsky_view(); ?>
 <?php elseif (isset(DST_ADMIN_TABS[$tab])): ?>
         <?php admin_server_view('dienste', (string)($_GET['d'] ?? '')); ?>
 <?php elseif ($tab === 'speicher'): ?>

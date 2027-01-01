@@ -13,7 +13,7 @@ Ein Bluesky-Konto, das du schon hast, bleibt, wie es ist. GhostSky ist ein zusä
 
 ## Ein Konto bekommen
 
-Konten legt zurzeit nur unser Team an. Selbst anmelden kannst du dich nicht. Du bekommst deinen Kontonamen und ein Anfangspasswort. **Ändere das Passwort sofort.**
+Konten legt zurzeit nur unser Team an. Selbst anmelden kannst du dich nicht. Du bekommst deinen Kontonamen und dazu entweder eine E-Mail, mit der du dein Passwort selbst setzt, oder vom Team ein Anfangspasswort. **Ein Anfangspasswort ändere sofort.**
 
 ## Anmelden
 
@@ -26,7 +26,7 @@ Für andere Programme erzeugst du in der Bluesky-App ein **App-Passwort** (Einst
 
 ## Passwort vergessen
 
-Wenn beim Konto deine E-Mail-Adresse hinterlegt ist, wähle beim Anmelden **Passwort vergessen**. Sonst setzt das Team ein neues Anfangspasswort.
+Wenn beim Konto deine E-Mail-Adresse hinterlegt ist, wähle beim Anmelden **Passwort vergessen** (das Team kann dir diese Mail auch schicken). Sonst setzt das Team ein neues Anfangspasswort.
 
 ## Jemand anderes war in deinem Konto
 
