@@ -15,7 +15,7 @@ test('Grundbestand fest: acht Werte, zwei davon nur per Vergabe', () => {
 
 test('gesperrte Kürzel und 18+-Wörter', () => {
   const d = open(tmp());
-  const bad = ['porn', 'sexual', 'nudity', 'graphic-media', 'gore', 'spam', 'impersonation', 'bot', '!hide', '!warn', 'furry', 'ghostnode-team',
+  const bad = ['porn', 'sexual', 'nudity', 'graphic-media', 'gore', 'spam', 'impersonation', 'bot', '!hide', '!warn', 'furry',
     'ab', 'a', 'Gross', 'mit_strich', 'zahl2', '-vorn', 'hinten-', 'x'.repeat(33), 'nsfw-fan', 'kink-fan', 'porno-club', 'fetisch', 'yiff-crew', 'sex'];
   const rej = d.merge(10, bad.map((v) => custom(v)));
   assert.equal(rej.length, bad.length);
@@ -64,4 +64,23 @@ test('Datensatz: Darstellung fest, nichts aus dem Abgleich', () => {
     assert.deepEqual(x.locales.map((l) => l.lang), ['de', 'en']);
     assert.match(x.identifier, /^[a-z-]+$/);
   }
+});
+
+test('Grundwerte: Name, Text und Zustand änderbar, Kürzel und Art nie; zählen nicht zu den 40', () => {
+  const dir = tmp();
+  let d = open(dir);
+  const furry = (x) => custom('furry', { angelegt: 1, name_de: 'Furry-Fan', ...x });
+  for (const x of [{ art: 'vergabe' }, { angelegt: 1767139200 }]) assert.equal(d.merge(10, [furry(x)])[0].why, 'Grundwert');
+  assert.equal(d.merge(10, [furry({ name_de: 'NSFW' })])[0].why, '18+');
+  assert.equal(d.get('furry').name_de, 'Furry');
+  const name = (i) => 'wert-' + String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26));
+  assert.deepEqual(d.merge(11, [furry(), ...Array.from({ length: 40 }, (_, i) => custom(name(i)))]), []);
+  d = open(dir);
+  assert.equal(d.get('furry').name_de, 'Furry-Fan', 'nach Neustart noch da');
+  assert.equal(d.all().length, 48); assert.equal(d.all()[0].val, 'furry'); assert.equal(d.all()[1].name_de, 'Fursuiter');
+  const r = labelerRecord(d, '2026-01-01T00:00:00.000Z');
+  assert.equal(new Set(r.policies.labelValues).size, 48);
+  assert.equal(r.policies.labelValueDefinitions[0].locales[0].name, 'Furry-Fan');
+  d.merge(12, []);
+  assert.equal(d.get('furry').name_de, 'Furry-Fan', 'fehlender Eintrag ändert nichts');
 });

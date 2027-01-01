@@ -28,7 +28,7 @@ const LBL_CHANGES_PER_DAY = 20;    // neue Zustimmungen je Konto und Tag (Abwäh
 
 const LBL_SELF_DE = 'Selbst gewählt, nicht geprüft.';
 const LBL_SELF_EN = 'Self-selected, not verified.';
-/** Grundwerte: [Art, Name de, Name en, Text de, Text en] – wie server/labels/defs.js */
+/** Grundwerte: [Art, Name de, Name en, Text de, Text en] – wie server/labels/defs.js. Geänderte stehen zusätzlich in lbl_badge_def (angelegt = 1). */
 const LBL_BASE = [
     'furry' => ['selbst', 'Furry', 'Furry', LBL_SELF_DE, LBL_SELF_EN],
     'fursuiter' => ['selbst', 'Fursuiter', 'Fursuiter', LBL_SELF_DE, LBL_SELF_EN],
@@ -101,18 +101,25 @@ function lbl_rate(string $k, int $max, int $window): bool {
 }
 
 // ---------- Abzeichen-Definitionen ----------
-/** Kürzel => ['val','art','zustand','angelegt','name_de','name_en','text_de','text_en','eigen'] – Grundwerte zuerst */
+/** Kürzel => ['val','art','zustand','angelegt','name_de','name_en','text_de','text_en','eigen'] – Grundwerte zuerst; „eigen“ = eigener Text (nicht übersetzen) */
 function lbl_defs(): array {
     $o = [];
     foreach (LBL_BASE as $val => [$art, $de, $en, $td, $te]) $o[$val] = ['val' => $val, 'art' => $art, 'zustand' => 'aktiv', 'angelegt' => 0, 'name_de' => $de, 'name_en' => $en, 'text_de' => $td, 'text_en' => $te, 'eigen' => false];
-    foreach (lbl_custom() as $d) if (!isset($o[$d['val']])) $o[$d['val']] = $d + ['eigen' => true];
+    foreach (lbl_custom() as $d) $o[$d['val']] = $d + ['eigen' => !isset(LBL_BASE[$d['val']]) || lbl_base_changed($d)];
     return $o;
 }
+/** weicht ein Grundwert im Text vom Original ab? */
+function lbl_base_changed(array $d): bool {
+    return [$d['name_de'], $d['name_en'], $d['text_de'], $d['text_en']] !== array_slice(LBL_BASE[$d['val']], 1);
+}
+/** alles für den Abgleich: eigene Abzeichen und geänderte Grundwerte */
 function lbl_custom(): array {
     return array_map(fn($r) => ['val' => (string)$r['val'], 'art' => (string)$r['art'], 'zustand' => (string)$r['zustand'], 'angelegt' => (int)$r['angelegt'],
         'name_de' => (string)$r['name_de'], 'name_en' => (string)$r['name_en'], 'text_de' => (string)$r['text_de'], 'text_en' => (string)$r['text_en']],
         lbl_all('SELECT * FROM lbl_badge_def ORDER BY val'));
 }
+/** nur die selbst angelegten */
+function lbl_own(): array { return array_values(array_filter(lbl_custom(), fn($d) => !isset(LBL_BASE[$d['val']]))); }
 function lbl_fassung(): int { return lbl_row('SELECT val FROM lbl_badge_def LIMIT 1') ? max(1, (int)setting('lbl_fassung', '0')) : 0; }
 function lbl_adult_word(string $text): bool {
     $t = str_replace("\u{200D}", '', $text);   // Verbinder in Emojis; Ersatzschreibweisen (z. B. breite Buchstaben) auf normale zurückführen
@@ -125,11 +132,11 @@ function lbl_adult_word(string $text): bool {
     }
     return false;
 }
-/** → '' (gültig) oder Fehlertext */
-function lbl_def_why(array $d): string {
+/** → '' (gültig) oder Fehlertext; $base: ein vorhandener Grundwert wird bearbeitet */
+function lbl_def_why(array $d, bool $base = false): string {
     $val = (string)($d['val'] ?? '');
     if (!preg_match('/^[a-z][a-z-]{1,30}[a-z]$/D', $val)) return 'Kürzel: 3 bis 32 Zeichen, nur a–z und „-“, keine Ziffern.';
-    if (isset(LBL_BASE[$val]) || in_array($val, LBL_RESERVED, true)) return 'Dieses Kürzel ist reserviert.';
+    if ((isset(LBL_BASE[$val]) && !$base) || in_array($val, LBL_RESERVED, true)) return 'Dieses Kürzel ist reserviert.';
     if (!in_array($d['art'] ?? '', ['selbst', 'vergabe'], true)) return 'Bitte eine Art wählen.';
     if (!in_array($d['zustand'] ?? '', ['aktiv', 'stillgelegt'], true)) return 'Unbekannter Zustand.';
     foreach (['name_de' => 64, 'name_en' => 64, 'text_de' => 300, 'text_en' => 300] as $k => $max) {
@@ -152,9 +159,9 @@ function lbl_may_grant(array $u, string $val): bool {
     return $val === 'flauschbande' && in_array('labels.flausch', (array)($u['permissions'] ?? []), true);
 }
 
-/** Abzeichen anlegen ($new) oder bearbeiten – nur die echte Besitzerin. Kürzel und Art sind danach unveränderlich. */
+/** Abzeichen anlegen ($new) oder bearbeiten (auch die 8 Grundwerte) – nur die echte Besitzerin. Kürzel und Art sind danach unveränderlich. */
 function lbl_def_save(array $u, array $in, bool $new): string {
-    if (!lbl_is_owner($u)) throw new LblError('Eigene Abzeichen verwaltet nur die Besitzerin.');
+    if (!lbl_is_owner($u)) throw new LblError('Abzeichen bearbeitet nur die Besitzerin.');
     $line = fn(string $k) => trim((string)preg_replace('/[\s]+/u', ' ', is_string($in[$k] ?? null) ? $in[$k] : ''));
     $val = $line('val');
     $db = site_db();
@@ -166,14 +173,15 @@ function lbl_def_save(array $u, array $in, bool $new): string {
         $last = (int)lbl_row("SELECT value FROM settings WHERE key = 'lbl_fassung'")['value'];
         $old = lbl_row('SELECT * FROM lbl_badge_def WHERE val = ?', [$val]);
         if ($new && $old) throw new LblError('Dieses Kürzel ist schon vergeben und bleibt es.');
-        if (!$new && !$old) throw new LblError('Dieses Abzeichen gibt es nicht.');
-        $d = ['val' => $val, 'art' => $old ? (string)$old['art'] : $line('art'), 'zustand' => $new ? 'aktiv' : $line('zustand'),
+        $base = !$new ? (LBL_BASE[$val] ?? null) : null;
+        if (!$new && !$old && !$base) throw new LblError('Dieses Abzeichen gibt es nicht.');
+        $d = ['val' => $val, 'art' => $base ? $base[0] : ($old ? (string)$old['art'] : $line('art')), 'zustand' => $new ? 'aktiv' : $line('zustand'),
             'name_de' => $line('name_de'), 'name_en' => $line('name_en'), 'text_de' => $line('text_de'), 'text_en' => $line('text_en')];
-        if ($why = lbl_def_why($d)) throw new LblError($why);
-        if ($new && (int)$db->query('SELECT COUNT(*) FROM lbl_badge_def')->fetchColumn() >= LBL_MAX_CUSTOM) throw new LblError('Mehr als ' . LBL_MAX_CUSTOM . ' eigene Abzeichen gehen nicht.');
+        if ($why = lbl_def_why($d, $base !== null)) throw new LblError($why);
+        if ($new && count(lbl_own()) >= LBL_MAX_CUSTOM) throw new LblError('Mehr als ' . LBL_MAX_CUSTOM . ' eigene Abzeichen gehen nicht.');
         $now = time();
-        if ($new) lbl_q('INSERT INTO lbl_badge_def (val, art, zustand, angelegt, name_de, name_en, text_de, text_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [$d['val'], $d['art'], $d['zustand'], $now, $d['name_de'], $d['name_en'], $d['text_de'], $d['text_en']]);
+        if (!$old) lbl_q('INSERT INTO lbl_badge_def (val, art, zustand, angelegt, name_de, name_en, text_de, text_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [$d['val'], $d['art'], $d['zustand'], $base ? 1 : $now, $d['name_de'], $d['name_en'], $d['text_de'], $d['text_en']]);
         else lbl_q('UPDATE lbl_badge_def SET zustand = ?, name_de = ?, name_en = ?, text_de = ?, text_en = ? WHERE val = ?',
             [$d['zustand'], $d['name_de'], $d['name_en'], $d['text_de'], $d['text_en'], $val]);
         set_setting('lbl_fassung', (string)max($now, $last + 1));   // immer größer als früher, auch in derselben Sekunde
@@ -181,6 +189,14 @@ function lbl_def_save(array $u, array $in, bool $new): string {
     } catch (Throwable $e) { $db->rollBack(); throw $e; }
     audit('labels.definition', ($new ? 'angelegt: ' : 'geändert: ') . $val . ' (' . $d['zustand'] . ')', 'info', $u);
     return $new ? 'Abzeichen angelegt.' : 'Abzeichen gespeichert.';
+}
+
+/** Grundwert wieder mit den ursprünglichen Namen und Texten */
+function lbl_def_reset(array $u, string $val): string {
+    if (!isset(LBL_BASE[$val])) throw new LblError('Nur die festen Abzeichen haben einen ursprünglichen Text.');
+    [, $de, $en, $td, $te] = LBL_BASE[$val];
+    lbl_def_save($u, ['val' => $val, 'zustand' => lbl_defs()[$val]['zustand'], 'name_de' => $de, 'name_en' => $en, 'text_de' => $td, 'text_en' => $te], false);
+    return 'Ursprünglicher Text wiederhergestellt.';
 }
 
 // ---------- Anmeldung ----------

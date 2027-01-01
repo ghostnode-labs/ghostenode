@@ -7,7 +7,7 @@
 require_once __DIR__ . '/../modules/ghostlabels.php';
 
 const LBL_ADMIN_TABS = ['ghostlabels' => ['🏷', 'GhostLabels', ['labels.manage', 'labels.flausch']]];
-const LBL_ADMIN_ACTIONS = ['lbl_pause', 'lbl_invite', 'lbl_revoke', 'lbl_revoke_all', 'lbl_block', 'lbl_unblock', 'lbl_def_new', 'lbl_def_save'];
+const LBL_ADMIN_ACTIONS = ['lbl_pause', 'lbl_invite', 'lbl_revoke', 'lbl_revoke_all', 'lbl_block', 'lbl_unblock', 'lbl_def_new', 'lbl_def_save', 'lbl_def_reset'];
 
 function admin_lbl_post(string $act, array $in, ?array $me = null): string {
     $me = $me ?? current_user() ?? [];
@@ -24,6 +24,7 @@ function admin_lbl_post(string $act, array $in, ?array $me = null): string {
         case 'lbl_block': return lbl_block($me, $str('who'), $str('reason'), $str('remove') === '1');
         case 'lbl_unblock': return lbl_unblock($me, $str('did'));
         case 'lbl_def_new': return lbl_def_save($me, $in, true);
+        case 'lbl_def_reset': return lbl_def_reset($me, $str('val'));
         case 'lbl_def_save':
             $msg = lbl_def_save($me, $in, false);
             if ($str('remove') === '1' && $str('zustand') === 'stillgelegt') $msg .= ' ' . lbl_revoke_all($me, trim($str('val'))) . ' Abzeichen zurückgezogen.';
@@ -50,7 +51,7 @@ function admin_lbl_view(): void {
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Stand</span></div>';
     if (!$conf) echo '<p>Noch nicht eingerichtet – auf dem Server: <code>ghostnode labels install</code></p>';
     else echo '<p>Labeler: <span data-no-i18n>@' . $h($conf['host']) . '</span></p><p>Letzter Abgleich: ' . ($last ? '<span data-no-i18n>' . date('d.m.Y H:i', $last) . '</span>' : 'noch keiner') . '</p>'
-        . '<p>Neue eigene Abzeichen veröffentlicht der Server selbsttätig (alle 5 Minuten). Falls nicht: <code>ghostnode labels werte</code></p>';
+        . '<p>Neue und geänderte Abzeichen veröffentlicht der Server selbsttätig (alle 5 Minuten). Falls nicht: <code>ghostnode labels werte</code></p>';
     $c = site_db()->query("SELECT state, COUNT(*) AS n FROM lbl_badge GROUP BY state")->fetchAll(PDO::FETCH_KEY_PAIR);
     echo '<p>Angezeigt: ' . (int)($c['on'] ?? 0) . ' · Eingeladen: ' . (int)($c['invited'] ?? 0) . ($paused ? ' · <b>Pause ist an</b>' : '') . '</p>';
     if ($manage) echo $form('lbl_pause') . '<input type="hidden" name="on" value="' . ($paused ? '0' : '1') . '"><button class="btn">' . ($paused ? 'Pause beenden' : 'Pause einschalten') . '</button></form>';
@@ -90,7 +91,7 @@ function admin_lbl_view(): void {
         echo '</select></label><label><input type="checkbox" name="sure" value="1" required> Ja, bei allen Konten</label><button class="btn btn-danger">Zurückziehen</button></form></div>';
     }
 
-    // eigene Abzeichen – nur die echte Besitzerin
+    // feste und eigene Abzeichen bearbeiten – nur die echte Besitzerin
     if ($owner) {
         $fields = function (array $d) use ($h): string {
             $o = '';
@@ -98,15 +99,20 @@ function admin_lbl_view(): void {
                 $o .= '<label class="lba-wide">' . $l . '<br><input type="text" name="' . $k . '" required maxlength="' . $max . '" value="' . $h($d[$k] ?? '') . '" data-no-i18n></label>';
             return $o;
         };
-        $custom = lbl_custom();
-        echo '<div class="panel sz-l"><div class="panel-title"><span>// Eigene Abzeichen (' . count($custom) . '/' . LBL_MAX_CUSTOM . ')</span></div>';
-        if (!$custom) echo '<p>Noch keine eigenen Abzeichen.</p>';
-        foreach ($custom as $d) {
-            echo '<div class="lba-row"><p><b data-no-i18n>' . $h($d['name_de']) . '</b> · <code data-no-i18n>' . $h($d['val']) . '</code> · ' . ($d['art'] === 'selbst' ? 'selbst wählbar' : 'wird vergeben') . ($d['zustand'] === 'stillgelegt' ? ' · stillgelegt' : '') . '</p>'
+        $edit = function (array $d, bool $base) use ($h, $form, $fields): string {
+            $state = fn(string $z) => '<option value="' . $z . '"' . ($d['zustand'] === $z ? ' selected' : '') . '>' . $z . '</option>';
+            return '<div class="lba-row"><p><b data-no-i18n>' . $h($d['name_de']) . '</b> · <code data-no-i18n>' . $h($d['val']) . '</code> · ' . ($d['art'] === 'selbst' ? 'selbst wählbar' : 'wird vergeben') . ($d['zustand'] === 'stillgelegt' ? ' · stillgelegt' : '') . ($base && $d['eigen'] ? ' · geändert' : '') . '</p>'
                 . '<details><summary>Bearbeiten</summary><p>Eine neue Bedeutung braucht ein neues Abzeichen – Name und Beschreibung nur berichtigen.</p>' . $form('lbl_def_save') . '<input type="hidden" name="val" value="' . $h($d['val']) . '">' . $fields($d)
-                . '<label>Zustand<br><select name="zustand"><option value="aktiv"' . ($d['zustand'] === 'aktiv' ? ' selected' : '') . '>aktiv</option><option value="stillgelegt"' . ($d['zustand'] === 'stillgelegt' ? ' selected' : '') . '>stillgelegt</option></select></label>'
-                . '<label><input type="checkbox" name="remove" value="1"> Beim Stilllegen auch bestehende Abzeichen entfernen</label><button class="btn">Speichern</button></form></details></div>';
-        }
+                . '<label>Zustand<br><select name="zustand">' . $state('aktiv') . $state('stillgelegt') . '</select></label>'
+                . '<label><input type="checkbox" name="remove" value="1"> Beim Stilllegen auch bestehende Abzeichen entfernen</label><button class="btn">Speichern</button></form>'
+                . ($base && $d['eigen'] ? $form('lbl_def_reset') . '<input type="hidden" name="val" value="' . $h($d['val']) . '"><button class="btn btn-sm">Ursprünglichen Text wiederherstellen</button></form>' : '') . '</details></div>';
+        };
+        echo '<div class="panel sz-l"><div class="panel-title"><span>// Feste Abzeichen (' . count(LBL_BASE) . ')</span></div><p>Kürzel und Art bleiben, Name, Beschreibung und Zustand kannst du ändern.</p>';
+        foreach (array_intersect_key($defs, LBL_BASE) as $d) echo $edit($d, true);
+        $custom = lbl_own();
+        echo '</div><div class="panel sz-l"><div class="panel-title"><span>// Eigene Abzeichen (' . count($custom) . '/' . LBL_MAX_CUSTOM . ')</span></div>';
+        if (!$custom) echo '<p>Noch keine eigenen Abzeichen.</p>';
+        foreach ($custom as $d) echo $edit($d, false);
         echo '</div><div class="panel sz-s"><div class="panel-title"><span>// Neues Abzeichen</span></div>' . $form('lbl_def_new')
             . '<label class="lba-wide">Kürzel (a–z und „-“, bleibt für immer)<br><input type="text" name="val" required minlength="3" maxlength="32" pattern="[a-z][a-z\-]{1,30}[a-z]" data-no-i18n></label>'
             . '<label>Art (bleibt)<br><select name="art"><option value="selbst">selbst wählbar</option><option value="vergabe">wird vergeben</option></select></label>' . $fields([])

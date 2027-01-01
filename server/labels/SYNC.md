@@ -72,7 +72,7 @@ Ohne gültige Antwort-Signatur verwirft der Dienst alles.
 | `fassung` | Fassungsnummer der **Definitionen**: Unixzeit der letzten Änderung einer Definition, `0` wenn es keine eigenen gibt, **nie kleiner als früher**. Auf allen Seiten eines Abrufs gleich |
 | `vollstaendig` | `true` = letzte Seite. `false` = es folgt eine Seite, dann ist `weiter` Pflicht |
 | `weiter` | nur bei `vollstaendig:false`: `^[A-Za-z0-9_-]{1,400}$` (z. B. base64url des letzten Paars), muss sich je Seite ändern |
-| `abzeichen` | **nur erste Seite, dort Pflicht** (auch leer `[]`): alle eigenen Abzeichen, auch stillgelegte, ohne die 8 Grundwerte |
+| `abzeichen` | **nur erste Seite, dort Pflicht** (auch leer `[]`): alle eigenen Abzeichen, auch stillgelegte, dazu die **geänderten** Grundwerte (unveränderte fehlen) |
 | `liste` | höchstens **500** Zeilen je Seite; jedes Paar (`did`, `val`) höchstens einmal im ganzen Abruf |
 
 Grenzen: höchstens 256 KiB je Seite, 200 Seiten, 10 s je Anfrage. Seiten nach einem festen Schlüssel blättern (`did`, `val`),
@@ -105,10 +105,11 @@ nicht nach Position.
 Darstellung (`severity inform`, `blurs none`, `defaultSetting warn`, `adultOnly false`) steht fest im Dienst und wird nie übernommen.
 Höchstens **40** eigene Abzeichen (stillgelegte zählen mit, weil ein Kürzel dauerhaft belegt bleibt).
 
-Grundwerte (fest, nicht in `abzeichen`): `furry`, `fursuiter`, `dj`, `vrchat-creator`, `artist`, `convention` (Art `selbst`),
+Grundwerte (Kürzel und `art` fest; Namen, Texte und `zustand` darf die Webseite über einen Eintrag in `abzeichen` ändern, dort immer
+`angelegt: 1` und die feste `art`; sie zählen nicht zu den 40; ein fehlender Eintrag ändert nichts): `furry`, `fursuiter`, `dj`, `vrchat-creator`, `artist`, `convention` (Art `selbst`),
 `flauschbande`, `ghostnode-team` (Art `vergabe`).
 
-Gesperrte Kürzel (zusätzlich zu den Grundwerten und allem mit `!`): `porn sexual nudity graphic-media sexual-figurative gore corpse
+Gesperrte Kürzel (zusätzlich zu allem mit `!`): `porn sexual nudity graphic-media sexual-figurative gore corpse
 self-harm nsfl spam impersonation bot scam misleading misinformation rumor intolerant harassment threat rude illegal security violence
 extremist csam dmca-violation doxxing unsafe-link unauthenticated hide warn takedown suspend verified trusted-verifier moderator admin
 official`.

@@ -111,6 +111,20 @@ lbl_def_save($o, ['zustand' => 'aktiv'] + $def, false);
 t(lbl_fassung() === $hi + 1, 'Fassung nie kleiner als früher');
 t($why(fn() => lbl_def_save($o, ['val' => 'gibt-es-nicht', 'zustand' => 'aktiv'] + $def, false)) !== '', 'Unbekanntes bearbeiten geht nicht');
 
+// ---------- feste Abzeichen bearbeiten ----------
+$bd = ['val' => 'furry', 'art' => 'vergabe', 'zustand' => 'aktiv', 'name_de' => 'Furry-Fan', 'name_en' => 'Furry fan', 'text_de' => 'Mag Furrys.', 'text_en' => 'Likes furries.'];
+foreach ([$rootU => 'RootAdmin', $admin => 'Admin', $anna => 'Mitglied'] as $id => $who)
+    t($why(fn() => admin_lbl_post('lbl_def_save', $bd, $as($id))) !== '' && $why(fn() => admin_lbl_post('lbl_def_reset', $bd, $as($id))) !== '' && lbl_defs()['furry']['name_de'] === 'Furry', 'festes Abzeichen nicht für ' . $who);
+$f = lbl_fassung(); $o = $as($owner); $own = count(lbl_own());
+t($why(fn() => admin_lbl_post('lbl_def_save', $bd, $o)) === '', 'Besitzerin ändert ein festes Abzeichen');
+$d = lbl_defs()['furry'];
+t($d['name_de'] === 'Furry-Fan' && $d['art'] === 'selbst' && $d['eigen'] === true && $d['angelegt'] === 1 && lbl_fassung() > $f, 'Name neu, Art bleibt, Fassung steigt');
+t(count(lbl_defs()) === 8 + $own && count(lbl_own()) === $own && array_key_first(lbl_defs()) === 'furry', 'zählt nicht als eigenes, Reihenfolge bleibt');
+t($why(fn() => lbl_def_save($o, ['name_de' => 'NSFW Fan'] + $bd, false)) !== '' && $why(fn() => lbl_def_save($o, $bd, true)) !== '' && $why(fn() => lbl_def_save($preview, $bd, false)) !== '', '18+-Wörter, Neuanlage und Vorschau abgelehnt');
+t($why(fn() => admin_lbl_post('lbl_def_reset', ['val' => 'code-fuchs'], $o)) !== '' && $why(fn() => admin_lbl_post('lbl_def_reset', ['val' => 'furry'], $o)) === '', 'Zurücksetzen nur für feste');
+$d = lbl_defs()['furry'];
+t($d['name_de'] === 'Furry' && $d['text_en'] === LBL_SELF_EN && $d['eigen'] === false && in_array('furry', array_column(lbl_custom(), 'val'), true), 'Original wieder da, Zeile bleibt für den Dienst');
+
 // ---------- Einwilligung, Abwahl ----------
 $A = 'did:plc:' . str_repeat('b', 24); $B = 'did:plc:' . str_repeat('c', 24);
 $row = fn(string $did, string $val) => lbl_badges($did)[$val] ?? null;

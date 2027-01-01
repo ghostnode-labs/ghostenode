@@ -10,7 +10,7 @@
 //   ws URL                               prüft Upgrade und Rahmen über einen Cursor in der Zukunft
 'use strict';
 const { loadKey, signLabel, verifyLabel } = require('./sign');
-const { check, MAX_CUSTOM, BASE, labelerRecord } = require('./defs');
+const { check, MAX_CUSTOM, BASE, merged, countCustom, labelerRecord } = require('./defs');
 
 const LABEL_VM = 'atproto_label', LABEL_SVC = 'atproto_labeler';
 
@@ -56,13 +56,13 @@ function canon(v) {
 function recordPlan({ record, definitionen, jetzt }) {
   const custom = [];
   for (const d of (definitionen && definitionen.eigene) || []) {
-    if (!check(d) && custom.length < MAX_CUSTOM && !custom.some((c) => c.val === d.val)) custom.push(d);
+    if (!check(d) && !custom.some((c) => c.val === d.val) && countCustom([...custom, d]) <= MAX_CUSTOM) custom.push(d);
   }
   const have = new Set(custom.map((d) => d.val));
   // schon Veröffentlichtes nie stillschweigend streichen (z. B. Definitionsdatei des Dienstes verloren)
   const lost = ((record && record.policies && record.policies.labelValues) || []).filter((v) => !have.has(v) && !BASE.some((b) => b.val === v));
   if (lost.length) throw new Error('im Datensatz stehen Abzeichen, die der Dienst nicht kennt: ' + lost.join(', '));
-  const defs = { all: () => [...BASE, ...custom.sort((a, b) => (a.val < b.val ? -1 : 1))] };
+  const defs = { all: () => merged(custom) };
   const want = labelerRecord(defs, (record && record.createdAt) || jetzt);
   return { aendern: !record || canon(record) !== canon(want), record: want };
 }

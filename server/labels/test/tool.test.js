@@ -55,6 +55,9 @@ test('Datensatz: Änderung erkannt, createdAt bleibt, nichts Veröffentlichtes v
   assert.equal(b.aendern, true); assert.equal(b.record.createdAt, jetzt);
   assert.deepEqual(b.record.policies.labelValues.slice(8), ['code-fuchs']);
   assert.throws(() => recordPlan({ record: b.record, definitionen: null, jetzt }), /code-fuchs/);
+  const c = recordPlan({ record: a.record, definitionen: { eigene: [custom('furry', { angelegt: 1, name_de: 'Furry-Fan' })] }, jetzt });
+  assert.equal(c.aendern, true);
+  assert.deepEqual([c.record.policies.labelValues.length, c.record.policies.labelValueDefinitions[0].locales[0].name], [8, 'Furry-Fan']);
 });
 
 test('Kommandozeile: Geheimnis nur über stdin; Probe und Prüfung', () => {

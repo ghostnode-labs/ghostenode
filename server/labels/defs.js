@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Abzeichen-Definitionen: 8 Grundwerte fest im Code, eigene Abzeichen aus dem signierten Abgleich (SYNC.md).
+// Abzeichen-Definitionen: 8 Grundwerte fest im Code (Namen, Texte und Zustand änderbar, Kürzel und Art nie), eigene Abzeichen aus dem signierten Abgleich (SYNC.md).
 // Der Dienst prüft alle Regeln selbst, vergisst ein Kürzel nie und übernimmt severity/blurs usw. nie von außen.
 'use strict';
 const fs = require('node:fs');
@@ -20,7 +20,13 @@ const BASE = [
   base('flauschbande', 'vergabe', 'Flauschbande', 'Flauschbande', 'Von GhostNode vergeben, mit Einwilligung der Person.', "Granted by GhostNode with the person's consent."),
   base('ghostnode-team', 'vergabe', 'GhostNode Team', 'GhostNode team', 'Gehört zum GhostNode-Team.', 'Member of the GhostNode team.'),
 ];
-const BASE_VALS = new Set(BASE.map((d) => d.val));
+const BASE_VALS = new Map(BASE.map((d) => [d.val, d]));
+// Geänderte Grundwerte gehen vor, sonst gilt der feste Wert; eigene Abzeichen danach, nach Kürzel sortiert
+function merged(list) {
+  const changed = new Map(list.filter((d) => BASE_VALS.has(d.val)).map((d) => [d.val, d]));
+  return [...BASE.map((b) => changed.get(b.val) || b), ...list.filter((d) => !BASE_VALS.has(d.val)).sort((a, b) => (a.val < b.val ? -1 : 1))];
+}
+const countCustom = (list) => list.filter((d) => !BASE_VALS.has(d.val)).length;
 
 // Werte mit fester Bedeutung bei Bluesky/Ozone (global oder üblich) – nie als eigenes Abzeichen
 const RESERVED = new Set(['porn', 'sexual', 'nudity', 'graphic-media', 'sexual-figurative', 'gore', 'corpse', 'self-harm', 'nsfl', 'spam',
@@ -45,7 +51,8 @@ const textOk = (s, max) => typeof s === 'string' && s.trim() !== '' && [...s].le
 function check(d) {
   if (!d || typeof d !== 'object') return 'Form';
   if (typeof d.val !== 'string' || !VAL_RE.test(d.val)) return 'Kürzel';
-  if (BASE_VALS.has(d.val) || RESERVED.has(d.val)) return 'reserviert';
+  if (RESERVED.has(d.val)) return 'reserviert';
+  if (BASE_VALS.has(d.val) && (d.art !== BASE_VALS.get(d.val).art || d.angelegt !== 1)) return 'Grundwert';   // Art bleibt; „angelegt“ ist hier fest 1
   if (d.art !== 'selbst' && d.art !== 'vergabe') return 'Art';
   if (d.zustand !== 'aktiv' && d.zustand !== 'stillgelegt') return 'Zustand';
   if (!Number.isSafeInteger(d.angelegt) || d.angelegt <= 0) return 'angelegt';
@@ -65,8 +72,8 @@ class Definitions {
     for (const d of j.eigene) this.custom.set(d.val, d);
   }
 
-  get(val) { return BASE.find((d) => d.val === val) || this.custom.get(val); }
-  all() { return [...BASE, ...[...this.custom.values()].sort((a, b) => (a.val < b.val ? -1 : 1))]; }
+  get(val) { return this.custom.get(val) || BASE_VALS.get(val); }
+  all() { return merged([...this.custom.values()]); }
 
   // Fehlende Definitionen ändern nichts; abgelehnte lassen den bisherigen Stand stehen. → Liste der Ablehnungen
   merge(fassung, list) {
@@ -79,7 +86,7 @@ class Definitions {
         const old = next.get(d.val);
         if (old && old.art !== d.art) why = 'Art geändert';
         else if (old && old.angelegt !== d.angelegt) why = 'Kürzel neu vergeben';
-        else if (!old && next.size >= MAX_CUSTOM) why = 'mehr als ' + MAX_CUSTOM;
+        else if (!old && !BASE_VALS.has(d.val) && countCustom([...next.values()]) >= MAX_CUSTOM) why = 'mehr als ' + MAX_CUSTOM;
         else next.set(d.val, clean(d));
       }
       if (why) rejected.push({ val: String(d && d.val).slice(0, 40), why });
@@ -118,4 +125,4 @@ function labelerRecord(defs, createdAt) {
   };
 }
 
-module.exports = { BASE, RESERVED, MAX_CUSTOM, VAL_RE, Definitions, adultWord, check, labelerRecord };
+module.exports = { BASE, merged, countCustom, RESERVED, MAX_CUSTOM, VAL_RE, Definitions, adultWord, check, labelerRecord };
