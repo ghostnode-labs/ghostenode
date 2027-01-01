@@ -2631,8 +2631,8 @@ sudo ghostnode medien-telegram kanaele    # Kanäle/Gruppen auflisten und je Ein
 sudo ghostnode medien-telegram status     # an | aus | abmelden [--lokal] | remove
 ```
 `ghostnode check` prüft, ob der Anschluss läuft und die Sitzung gilt (Stand des Dienstes, ohne Abfrage bei Telegram).
-Danach erscheint die Quelle in **Medien**: „sfw“-Kanäle in der SFW- und der NSFW-Ansicht, „18“-Kanäle nur in der NSFW-Ansicht hinter dem
-vollen 18+-Tor. Der Minderjährigenschutz-Filter (Kanalname, Beschriftung, Hashtags, Dateiname) gilt immer, auch für die Besitzerin.
+Danach erscheint die Quelle in **Medien**, nach Ansicht getrennt: „sfw“-Kanäle nur in der SFW-Ansicht, „18“-Kanäle nur in der NSFW-Ansicht
+hinter dem vollen 18+-Tor. Der Minderjährigenschutz-Filter (Kanalname, Beschriftung, Hashtags, Dateiname) gilt immer, auch für die Besitzerin.
 Nach `kanaele` ist kein Neustart nötig.
 
 **Was der Dienst darf**

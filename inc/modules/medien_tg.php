@@ -161,6 +161,11 @@ function mtg_channels(string $scope): array {
     return $out;
 }
 
+/** Liste der Galerie: je Modus nur die passenden Kanäle – SFW zeigt „sfw“, NSFW zeigt „18“ (Besitzerin 2026-12-31) */
+function mtg_mode_channels(string $scope): array {
+    return array_values(array_filter(mtg_channels($scope), fn($k) => $k['stufe'] === ($scope === 'all' ? '18' : 'sfw')));
+}
+
 // ---------------------------------------------------------------- Galerie
 
 /** Quelle für die Galerie – null = steht nirgends (kein Recht, Tor zu oder Dienst aus) */
@@ -168,7 +173,7 @@ function mtg_source(?array $u, array $G): ?array {
     $scope = mtg_scope($u, $G);
     if ($scope === '' || !mtg_available()) return null;
     $lists = [];
-    try { foreach (mtg_channels($scope) as $k) $lists[] = ['id' => $k['id'], 'name' => $k['titel'] . ($k['stufe'] === '18' ? ' (18+)' : '')]; }
+    try { foreach (mtg_mode_channels($scope) as $k) $lists[] = ['id' => $k['id'], 'name' => $k['titel']]; }
     catch (NsfwError $e) { /* Meldung kommt beim Öffnen */ }
     return ['name' => 'Telegram', 'icon' => '', 'hint' => 'Deine ausgewählten Kanäle und Gruppen – nur lesen. Das Suchfeld filtert die geladenen Beiträge.',
         'priv' => true, 'lists' => $lists, 'listlabel' => 'Kanal', 'nsfw' => true, 'sfw' => true, 'fmt' => 'priv', 'auto' => false, 'cats' => null,
@@ -199,9 +204,9 @@ function mtg_search_api(?array $u, array $G, array $in): ?array {
     if ($scope === '' || !mtg_available()) return null;
     $platz = mtg_ticket('kurz', 3);
     if ($platz === null) throw new NsfwError(mtg_message('zuviel', 5));
-    $lists = mtg_channels($scope);
+    $lists = mtg_mode_channels($scope);
     $out = ['posts' => [], 'more' => false, 'hidden' => 0, 'notes' => [], 'cursor' => '', 'why' => []];
-    if (!$lists) return $out + ['empty' => 'Keine Kanäle ausgewählt – auf dem Server: ghostnode medien-telegram kanaele'];
+    if (!$lists) return $out + ['empty' => ($scope === 'all' ? 'Kein Kanal mit der Stufe 18' : 'Kein Kanal mit der Stufe sfw') . ' ausgewählt – auf dem Server: ghostnode medien-telegram kanaele'];
     $want = (string)($in['folder'] ?? '');
     $k = $lists[0];
     if ($want !== '') {
