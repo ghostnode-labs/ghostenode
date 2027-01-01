@@ -23,6 +23,8 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
     if ($act !== 'settings_save') session_write_close();
         switch ($act) {
             case 'search':
+                $filter = nsfw_filter_note(!empty($G['owner']));   // läuft der Jugendschutz-Filter in diesem Prozess richtig?
+                if (nsfw_filter_selftest() === 'offen') throw new NsfwError($filter);   // lässt Eindeutiges durch → nichts zeigen
                 if ((string)($in['provider'] ?? '') === STRIP_GALLERY_ID) {   // 🔞 GhostStrip: Tor bei JEDER Anfrage neu; ohne Tor wie jede unbekannte Quelle (verrät nichts)
                     $r = strip_gallery_search(current_user(), (string)($in['q'] ?? ''), mb_substr((string)($in['cursor'] ?? ''), 0, 64), (int)($in['limit'] ?? 40));
                     if ($r === null) throw new NsfwError('Unbekannte Bilder-Quelle.');
@@ -191,6 +193,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
             default:
                 throw new NsfwError('Unbekannte Aktion.');
         }
+    if (($filter ?? '') !== '') $out['notes'] = array_merge([$filter], (array)($out['notes'] ?? []));
     return $out;
 }
 

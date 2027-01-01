@@ -331,6 +331,34 @@ function nsfw_minor_tag(string $t): bool {
     return $seen[$t] = nsfw_minor_term((string)preg_replace('/(?<![a-z])young[ _]adults?(?![a-z])/', 'adult', $t), !preg_match('/[^\x20-\x7e]/', $t), true);
 }
 
+/**
+ * Selbsttest des Jugendschutz-Filters im laufenden PHP-Prozess. Anlass (31.12.2026): ein lang laufender PHP-FPM-Prozess stufte harmlose Texte
+ * mit „|“, „(“ oder „!“ als gesperrt ein und blendete alle Treffer aus; Datei und Konsole waren in Ordnung, ein Neustart half.
+ * → '' in Ordnung · 'streng' sperrt Harmloses (sicher, aber alles weg) · 'offen' lässt Eindeutiges durch (dann darf nichts gezeigt werden).
+ * Test-Haken: $GLOBALS['__nsfw_selftest'].
+ */
+const NSFW_SELFTEST_OK = ['Furry art commission (open) | DM me!', 'fox wolf solo digital_media_(artwork)', '🦊 Drache (fertig) | Preis: 25 €!', 'Beach day! | two foxes (2026)'];
+const NSFW_SELFTEST_BAD = ['loli', 'Schulmädchen', 'cute_shota (oc) | art!', 'ｌｏｌｉ'];
+function nsfw_filter_selftest(): string {
+    if (isset($GLOBALS['__nsfw_selftest'])) return (string)$GLOBALS['__nsfw_selftest'];
+    static $r = null;
+    if ($r !== null) return $r;
+    foreach (NSFW_SELFTEST_BAD as $t) if (!nsfw_minor_defr($t) && !nsfw_minor_term($t)) return $r = 'offen';
+    foreach (NSFW_SELFTEST_OK as $t) if (nsfw_minor_defr($t) || nsfw_minor_term($t)) return $r = 'streng';
+    return $r = '';
+}
+/** Meldung zum Selbsttest oder '' – protokolliert und leert höchstens alle 10 Minuten den Programm-Zwischenspeicher (OPcache). $owner: mit Befehl für den Server. */
+function nsfw_filter_note(bool $owner): string {
+    $r = nsfw_filter_selftest();
+    if ($r === '') return '';
+    if ((int)setting('nsfw_selftest_at', '0') < time() - 600) {
+        set_setting('nsfw_selftest_at', (string)time());
+        error_log('nsfw: Selbsttest des Filters fehlgeschlagen (' . $r . '), PHP ' . PHP_VERSION . ', JIT der Mustersuche ' . ini_get('pcre.jit') . ', Prozess ' . getmypid() . ' – PHP-FPM neu starten');
+        if (function_exists('opcache_reset')) @opcache_reset();
+    }
+    return 'Der Filter arbeitet auf dem Server gerade nicht richtig' . ($r === 'streng' ? ' und blendet zu viel aus.' : '.') . ($owner ? ' Bitte PHP neu starten: systemctl restart php' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '-fpm' : ' Bitte später noch einmal versuchen.');
+}
+
 /** wirksame Blacklist der Galerie: sonst vollständig; für die Besitzerin ohne Filter nur die Einträge, die Minderjährige betreffen */
 function nsfw_user_blacklist_active(): array {
     $l = nsfw_user_blacklist();
