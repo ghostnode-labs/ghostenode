@@ -69,6 +69,7 @@ t(isset(PERMISSIONS[$P]) && in_array($P, ROLE_SINGLE_ONLY_PERMS, true) && in_arr
 t((int)$db->query("SELECT COUNT(*) FROM role_permissions WHERE permission = '$P'")->fetchColumn() === 0 && !in_array($P, role_permissions(1, true), true), 'keine Rolle, auch nicht Admin');
 t(!in_array($P, $u($SU)['permissions'], true) && !roles_can_grant($u($SU), $P) && !uperm_visible($u($SU), $P) && err(fn() => uperm_grant($u($SU), $F, $P, null, '', $web)) !== '', 'RootAdmin: hat, sieht und vergibt es nicht');
 t(mwh_may($u($oid)) && !mwh_may($u($SU)) && !mwh_may($u($F)) && !mwh_may(null), 'Besitzerin ja; RootAdmin, Freundin ohne Recht, Gast nein');
+uperm_grant($u($oid), $F, 'grauzone.gruppe', null, '', $web);   // Grauzone: für andere nur mit Grauzonen-Gruppe
 uperm_grant($u($oid), $F, $P, null, 'Test', $web);
 t(mwh_may($u($F)) && !mwh_may($u($H)), 'einzeln vergeben: nur dieses Konto');
 $pv = $u($oid); $pv['preview'] = ['role' => 'Mitglied'];
@@ -380,6 +381,10 @@ uperm_grant($u($oid), $F, $P, null, '', $web);
 $tick(); $send([$T1], [$hS]); $db->prepare('DELETE FROM user_permissions WHERE user_id = ? AND permission = ?')->execute([$F, $P]); $sent = []; mwh_run(null);
 t($sent === [] && (int)$db->query("SELECT COUNT(*) FROM mwh_items WHERE status = 'neu'")->fetchColumn() === 0, 'Recht weg (auch ohne Zentrale): die Aufgabe sendet nichts');
 uperm_grant($u($oid), $F, $P, null, '', $web);
+$tick(); $send([$T1], [$hS]); uperm_revoke($u($oid), $F, 'grauzone.gruppe', $web);
+t(!mwh_may(user_load($F)) && (int)$db->query("SELECT COUNT(*) FROM mwh_items WHERE status = 'neu'")->fetchColumn() === 0, 'Austritt aus der Grauzonen-Gruppe: Wartendes sofort beendet');
+uperm_grant($u($oid), $F, 'grauzone.gruppe', null, '', $web);
+t(mwh_may(user_load($F)), 'wieder in der Gruppe: wieder offen');
 $tick(90000);
 $T1 = $beleg('e926', 1, $F);
 $ins = $db->prepare("INSERT INTO mwh_items (job_id, user_id, hook_id, nsfw, anlauf, daten, status, created) VALUES (0, ?, 0, 0, 1, '', 'gesendet', ?)");

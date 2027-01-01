@@ -21,6 +21,7 @@ const UPERM_UNTIL = ['' => 'unbefristet', '1' => '1 Tag', '7' => '7 Tage', '30' 
  */
 const UPERM_PLAIN = ['vrcx.access', 'calendar.private', 'budget.access', 'con.access', 'community.use', 'push.use', 'contests.create', 'tutorials.write', 'market.submit', 'market.sell',
     'creator.page', 'posters.view', 'posters.upload', 'media.browse', 'ghostlinks.create', 'ghosttranslate.use', 'planer.use', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'panel.access', 'social.access', 'docs.access', 'cloud.access', 'pixelfed.access', 'chat.access', 'chat.create',
+    'grauzone.gruppe',   // gibt allein nichts – die 2FA-Pflicht richtet sich nach dem jeweiligen Werkzeug
     'mail.send', 'mail.webmail', 'nsfw.view', 'nsfw.browse'];   // bewusst NICHT dabei: settings.nsfw (Schalter für alle Besucher), Darkroom/Ghost18 (verlangen ohnehin 2FA)
 
 /** Darf dieses Recht überhaupt einzeln vergeben werden? (bekannt und ein Recht, keine Pflicht) */
@@ -36,12 +37,31 @@ function uperm_active(int $uid): array {
     } catch (Throwable $e) { error_log('uperm_active: ' . $e->getMessage()); return []; }
 }
 
+/** Grauzone (Besitzerin 2027-01-01): ohne Grauzonen-Gruppe fällt jedes Grauzonen-Werkzeug weg – die Zeilen bleiben gespeichert */
+function uperm_gruppe_filter(array $perms): array {
+    return in_array(ROLE_GREY_GROUP, $perms, true) ? $perms : array_values(array_diff($perms, ROLE_GREY_PERMS));
+}
+/**
+ * Vergebene Einzelrechte, die für eine Zugangsentscheidung zählen (gültig + Grauzonen-Gruppe), ohne 2FA-Filter. JEDE Zugangsprüfung nimmt diese
+ * oder uperm_effective(); uperm_active()/uperm_rows()/uperm_holders() nur für Anzeige, Verwaltung und Schutzregeln.
+ */
+function uperm_live(int $uid): array { return uperm_gruppe_filter(uperm_active($uid)); }
+
+/** Für die Besitzerin: Konten mit vergebenen Grauzonen-Werkzeugen, aber ohne Gruppe → [user_id => [Recht, …]] */
+function uperm_grey_waiting(): array {
+    $in = array_flip(uperm_holders(ROLE_GREY_GROUP));
+    $o = [];
+    foreach (ROLE_GREY_PERMS as $p) if ($p !== ROLE_GREY_GROUP) foreach (uperm_holders($p) as $id) if (!isset($in[$id]) && $id !== roles_owner_id()) $o[$id][] = $p;
+    ksort($o);
+    return $o;
+}
+
 /**
  * Einzelrechte, die JETZT wirken: Verwaltungs-Rechte (uperm_needs_2fa) erst, wenn das Konto Zwei-Faktor eingerichtet hat – überall (Sitzung, API,
  * Abgleiche der Dienste). Die laufende Anmeldung prüft zusätzlich uperm_session_filter().
  */
 function uperm_effective(int $uid): array {
-    $all = uperm_active($uid);
+    $all = uperm_live($uid);
     if (!array_filter($all, 'uperm_needs_2fa') || uperm_has_2fa($uid)) return $all;
     return array_values(array_filter($all, fn($p) => !uperm_needs_2fa($p)));
 }
@@ -261,8 +281,10 @@ function uperm_deny(array $actor, string $who, string $perm, string $what, strin
 /** nach jeder Änderung: dieselben Folgen wie bei Rollen (Marktplatz, GhostSocials) */
 function uperm_followup(int $uid, string $perm): void {
     if (in_array($perm, ['market.sell', 'market.manage'], true)) roles_market_recheck([$uid]);
+    // Austritt/Ablauf der Grauzonen-Gruppe: dieselben Folgen wie beim Entzug jedes betroffenen Werkzeugs
+    if ($perm === ROLE_GREY_GROUP) foreach (array_diff(array_intersect(uperm_active($uid), ROLE_GREY_PERMS), [ROLE_GREY_GROUP]) as $p) uperm_followup($uid, $p);
     // Entzug/Ablauf: Wartendes sofort beenden (die Aufgabe prüft das Recht zusätzlich vor jeder Nachricht)
-    if ($perm === 'media.webhook' && !in_array($perm, uperm_active($uid), true)) {
+    if ($perm === 'media.webhook' && !in_array($perm, uperm_live($uid), true)) {
         try { require_once APP_ROOT . '/inc/modules/medien_webhook.php'; if (!mwh_may(user_load($uid))) mwh_stop_user($uid); } catch (Throwable $e) { error_log('uperm_followup: ' . get_class($e)); }
     }
     try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'roles'); } catch (Throwable $e) { /* optional – der Abgleich holt es nach */ }
@@ -291,7 +313,8 @@ function uperm_grant(array $actor, int $uid, string $perm, ?int $until, string $
     uperm_followup($uid, $perm);
     // Die Notiz selbst steht nur beim Recht (roles.manage) – das Protokoll sehen mehr Personen und es wird nicht gelöscht
     uperm_audit($old ? 'Einzelrecht geändert' : 'Einzelrecht vergeben', $who, $perm, '+' . $perm . ' · ' . $till($until) . ($old ? ' (vorher ' . $till($old['expires'] === null ? null : (int)$old['expires']) . ')' : '') . ($note !== '' ? ' · mit Notiz' : ''), $actor);
-    return 'Recht „' . (ROLE_PERM_TITLES[$perm] ?? $perm) . '“ an ' . user_label($t) . ' vergeben.';
+    $wartet = $perm !== ROLE_GREY_GROUP && in_array($perm, ROLE_GREY_PERMS, true) && $uid !== roles_owner_id() && !in_array(ROLE_GREY_GROUP, uperm_active($uid), true);
+    return 'Recht „' . (ROLE_PERM_TITLES[$perm] ?? $perm) . '“ an ' . user_label($t) . ' vergeben.' . ($wartet ? ' Es wirkt erst mit der Grauzonen-Gruppe.' : '');
 }
 
 /** Recht entfernen. Wie beim Entziehen einer Rolle mit Rechten: fremde Sitzungen enden sofort. */

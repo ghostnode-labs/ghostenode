@@ -85,6 +85,7 @@ t(!mtg_has_perm($u($A)) && !mtg_has_perm($u($SU)) && !mtg_has_perm($u($R)) && !m
 t(!roles_can_grant($u($A), MTG_PERM) && !roles_can_grant($u($SU), MTG_PERM) && roles_can_grant($u($oid), MTG_PERM), 'vergeben nur durch die Besitzerin');
 t(!uperm_visible($u($A), MTG_PERM) && !uperm_visible($u($SU), MTG_PERM) && uperm_visible($u($oid), MTG_PERM), 'für andere unsichtbar');
 t(preg_match('/gibt es nicht/', err(fn() => uperm_grant($u($SU), $F, MTG_PERM, null, '', $web))) === 1, 'RootAdmin kann nicht freigeben (Antwort wie unbekanntes Recht)');
+foreach ([$F, $S] as $x) uperm_grant($u($oid), $x, 'grauzone.gruppe', null, '', $web);   // Grauzone: für andere nur mit Grauzonen-Gruppe
 uperm_grant($u($oid), $F, MTG_PERM, null, '', $web);
 uperm_grant($u($oid), $S, MTG_PERM, null, '', $web);
 t(mtg_has_perm($u($F)) && mtg_has_perm($u($S)), 'Einzelfreigabe wirkt');

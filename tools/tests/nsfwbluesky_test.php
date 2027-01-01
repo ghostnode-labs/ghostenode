@@ -254,6 +254,7 @@ t(!roles_can_grant(user_load($R), $P0) && roles_can_grant(user_load($A), $P0) &&
 t(!in_array($P0, user_load($R)['permissions'], true) && !in_array($P0, user_load($Q)['permissions'], true), 'RootAdmin und Rolle mit Eintrag haben es nicht');
 $msg = ''; try { uperm_grant(user_load($R), $F, $P0, null, '', $web); } catch (RoleDenied $e) { $msg = $e->getMessage(); }
 t($msg !== '' && !in_array($P0, uperm_active($F), true), 'RootAdmin kann nicht freigeben');
+foreach ([$F, $S] as $x) uperm_grant(user_load($A), $x, 'grauzone.gruppe', null, '', $web);   // Grauzone: für andere nur mit Grauzonen-Gruppe
 uperm_grant(user_load($A), $F, $P0, null, '', $web);
 uperm_grant(user_load($A), $S, $P0, null, '', $web);
 

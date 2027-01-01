@@ -59,6 +59,7 @@ t(adl_areas($a) === [] && !roles_can_grant($a, 'downloads.admin') && !uperm_visi
 t(adl_areas($as($M)) === [] && adl_areas(null) === [], 'Mitglied und Gast: nichts');
 t(err(fn() => uperm_grant($as($A), $F, 'downloads.admin', null, '', $web)) === 'Dieses Recht gibt es nicht.', 'Admin mit Rollenverwaltung kann nicht vergeben und erfährt nichts');
 uperm_grant($as($oid), $F, 'downloads.admin', null, 'Test', $web);
+uperm_grant($as($oid), $X, 'grauzone.gruppe', null, '', $web);   // Grauzone: für andere nur mit Grauzonen-Gruppe
 uperm_grant($as($oid), $X, 'downloads.extra', null, 'Test', $web);
 $af = adl_areas($as($F)); $ax = adl_areas($as($X));
 t($af === ['admin'] && $ax === ['extra'], 'Einzelfreigabe: genau der Bereich');

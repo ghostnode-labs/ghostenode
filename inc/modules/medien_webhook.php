@@ -83,7 +83,7 @@ function mwh_now(): int { return (int)($GLOBALS['__mwh_now'] ?? time()); }
 function mwh_may(?array $u): bool {
     if (!$u || empty($u['id']) || !empty($u['preview']) || empty($u['active']) || (function_exists('user_expired') && user_expired($u))) return false;
     if (ma_allowed($u)) return true;   // das echte Konto der Besitzerin
-    return in_array(MWH_PERM, uperm_active((int)$u['id']), true);
+    return in_array(MWH_PERM, uperm_live((int)$u['id']), true);
 }
 
 /**
