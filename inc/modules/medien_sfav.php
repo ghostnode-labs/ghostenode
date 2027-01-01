@@ -15,8 +15,14 @@ const MSF_TERM_LEN = 60;
 const MSF_Q_LEN = 200;
 const MSF_NAME_LEN = 60;
 
-/** Vergleichsform eines Suchtexts (wie im Browser, assets/js/medien-suchfav.js) */
-function msf_norm(string $q): string { return implode(' ', array_slice(preg_split('/[\s,]+/u', mb_strtolower($q), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 12)); }
+/** Vergleichsform eines Suchtexts (wie im Browser, assets/js/medien-suchfav.js); $max: nur bei Schlagwort-Quellen zählen die ersten 12 */
+function msf_norm(string $q, int $max = 0): string {
+    $w = preg_split('/[\s,]+/u', mb_strtolower($q), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    return implode(' ', $max ? array_slice($w, 0, $max) : $w);
+}
+
+/** Bilder-Seite mit Schlagwörtern (Suchtext wie bei „Suche merken“)? Listen-, Konto-, Video- und Freitextquellen sind es nicht. */
+function msf_tag_source(string $p): bool { return isset(NSFW_PROVIDERS[$p]) && NSFW_PROVIDERS[$p][3] !== 'iwara' && !in_array($p, NSFW_SOCIAL_SOURCES, true); }
 
 /** auf höchstens $n Zeichen kürzen – an einer Begriffsgrenze, nie mitten im Begriff (außer ein einzelner Begriff ist länger) */
 function msf_cut(string $q, int $n = MSF_NAME_LEN): string {
@@ -73,10 +79,30 @@ function msf_load(int $uid): array {
     $s->execute(['nsfw_sfav_' . $uid]);
     $d = json_decode((string)$s->fetchColumn(), true);
     $s->closeCursor();
-    return ['s' => array_values(array_filter((array)($d['s'] ?? []), 'is_array')), 't' => array_values(array_filter((array)($d['t'] ?? []), 'is_array'))];
+    // nur heile Einträge (Pflichtfelder sind Text): beschädigte Daten dürfen die Seite nicht lahmlegen
+    $out = ['s' => [], 't' => []];
+    foreach (['s' => ['provider', 'q'], 't' => ['term']] as $typ => $need) {
+        foreach (is_array($d[$typ] ?? null) ? $d[$typ] : [] as $e) {
+            if (!is_array($e) || array_filter(array_merge(['id', 'mode'], $need), fn($k) => !is_string($e[$k] ?? null)) || ($typ === 't' && $e['term'] === '')) continue;
+            $x = [];
+            foreach (array_merge(['id', 'mode'], $need, $typ === 's' ? ['order', 'rating', 'folder', 'kind'] : []) as $k) $x[$k] = is_string($e[$k] ?? null) ? $e[$k] : '';
+            $out[$typ][] = $x;
+        }
+    }
+    return $out;
 }
 function msf_store(int $uid, array $d): void {
-    set_setting('nsfw_sfav_' . $uid, json_encode(['s' => array_values($d['s']), 't' => array_values($d['t'])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    set_setting('nsfw_sfav_' . $uid, $d['s'] || $d['t']
+        ? json_encode(['s' => array_values($d['s']), 't' => array_values($d['t'])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) : '');
+}
+
+/** Sperre je Konto um Lesen, Ändern und Speichern: parallele Anfragen (zwei Tabs) verlieren sonst Einträge */
+function msf_lock(int $uid) {
+    $dir = DATA_DIR . '/medien';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    $h = @fopen($dir . '/sfav_' . substr(hash('sha256', (string)$uid), 0, 16) . '.lock', 'c');
+    if ($h) flock($h, LOCK_EX);
+    return $h;
 }
 
 /** Darf dieser Eintrag in dieser Ansicht jetzt ausgeliefert werden? */
@@ -90,30 +116,36 @@ function msf_visible(array $e, string $typ, string $view, array $ok): bool {
 function msf_view(int $uid, string $view): array {
     $ok = msf_sources($uid, $view);
     $d = msf_load($uid);
-    $out = ['ok' => $ok];
+    $out = ['ok' => $ok, 'tags' => array_values(array_filter($ok, 'msf_tag_source'))];
     foreach (['s', 't'] as $typ) $out[$typ] = array_values(array_map(function ($e) { unset($e['mode']); return $e; },
         array_filter($d[$typ], fn($e) => msf_visible($e, $typ, $view, $ok))));
     return $out;
 }
 
+/** Textfeld der Anfrage – Listen und ungültiges UTF-8 werden abgelehnt, nicht still umgedeutet */
+function msf_str(array $in, string $k): string {
+    $v = $in[$k] ?? '';
+    if (!is_string($v) || !mb_check_encoding($v, 'UTF-8')) throw new NsfwError('Ungültige Eingabe.');
+    return $v;
+}
+
 /** Eingabe zu einer Suche (geprüft und normalisiert) */
 function msf_search_input(array $in, string $view, array $ok): array {
-    $p = (string)($in['provider'] ?? '');
+    $p = msf_str($in, 'provider');
     if (!in_array($p, $ok, true)) throw new NsfwError('Unbekannte Quelle.');
     $clean = fn(string $v, int $n) => mb_substr(trim(preg_replace('/[\p{Cc}\s]+/u', ' ', $v) ?? ''), 0, $n);
-    $q = $clean((string)($in['q'] ?? ''), MSF_Q_LEN);
+    $q = $clean(msf_str($in, 'q'), MSF_Q_LEN);
     if (msf_blocked($q)) throw new NsfwError('Diese Suche ist gesperrt.');
-    // Bilder-Seiten mit Schlagwörtern wie bei „Suche merken“; Listen-, Konto-, Video- und Freitextquellen behalten ihre Schreibweise
-    if (isset(NSFW_PROVIDERS[$p]) && NSFW_PROVIDERS[$p][3] !== 'iwara' && !in_array($p, NSFW_SOCIAL_SOURCES, true)) $q = implode(' ', nsfw_parse_tags($q));
-    $folder = $clean((string)($in['folder'] ?? ''), 100);
-    if (msf_blocked($folder)) throw new NsfwError('Diese Suche ist gesperrt.');
-    $order = (string)($in['order'] ?? '');
-    $rating = (string)($in['rating'] ?? '');
-    $kind = (string)($in['kind'] ?? '');
+    if (msf_tag_source($p)) $q = implode(' ', nsfw_parse_tags($q));
+    $folder = $clean(msf_str($in, 'folder'), 100);
+    if (msf_blocked($folder) || msf_blocked($q . ' ' . $folder)) throw new NsfwError('Diese Suche ist gesperrt.');   // zusammen wie beim Anzeigen
+    $order = msf_str($in, 'order');
+    $rating = msf_str($in, 'rating');
+    $kind = msf_str($in, 'kind');
     return ['provider' => $p, 'q' => $q, 'order' => preg_match('/^[a-z0-9]{0,12}$/D', $order) ? $order : '',
         'rating' => $view === 'nsfw' && isset(NSFW_RATINGS[$rating]) ? $rating : '', 'folder' => $folder, 'kind' => in_array($kind, ['gifs', 'images'], true) ? $kind : ''];
 }
-function msf_same(array $e): string { return implode("\n", [$e['provider'] ?? '', msf_norm((string)($e['q'] ?? '')), $e['order'] ?? '', $e['rating'] ?? '', $e['folder'] ?? '', $e['kind'] ?? '']); }
+function msf_same(array $e): string { return implode("\n", [$e['provider'] ?? '', msf_norm((string)($e['q'] ?? ''), msf_tag_source((string)($e['provider'] ?? '')) ? 12 : 0), $e['order'] ?? '', $e['rating'] ?? '', $e['folder'] ?? '', $e['kind'] ?? '']); }
 
 /** Suchbegriff: ein Wort wie ein Schlagwort (klein, „_“ statt Leerzeichen) */
 function msf_term_input(string $t): string {
@@ -127,44 +159,60 @@ function msf_term_input(string $t): string {
 
 /** Aktionen „sfav_…“. Tore (Anmeldung, CSRF, Recht bzw. 18+-Tor) prüft medien.php vorher. */
 function msf_api(int $uid, string $view, string $act, array $in): array {
+    if (!in_array($act, ['sfav_list', 'sfav_toggle', 'sfav_term', 'sfav_delete', 'sfav_move'], true)) throw new NsfwError('Unbekannte Aktion.');
     $ok = msf_sources($uid, $view);
+    $msg = '';
+    if ($act !== 'sfav_list') {
+        $lock = msf_lock($uid);
+        try { $msg = msf_change($uid, $view, $act, $in, $ok); } finally { if ($lock) { flock($lock, LOCK_UN); fclose($lock); } }
+    }
+    return ['ok' => true, 'msg' => $msg, 'sfav' => msf_view($uid, $view)];
+}
+
+/** eine Änderung (unter der Sperre von msf_api) → Meldung */
+function msf_change(int $uid, string $view, string $act, array $in, array $ok): string {
     $d = msf_load($uid);
     $msg = '';
-    $typ = ($in['typ'] ?? '') === 't' ? 't' : 's';
+    $typ = ($in['typ'] ?? '') === 't' || $act === 'sfav_term' ? 't' : 's';
     switch ($act) {
-        case 'sfav_list':
-            break;
         case 'sfav_toggle':
         case 'sfav_term':
-            $typ = $act === 'sfav_term' ? 't' : 's';
-            if ($typ === 't') { $item = ['term' => msf_term_input((string)($in['term'] ?? ''))]; $same = fn($e) => ($e['term'] ?? '') === $item['term']; }
+            if ($act === 'sfav_toggle') $typ = 's';
+            if ($typ === 't') { $item = ['term' => msf_term_input(msf_str($in, 'term'))]; $same = fn($e) => $e['term'] === $item['term']; }
             else { $item = msf_search_input($in, $view, $ok); $same = fn($e) => msf_same($e) === msf_same($item); }
-            $rest = array_filter($d[$typ], fn($e) => !(($e['mode'] ?? '') === $view && $same($e)));
+            $rest = array_values(array_filter($d[$typ], fn($e) => !($e['mode'] === $view && $same($e))));
             if (count($rest) === count($d[$typ])) {
+                // Grenze: nur Sichtbares zählt (Ausgeblendetes kann man nicht entfernen und soll nichts verraten) …
                 $max = $typ === 't' ? MSF_TERM_MAX : MSF_SEARCH_MAX;
-                if (count(array_filter($rest, fn($e) => ($e['mode'] ?? '') === $view)) >= $max)
+                if (count(array_filter($rest, fn($e) => msf_visible($e, $typ, $view, $ok))) >= $max)
                     throw new NsfwError($typ === 't' ? 'Mehr als 120 Begriffe gehen nicht – bitte zuerst welche entfernen.' : 'Mehr als 60 Suchen gehen nicht – bitte zuerst welche entfernen.');
                 $rest[] = ['id' => bin2hex(random_bytes(5)), 'mode' => $view] + $item;
+                // … dazu still höchstens das Dreifache je Ansicht: darüber fällt der älteste ausgeblendete Eintrag weg
+                $over = count(array_filter($rest, fn($e) => $e['mode'] === $view)) - 3 * $max;
+                foreach ($rest as $i => $e) {
+                    if ($over <= 0) break;
+                    if ($e['mode'] === $view && !msf_visible($e, $typ, $view, $ok)) { unset($rest[$i]); $over--; }
+                }
                 $msg = 'Zu den Favoriten.';
             } else $msg = 'Aus den Favoriten entfernt.';
             $d[$typ] = array_values($rest);
             msf_store($uid, $d);
             break;
         case 'sfav_delete':
-            $d[$typ] = array_values(array_filter($d[$typ], fn($e) => !(($e['mode'] ?? '') === $view && ($e['id'] ?? '') === (string)($in['id'] ?? ''))));
+            $id = msf_str($in, 'id');
+            $d[$typ] = array_values(array_filter($d[$typ], fn($e) => !($e['mode'] === $view && $e['id'] === $id)));
             msf_store($uid, $d);
             break;
         case 'sfav_move':   // mit dem nächsten SICHTBAREN Nachbarn tauschen
+            $id = msf_str($in, 'id');
             $vis = array_keys(array_filter($d[$typ], fn($e) => msf_visible($e, $typ, $view, $ok)));
             foreach ($vis as $n => $i) {
-                if (($d[$typ][$i]['id'] ?? '') !== (string)($in['id'] ?? '')) continue;
-                $j = $vis[$n + ((int)($in['dir'] ?? 0) < 0 ? -1 : 1)] ?? null;
+                if ($d[$typ][$i]['id'] !== $id) continue;
+                $j = $vis[$n + (msf_str($in, 'dir') === '-1' ? -1 : 1)] ?? null;
                 if ($j !== null) { [$d[$typ][$i], $d[$typ][$j]] = [$d[$typ][$j], $d[$typ][$i]]; msf_store($uid, $d); }
                 break;
             }
             break;
-        default:
-            throw new NsfwError('Unbekannte Aktion.');
     }
-    return ['ok' => true, 'msg' => $msg, 'sfav' => msf_view($uid, $view)];
+    return $msg;
 }

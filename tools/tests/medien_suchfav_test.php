@@ -22,6 +22,7 @@ require $root . '/inc/modules/adult94.php';
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
 function rmrf(string $d): void { foreach (glob($d . '/{,.}[!.,!..]*', GLOB_BRACE) ?: [] as $f) is_dir($f) && !is_link($f) ? rmrf($f) : @unlink($f); @rmdir($d); }
+function setting_cache_reset_test(): void { $s = &setting_cache(); $s = null; }
 function dbset(string $k): string { $s = site_db()->prepare('SELECT value FROM settings WHERE key = ?'); $s->execute([$k]); $v = $s->fetchColumn(); $s->closeCursor(); return $v === false ? '' : (string)$v; }
 $db = site_db();
 $tag = bin2hex(random_bytes(3));
@@ -74,7 +75,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' if ($u !== "/medien.php") { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1);');
 file_put_contents($tmp . '/superusers', user_load($O)['username'] . "\n");
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
-$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '3']);
+$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '5']);
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 function req(string $path, string $jar = '', $post = null, bool $csrf = true): array {
     global $port;
@@ -197,6 +198,68 @@ try {
     set_setting('media_mode_' . $M, 'sfw');
     $r = $post($jM, 'saved_add', ['provider' => 'e926', 'q' => $lang, 'name' => $lang, 'order' => 'new']);
     t(($r['j']['items'][0]['name'] ?? '') === $cut, 'SFW ebenso');
+
+    // M1: die Filter-Beschriftungen stehen in keiner öffentlichen Datei, nur hinter dem Tor
+    $oeffentlich = [];
+    foreach (glob($root . '/assets/js/*.js') as $f) foreach (['Nur NSFW', 'Nur sicher (SFW)', 'Fragwürdig', 'Explizit'] as $w) if (str_contains((string)file_get_contents($f), $w)) $oeffentlich[] = basename($f) . ': ' . $w;
+    t($oeffentlich === [], 'Filter-Beschriftungen weder im Wörterbuch noch in öffentlichen Skripten ' . implode(', ', $oeffentlich));
+    set_setting('media_mode_' . $A, 'nsfw');
+    $D = $data(req('/medien.php', $jA)['body'], 'nsData');
+    t(($D['ratingLabels']['nsfw'] ?? '') === 'Nur NSFW' && ($D['rt']['e'] ?? '') === 'Explizit', 'NSFW-Seite bekommt sie hinter dem Tor');
+
+    // S1: parallele Änderungen verlieren nichts
+    set_setting('nsfw_sfav_' . $A, '');
+    require_once __DIR__ . '/_csrf.php';
+    $hdr = array_merge(['Origin: http://127.0.0.1:' . $port, 'Accept: application/json'], test_csrf_hdr($jA));
+    $fehlt = 0;
+    for ($runde = 0; $runde < 25; $runde++) {
+        $mh = curl_multi_init(); $hs = [];
+        for ($k = 0; $k < 4; $k++) {
+            $ch = curl_init('http://127.0.0.1:' . $port . '/medien.php');
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_HTTPHEADER => $hdr, CURLOPT_PROXY => '', CURLOPT_COOKIEFILE => $jA,
+                CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query(['act' => 'sfav_term', 'term' => 'p' . $runde . 'x' . $k])]);
+            curl_multi_add_handle($mh, $ch); $hs[] = $ch;
+        }
+        do { curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 0.1); } while ($run);
+        foreach ($hs as $ch) { if (curl_getinfo($ch, CURLINFO_HTTP_CODE) !== 200) $fehlt++; curl_multi_remove_handle($mh, $ch); }
+        curl_multi_close($mh);
+    }
+    $da = count(json_decode(dbset('nsfw_sfav_' . $A), true)['t'] ?? []);
+    t($fehlt === 0 && $da === 100, '100 parallele Begriffe (je 4 gleichzeitig): alle gespeichert (' . $da . ', Fehler ' . $fehlt . ')');
+
+    // S2: nur Sichtbares zählt, still höchstens das Dreifache
+    $voll = ['s' => [], 't' => []];
+    for ($i = 0; $i < 180; $i++) $voll['s'][] = ['id' => 'h' . $i, 'mode' => 'nsfw', 'provider' => 'iwara', 'q' => 'v' . $i, 'order' => 'new'];
+    set_setting('nsfw_sfav_' . $A, json_encode($voll));
+    $r = $search($jA, 'e621', 'neu dabei');
+    $st = json_decode(dbset('nsfw_sfav_' . $A), true)['s'];
+    t($r['code'] === 200 && $qs($r) === ['neu dabei'] && count($st) === 180 && $st[0]['id'] === 'h1', 'entzogene Quelle füllt die Grenze nicht; der älteste ausgeblendete Eintrag fällt weg');
+
+    // S3: beschädigte Einträge werden nicht ausgeliefert
+    set_setting('nsfw_sfav_' . $A, json_encode(['s' => [['id' => 'k1', 'mode' => 'nsfw', 'provider' => 'e621'], ['id' => 'k2', 'mode' => 'nsfw', 'provider' => 'e621', 'q' => 'heil', 'order' => ['x']], 'quatsch'],
+        't' => [['id' => 'k3', 'mode' => 'nsfw'], ['id' => 'k4', 'mode' => 'nsfw', 'term' => ['a']], ['id' => 'k5', 'mode' => 'nsfw', 'term' => 'gut']]]));
+    $r = $post($jA, 'sfav_list');
+    t($qs($r) === ['heil'] && $r['j']['sfav']['s'][0]['order'] === '' && $ts($r) === ['gut'], 'kaputte Einträge fallen still weg');
+
+    // K1, K3, K4
+    $r = $post($jA, 'sfav_toggle', ['provider' => 'e621', 'q' => ['x']]); $r2 = $post($jA, 'sfav_term', ['term' => "a\xff"]);
+    t($r['code'] === 400 && $r2['code'] === 400 && ($r['j']['error'] ?? '') === 'Ungültige Eingabe.', 'Listen und ungültiges UTF-8 werden abgelehnt');
+    t($search($jA, 'e621', 'little', ['folder' => 'girl'])['code'] === 400, 'Suche und Ordner werden beim Speichern zusammen geprüft');
+    set_setting('nsfw_sfav_' . $O, '');
+    $w = 'a b c d e f g h i j k l';
+    $search($jO, 'bluesky', $w . ' eins'); $r = $search($jO, 'bluesky', $w . ' zwei');
+    t(count($qs($r)) === 2, 'Freitext: lange Suchen mit gleichem Anfang bleiben zwei');
+
+    // S4: Zählung und leerer Speicher
+    set_setting('nsfw_sfav_' . $A, '');
+    $post($jA, 'sfav_term', ['term' => 'eins']); $post($jA, 'sfav_term', ['term' => 'zwei']); $search($jA, 'e621', 'drei');
+    setting_cache_reset_test();
+    t((a94_counts($A, '')['nsfw_sfav'] ?? 0) === 3, 'daten18: Anzahl der Such-Favoriten');
+    $post($jA, 'sfav_term', ['term' => 'eins']); $post($jA, 'sfav_term', ['term' => 'zwei']); $search($jA, 'e621', 'drei');
+    setting_cache_reset_test();
+    t(dbset('nsfw_sfav_' . $A) === '' && !isset(a94_counts($A, '')['nsfw_sfav']) && str_contains((string)file_get_contents($root . '/daten18.php'), "'nsfw_sfav' => 'Such-Favoriten'"), 'leere Listen werden als leer gespeichert und nicht gezählt');
+    $post($jA, 'sfav_term', ['term' => 'rest']);
+    setting_cache_reset_test();
 
     // Export und Kontolöschung
     $exp = a94_collect($A, '');

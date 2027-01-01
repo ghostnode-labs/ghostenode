@@ -159,10 +159,9 @@
         else { cats.hidden = true; form.q.placeholder = isBox(prov.value) ? 'Datei- und Ordnernamen (-wort schließt aus)' : 'Tags, z. B. fox solo -feral'; }
     }
     // Favoriten für Suchen und Begriffe (assets/js/medien-suchfav.js)
-    const RATING = { safe: 'Nur sicher (SFW)', nsfw: 'Nur NSFW', questionable: 'Fragwürdig', explicit: 'Explizit', all: 'Alles' };
     const sorts = id => id === 'redgifs' && RG ? RG.sorts : null;
     const sf = window.mdSuchfav.create({
-        data: NS.sfav, api, toast, form, input: form.q, anchor: form.q.closest('.ns-tagwrap'), src: id => NS.providers[id], ratings: RATING, sorts,
+        data: NS.sfav, api, toast, form, input: form.q, anchor: form.q.closest('.ns-tagwrap'), src: id => NS.providers[id], ratings: NS.ratingLabels, sorts,
         snapshot: () => ({ provider: prov.value, q: form.q.value.trim(), order: form.order.disabled ? '' : form.order.value, rating: form.rating.disabled ? '' : form.rating.value,
             folder: info(prov.value).lists ? listSel.value : '', kind: prov.value === 'redgifs' ? rgKind : '' }),
         run: s => {
@@ -229,7 +228,7 @@
     // Endlos-Scrollen
     if ('IntersectionObserver' in window) new IntersectionObserver(en => { if (en[0].isIntersecting && !$('#moreBtn').hidden && !busy && !$('[data-pane=search]').hidden) search(true); }, { rootMargin: '600px' }).observe($('#moreBtn'));
 
-    const RT = { s: ['S', 'Sicher'], q: ['Q', 'Fragwürdig'], e: ['E', 'Explizit'] };
+    const RT = Object.fromEntries(['s', 'q', 'e'].map(k => [k, [k.toUpperCase(), (NS.rt || {})[k] || k.toUpperCase()]]));   // Beschriftungen kommen hinter dem Tor vom Server
 
     // ---- Bilder laden mit Ausweichweg: direkt → über den eigenen Server → größere Variante über den Server ----
     // Blockiert der Browser die Bilder-Seite (Werbeblocker, DNS-/Jugendschutzfilter, Hotlink-Schutz), schaltet die Galerie

@@ -425,7 +425,7 @@ function medien_nsfw_page(array $G, string $switch): void {
             <div class="panel sz-xl" id="bskyCard" aria-labelledby="bsTitle">
                 <div class="panel-title" id="bsTitle">GhostSky 18+<?php echo $bsky['owner'] ? ' · nur du und Freigeschaltete' : ''; ?></div>
                 <p class="ns-small">Inhalte kommen von Bluesky (US-Anbieter, CLOUD Act), nur ansehen. Bilder und Videos laden direkt von Bluesky, gesucht wird ohne Anmeldung über die GhostSocial API.
-                   Feste Sperrliste und deine Blacklist gelten auch hier. Keine Favoriten, keine gespeicherten Suchen, nie für den Bot, nicht nach Discord.</p>
+                   Feste Sperrliste und deine Blacklist gelten auch hier. Keine Bild-Favoriten; Suchen lassen sich als Favorit merken. Keine gespeicherten Suchen, nie für den Bot, nicht nach Discord.</p>
                 <?php if (!$bsky['ready']): ?><p class="ns-diaghint"><?php echo e($bsky['hint']); ?></p><?php endif; ?>
                 <label class="field" for="bsList">Meine Hashtags und Konten (je Zeile ein Eintrag; höchstens <?php echo NSFW_BSKY_TAGS_MAX; ?> #Hashtags und <?php echo NSFW_BSKY_ACC_MAX; ?> @Konten)</label>
                 <textarea id="bsList" data-list rows="6" spellcheck="false" placeholder="#furryart&#10;@name.bsky.social"><?php echo e($bsky['list']); ?></textarea>
@@ -494,7 +494,8 @@ function medien_nsfw_page(array $G, string $switch): void {
     </div>
 </div>
 <script type="application/json" id="nsData"><?php echo json_encode(['age' => true, 'providers' => $providers, 'default' => $cfg['default'], 'blur' => (bool)$cfg['blur'], 'discord' => $discord, 'reddit' => $reddit, 'x' => $xsrc, 'redgifs' => $redgifs, 'pixiv' => $pixiv,
-    'uid' => $uid, 'sfav' => msf_view($uid, 'nsfw'), 'start' => ['saved' => $startSaved, 'owner' => $owner, 'texts' => $owner ? nsfw_start_export() : null],
+    'uid' => $uid, 'sfav' => msf_view($uid, 'nsfw'), 'rt' => NSFW_RATING_LABEL,
+    'ratingLabels' => ['safe' => 'Nur sicher (SFW)', 'nsfw' => 'Nur NSFW', 'questionable' => 'Fragwürdig', 'explicit' => 'Explizit', 'all' => 'Alles'], 'start' => ['saved' => $startSaved, 'owner' => $owner, 'texts' => $owner ? nsfw_start_export() : null],
     'social' => array_values(array_filter(NSFW_SOCIAL_SOURCES, fn($s) => !in_array($s, NSFW_SOCIAL_OWNER_ONLY, true) || isset($providers[$s]))), 'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma || $wh) echo medien_auswahl_assets(); ?>
 <?php if ($ma) echo ma_assets_html($G, $uid); ?>

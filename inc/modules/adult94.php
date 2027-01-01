@@ -157,7 +157,10 @@ function a94_collect(int $uid, string $vid): array {
 /** Anzahl Einträge je Bereich (für die Übersicht, ohne Inhalte) */
 function a94_counts(int $uid, string $vid): array {
     $c = [];
-    foreach (a94_collect($uid, $vid)['data'] as $k => $v) $c[$k] = is_array($v) && array_is_list($v) ? count($v) : 1;
+    foreach (a94_collect($uid, $vid)['data'] as $k => $v) {
+        if ($k === 'nsfw_sfav' && is_array($v)) { if ($n = count((array)($v['s'] ?? [])) + count((array)($v['t'] ?? []))) $c[$k] = $n; }
+        else $c[$k] = is_array($v) && array_is_list($v) ? count($v) : 1;
+    }
     return $c;
 }
 /**

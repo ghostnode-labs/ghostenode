@@ -8,9 +8,9 @@
     const SORT = { new: 'neueste', score: 'beste Bewertung', favs: 'meiste Favoriten', random: 'zufällig' };
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const teile = q => String(q || '').split(/[\s,]+/).filter(Boolean);
-    const norm = q => teile(String(q || '').toLowerCase()).slice(0, 12).join(' ');
-    const schluessel = e => [e.provider, norm(e.q), e.order || '', e.rating || '', e.folder || '', e.kind || ''].join('\n');
-    const wort = t => /^@|:\/\//.test(t) ? t : t.replace(/_/g, ' ');   // Anzeige: Unterstriche als Leerzeichen (Konten und Adressen bleiben)
+    const norm = q => teile(String(q || '').toLowerCase()).join(' ');
+    const schluessel = (e, q) => [e.provider, q, e.order || '', e.rating || '', e.folder || '', e.kind || ''].join('\n');
+    const wort = v => { const t = String(v ?? ''); return /^@|:\/\//.test(t) ? t : t.replace(/_/g, ' '); };   // Anzeige: Unterstriche als Leerzeichen (Konten und Adressen bleiben)
     const kuerzen = (q, n = 60) => { if (q.length <= n) return q; const p = q.slice(0, n + 1).lastIndexOf(' '); return p > 0 ? q.slice(0, p).replace(/[ ,]+$/, '') : q.slice(0, n); };
     /** Name von selbst aus der Suche entstanden? (auch alte, mitten im Begriff abgeschnittene) */
     function autoName(name, q, quelle) {
@@ -26,7 +26,9 @@
         let bearbeiten = false, alle = false, kette = Promise.resolve();
         const quelle = id => o.src(id) || { name: id, img: '' };
         const geht = p => !!data && data.ok.includes(p);
-        const istSuche = e => !!data && data.s.some(x => schluessel(x) === schluessel(e));
+        // bei Schlagwort-Quellen zählen (wie auf dem Server) nur die ersten 12 Wörter
+        const kennung = e => { const q = norm(e.q); return schluessel(e, data.tags.includes(e.provider) ? q.split(' ').slice(0, 12).join(' ') : q); };
+        const istSuche = e => !!data && data.s.some(x => kennung(x) === kennung(e));
         const istBegriff = t => !!data && data.t.some(x => x.term === String(t).toLowerCase());
         const bild = id => { const q = quelle(id); return q.img ? '<img class="gn-pi" src="' + esc(q.img) + '" width="18" height="18" alt="">' : ''; };
         const angaben = e => [e.rating && (o.ratings || {})[e.rating], e.order && ((o.sorts && o.sorts(e.provider)) || SORT)[e.order]].filter(Boolean);
