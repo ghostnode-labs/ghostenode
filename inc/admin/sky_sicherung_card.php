@@ -98,8 +98,11 @@ function admin_skys_post(array $in): string {
                 skys_cfg_save(['limit_gb' => (int)$g] + $c);
                 return 'Grenze gespeichert.';
             case 'klein_ok':
-                skys_cfg_save(['klein_ok' => skys_now()] + $c);
+                $n = skys_newest();
+                if (!$n || $s('stand') !== $n['zeit'] || array_filter(array_keys(skys_defect_stands()), fn($z) => strcmp((string)$z, $n['zeit']) > 0)) throw new InvalidArgumentException('Inzwischen gibt es einen neueren Stand – bitte die Seite neu laden und noch einmal prüfen.');
+                skys_cfg_save(['klein_stand' => $n['zeit']] + $c);
                 skys_request();
+                skys_log('Kleineren Stand bestätigt', $me);
                 return 'Bestätigt – der kleinere Stand gilt ab dem nächsten Lauf als normal.';
             case 'loeschen':
                 if ($s('ja') !== '1') throw new InvalidArgumentException('Bitte zuerst das Häkchen zum Löschen setzen.');
@@ -159,13 +162,15 @@ function skys_cards(?array $me): string {
     }
     if ($st['offen'] > 0) $h .= '<p class="muted small"><span>Noch offene Dateien:</span> <b data-no-i18n>' . (int)$st['offen'] . '</b></p>';
     if ($st['defekt'] > 0) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' <span>Beim Server defekt, nicht gesichert:</span> <b data-no-i18n>' . (int)$st['defekt'] . '</b></p>';
+    $aside = count(skys_defect_stands());
+    if ($aside) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' <span>Beschädigt und beiseitegelegt:</span> <b data-no-i18n>' . $aside . '</b></p>';
     if (skys_backup_short()) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' <span>Nicht alle neuesten Stände passen ins Server-Backup (Grenze 2 GB).</span></p>';
     if ($st['fehlend'] > 0) $h .= '<p class="muted small"><span>Beim Server nicht mehr vorhanden:</span> <b data-no-i18n>' . (int)$st['fehlend'] . '</b></p>';
     if ($st['zu_gross'] > 0) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' <span>Über 200 MB, nicht gesichert:</span> <b data-no-i18n>' . (int)$st['zu_gross'] . '</b></p>';
     if ($st['fehler'] !== '') $h .= '<p class="sv-bad" role="status">' . gn_ui('fehler') . ' <span>' . e($st['fehler']) . '</span> <span class="small" data-no-i18n>(' . e(skys_time((int)$st['fehler_zeit'])) . ')</span></p>';
     if ($st['geschrumpft']) {
         $h .= '<p class="sv-warn" role="status">' . gn_ui('warnung') . ' Die neue Sicherung ist leer oder nicht einmal halb so groß wie vorher. Ältere Stände werden deshalb nicht gelöscht.</p>'
-            . '<div class="gsky-acts" style="margin-bottom:8px">' . skys_form('klein_ok', 'Den kleineren Stand als normal übernehmen? Alte Stände werden dann wieder nach Plan gelöscht.') . '<button class="btn btn-sm"' . $dis . '>Das war Absicht</button></form></div>';
+            . '<div class="gsky-acts" style="margin-bottom:8px">' . skys_form('klein_ok', 'Den kleineren Stand als normal übernehmen? Alte Stände werden dann wieder nach Plan gelöscht.') . '<input type="hidden" name="stand" value="' . e($n['zeit'] ?? '') . '"><button class="btn btn-sm"' . $dis . '>Das war Absicht</button></form></div>';
     }
     if ($set) {
         $h .= '<div class="gsky-acts">';

@@ -30,52 +30,7 @@ function msg(callable $f): string { try { $f(); return ''; } catch (Throwable $e
 $dir = $tmp . '/sich';
 
 // ---------------------------------------------------------------- Attrappen: CBOR, CID, CAR
-function ch(int $major, int $v): string {
-    if ($v < 24) return chr($major << 5 | $v);
-    foreach ([24 => 'C', 25 => 'n', 26 => 'N', 27 => 'J'] as $info => $f) if ($info === 27 || $v < (1 << (8 << ($info - 24)))) return chr($major << 5 | $info) . pack($f, $v);
-    return '';
-}
-function cb(mixed $v): string {
-    if ($v === null) return "\xf6";
-    if (is_bool($v)) return $v ? "\xf5" : "\xf4";
-    if (is_int($v)) return $v >= 0 ? ch(0, $v) : ch(1, -1 - $v);
-    if (is_string($v)) return ch(3, strlen($v)) . $v;
-    if ($v instanceof SkysBytes) return ch(2, strlen($v->bin)) . $v->bin;
-    if ($v instanceof SkysCid) return ch(6, 42) . ch(2, strlen($v->bin) + 1) . "\0" . $v->bin;
-    if (array_is_list($v)) return ch(4, count($v)) . implode('', array_map('cb', $v));
-    $o = ch(5, count($v));
-    foreach ($v as $k => $x) $o .= cb((string)$k) . cb($x);
-    return $o;
-}
-function cidbin(string $data, int $codec = 0x71): string { return "\x01" . chr($codec) . "\x12\x20" . hash('sha256', $data, true); }
-function blobcid(string $data): string { return skys_cid_str(cidbin($data, 0x55)); }
-function ref(string $data, string $mime): array { return ['$type' => 'blob', 'ref' => new SkysCid(cidbin($data, 0x55)), 'mimeType' => $mime, 'size' => strlen($data)]; }
-function vi(int $v): string { $o = ''; do { $b = $v & 127; $v >>= 7; $o .= chr($v ? $b | 128 : $b); } while ($v); return $o; }
-/** [„sammlung/schlüssel“ => Datensatz] → CAR; ab 3 Einträgen mit Unterbäumen (l und t) */
-function mkcar(array $records, string $did, string $rev, array $opt = []): string {
-    ksort($records, SORT_STRING);
-    $blocks = [];
-    $put = function (mixed $v) use (&$blocks): SkysCid { $d = cb($v); $c = cidbin($d); $blocks[$c] = $d; return new SkysCid($c); };
-    $node = function (array $keys, ?SkysCid $l = null, array $trees = []) use ($records, $put): SkysCid {
-        $e = []; $prev = '';
-        foreach ($keys as $i => $k) {
-            $p = 0; while ($p < min(strlen($prev), strlen($k)) && $prev[$p] === $k[$p]) $p++;
-            $e[] = ['p' => $p, 'k' => new SkysBytes(substr($k, $p)), 'v' => $put($records[$k]), 't' => $trees[$i] ?? null];
-            $prev = $k;
-        }
-        return $put(['l' => $l, 'e' => $e]);
-    };
-    $keys = array_map('strval', array_keys($records));
-    if (count($keys) < 3) $tree = $node($keys);
-    else $tree = $node([$keys[1]], $node([$keys[0]]), [$node(array_slice($keys, 2))]);
-    $commit = $put(['did' => $opt['did'] ?? $did, 'version' => 3, 'data' => $tree, 'rev' => $rev, 'prev' => null, 'sig' => new SkysBytes(str_repeat("\1", 64))]);
-    $head = cb(['version' => $opt['version'] ?? 1, 'roots' => [$commit]]);
-    $o = vi(strlen($head)) . $head;
-    foreach ($blocks as $c => $d) { if (($opt['drop'] ?? '') !== '' && str_contains($d, $opt['drop'])) continue; $o .= vi(36 + strlen($d)) . $c . $d; }
-    return $o;
-}
-function post(string $text, array $extra = []): array { return ['$type' => 'app.bsky.feed.post', 'text' => $text, 'createdAt' => '2027-01-01T12:00:00Z'] + $extra; }
-function records(int $n, array $extra = []): array { $o = []; for ($i = 0; $i < $n; $i++) $o[sprintf('app.bsky.feed.post/3kaaaaaaaa%03d', $i)] = post("Beitrag $i"); return $o + $extra; }
+require __DIR__ . '/lib/skys_fake.php';   // CBOR, CID, CAR
 
 $DID = 'did:plc:' . str_repeat('a', 24);
 $HANDLE = 'name.example.org';
@@ -165,6 +120,7 @@ $logged = fn(string $was) => count(array_filter(skys_log_list(), fn($x) => $x['w
 $protokoll = fn() => [(int)$db->query('SELECT COALESCE(MAX(id), 0) FROM audit_log')->fetchColumn(), (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM event_log')->fetchColumn(), (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM admin_audit')->fetchColumn()];
 $protStart = $protokoll();
 $post = fn(array $in) => admin_skys_post($in);
+$confirm = fn() => admin_skys_post(['befehl' => 'klein_ok', 'stand' => (string)(skys_newest()['zeit'] ?? '')]);
 $view = function () { ob_start(); admin_gsky_view(); return ob_get_clean(); };
 $actions = [['befehl' => 'pruefen', 'konto' => $HANDLE], ['befehl' => 'uebernehmen', 'did' => $DID], ['befehl' => 'an'], ['befehl' => 'aus'], ['befehl' => 'jetzt'], ['befehl' => 'grenze', 'limit_gb' => '1'],
     ['befehl' => 'klein_ok'], ['befehl' => 'loeschen', 'ja' => '1'], ['befehl' => 'laden_car'], ['befehl' => 'laden_json']];
@@ -242,7 +198,7 @@ $keep = array_keys(skys_stands()); $n0 = count($keep);
 t(str_contains(skys_cards(current_user()), 'Ältere Stände werden deshalb nicht gelöscht'), 'Karte warnt');
 $later(100 * 86400); $setRepo([], '3kaaaaaaaaaa6');
 t(skys_run(true) === 'gesichert' && !array_diff($keep, array_keys(skys_stands())) && count(skys_stands()) === $n0 + 1 && count(glob("$dir/blobs/b*")) === 4 && skys_stand()['geschrumpft'], 'leeres Konto löscht nie ältere Stände oder Blobs');
-$later(500 * 86400); $post(['befehl' => 'klein_ok']);
+$later(500 * 86400); $confirm();
 t($n0 > 1 && skys_run(false) === 'gesichert' && !skys_stand()['geschrumpft'] && count(skys_stands()) === 1, 'erst die Bestätigung „Das war Absicht“ gibt das Aufräumen wieder frei');
 
 // ---------------------------------------------------------------- Aufbewahrung
@@ -279,7 +235,7 @@ t(str_contains(skys_run(false), '10 GB') && $calls('getRepo') === 0, 'zu wenig P
 $GLOBALS['__skys_free'] = 500 * 1073741824;
 $fresh(); $post(['befehl' => 'grenze', 'limit_gb' => '1']);
 @mkdir("$dir/blobs", 0700); $fh = fopen("$dir/blobs/gross", 'w'); ftruncate($fh, 1073741824); fclose($fh);
-t(str_contains(skys_run(false), 'Speichergrenze') && !skys_stands(), 'Gesamtgrenze');
+t(str_contains(skys_run(false), 'Speichergrenze') && count(skys_stands()) === 1 && count(glob("$dir/blobs/b*")) === 0, 'Gesamtgrenze: der Stand darf kurz darüber, Bilder und Videos stoppen');
 unlink("$dir/blobs/gross");
 foreach (['0', '-1', '5000', '1.5', 'x'] as $g) if (msg(fn() => $post(['befehl' => 'grenze', 'limit_gb' => $g])) === '') t(false, "Grenze $g angenommen");
 t(skys_cfg()['limit_gb'] === 1, 'ungültige Grenzen abgelehnt');
@@ -386,7 +342,7 @@ foreach (['fehlt' => null, 'ist kaputt' => '{"letzter_'] as $was => $content) {
 }
 $good = $threeGood(); skys_run(true); unlink("$dir/stand.json"); $later(400 * 86400); $setRepo([], '3kaaaaaaaaaa6'); skys_run(true);
 t(!array_diff($good, array_keys(skys_stands())), 'M1: stand.json fehlt und der Server hat eine neue rev – auch das Vor-Aufräumen löscht nichts');
-$threeGood(); skys_run(true); $post(['befehl' => 'klein_ok']); skys_run(false);
+$threeGood(); skys_run(true); $confirm(); skys_run(false);
 t(!skys_stand()['geschrumpft'] && skys_stand()['ref_n'] === 0 && skys_run(true) === 'gesichert' && !skys_stand()['geschrumpft'], '„Das war Absicht“ bei leerem Konto bleibt bestätigt');
 
 // ---------------------------------------------------------------- S6: Schrumpf-Schutz im Einzelnen
@@ -399,7 +355,7 @@ $big = []; foreach (records(9) as $k => $v) $big[$k] = post(str_repeat('a', 3000
 $fresh(); $setRepo($big, '3kaaaaaaaaaa2'); skys_run(false); $later(); $setRepo(records(9), '3kaaaaaaaaaa3'); skys_run(true);
 t(skys_stand()['geschrumpft'], 'gleich viele Einträge, aber weniger als halb so groß: geschrumpft');
 $fresh(); skys_run(false); $later(); $setRepo(records(1), '3kaaaaaaaaaa3'); skys_run(true);
-$later(); $post(['befehl' => 'klein_ok']); skys_run(false); $ok1 = !skys_stand()['geschrumpft'];
+$later(); $confirm(); skys_run(false); $ok1 = !skys_stand()['geschrumpft'];
 $later(); $setRepo([], '3kaaaaaaaaaa4'); skys_run(true); $later(); skys_run(true);
 t($ok1 && skys_stand()['geschrumpft'], 'eine alte Bestätigung gilt nicht für späteres Schrumpfen');
 
@@ -434,7 +390,7 @@ $W['calls'] = []; $later(3600); $line = skys_run(true);
 t($line === 'gesichert' && $calls('getRepo') === 1 && filesize($bl) === strlen($IMG) && skys_newest_ok(skys_newest(), true), 'leere CAR- und Bild-Datei (gleiche rev) werden neu geholt');
 $np = skys_newest()['base'] . '.car'; $x = (string)file_get_contents($np); $x[strpos($x, 'Beitrag 1')] = 'X'; file_put_contents($np, $x);
 $later(); $W['calls'] = []; skys_run(true);
-t($calls('getRepo') === 1 && skys_newest_ok(skys_newest(), true) && count(glob("$dir/repo/*.defekt")) === 1, 'gleich große, veränderte CAR: tägliche Prüfung merkt es');
+t($calls('getRepo') === 1 && skys_newest_ok(skys_newest(), true) && count(glob("$dir/repo/*.car.defekt")) === 2 && count(skys_defect_stands()) === 2, 'gleich große, veränderte CAR: tägliche Prüfung merkt es');
 file_put_contents($bl, str_repeat('z', strlen($IMG)));
 for ($i = 0; $i < 30; $i++) { $later(); skys_run(true); }
 t(file_get_contents($bl) === $IMG && !is_file("$bl.defekt"), 'veränderte Bild-Datei: innerhalb von 30 Tagen bemerkt und neu geholt');
@@ -541,6 +497,62 @@ if (function_exists('pcntl_fork')) {
     usleep(300000); $line = skys_run(false); pcntl_waitpid($pid, $status);
     t($line === 'gesichert', 'kurz belegte Sperre (Seitenaufruf): warten statt ausfallen (' . $line . ')');
 }
+
+// ---------------------------------------------------------------- Zweite Prüfung: Beschädigtes, frühes Aufräumen, Ausfall, .defekt
+$many8 = function () use ($fresh, $later, $setRepo, $recs, $dir): array {
+    $fresh(); skys_run(false);
+    $meta = (string)file_get_contents(skys_newest()['base'] . '.json'); $bytes = (string)file_get_contents(skys_newest()['base'] . '.car');
+    for ($i = 1; $i < 8; $i++) { $z = gmdate('Ymd-His', skys_now() - $i * 40 * 86400); file_put_contents("$dir/repo/$z.car", $bytes); file_put_contents("$dir/repo/$z.json", $meta); }
+    return array_keys(skys_stands());
+};
+$alle = $many8();
+foreach (skys_stands() as $base) file_put_contents("$base.car", 'kaputt');
+$W['code'] = ['com.atproto.sync.getRepo' => [400]]; $later(); skys_run(true);
+t(count(skys_defect_stands()) === 8 && count(glob("$dir/repo/*.car.defekt")) === 8 && !skys_stands(), 'alle Stände fallen durch, Konto gesperrt: alle 8 bleiben erhalten (beiseitegelegt)');
+t(str_contains(skys_cards(current_user()), 'Beschädigt und beiseitegelegt:</span> <b data-no-i18n>8<'), 'Karte zeigt die Zahl der beiseitegelegten Stände');
+$W['code'] = []; $later(); skys_run(true);
+$erst = count(skys_defect_stands()); $later(500 * 86400); skys_run(true);
+t($erst === 8 && count(skys_stands()) === 1 && count(skys_defect_stands()) === 0, 'mit neuem unversehrtem Stand gelten dieselben Fristen wie sonst');
+$fresh(); skys_run(false); chmod(skys_newest()['base'] . '.car', 0000);
+if (!is_readable(skys_newest()['base'] . '.car')) { $later(); t(str_contains(skys_run(true), 'nicht lesbar') && !skys_defect_stands(), 'nicht lesbar ist nicht „beschädigt“: nichts anfassen'); }
+chmod(skys_newest()['base'] . '.car', 0600);
+// frühes Aufräumen: Ausfall von getRepo löscht nichts
+$alle = $many8(); $later(400 * 86400);
+$setRepo($recs + ['app.bsky.feed.post/3kr' => post('r')], '3kaaaaaaaaaa3'); $W['code'] = ['com.atproto.sync.getRepo' => [500]]; skys_run(true);
+t(array_keys(skys_stands()) === $alle, 'getRepo scheitert, getLatestCommit lebt: kein Stand wird gelöscht');
+$alle = $many8(); $later(45 * 86400); $setRepo([], '3kaaaaaaaaaa3'); $W['blobs'] = []; $W['code'] = []; skys_run(true);
+t(!array_diff($alle, array_keys(skys_stands())), 'Konto nach 45 Tagen Pause geleert: kein Stand wird gelöscht');
+// Komplettausfall der Bilder ist nie „gut“
+$fresh(); $inner9 = $GLOBALS['__sky_http'];
+$GLOBALS['__sky_http'] = fn(string $url) => str_contains($url, 'getBlob') ? ['code' => 500, 'headers' => [], 'body' => ''] : $inner9($url);
+$alleFehler = true;
+for ($i = 0; $i < 7; $i++) { $line = skys_run(true); $alleFehler = $alleFehler && str_contains($line, 'liefert gerade keine Bilder'); $later(); }
+t($alleFehler && skys_stand()['letzter_ok'] === 0 && skys_stand()['defekt'] === 0 && skys_stand()['fehlversuche'] === [], 'getBlob fällt 7 Tage ganz aus: immer Fehler, keine Fehltage');
+$GLOBALS['__sky_http'] = $inner9;
+// 400: nur „nicht gefunden“ zählt als fehlend
+foreach (['BlobNotFound' => [['error' => 'BlobNotFound'], true], 'Blob not found' => [['error' => 'InvalidRequest', 'message' => 'Blob not found'], true], 'anderes 400' => [['error' => 'InvalidRequest', 'message' => 'x'], false]] as $was => [$body, $gone]) {
+    $fresh(); $GLOBALS['__sky_http'] = fn(string $url) => str_contains($url, 'getBlob') ? $json($body, 400) : $inner9($url);
+    $line = skys_run(false);
+    t($gone ? ($line === 'gesichert' && skys_stand()['fehlend'] === 3) : (str_starts_with($line, 'Fehler') && skys_stand()['fehlend'] === 0 && skys_stand()['letzter_ok'] === 0), "400 bei getBlob: $was");
+    $GLOBALS['__sky_http'] = $inner9;
+}
+$fresh(); $GLOBALS['__sky_http'] = fn(string $url) => str_contains($url, 'getBlob') ? $json(['error' => 'RepoTakendown'], 400) : $inner9($url);
+t(str_contains(skys_run(false), 'beim Server gesperrt'), 'Repo…-Fehler bei getBlob beendet den Lauf mit klarem Text');
+$GLOBALS['__sky_http'] = $inner9;
+// .defekt-Bilder verschwinden nach 90 Tagen, wenn kein Stand sie mehr braucht
+$fresh(); skys_run(false); $weg = "$dir/blobs/" . blobcid('nicht mehr gebraucht') . '.defekt'; $noch = "$dir/blobs/" . blobcid($IMG) . '.defekt';
+file_put_contents($weg, 'x'); file_put_contents($noch, 'x'); $st = skys_stand(); skys_prune($st); $da = is_file($weg); $later(91 * 86400); skys_prune($st);
+t($da && !is_file($weg) && is_file($noch), '.defekt-Datei ohne Stand: nach 90 Tagen weg; gebrauchte bleiben');
+$fresh(); skys_run(false); $later(); $setRepo(records(1), '3kaaaaaaaaaa3'); skys_run(true);
+$a = $logged('Kleineren Stand bestätigt'); $confirm();
+t($logged('Kleineren Stand bestätigt') === $a + 1, '„Das war Absicht“ steht in der eigenen Liste');
+t(str_contains(msg(fn() => $post(['befehl' => 'klein_ok', 'stand' => '20000101-000000'])), 'neueren Stand'), '„Das war Absicht“ nur für den gesehenen Stand');
+$fresh(); skys_run(false); $later(); $setRepo(records(1), '3kaaaaaaaaaa3'); skys_run(true); $confirm(); $setRepo([], '3kaaaaaaaaaa4'); skys_run(true); skys_run(true);
+t(skys_stand()['geschrumpft'], 'Bestätigung in derselben Sekunde gilt nicht für den nächsten, noch kleineren Stand');
+$fresh(); skys_run(false);
+$x = skys_newest(); $np = $x['base'] . '.car'; file_put_contents($np, str_repeat('k', (int)filesize($np))); $later(); $setRepo($recs + ['app.bsky.feed.post/3kzq' => post('q')], '3kaaaaaaaaaa3'); $GLOBALS['__skys_now'] -= 86400 * 2; skys_run(true); $GLOBALS['__skys_now'] += 86400 * 3; skys_run(true);
+t(count(skys_defect_stands()) === 1 && count(skys_stands()) === 1 && array_key_first(skys_stands()) > array_key_first(skys_defect_stands()) && !array_intersect_key(skys_stands(), skys_defect_stands()), 'neuer Stand bekommt nie den Namen eines beiseitegelegten');
+$fresh(); skys_run(false);
 
 // ---------------------------------------------------------------- M2: weder Protokoll noch öffentliches Wörterbuch nennen die Funktion
 $rows = [];

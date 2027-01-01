@@ -669,10 +669,10 @@ Zentrale → GhostSky → „Bluesky-Sicherung“, nur für das Konto der Besitz
 
 - **Ablage:** `/var/lib/ghostnode-sky-sicherung` (0700, Webseiten-Benutzer): `repo/<Zeit>.car`, `blobs/<cid>`, `stand.json`, `einstellungen.json`.
 - **Ablauf:** `ghostnode-sky-sicherung.timer` täglich zwischen 14:05 und 17:05; `ghostnode-sky-sicherung-auftrag.timer` für „Jetzt sichern“ und das Fortsetzen. Höchstens 5 MB/s, 30 Minuten je Lauf, 200 MB je Datei, 1 GB je CAR, Vorgabe 20 GB gesamt, 10 GB bleiben auf der Platte frei.
-- **Selbstprüfung:** der neueste Stand wird täglich ganz nachgerechnet, dazu 1/30 der Bilder/Videos; Beschädigtes wird neu geholt. Ein Bild, das an 5 Tagen scheitert, zählt als beim Server defekt.
+- **Selbstprüfung:** der neueste Stand wird täglich ganz nachgerechnet, dazu 1/30 der Bilder/Videos; Beschädigtes wird beiseitegelegt (`.defekt`, Aufbewahrung wie die Stände) und neu geholt. Ein Bild, das an 5 Tagen scheitert, zählt als beim Server defekt.
 - **Prüfung:** jede CID wird nachgerechnet und die DID im Commit verglichen; die Signatur des Commits wird nicht geprüft. Ist die neue Sicherung leer oder weniger als halb so groß, werden keine älteren Stände gelöscht.
 - **Aufbewahrung:** alle Stände der letzten 30 Tage, je Monat einer für 12 Monate; nicht mehr genannte Bilder/Videos nach 90 Tagen.
-- **Server-Backup:** nur die 3 neuesten CAR-Stände (höchstens 2 GB) und die beiden JSON-Dateien, **nicht** die Bilder und Videos; die Historie entsteht durch die 14 Tagesarchive.
+- **Server-Backup** (Haken `backup.d/zusatz93.sh`, Archiv-Teil `zusatz93.tar`): nur die 3 neuesten CAR-Stände (höchstens 2 GB) und die beiden JSON-Dateien, **nicht** die Bilder und Videos; die Historie entsteht durch die 14 Tagesarchive.
 - **Kontrolle:** `ghostnode check` meldet, wenn die letzte gute Sicherung älter als 3 Tage ist; Protokoll: `journalctl -u ghostnode-sky-sicherung -u ghostnode-sky-sicherung-auftrag`.
 - **Nicht enthalten:** Zurückspielen bzw. Umzug des Kontos.
 

@@ -8,7 +8,7 @@
 SKYS_UNIT=ghostnode-sky-sicherung
 SKYS_UNIT_DIR=${SKYS_UNIT_DIR:-/etc/systemd/system}
 SKYS_DATA=${SKYS_DATA:-/var/lib/ghostnode-sky-sicherung}   # fest: inc/modules/sky_sicherung.php (SKYS_DIR)
-SKYS_HOOK=${SKYS_HOOK:-$CONF_DIR/backup.d/sky-sicherung.sh}
+SKYS_HOOK=${SKYS_HOOK:-$CONF_DIR/backup.d/zusatz93.sh}   # neutraler Name: die Zentrale zeigt die Namen in backup.d
 SKYS_ALT=259200                                            # „ghostnode check“ warnt nach 3 Tagen ohne gute Sicherung
 SKYS_BACKUP_MAX=${SKYS_BACKUP_MAX:-2147483648}             # höchstens so viele Bytes Stände ins Server-Backup
 # Alle Ausgaben neutral („Optionaler Hintergrunddienst“): sie erscheinen in der Zentrale auch für Admins, die die Funktion nicht kennen sollen.
@@ -74,7 +74,7 @@ EOT
 }
 skys_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): die neuesten Stände + Stand-Dateien, nie die Bilder/Videos
     cat <<EOF
-# erzeugt von ghostnode-root.sh – Teil von ghostnode-backup: Bluesky-Sicherung (neueste CAR-Stände + Stand, ohne blobs/); gelesen als Webseiten-Benutzer
+# erzeugt von ghostnode-root.sh – Teil von ghostnode-backup: optionaler Hintergrunddienst (Modul 93), gelesen als Webseiten-Benutzer
 ZUSATZ93_ORDNER=$SKYS_DATA
 ZUSATZ93_BENUTZER=$APP_USER
 ZUSATZ93_MAX=$SKYS_BACKUP_MAX
@@ -90,8 +90,8 @@ if [ -f "$ZUSATZ93_ORDNER/stand.json" ]; then
                 if [ $((sum + g)) -gt "$2" ]; then echo "Optionaler Hintergrunddienst (Modul 93): ein Stand passt nicht ins Backup (Grenze erreicht)." >&2; continue; fi
                 sum=$((sum + g)); l+=("repo/$f"); [ ! -f "repo/${f%.car}.json" ] || l+=("repo/${f%.car}.json")
             done
-            exec tar -cf - --ignore-failed-read "${l[@]}"' _ "$ZUSATZ93_ORDNER" "$ZUSATZ93_MAX" ) > "$W/sky-sicherung.tar" \
-        && chmod 600 "$W/sky-sicherung.tar"; } || { echo "Backup des optionalen Hintergrunddienstes (Modul 93) fehlgeschlagen" >&2; ZUSATZ93_BACKUP_FEHLER=1; }
+            exec tar -cf - --ignore-failed-read "${l[@]}"' _ "$ZUSATZ93_ORDNER" "$ZUSATZ93_MAX" ) > "$W/zusatz93.tar" \
+        && chmod 600 "$W/zusatz93.tar"; } || { echo "Backup des optionalen Hintergrunddienstes (Modul 93) fehlgeschlagen" >&2; ZUSATZ93_BACKUP_FEHLER=1; }
 fi
 EOF
 }

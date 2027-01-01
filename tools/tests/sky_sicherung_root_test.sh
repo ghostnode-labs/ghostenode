@@ -31,7 +31,7 @@ WEB=0 skys_auto; t $(( $? == 0 )) "ohne Webseiten-Rolle: ok"
 [ ! -e "$SKYS_UNIT_DIR/ghostnode-sky-sicherung.timer" ] && [ ! -e "$SKYS_DATA" ]; t $(( $? == 0 )) "ohne Webseiten-Rolle: nichts angelegt"
 skys_auto; t $(( $? == 0 )) "skys_auto"
 S=$SKYS_UNIT_DIR/ghostnode-sky-sicherung.service; A=$SKYS_UNIT_DIR/ghostnode-sky-sicherung-auftrag.service
-TI=$SKYS_UNIT_DIR/ghostnode-sky-sicherung.timer; AT=$SKYS_UNIT_DIR/ghostnode-sky-sicherung-auftrag.timer; H=$CONF_DIR/backup.d/sky-sicherung.sh
+TI=$SKYS_UNIT_DIR/ghostnode-sky-sicherung.timer; AT=$SKYS_UNIT_DIR/ghostnode-sky-sicherung-auftrag.timer; H=$CONF_DIR/backup.d/zusatz93.sh
 has "$LOG" "install -d -m 0700 -o www-test -g www-test $SKYS_DATA"; t $(( $? == 0 )) "Ordner 0700, Webseiten-Benutzer"
 has "$S" "^User=www-test$" && has "$S" "^ExecStart=.*php $WEB_DIR/tools/sky-sicherung\.php taeglich$" && has "$A" "sky-sicherung\.php auftrag$"; t $(( $? == 0 )) "Dienste laufen als Webseiten-Benutzer"
 for k in NoNewPrivileges=true ProtectSystem=strict ProtectHome=true PrivateTmp=true PrivateDevices=true CapabilityBoundingSet= "ReadWritePaths=$SKYS_DATA" UMask=0077; do has "$S" "^$k\$" && has "$A" "^$k\$"; t $(( $? == 0 )) "Härtung $k"; done
@@ -42,15 +42,17 @@ has "$TI" '^OnCalendar=\*-\*-\* 14:05:00 Europe/Berlin$' && has "$TI" '^Randomiz
 ! command -v systemd-analyze >/dev/null 2>&1 || systemd-analyze calendar '*-*-* 14:05:00 Europe/Berlin' >/dev/null 2>&1; t $(( $? == 0 )) "Zeitangabe gültig"
 has "$LOG" 'systemctl enable --now ghostnode-sky-sicherung.timer' && has "$LOG" 'systemctl enable --now ghostnode-sky-sicherung-auftrag.timer'; t $(( $? == 0 )) "Timer eingeschaltet"
 bash -n "$H" && [ "$(stat -c %a "$H")" = 640 ]; t $(( $? == 0 )) "Backup-Haken 0640, gültig"
+[ -f "$H" ] && ! basename "$SKYS_HOOK" | grep -qiE 'sky|sicherung'; t $(( $? == 0 )) "Name des Backup-Hakens ist neutral (die Zentrale zeigt ihn)"
+! grep -qiE 'bluesky|sky-sicherung\.(sh|tar)' "$H"; t $(( $? == 0 )) "… auch im Kopf und im Archiv-Teil"
 
 # Haken im Backup: die neuesten 3 Stände + Stand-Dateien, nie die Bilder
 runuser() { echo "runuser ${1} ${2} ${3} ${4}" >> "$LOG"; shift 3; "$@"; }
 W=$T/w; mkdir -p "$W"; ZUSATZ93_BACKUP_FEHLER=0
-( . "$H" ); t $(( $? == 0 )) "ohne Stand: nichts"; [ ! -e "$W/sky-sicherung.tar" ]; t $(( $? == 0 )) "… kein Archiv"
+( . "$H" ); t $(( $? == 0 )) "ohne Stand: nichts"; [ ! -e "$W/zusatz93.tar" ]; t $(( $? == 0 )) "… kein Archiv"
 mkdir -p "$SKYS_DATA/repo" "$SKYS_DATA/blobs"; echo '{}' > "$SKYS_DATA/stand.json"; echo '{}' > "$SKYS_DATA/einstellungen.json"
 for d in 20261001 20261101 20261201 20261231 20270101; do echo "c$d" > "$SKYS_DATA/repo/$d-140500.car"; echo '{}' > "$SKYS_DATA/repo/$d-140500.json"; done
 echo b > "$SKYS_DATA/blobs/bbild"; echo x > "$SKYS_DATA/repo/.tmp-1"; echo k > "$SKYS_DATA/repo/20270102-140500.defekt"
-inhalt() { tar -tf "$W/sky-sicherung.tar" | sort | tr '\n' ' '; }
+inhalt() { tar -tf "$W/zusatz93.tar" | sort | tr '\n' ' '; }
 . "$H"; [ "$ZUSATZ93_BACKUP_FEHLER" = 0 ] && [ "$(inhalt)" = 'einstellungen.json repo/20261201-140500.car repo/20261201-140500.json repo/20261231-140500.car repo/20261231-140500.json repo/20270101-140500.car repo/20270101-140500.json stand.json ' ]; t $(( $? == 0 )) "Archiv: nur die 3 neuesten Stände + Stand, keine blobs, keine Reste ($(inhalt))"
 has "$LOG" '^runuser -u www-test -- bash'; t $(( $? == 0 )) "gelesen als Webseiten-Benutzer"
 has "$H" '^ZUSATZ93_MAX=2147483648$'; t $(( $? == 0 )) "Obergrenze 2 GB"
