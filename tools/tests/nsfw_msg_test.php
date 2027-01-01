@@ -69,7 +69,9 @@ t($b !== '' && !str_contains($b, 'systemctl') && !str_contains($b, 'php'), 'ande
 t(substr_count((string)file_get_contents($tmp . '/fehler.log'), 'Selbsttest des Filters fehlgeschlagen') === 1, 'Protokoll höchstens alle 10 Minuten');
 $GLOBALS['__nsfw_selftest'] = 'offen';
 t(str_contains(msg(fn() => $s(['owner' => true])), 'nicht richtig'), 'lässt der Filter Eindeutiges durch, gibt es gar keine Treffer – auch nicht für die Besitzerin');
+t(!nsfw_allowed(['tags' => ['wolf'], 'rating' => 'e', 'title' => ''], 'all'), 'defekter Filter: auch Favoriten, Startseite, Versand und SFW zeigen nichts');
 unset($GLOBALS['__nsfw_selftest']);
+t(nsfw_allowed(['tags' => ['wolf'], 'rating' => 'e', 'title' => ''], 'all'), 'danach wieder normal');
 
 echo "\n$engine: $n Tests, $fails Fehler\n";
 exit($fails ? 1 : 0);

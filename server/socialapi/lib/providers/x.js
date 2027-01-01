@@ -47,7 +47,7 @@ function hashtagQuery(tags, lang = '') {
 /** Medium der API v2 → SocialMedia: Fotos direkt, Videos/GIFs aus „variants“ (mp4 nach Bitrate, HLS-Liste) */
 function mediaOf(m) {
     if (!m || typeof m !== 'object') return null;
-    const opt = { preview: m.preview_image_url || m.url, width: m.width, height: m.height, alt: m.alt_text };
+    const opt = { preview: m.preview_image_url || m.url, width: m.width, height: m.height, alt: m.alt_text, altMax: 4000 };
     if (m.type === 'photo') return M.media('image', m.url, opt);
     if (m.type !== 'video' && m.type !== 'animated_gif') return null;
     const vs = (Array.isArray(m.variants) ? m.variants : []).filter(v => v && VIDEO_HOST.test(String(v.url || '')));

@@ -191,9 +191,10 @@ function nsfw_bsky_search(array $P, string $q, string $rating, int $page, int $l
     if ($page > 1) $units = array_intersect_key($units, $prev);
     if (!$units) return $none;
     $all = []; $next = []; $errors = []; $hidden = 0; $done = 0; $t0 = microtime(true);
-    if ($prev) uksort($units, fn($a, $b) => ($prev[$a] !== '-') <=> ($prev[$b] !== '-'));   // „-“ = noch nicht drangewesen: zuerst
+    if ($prev) $units = array_replace(array_intersect_key($prev, $units), $units);   // reihum: Reihenfolge wie im Cursor
+    $wartet = [];   // diesmal nicht drangekommen („-“ = noch nie): kommen auf der nächsten Seite zuerst
     foreach ($units as $key => [$label, $path, $query]) {
-        if ($done >= NSFW_BSKY_UNITS || ($done && microtime(true) - $t0 > NSFW_BSKY_ZEIT)) { $next[$key] = $prev[$key] ?? '-'; continue; }
+        if ($done >= NSFW_BSKY_UNITS || ($done && microtime(true) - $t0 > NSFW_BSKY_ZEIT)) { $wartet[$key] = $prev[$key] ?? '-'; continue; }
         $done++;
         if (isset($prev[$key]) && $prev[$key] !== '-') $query['cursor'] = $prev[$key];
         [$code, $j] = nsfw_social_call('bluesky', $path, $query, true, 20);
@@ -212,6 +213,7 @@ function nsfw_bsky_search(array $P, string $q, string $rating, int $page, int $l
             $all[$p['key']] = $p;
         }
     }
+    $next = $wartet + $next;
     if (nsfw_social_panic()) return $none;   // Not-Aus während der Abrufe
     if ($errors && !$all && count($errors) === $done) throw new NsfwError(reset($errors));
     $all = array_values($all);

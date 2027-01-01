@@ -192,12 +192,21 @@ function nsfw_social_blocked(array $texts, array $whole, array $extra = [], ?arr
     return false;
 }
 
-/** „cub“/„kid“ als Wortteil in Hashtags und Namen – außer in Wörtern, die nichts damit zu tun haben */
-const NSFW_SOCIAL_TEIL_RX = '/(?<!in|suc|s|con|ac|de)cub(?!e|ic|is|an|a(?![a-z]))|(?<!s)kid(?!ney|nap|d)|(?:little|small|lil)(?:girl|boy)/';
+/** „cub“/„kid“ als Wortteil in Hashtags und Namen */
+const NSFW_SOCIAL_TEIL_RX = '/cub|kid|(?:little|small|lil)(?:girl|boy)/';
+/** ganze harmlose Wörter, vorher entfernt (nie einzelne Nachbarbuchstaben als Ausnahme: „cubanthro“, „falconcub“ bleiben gesperrt) */
+const NSFW_SOCIAL_TEIL_OK = '/incub(?:us|i|at)|succub(?:us|i)|concubin|scuba|acubens|cubi(?:c|sm|st)|cube[sd]?$|cuban?$|kidney|kidnap|kidding|(?<![a-z])skid/';
 /** Schutz-Hinweise („minors dni“, „no minors“) sind kein Treffer – nur für die zusätzliche Wortprüfung, die übrigen Listen sehen den ganzen Text */
 const NSFW_SOCIAL_HINWEIS_RX = '/(?<![\p{L}\p{N}])(?:no minors(?: allowed)?|minors? (?:dni|do not interact|don[\x27’]?t interact|(?:will be |get )?blocked))(?![\p{L}\p{N}])/iu';
 const NSFW_BSKY_SETUP = 'Bluesky kommt über die GhostSocial API. Auf dem Server als root: „ghostnode socialapi install“ bzw. „ghostnode update“.';
 const NSFW_BSKY_REFUSED = 'Bluesky lehnt die Suche ohne Anmeldung gerade ab (HTTP 403). Konten („@name“) gehen meist weiter – die Suche bitte später noch einmal versuchen.';
+/** Wort klein, ohne Trenner, Akzente und Ersatzschrift (Vollbreite, kyrillisch/griechisch …); zweite Fassung mit Ziffern als Buchstaben */
+function nsfw_social_glatt(string $t): array {
+    if (class_exists('Normalizer')) $t = Normalizer::normalize($t, Normalizer::FORM_KD) ?: $t;
+    $t = strtr(strtr(mb_strtolower((string)preg_replace('/\p{M}+/u', '', $t)), NSFW_MINOR_LATIN), NSFW_MINOR_LOOKALIKE);
+    $t = (string)preg_replace('/[\s_.\-]+/u', '', $t);
+    return array_unique([$t, strtr($t, ['0' => 'o', '1' => 'i', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't']), strtr($t, ['0' => 'o', '1' => 'l', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't'])]);
+}
 /**
  * Zusätzliche Minderjährigen-Prüfung für Beiträge aus sozialen Netzen (X, Bluesky), gilt für alle, auch die Besitzerin: nsfw_minor_term auf jeden
  * Text, Hashtag und Handle, dazu „cub“/„kid“/„littlegirl“ als Wortteil in Hashtags und Handles. Nicht prüfbar → true.
@@ -205,10 +214,12 @@ const NSFW_BSKY_REFUSED = 'Bluesky lehnt die Suche ohne Anmeldung gerade ab (HTT
 function nsfw_social_minor(array $texts, array $names, array $tags): bool {
     foreach ($names as $h) $tags[] = strtr((string)preg_replace('/\.bsky\.social$/iD', '', (string)$h), '.-', '  ');
     foreach ($tags as $t) {
-        $k = preg_replace('/[\s_]+/u', '', mb_strtolower((string)$t));
-        if (!is_string($k) || nsfw_minor_term((string)$t, false, true) || preg_match(NSFW_SOCIAL_TEIL_RX, $k) !== 0) return true;
-        $k = (string)preg_replace('/(?:eigh|nine|velve|can)teen/', '', $k);   // kein „teen“
-        foreach (NSFW_FORCED_BLACKLIST as $b) if (strlen($b = str_replace('_', '', $b)) >= 4 && !str_contains($b, '(') && str_contains($k, $b)) return true;   // auch mitten im Wort
+        if (!mb_check_encoding((string)$t, 'UTF-8') || nsfw_minor_term((string)$t, false, true)) return true;
+        foreach (nsfw_social_glatt((string)$t) as $k) {
+            if (preg_match(NSFW_SOCIAL_TEIL_RX, (string)preg_replace(NSFW_SOCIAL_TEIL_OK, ' ', $k)) !== 0) return true;
+            $k = (string)preg_replace('/(?:eigh|nine|velve|^can)teen/', ' ', $k);   // kein „teen“
+            foreach (NSFW_FORCED_BLACKLIST as $b) if (strlen($b = str_replace('_', '', $b)) >= 4 && !str_contains($b, '(') && str_contains($k, $b)) return true;   // auch mitten im Wort
+        }
     }
     foreach ($texts as $t) {
         $x = preg_replace(NSFW_SOCIAL_HINWEIS_RX, ' ', (string)$t);

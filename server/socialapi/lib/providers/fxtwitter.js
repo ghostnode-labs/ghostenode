@@ -38,7 +38,7 @@ module.exports = function create({ cfg, http }) {
         .sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0))[0];
     function mediaOf(m) {
         if (!m || typeof m !== 'object') return null;
-        if (m.type === 'photo') return M.media('image', m.url, { preview: /\?name=orig$/.test(String(m.url || '')) ? String(m.url).replace(/name=orig$/, 'name=small') : m.url, width: m.width, height: m.height, alt: m.altText });
+        if (m.type === 'photo') return M.media('image', m.url, { preview: /\?name=orig$/.test(String(m.url || '')) ? String(m.url).replace(/name=orig$/, 'name=small') : m.url, width: m.width, height: m.height, alt: m.altText, altMax: 4000 });
         if (m.type === 'video' || m.type === 'gif') {
             const hls = (Array.isArray(m.formats) ? m.formats : []).find(f => f && f.container === 'm3u8');
             const hi = best(m.formats, 2500000), lo = best(m.formats, 1000000);

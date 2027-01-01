@@ -344,7 +344,9 @@ function nsfw_filter_selftest(): string {
     if (isset($GLOBALS['__nsfw_selftest'])) return (string)$GLOBALS['__nsfw_selftest'];
     static $r = null;
     if ($r !== null) return $r;
-    foreach (NSFW_SELFTEST_BAD as $t) if (!nsfw_minor_defr($t) && !nsfw_minor_term($t)) return $r = 'offen';
+    // beide Prüfungen einzeln: fällt nur eine aus, zählt das auch
+    foreach (NSFW_SELFTEST_BAD as $t) if (!nsfw_minor_defr($t) || !nsfw_minor_term($t)) return $r = 'offen';
+    foreach (['cunny', 'furry_cub', 'ロリ'] as $t) if (!nsfw_minor_term($t)) return $r = 'offen';
     foreach (NSFW_SELFTEST_OK as $t) if (nsfw_minor_defr($t) || nsfw_minor_term($t)) return $r = 'streng';
     return $r = '';
 }
@@ -357,7 +359,7 @@ function nsfw_filter_note(bool $owner): string {
         error_log('nsfw: Selbsttest des Filters fehlgeschlagen (' . $r . '), PHP ' . PHP_VERSION . ', JIT der Mustersuche ' . ini_get('pcre.jit') . ', Prozess ' . getmypid() . ' – PHP-FPM neu starten');
         if (function_exists('opcache_reset')) @opcache_reset();
     }
-    return 'Der Filter arbeitet auf dem Server gerade nicht richtig' . ($r === 'streng' ? ' und blendet zu viel aus.' : '.') . ($owner ? ' Bitte PHP neu starten: systemctl restart php' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '-fpm' : ' Bitte später noch einmal versuchen.');
+    return 'Der Filter arbeitet auf dem Server gerade nicht richtig' . ($owner && $r === 'streng' ? ' und blendet zu viel aus.' : '.') . ($owner ? ' Bitte PHP neu starten: systemctl restart php' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '-fpm' : ' Bitte später noch einmal versuchen.');
 }
 
 /** wirksame Blacklist der Galerie: sonst vollständig; für die Besitzerin ohne Filter nur die Einträge, die Minderjährige betreffen */
@@ -502,6 +504,7 @@ function nsfw_flat_tags($raw, int $depth = 0): array {
 
 /** Beitrag gegen Sperrliste (fest + eigene) und gewünschte Bewertung prüfen */
 function nsfw_allowed(array $post, string $rating): bool {
+    if (nsfw_filter_selftest() === 'offen') return false;   // Filter in diesem Prozess defekt: nichts zeigen, nichts senden
     $tags = array_flip($post['tags']);
     foreach (nsfw_blacklist() as $b) if (isset($tags[$b])) return false;
     if (nsfw_minor_defr(implode(' | ', $post['tags']) . ' | ' . (string)($post['title'] ?? ''))) return false;

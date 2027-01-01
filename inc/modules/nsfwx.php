@@ -144,7 +144,7 @@ function nsfw_x_post(array $it, array $P, array $block, ?bool &$blocked = null):
     $full = trim((string)($it['description'] ?? '')); $text = mb_substr($full, 0, 500);
     $alts = array_map(fn($x) => is_array($x) ? (string)($x['alt'] ?? '') : '', array_values((array)($it['media'] ?? [])));
     preg_match_all('/[#＃]([\p{L}\p{N}_]+)/u', $full . ' ' . implode(' ', $alts), $found);
-    if (nsfw_social_minor(array_merge([$full, (string)($it['author']['name'] ?? '')], $alts), [$handle], $found[1] ?? [])) { $blocked = true; return null; }
+    if (array_filter($alts, fn($a) => mb_strlen($a) >= 3995) || nsfw_social_minor(array_merge([$full, (string)($it['author']['name'] ?? '')], $alts), [$handle], $found[1] ?? [])) { $blocked = true; return null; }
     $ptags = array_values(array_filter(array_map(fn($t) => is_string($t) ? nsfw_x_tag($t) : '', array_slice((array)($it['tags'] ?? []), 0, 60)), 'strlen'));   // Hashtags des Beitrags (X-API)
     if (nsfw_social_blocked([$text], array_merge(array_filter([strtolower($handle)], 'strlen'), $ptags), $block)) { $blocked = true; return null; }
     foreach ($ptags as $t) if (nsfw_x_tag_blocked($t, $block)) { $blocked = true; return null; }

@@ -178,12 +178,12 @@ $zu = function (array $d = [], string $alt = 'Ein Fuchs', bool $x = false) use (
 };
 foreach ([false, true] as $x) {
     $w = $x ? 'X' : 'Bluesky'; $auf = [];
-    foreach (['babyfur', 'cubfur', 'furrycub', 'cubporn', 'kidfur', 'littlegirl', 'little_girl', 'cunny', 'cubs', 'highschool', 'niña', 'девочка', 'сub', 'ageplay'] as $v) { if (!$zu(['tags' => [$v]], '', $x)) $auf[] = "#$v"; if (!$zu(['description' => "neu #$v"], '', $x)) $auf[] = "Text #$v"; }
-    foreach (['cunny', 'cubs', 'kiddo', 'babies', 'babyfur', 'teenfox', 'kidfox', 'littlegirl'] as $v) if (!$zu(['author' => ['handle' => $x ? $v : $v . '.bsky.social', 'name' => 'A']], '', $x)) $auf[] = "@$v";
+    foreach (['babyfur', 'cubfur', 'furrycub', 'cubporn', 'kidfur', 'cubanthro', 'cubanal', 'cuberotica', 'falconcub', 'twincub', 'boyskid', 'furryсub', 'ｆｕｒｒｙｃｕｂ', 'furrycüb', 'k1dfur', 'americanteen', 'littlegirl', 'little_girl', 'cunny', 'cubs', 'highschool', 'niña', 'девочка', 'сub', 'ageplay'] as $v) { if (!$zu(['tags' => [$v]], '', $x)) $auf[] = "#$v"; if (!$zu(['description' => "neu #$v"], '', $x)) $auf[] = "Text #$v"; }
+    foreach (['cunny', 'cubs', 'kiddo', 'babies', 'babyfur', 'teenfox', 'kidfox', 'littlegirl', 'cubanthro', 'falconcub', 'pupskid'] as $v) if (!$zu(['author' => ['handle' => $x ? $v : $v . '.bsky.social', 'name' => 'A']], '', $x)) $auf[] = "@$v";
     foreach (['a little girl', 'cubs', 'cunny', 'сhild', 'с u b', 'c-u-b', 'niña', 'девочка'] as $v) { if (!$zu(['description' => $v], '', $x)) $auf[] = "Text $v"; if (!$zu([], $v, $x)) $auf[] = "Alt $v"; if (!$zu(['author' => ['handle' => 'anna', 'name' => $v]], '', $x)) $auf[] = "Name $v"; }
     t($auf === [], "$w: gesperrt in Hashtag, Text, Alt-Text, Name und Handle" . ($auf ? ' – offen: ' . implode(', ', $auf) : ''));
     $fehl = [];
-    foreach (['incubus', 'succubus', 'femboy', 'scuba', 'cubism', 'kidney', 'furryart', 'wolf', 'aged_up'] as $v) if ($zu(['tags' => [$v]], '', $x)) $fehl[] = "#$v";
+    foreach (['incubus', 'succubus', 'femboy', 'scuba', 'cubism', 'cube', 'cuban', 'skidmark', 'kidney', 'furryart', 'wolf', 'aged_up'] as $v) if ($zu(['tags' => [$v]], '', $x)) $fehl[] = "#$v";
     foreach (['New fox art! Commissions (open) | DM me', '🔞 minors dni', 'No minors allowed', 'Мой волк'] as $v) if ($zu(['description' => $v], '', $x)) $fehl[] = $v;
     t($fehl === [], "$w: Harmloses bleibt" . ($fehl ? ' – gesperrt: ' . implode(', ', $fehl) : ''));
 }
@@ -200,6 +200,9 @@ $GLOBALS['__sa_transport'] = function ($u, $h, $b) use (&$seen) { $seen[] = $u; 
 $r1 = nsfw_search('bluesky', '', 'all', 'new', 1, 40, ''); $n1 = count($seen);
 $r2 = nsfw_search('bluesky', '', 'all', 'new', 2, 40, $r1['cursor']); $z2 = array_slice($seen, $n1);
 t($n1 === 6 && $r1['more'] && count($z2) === 6 && str_contains($z2[0], 'fg') && str_contains($z2[1], 'fh') && !str_contains($z2[0], 'cursor=') && str_contains($z2[2], 'cursor=c1'), 'gemischte Liste: 6 je Seite, Übrige zuerst');
+$GLOBALS['__sa_transport'] = function ($u, $h, $b) use (&$seen) { $seen[] = $u; return [200, json_encode(['ok' => true, 'items' => [], 'cursor' => 'c1'])]; };
+$cur = ''; $zahl = []; for ($i = 1; $i <= 8; $i++) { $n0 = count($seen); $cur = nsfw_search('bluesky', '', 'all', 'new', $i, 40, $cur)['cursor']; foreach (array_slice($seen, $n0) as $u) $zahl[$qs($u)['q']] = ($zahl[$qs($u)['q']] ?? 0) + 1; }
+t(count($zahl) === 8 && max($zahl) - min($zahl) <= 1, 'reihum: jeder Eintrag kommt gleich oft dran ' . json_encode($zahl));
 $GLOBALS['__sa_transport'] = $tr; set_setting('nsfw_bsky_' . nsfw_uid(), $alt0);
 
 unset($GLOBALS['__sa_superuser'], $GLOBALS['__nsfw_gate18'], $GLOBALS['__sa_access'], $GLOBALS['__sa_transport']);
