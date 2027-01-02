@@ -490,7 +490,7 @@ $bad = [];
 foreach ($actions as [$a, $in]) {
     foreach (['' => 'Gast', 'mem' => 'Mitglied', 'su' => 'RootAdmin', 'vor' => 'Vorschau'] as $jar => $name) {
         [$c, $b] = $get('/ghostsky.php', ($jar !== '' ? ['jar' => $jar] : []) + ['post' => ['act' => $a, 'konto' => $id] + $in, 'headers' => ['Origin: http://site-test.de']]);
-        if ($c === 200 && str_contains($b, '"ok":true') || str_contains($b, 'gsw')) $bad[] = "$name/$a $c";
+        if ($c !== 404 || str_contains($b, '"ok"') || str_contains($b, 'gsw')) $bad[] = "$name/$a $c";
     }
     [$c] = $get('/ghostsky.php', ['jar' => 'own', 'post' => ['act' => $a, 'konto' => $id] + $in, 'headers' => ['Origin: http://site-test.de']]);
     if ($c !== 403) $bad[] = "ohne CSRF/$a $c";
