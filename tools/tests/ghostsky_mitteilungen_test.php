@@ -247,7 +247,8 @@ $run(array_merge($new, $old));
 [$a, $b] = $text();
 t($a === 'GhostSky: 2 Antworten, 1 Erwähnung, 1 abonnierter Beitrag.' && $b === $a && count($NTFY['sent']) === 1 && count($WEB) === 1, 'eine Meldung mit Art und Anzahl (' . $a . ')');
 $all = json_encode([$NTFY['sent'], $WEB]);
-t(!str_contains($all, 'GEHEIM') && !str_contains($all, 'beispiel') && !str_contains($all, 'loli') && !str_contains($all, '18') && $NTFY['sent'][0]['click'] === 'https://site-test.de/ghostsky.php#mitteilungen' && $WEB[0]['url'] === 'ghostsky.php#mitteilungen', 'keine Namen, Texte, Handles; Klick führt zu den Mitteilungen');
+$texte = json_encode(array_merge(array_column($NTFY['sent'], 'message'), array_column($NTFY['sent'], 'title'), array_column($WEB, 'body'), array_column($WEB, 'title')));   // Thema ist Zufall
+t(!str_contains($all, 'GEHEIM') && !str_contains($all, 'beispiel') && !str_contains($all, 'loli') && !preg_match('/18|nsfw|adult/i', $texte) && $NTFY['sent'][0]['click'] === 'https://site-test.de/ghostsky.php#mitteilungen' && $WEB[0]['url'] === 'ghostsky.php#mitteilungen', 'keine Namen, Texte, Handles; Klick führt zu den Mitteilungen');
 $dump = json_encode($db->query('SELECT * FROM atpc_notify')->fetchAll(PDO::FETCH_ASSOC));
 t(!str_contains($dump, 'GEHEIM') && !str_contains($dump, 'at://'), 'gespeichert nur Prüfsummen und Zeiten');
 $clock(301); $run(array_merge($new, $old));
@@ -309,6 +310,18 @@ t($inner === 0 && count($NTFY['sent']) === 1, 'Lauf im Lauf: abgewiesen, eine Me
 $clock(5000); $before = (int)af_state()['refreshes'];
 $run([$pn('reply', $T - 5, 'e1')]);
 t((int)af_state()['refreshes'] === $before + 1 && empty(af_state()['reuse']) && count($NTFY['sent']) === 1, 'Hintergrund erneuert genau einmal');
+
+// wie cron.php: eigener Prozess, der nur den Aufgabenplaner lädt – alles Nötige muss der Weg selbst nachladen
+$clock(301); $unrate();
+$set(['notes' => [$pn('reply', $T - 5, 'cron1')]]); $st = af_state(); $st['cfg']['notes'] = $GLOBALS['FAKE']['notes']; af_state($st);
+$child = $tmp . '/cron.php';
+file_put_contents($child, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); '
+    . (isset($GLOBALS['__db_cfg']) ? '$GLOBALS["__db_cfg"] = ' . var_export($GLOBALS['__db_cfg'], true) . '; ' : '') . 'require ' . var_export($root . '/inc/core/tasks.php', true) . '; '
+    . '$GLOBALS["__atpc_now"] = $GLOBALS["__gp_now"] = ' . $T . '; $GLOBALS["__gp_http"] = fn() => [200, "{}"]; $GLOBALS["__gp_webpush"] = function ($u, $p) { echo "MELDUNG " . $p["body"] . "\n"; return 1; }; '
+    . '$GLOBALS["FAKE_FILE"] = ' . var_export($GLOBALS['FAKE_FILE'], true) . '; require ' . var_export($root . '/tools/tests/lib/atpc_fake.php', true) . '; echo task_run("ghostpush");');
+$out = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($child) . ' 2>&1');
+t(str_contains($out, 'MELDUNG GhostSky: 1 Antwort.') && !preg_match('/Warning|Fatal|Error/', $out), 'Aufgabenplaner allein: abgefragt und gemeldet');
+$st = af_state(); unset($st['cfg']['notes']); af_state($st);
 
 // Recht entzogen, Push aus, abgelaufen, getrennt, Konto gelöscht
 $clock(301);
