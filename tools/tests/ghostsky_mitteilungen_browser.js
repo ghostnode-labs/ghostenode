@@ -36,12 +36,20 @@ const bild = h => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="5
             const layout = () => page.evaluate(() => ({
                 over: document.documentElement.scrollWidth - window.innerWidth,
                 klein: [...document.querySelectorAll('.gsw-page .hs-shell *')].filter(e => e.offsetParent && [...e.childNodes].some(c => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12).length,
-                ziele: [...document.querySelectorAll('.hs-shell button, .hs-shell summary, .hs-shell .gsw-list a, .hs-shell select, .hs-shell label.gsw-check')]
+                namen: [...document.querySelectorAll('.gsw-mit-wer .gsw-who')].filter(e => {
+                    if (window.innerWidth >= 500) return false;
+                    e.scrollIntoView({ block: 'center' });
+                    const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+                    return ![-21, 0, 21].every(d => e.contains(document.elementFromPoint(x, y + d)));
+                }).length,
+                luecke: [...document.querySelectorAll('.gsw-mit-wer .gsw-who')].filter(e => e.getBoundingClientRect().width > e.querySelector('b').getBoundingClientRect().width + (window.innerWidth < 500 ? 3 : 400)).length,
+                ziele: [...document.querySelectorAll('.hs-shell button:not(.gsw-who), .hs-shell summary, .hs-shell .gsw-list a, .hs-shell select, .hs-shell label.gsw-check')]
                     .filter(e => e.offsetParent && !e.classList.contains('gsw-link') && !e.closest('.gsw-text') && e.getBoundingClientRect().height < (window.innerWidth < 500 ? 43.5 : 27.5)).map(e => e.outerHTML.slice(0, 90)),
             }));
             const check = async name => {
                 const l = await layout();
-                t(l.over <= 0 && l.klein === 0 && l.ziele.length === 0, `${w}: ${name} – kein Querrollen, Text ≥ 12px, Trefferflächen ${l.over} ${l.klein} ${l.ziele.slice(0, 3).join(' | ')}`);
+                t(l.over <= 0 && l.klein === 0 && l.ziele.length === 0 && l.namen === 0 && l.luecke === 0, `${w}: ${name} – kein Querrollen, Text ≥ 12px, Trefferflächen ${l.over} ${l.klein} ${l.namen} ${l.luecke} ${l.ziele.slice(0, 3).join(' | ')}`);
+                await page.evaluate(() => window.scrollTo(0, 0));
             };
             const badge = () => page.evaluate(() => { const b = document.querySelector('.gsw-badge-n'); return b ? b.textContent : ''; });
             await page.waitForFunction(() => document.querySelector('.gsw-badge-n'));
@@ -96,6 +104,12 @@ const bild = h => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="5
             await page.goto(info.base + '/ghostsky.php#mitteilungen');
             await page.waitForSelector('#gswList .gsw-mit');
             t(await page.locator('.gsw-left [data-go="notifications"][aria-current="page"]').count() === 1, `${w}: #mitteilungen öffnet die Mitteilungen`);
+            // Klick auf eine Meldung bei schon offener Seite (Nachricht vom Service Worker)
+            await page.goto(info.base + '/ghostsky.php');
+            await page.waitForSelector('#gswList .gsw-post');
+            await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { gsw: 'mitteilungen' } })));
+            await page.waitForSelector('#gswList .gsw-mit');
+            t(true, `${w}: offene Seite wechselt auf Zuruf zu den Mitteilungen`);
             // andere Sprache: keine deutschen Reste in den Mitteilungen
             for (const name of ['all', 'settings']) {
                 await tab(name);

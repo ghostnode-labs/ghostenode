@@ -66,6 +66,10 @@ const ATPC_NO_WRITE = 'Bluesky hat die Schreibrechte nicht erteilt.';
 const ATPC_SCOPE_ONLY = ['app.bsky.feed.getFeedSkeleton'];
 const ATPC_MAX_ACCOUNTS = 5;
 const ATPC_MAX_BODY = 4194304;
+/** engere Antwortgrenzen je Aufruf (Byte) */
+const ATPC_MAX_BY = ['app.bsky.notification.listNotifications' => 2097152];
+const ATPC_MAX_QUERY = 1600;   // Listen in der Adresse: netguard erlaubt 2000 Zeichen insgesamt (Rest für Server und Aufruf)
+const ATPC_MAX_LIST = 25;      // … und die Lexicons höchstens 25 Einträge je Abruf
 const ATPC_FLOW_TTL = 600;
 const ATPC_RATE = 120;            // Abrufe je Konto und Minute
 const ATPC_LOCK_TTL = 60;         // länger als ATP_DEADLINE
@@ -363,6 +367,7 @@ function atpc_finish(int $uid, array $q, string $sess): array {
     // die ersetzte Sitzung beim Server beenden
     if ($old && is_array($prev = atpc_decrypt('atproto_client', (string)$old['data']))) atpc_revoke($prev);
     $id = (int)atpc_row('SELECT id FROM atpc_session WHERE user_id = ? AND did = ?', [$uid, $f['did']])['id'];
+    atpc_q('UPDATE atpc_notify SET next_at = 0, fails = 0 WHERE session_id = ?', [$id]);   // neu verbunden: gleich wieder abfragen
     atpc_cache_drop($id);
     return ['id' => $id, 'did' => (string)$f['did'], 'handle' => $handle];
 }
@@ -544,7 +549,7 @@ function atpc_send(int $uid, int $id, string $method, string $nsid, string $qs, 
     $nonced = false; $refreshed = false;
     while (true) {
         $h = array_merge(['Accept: application/json', 'Authorization: DPoP ' . $d['access'], 'DPoP: ' . atp_dpop($d['key'], $method, $url, $nonce, ['ath' => atp_b64(hash('sha256', $d['access'], true))])], $headers);
-        $r = net_fetch($url . $qs, ['method' => $method, 'headers' => $h, 'body' => $body, 'redirects' => 0, 'max' => ATPC_MAX_BODY, 'timeout' => $timeout, 'connect' => 5,
+        $r = net_fetch($url . $qs, ['method' => $method, 'headers' => $h, 'body' => $body, 'redirects' => 0, 'max' => ATPC_MAX_BY[$nsid] ?? ATPC_MAX_BODY, 'timeout' => $timeout, 'connect' => 5,
             'deadline' => microtime(true) + max(ATP_DEADLINE, $timeout + 5), 'schemes' => ['https'], 'ports' => [443]]);
         $code = (int)$r['code'];
         $new = (string)($r['headers']['dpop-nonce'] ?? '');
@@ -598,6 +603,38 @@ function atpc_xrpc(int $uid, int $id, string $nsid, array $params = [], string $
     if (!is_array($j)) throw new AtpcError('Die Antwort ist unlesbar.');
     atpc_cache_put($cache, $j);
     return $j;
+}
+
+/** Liste so teilen, dass jede Adresse kurz genug bleibt (kodierte Länge UND Anzahl) */
+function atpc_chunks(string $name, array $values): array {
+    $o = []; $part = []; $len = 0;
+    foreach ($values as $v) {
+        $n = strlen($name) + strlen(rawurlencode((string)$v)) + 2;
+        if ($part && (count($part) >= ATPC_MAX_LIST || $len + $n > ATPC_MAX_QUERY)) { $o[] = $part; $part = []; $len = 0; }
+        $part[] = $v; $len += $n;
+    }
+    if ($part) $o[] = $part;
+    return $o;
+}
+/**
+ * Die EINE Stelle für Lese-Aufrufe mit Listen in der Adresse: Stücke abrufen und $key zusammensetzen. Fällt ein Stück aus, bleibt der
+ * Rest ($partial = true); erst wenn alle ausfallen (oder die Verbindung abgelaufen ist), wird geworfen.
+ */
+function atpc_xrpc_list(int $uid, int $id, string $nsid, string $param, array $values, string $key, string $labeler = '', ?bool &$partial = null): array {
+    $partial = false;
+    $o = []; $ok = 0; $error = null;
+    foreach (atpc_chunks($param, $values) as $part) {
+        try {
+            $j = atpc_xrpc($uid, $id, $nsid, [$param => $part], $labeler);
+            if (is_array($j[$key] ?? null)) $o = array_merge($o, array_values($j[$key]));
+            $ok++;
+        } catch (AtpError $e) {
+            if ($e instanceof AtpcError && $e->why === 'expired') throw $e;
+            $error = $e; $partial = true;
+        }
+    }
+    if ($error && !$ok) throw $error;
+    return $o;
 }
 
 // ---------------------------------------------------------------- Schreiben

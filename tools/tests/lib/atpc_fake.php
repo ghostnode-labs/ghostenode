@@ -72,6 +72,7 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
     $path = strtok($url, '?');
     $GLOBALS['FAKE_CALLS'][] = "$method $url";
     if (isset($GLOBALS['__af_any'])) ($GLOBALS['__af_any'])($url);
+    if (strlen($url) > 2000) return ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Adresse zu lang.'];   // wie netguard
     $over = af_cfg('http', []);
     if (isset($over[$path])) return $over[$path];
     foreach ([AF_DID => AF_HANDLE, AF_DID2 => AF_HANDLE2] as $did => $h)
@@ -139,6 +140,7 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
         $in = (array)json_decode($body, true);
         if ($nsid === 'com.atproto.repo.createRecord' && isset($GLOBALS['__af_hook'])) { ($GLOBALS['__af_hook'])($in); $st = af_state(); }   // mitten im Senden: zweiter Klick, Absturz …
         $st['writes'][] = [$nsid, $in];
+        if ($nsid === 'app.bsky.notification.updateSeen') $st['seenAt'] = $in['seenAt'];
         if ($nsid === 'com.atproto.repo.createRecord') {
             $k = $in['collection'] . '/' . $in['rkey'];
             $st['creates'] = (int)($st['creates'] ?? 0) + 1;

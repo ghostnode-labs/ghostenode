@@ -218,10 +218,12 @@ function task_run(string $id): string {
             } catch (Throwable $e) { error_log('atpc_purge: ' . get_class($e)); }
             require_once APP_ROOT . '/inc/modules/ghostpush.php';
             gpush_cleanup();
+            $sent = gpush_flush(100);   // erst Wartendes zustellen – der Abruf bei Bluesky darf es nicht aufhalten
             try {   // GhostSky: Mitteilungen der Verbindungen mit eingeschaltetem GhostPush holen (höchstens alle 5 Minuten, kurzer Zeitrahmen)
-                require_once APP_ROOT . '/inc/modules/ghostsky_notify.php'; gsn_push_run();
+                require_once APP_ROOT . '/inc/modules/ghostsky_notify.php';
+                if (gsn_push_run()) $sent += gpush_flush(100, null, 5);
             } catch (Throwable $e) { error_log('gsn_push_run: ' . get_class($e)); }
-            return gpush_flush(100) . ' Benachrichtigungen zugestellt';
+            return $sent . ' Benachrichtigungen zugestellt';
         case 'nexuslic':
             require_once APP_ROOT . '/inc/modules/nexuslic.php';
             return nl_remind_cron(50) . ' Ablauf-Erinnerung(en) verschickt';

@@ -117,6 +117,7 @@ function af_data(string $nsid, array $q, string $url): ?array {
         case 'app.bsky.feed.getPosts':
             preg_match_all('/[?&]uris=([^&]*)/', $url, $m);
             $want = array_map('rawurldecode', $m[1]);
+            if (in_array(af_cfg('fail_uri'), $want, true)) return null;   // genau dieses Stück fällt aus
             $found = array_values(array_filter(array_merge(array_values($P), [af_antwort()], af_cfg('extra') ?? []), fn($p) => in_array($p['uri'], $want, true)));
             return ['posts' => $found ?: (af_cfg('notes') === null ? [$P['p1']] : [])];
         case 'app.bsky.feed.getPostThread':
@@ -131,6 +132,9 @@ function af_data(string $nsid, array $q, string $url): ?array {
             if (($notes = af_cfg('notes')) !== null) {
                 preg_match_all('/[?&]reasons=([^&]*)/', $url, $m);
                 if ($m[1]) $notes = array_values(array_filter($notes, fn($n) => in_array($n['reason'], $m[1], true)));
+                // wie die App-Ansicht: gelesen ist nur, was ECHT vor „gesehen bis“ liegt
+                if ($seen = af_state()['seenAt'] ?? '') foreach ($notes as &$x) if (is_string($x['indexedAt'] ?? null) && new DateTimeImmutable($seen) > new DateTimeImmutable($x['indexedAt'])) $x['isRead'] = true;
+                unset($x);
                 return ['notifications' => $notes] + (af_cfg('notes_mehr') ? ['cursor' => 'weiter'] : []);
             }
             return ['notifications' => [

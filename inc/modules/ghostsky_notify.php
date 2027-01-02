@@ -44,6 +44,8 @@ const GSN_PUSH_EVERY = 300;        // je Verbindung höchstens so oft
 const GSN_PUSH_BUDGET = 20;        // Sekunden je Lauf; danach wird nichts Neues mehr angefangen
 const GSN_PUSH_BACKOFF = 21600;    // längste Pause nach Fehlern
 const GSN_PUSH_MEMORY = 300;       // gemerkte Prüfsummen
+const GSN_PUSH_PAGE = 50;
+const GSN_SKEW = 60;               // Sekunden, die eine Uhr vorgehen darf; was weiter in der Zukunft liegt, gilt als einmal gesehen
 
 // ---------------------------------------------------------------- Merker
 function gsn_row(int $uid, int $acc): array {
@@ -59,7 +61,13 @@ function gsn_ts(string $iso): float {
     $t = strtotime(str_replace($m[1] ?? '', '', $iso));
     return $t ? $t + (float)('0' . ($m[1] ?? '')) : 0.0;
 }
-function gsn_unread(array $n, float $local): bool { return empty($n['isRead']) && ($local <= 0 || gsn_ts(gsw_str($n['indexedAt'] ?? '')) > $local); }
+function gsn_future(array $n): bool { return gsn_ts(gsw_str($n['indexedAt'] ?? '')) > atpc_now() + GSN_SKEW; }
+/** Sekunden mit Bruchteil → ISO-Zeitpunkt in Millisekunden */
+function gsn_iso(int $ms): string { return gmdate('Y-m-d\TH:i:s', intdiv($ms, 1000)) . sprintf('.%03dZ', $ms % 1000); }
+/** Ein Zukunfts-Zeitstempel (kaputt oder gefälscht) zählt nach dem ersten Ansehen als gelesen und schiebt nie den eigenen Stand vor */
+function gsn_unread(array $n, float $local): bool {
+    return empty($n['isRead']) && ($local <= 0 || (!gsn_future($n) && gsn_ts(gsw_str($n['indexedAt'] ?? '')) > $local));
+}
 /** Person und der in der Mitteilung mitgelieferte Datensatz samt Anhang-Texten dürfen gezeigt bzw. gezählt werden */
 function gsn_visible(array $n, array $ctx): bool {
     $a = gsw_arr($n['author'] ?? null);
@@ -67,19 +75,22 @@ function gsn_visible(array $n, array $ctx): bool {
     return $a && gsw_actor_verdict($a, $ctx) === 'ok'
         && gsw_post_verdict(['author' => $a, 'record' => $rec, 'labels' => $n['labels'] ?? null, 'embed' => $rec['embed'] ?? null], $ctx) === 'ok';
 }
+/** eine Seite, auf die angefragte Zahl gekürzt (auch wenn der Server mehr schickt) */
+function gsn_cut(array $j, int $limit): array { return array_values(array_filter(array_slice(gsw_arr($j['notifications'] ?? null), 0, $limit), 'is_array')); }
+/** → [Mitteilungen, Fortsetzungs-Marke] */
 function gsn_list(array $ctx, string $cursor, bool $mentions): array {
-    return gsw_get($ctx, 'app.bsky.notification.listNotifications', ['limit' => GSW_PAGE, 'cursor' => $cursor] + ($mentions ? ['reasons' => GSN_MENTIONS] : []));
+    $j = gsw_get($ctx, 'app.bsky.notification.listNotifications', ['limit' => GSW_PAGE, 'cursor' => $cursor] + ($mentions ? ['reasons' => GSN_MENTIONS] : []));
+    return [gsn_cut($j, GSW_PAGE), gsw_str($j['cursor'] ?? '')];
 }
 
 // ---------------------------------------------------------------- Anzeige
 /** Zahl am Menüpunkt: ungelesene der neuesten Seite, die auch angezeigt würden */
 function gsn_badge(array $ctx): array {
-    $j = gsn_list($ctx, '', false);
+    [$list, $cursor] = gsn_list($ctx, '', false);
     $local = gsn_ts((string)gsn_row($ctx['uid'], $ctx['acc'])['seen_at']);
-    $list = array_filter(gsw_arr($j['notifications'] ?? null), 'is_array');
     $new = array_filter($list, fn($n) => gsn_unread($n, $local));
     $n = count(array_filter($new, fn($x) => gsn_visible($x, $ctx)));
-    return ['ok' => true, 'count' => $n, 'more' => $n > 0 && count($new) === count($list) && gsw_str($j['cursor'] ?? '') !== ''];
+    return ['ok' => true, 'count' => $n, 'more' => $n > 0 && count($new) === count($list) && $cursor !== ''];
 }
 /** „A“, „A und B“, „A, B und 3 weitere“ */
 function gsn_names(array $actors): string {
@@ -88,11 +99,15 @@ function gsn_names(array $actors): string {
     if ($rest > 0) return implode(', ', $o) . ' <span>und</span> <b>' . $rest . '</b> <span>' . ($rest === 1 ? 'weitere Person' : 'weitere') . '</span>';
     return implode(' <span>und</span> ', $o);
 }
-/** frische Beiträge zu den Mitteilungen: Adresse => PostView */
-function gsn_posts(array $ctx, array $uris): array {
+/** frische Beiträge zu den Mitteilungen: Adresse => PostView. $partial: ein Teil ließ sich nicht holen */
+function gsn_posts(array $ctx, array $uris, ?bool &$partial = null): array {
     $o = [];
-    foreach (array_chunk($uris, 25) as $part)
-        foreach (gsw_arr(gsw_get($ctx, 'app.bsky.feed.getPosts', ['uris' => $part])['posts'] ?? null) as $p) if (is_array($p)) $o[gsw_str($p['uri'] ?? '')] = $p;
+    try {
+        foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getPosts', 'uris', $uris, 'posts', $ctx['labeler'], $partial) as $p) if (is_array($p)) $o[gsw_str($p['uri'] ?? '')] = $p;
+    } catch (AtpError $e) {   // alles ausgefallen: die Mitteilungen selbst bleiben trotzdem sichtbar
+        if ($e instanceof AtpcError && $e->why === 'expired') throw $e;
+        $partial = true;
+    }
     return $o;
 }
 /** Knopf „Mitteilungen erlauben“ (gewöhnliches Formular an ghostsky.php, behält Lesen bzw. Schreiben bei) */
@@ -104,7 +119,7 @@ function gsn_allow_form(array $ctx, string $why): string {
 }
 function gsn_tabs(string $tab): string {
     $t = [];
-    foreach (['all' => 'Alle', 'mentions' => 'Erwähnungen', 'subs' => 'Abos', 'settings' => 'Einstellungen'] as $k => $name) $t[] = [$name, 'notifications', ' data-tab="' . $k . '"', $k === $tab, false];
+    foreach (['all' => 'Alles', 'mentions' => 'Erwähnungen', 'subs' => 'Abos', 'settings' => 'Einstellungen'] as $k => $name) $t[] = [$name, 'notifications', ' data-tab="' . $k . '"', $k === $tab, false];
     return '<h2>Mitteilungen</h2>' . gsw_tabs($t, 'Mitteilungen');
 }
 function gsn_view(array $ctx, array $in): array {
@@ -114,17 +129,17 @@ function gsn_view(array $ctx, array $in): array {
     if ($tab !== 'all' && $tab !== 'mentions') throw new AtpcError('Unbekannte Aktion.');
     $cursor = gsw_cursor($in);
     $mentions = $tab === 'mentions';
-    $j = gsn_list($ctx, $cursor, $mentions);
+    [$all, $after] = gsn_list($ctx, $cursor, $mentions);
     $local = gsn_ts((string)gsn_row($ctx['uid'], $ctx['acc'])['seen_at']);
     $list = []; $uris = [];
-    foreach (gsw_arr($j['notifications'] ?? null) as $n) {
-        if (!is_array($n) || ($mentions && !in_array($n['reason'] ?? '', GSN_MENTIONS, true))) continue;
+    foreach ($all as $n) {
+        if ($mentions && !in_array($n['reason'] ?? '', GSN_MENTIONS, true)) continue;
         if (!gsn_visible($n, $ctx)) { $ctx['hidden']++; continue; }
         $list[] = $n;
         $u = gsw_str(in_array($n['reason'] ?? '', GSN_POSTS, true) ? ($n['uri'] ?? '') : ($n['reasonSubject'] ?? ''));
         if ((gsw_parts($u)[1] ?? '') === 'app.bsky.feed.post') $uris[$u] = true;
     }
-    $posts = gsn_posts($ctx, array_keys($uris));
+    $posts = gsn_posts($ctx, array_keys($uris), $partial);
 
     $groups = [];
     foreach ($list as $i => $n) {
@@ -152,7 +167,8 @@ function gsn_view(array $ctx, array $in): array {
         }
         $when = gsw_str($n['indexedAt'] ?? '');
         if (gsn_ts($when) > gsn_ts($newest)) $newest = $when;
-        foreach ($group as $x) $mark = $mark || ($write ? empty($x['isRead']) : gsn_unread($x, $local));
+        // mit Schreibrecht zählt der Stand beim Server (auch was vorher nur hier gemerkt war)
+        foreach ($group as $x) $mark = $mark || ($write ? empty($x['isRead']) && ($local <= 0 || !gsn_future($x)) : gsn_unread($x, $local));
         $avatars = '';
         foreach (array_slice($actors, 0, 5) as $a) $avatars .= gsw_avatar($a, $ctx, 32);
         $items .= '<article class="gsw-row gsw-mit' . ($new ? ' gsw-neu' : '') . '"><span class="gsw-mit-icon" aria-hidden="true">' . gn_ui($icon) . '</span><div>'
@@ -160,26 +176,31 @@ function gsn_view(array $ctx, array $in): array {
             . ($new ? ' <span class="gsw-tag gsw-neu-tag">Neu</span>' : '') . '</p><div class="gsw-when">' . gsw_time($when) . '</div>' . $body . '</div></article>';
     }
 
+    if ($partial) $items .= gsw_note('Einige Beiträge sind gerade nicht abrufbar.');
     $head = '';
     if ($cursor === '') {
         $head = gsn_tabs($tab);
         if (!$ctx['mit']) $head .= gsn_allow_form($ctx, 'Was du gesehen hast, merkt sich derzeit nur GhostNode. Für „gelesen“ bei Bluesky, Einstellungen und Abos braucht die Verbindung die Mitteilungs-Rechte.');
         elseif (!$ctx['write']) $head .= gsw_note('Nur lesen: Was du gesehen hast, merkt sich nur GhostNode.');
     }
-    $r = gsw_result('Mitteilungen', $head, $items, $ctx, ['act' => 'notifications', 'tab' => $tab], gsw_str($j['cursor'] ?? ''), 'Keine Mitteilungen.');
+    $r = gsw_result('Mitteilungen', $head, $items, $ctx, ['act' => 'notifications', 'tab' => $tab], $after, 'Keine Mitteilungen.');
     // nur „Alle“, erste Seite: sonst gälte Ungesehenes als gesehen. Der Browser meldet es, nachdem er die Liste gezeigt hat
-    if ($tab === 'all' && $cursor === '' && $mark && $newest !== '') $r['seen'] = $newest;
+    if ($tab === 'all' && $cursor === '' && $mark && $newest !== '') $r['seen'] = gsn_ts($newest) > atpc_now() ? gsn_iso(atpc_now() * 1000) : $newest;
     return $r;
 }
 /** „gesehen bis“ – $in['at']: Zeitpunkt der neuesten angezeigten Mitteilung */
 function gsn_seen(array $ctx, array $in): array {
     $at = gsw_str($in['at'] ?? '');
     $ts = gsn_ts($at);
-    if ($ts <= 0 || $ts > atpc_now() + 300) throw new AtpcError('Unbekannte Aktion.');
+    if ($ts <= 0) throw new AtpcError('Unbekannte Aktion.');
+    // Zukunft wird auf „jetzt“ gekappt, sonst gälte Neues bis dahin als gesehen
+    if ($capped = $ts > atpc_now()) { $at = gsn_iso(atpc_now() * 1000); $ts = (float)atpc_now(); }
+    // Bluesky liest als „gesehen“ nur, was ECHT vor dem Zeitpunkt liegt: eine Millisekunde mehr
+    $send = $capped ? $at : gsn_iso((int)floor($ts * 1000 + 0.001) + 1);
     $remote = false; $error = '';
     if ($ctx['write'] && $ctx['mit'] && !gsw_write_blocked()) {
         try {
-            atpc_write($ctx['uid'], $ctx['acc'], 'app.bsky.notification.updateSeen', ['seenAt' => $at]);
+            atpc_write($ctx['uid'], $ctx['acc'], 'app.bsky.notification.updateSeen', ['seenAt' => $send]);
             atpc_cache_drop($ctx['acc'], ['listNotifications']);
             $remote = true;
         } catch (AtpcError $e) { $error = $e->getMessage(); }   // der eigene Stand bleibt trotzdem
@@ -277,7 +298,7 @@ function gsn_view_subs(array $ctx, array $in): array {
     if (!$ctx['mit']) return ['ok' => true, 'title' => 'Mitteilungen', 'head' => $head, 'items' => gsn_allow_form($ctx, 'Für die Übersicht deiner Abos braucht die Verbindung die Mitteilungs-Rechte.'), 'next' => null];
     $j = gsw_get($ctx, 'app.bsky.notification.listActivitySubscriptions', ['limit' => GSW_PAGE, 'cursor' => $cursor]);
     $items = '';
-    foreach (gsw_arr($j['subscriptions'] ?? null) as $a) {
+    foreach (array_slice(gsw_arr($j['subscriptions'] ?? null), 0, GSW_PAGE) as $a) {
         $a = gsw_arr($a);
         $did = gsw_str($a['did'] ?? '');
         $s = gsw_arr(gsw_arr($a['viewer'] ?? null)['activitySubscription'] ?? null);
@@ -327,7 +348,7 @@ function gsn_push_drop(int $uid): void {
 }
 /** Darf für dieses Konto JETZT gemeldet werden? (Zugang zu GhostSky und mindestens eine bestehende Verbindung mit eingeschaltetem GhostPush) */
 function gsn_push_may(int $uid): bool {
-    return gsw_may_bg($uid) && atpc_row("SELECT n.session_id FROM atpc_notify n JOIN atpc_session s ON s.id = n.session_id AND s.user_id = n.user_id WHERE n.user_id = ? AND n.push = 1 AND s.state = 'ok'", [$uid]) !== null;
+    return !gsw_write_blocked() && gsw_may_bg($uid) && atpc_row("SELECT n.session_id FROM atpc_notify n JOIN atpc_session s ON s.id = n.session_id AND s.user_id = n.user_id WHERE n.user_id = ? AND n.push = 1 AND s.state = 'ok'", [$uid]) !== null;
 }
 /** neue Mitteilungen einer Liste gegen den Merker → [Zählung, neuer Merker] */
 function gsn_push_count(array $list, array $row): array {
@@ -337,16 +358,19 @@ function gsn_push_count(array $list, array $row): array {
     $arts = gsn_arts((string)$row['arts']);
     $local = gsn_ts((string)$row['seen_at']);
     $ctx = ['adult' => false, 'block' => []];   // ohne Sitzung: 18+-Tor gilt als zu
-    $counts = []; $new = [];
+    $counts = []; $current = [];
     foreach ($list as $n) {
         if (!is_array($n) || gsn_ts(gsw_str($n['indexedAt'] ?? '')) < (int)$row['since']) continue;
         $key = substr(hash('sha256', gsw_str($n['uri'] ?? '') . '|' . gsw_str($n['reason'] ?? '')), 0, 16);
+        if (isset($current[$key])) continue;
+        $current[$key] = true;
         if (isset($seen[$key])) continue;
-        $seen[$key] = true; $new[] = $key;
         $art = GSN_PUSH_REASON[gsw_str($n['reason'] ?? '')] ?? '';
         if (in_array($art, $arts, true) && gsn_unread($n, $local) && gsn_visible($n, $ctx)) $counts[$art] = ($counts[$art] ?? 0) + 1;
     }
-    return [$counts, array_slice(array_merge($done, $new), -GSN_PUSH_MEMORY)];
+    // was noch in der Liste steht, wird nie vergessen – gekürzt werden nur ältere
+    $older = array_values(array_filter($done, fn($k) => !isset($current[$k])));
+    return [$counts, array_merge(array_slice($older, -max(1, GSN_PUSH_MEMORY - count($current))), array_map('strval', array_keys($current)))];
 }
 /** Aufgabenplaner (über cron.php): fällige Verbindungen abfragen, je Person höchstens eine Meldung → Zahl der abgefragten Verbindungen */
 function gsn_push_run(float $budget = GSN_PUSH_BUDGET): int {
@@ -354,6 +378,10 @@ function gsn_push_run(float $budget = GSN_PUSH_BUDGET): int {
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return 0;   // nie zwei Läufe zugleich
     $asked = 0;
     try {
+        if (gsw_write_blocked()) {   // Not-Aus bzw. Wartung: nichts abrufen, Wartendes verwerfen (danach höchstens eine Zusammenfassung)
+            foreach (atpc_q('SELECT DISTINCT user_id FROM atpc_notify WHERE push = 1')->fetchAll(PDO::FETCH_COLUMN) as $u) gsn_push_drop((int)$u);
+            return 0;
+        }
         $now = atpc_now();
         $end = gpush_clock() + $budget;
         $users = [];
@@ -372,7 +400,7 @@ function gsn_push_run(float $budget = GSN_PUSH_BUDGET): int {
                     continue;
                 }
                 $asked++;
-                try { $j = atpc_xrpc($uid, $id, 'app.bsky.notification.listNotifications', ['limit' => 50], '', true); }
+                try { $j = atpc_xrpc($uid, $id, 'app.bsky.notification.listNotifications', ['limit' => GSN_PUSH_PAGE], '', true); }
                 catch (Throwable $e) {   // 429, Server weg, abgelaufen: wachsende Pause
                     $fails = min(20, (int)$row['fails'] + 1);
                     $pause = (int)(atpc_row('SELECT pause_until FROM atpc_session WHERE id = ?', [$id])['pause_until'] ?? 0);
@@ -380,7 +408,7 @@ function gsn_push_run(float $budget = GSN_PUSH_BUDGET): int {
                     if (!$e instanceof AtpError) error_log('ghostsky (push): ' . get_class($e));
                     continue;
                 }
-                [$counts, $done] = gsn_push_count(gsw_arr($j['notifications'] ?? null), $row);
+                [$counts, $done] = gsn_push_count(gsn_cut($j, GSN_PUSH_PAGE), $row);
                 foreach ($counts as $k => $n) $sum[$k] = ($sum[$k] ?? 0) + $n;
                 // Merker VOR der Meldung: lieber eine verlieren als dieselbe zweimal
                 atpc_q('UPDATE atpc_notify SET done = ?, fails = 0 WHERE session_id = ? AND since = ?', [(string)json_encode($done), $id, $row['since']]);

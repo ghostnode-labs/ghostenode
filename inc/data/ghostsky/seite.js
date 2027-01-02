@@ -171,6 +171,11 @@
     // Adresse ghostsky.php#mitteilungen (z. B. aus GhostPush) öffnet die Mitteilungen
     const fromHash = () => (location.hash === '#mitteilungen' ? { act: 'notifications' } : null);
     window.addEventListener('hashchange', () => { const p = fromHash(); if (p && list) go(p); });
+    // Klick auf eine GhostPush-Meldung, während die Seite schon offen ist (sw.js)
+    if (navigator.serviceWorker) {
+        navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.gsw === 'mitteilungen' && list) go({ act: 'notifications' }); });
+        if (navigator.serviceWorker.startMessages) navigator.serviceWorker.startMessages();
+    }
     if (list) {
         last = fromHash() || { act: 'home', src: 'following' };
         history.replaceState({ p: last }, '');

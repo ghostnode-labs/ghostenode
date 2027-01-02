@@ -49,7 +49,7 @@ $id = 0;
 $view = function (string $tab = 'all', array $cfg = [], array $in = []) use (&$me, &$id, $set, $unrate) { $unrate(); $set($cfg); atpc_cache_drop($id); return gsw_api($me, 'notifications', $in + ['tab' => $tab]); };
 $act = function (string $a, array $in = [], array $cfg = []) use (&$me, &$id, $set, $unrate) { $unrate(); $set($cfg); atpc_cache_drop($id); return gsw_write_api($me, $a, $in + ['konto' => $id]) ?? ['ok' => false]; };
 $writes = fn(string $nsid) => array_values(array_filter(af_state()['writes'] ?? [], fn($w) => $w[0] === $nsid));
-$wipe = function () { $s = af_state(); unset($s['writes']); af_state($s); };
+$wipe = function () { $s = af_state(); unset($s['writes'], $s['seenAt']); af_state($s); };
 $html = fn(array $r) => ($r['head'] ?? '') . ($r['items'] ?? '');
 
 // ---------------------------------------------------------------- Umfang: nur auf Wunsch, Bestehendes bleibt
@@ -144,7 +144,9 @@ $set($data); atpc_cache_drop($id); $unrate();
 t(gsw_api($me, 'badge', [])['count'] === 0, 'Zahl danach 0');
 $act('seen', ['at' => '2025-01-01T00:00:00Z'], $data);
 t(gsn_row($OWN, $id)['seen_at'] === $seen, 'der Stand geht nie zurück');
-t(!$act('seen', ['at' => gmdate('Y-m-d\TH:i:s\Z', time() + 3600)])['ok'] && !$act('seen', ['at' => 'jetzt'])['ok'] && gsn_row($OWN, $id)['seen_at'] === $seen, 'Zukunft und Unsinn abgelehnt');
+t(!$act('seen', ['at' => 'jetzt'])['ok'] && gsn_row($OWN, $id)['seen_at'] === $seen, 'Unsinn abgelehnt');
+$r = $act('seen', ['at' => gmdate('Y-m-d\TH:i:s\Z', time() + 86400)]);
+t($r['ok'] && gsn_ts(gsn_row($OWN, $id)['seen_at']) <= time() && gsn_ts(gsn_row($OWN, $id)['seen_at']) > time() - 60, 'Zukunft wird auf „jetzt“ gekappt');
 
 $id = $connect(false, true);
 t(atpc_mit($OWN, $id) && !atpc_mode($OWN, $id)['write'], 'Nur lesen mit Mitteilungs-Rechten');
@@ -159,7 +161,9 @@ $db->exec("UPDATE atpc_notify SET seen_at = ''"); $wipe();
 $r = $view('all', $data); t(($r['seen'] ?? '') === $seen, 'mit Schreibrecht: gleicher Zeitpunkt');
 $r = $act('seen', ['at' => $r['seen']]);
 $w = $writes('app.bsky.notification.updateSeen');
-t($r['ok'] && $r['remote'] && count($w) === 1 && $w[0][1] === ['seenAt' => $seen], 'updateSeen mit genau diesem Zeitpunkt');
+t($r['ok'] && $r['remote'] && count($w) === 1 && $w[0][1] === ['seenAt' => '2026-03-01T19:00:00.501Z'], 'updateSeen: eine Millisekunde nach der neuesten angezeigten');
+$r = $view('all', $data);
+t(!isset($r['seen']) && !str_contains($html($r), 'gsw-neu-tag'), 'App-Ansicht liest streng: danach gelesen, erneutes Öffnen meldet nichts mehr');
 $wipe();
 t(!$act('seen', ['at' => $seen, 'konto' => $id + 99])['ok'] && $act('seen', ['at' => $seen, 'konto' => $id + 99])['why'] === 'konto' && $writes('app.bsky.notification.updateSeen') === [], 'falsche Konto-Nummer: nichts');
 set_setting('nsfw_panic', '1'); set_setting('maintenance', '1');
@@ -209,6 +213,7 @@ t(!$act('bell', ['actor' => AF_DID2, 'post' => '1'])['ok'] && $profile(['viewer'
 
 // ---------------------------------------------------------------- GhostPush
 $NTFY = ['sent' => []]; $WEB = [];
+$wipe();
 $GLOBALS['__gp_http'] = function (string $method, string $url, array $headers, string $body) use (&$NTFY): array {
     if ((string)parse_url($url, PHP_URL_PATH) === '/' && $method === 'POST') $NTFY['sent'][] = json_decode($body, true);
     return [200, '{}'];
@@ -227,7 +232,7 @@ $iso = fn(int $ts) => gmdate('Y-m-d\TH:i:s.000\Z', $ts);
 $pn = fn(string $reason, int $ts, string $k, array $x = []) => $x + ['uri' => 'at://' . AF_DID2 . '/app.bsky.feed.post/' . $k, 'author' => $A('b', 'NAME-GEHEIM'), 'reason' => $reason,
     'record' => ['text' => 'INHALT-GEHEIM ' . $k], 'isRead' => false, 'indexedAt' => $iso($ts)];
 $run = function (array $notes, array $cfg = []) use ($set, $unrate, &$NTFY, &$WEB) { $unrate(); $set($cfg + ['notes' => $notes]); $NTFY['sent'] = []; $WEB = []; return gsn_push_run(); };
-$row = fn() => gsn_row($OWN, $id);
+$row = function () use ($OWN, &$id) { return gsn_row($OWN, $id); };
 $text = function () use (&$NTFY, &$WEB) { return [$NTFY['sent'][0]['message'] ?? '', $WEB[0]['body'] ?? '']; };
 
 t($run([$pn('reply', $T - 100, 'alt1')]) === 0 && $calls('listNotifications') === 0, 'Standard aus: kein Abruf');
@@ -350,6 +355,158 @@ t(!$count('SELECT COUNT(*) FROM atpc_notify') && $WEB === [] && $run([$pn('reply
 $id = $connect(false); $act('push_prefs', ['push' => '1', 'arts' => 'r']);
 atpc_delete_user($OWN);
 t(!$count('SELECT COUNT(*) FROM atpc_notify') && !$count('SELECT COUNT(*) FROM atpc_session'), 'Kontolöschung räumt die Merker');
+
+// ================================================================ Nachbesserungen nach der Prüfung
+$wipe(); $db->exec('DELETE FROM gp_throttle'); $clock(301);
+$id = $connect(true, true);
+// ---- lange Adressen: 30 Antworten in echter Länge
+$viele = []; $extra = [];
+for ($k = 0; $k < 30; $k++) { $p = $post(sprintf('3lzabcde%05d', $k), $bert, sprintf('LANG-%02d', $k)); $extra[] = $p; $viele[] = $asNote('reply', $p, sprintf('2026-03-01T10:%02d:00Z', 59 - $k)); }
+t(strlen($extra[0]['uri']) === 70 && strlen(AF_DID2) === 32, 'Kennungen in echter Länge');
+$lang = ['notes' => $viele, 'extra' => $extra];
+$r = $view('all', $lang); $h = $html($r);
+$urls = array_filter($GLOBALS['FAKE_CALLS'], fn($c) => str_contains($c, 'getPosts'));
+t($r['ok'] && substr_count($h, 'LANG-') === 30 && count($urls) >= 2 && max(array_map('strlen', $urls)) <= 2000, '30 Antworten: Abrufe nach Länge geteilt, alles da (' . count($urls) . ' Abrufe)');
+$r = $view('all', $lang + ['fail_uri' => $extra[29]['uri']]); $h = $html($r);
+t($r['ok'] && str_contains($h, 'LANG-00') && !str_contains($h, 'LANG-29') && str_contains($h, 'nicht abrufbar') && substr_count($h, 'gsw-mit-wer') === 30, 'ein Stück fällt aus: der Rest wird gezeigt');
+$r = $view('all', $lang + ['http' => [AF_PDS . '/xrpc/app.bsky.feed.getPosts' => af_json([], 500)]]);
+t($r['ok'] && substr_count($html($r), 'gsw-mit-wer') === 30 && str_contains($html($r), 'nicht abrufbar'), 'alle Beitrags-Abrufe fallen aus: Mitteilungen bleiben');
+$lang10 = array_fill(0, 10, 'at://' . AF_DID2 . '/app.bsky.feed.generator/' . str_repeat('x', 400));
+t(count(atpc_chunks('feeds', $lang10)) > 1 && !array_filter(atpc_chunks('feeds', $lang10), fn($c) => strlen(atpc_query(['feeds' => $c])) > ATPC_MAX_QUERY + 1)
+    && count(atpc_chunks('uris', array_fill(0, 60, 'a'))) === 3, 'gemeinsame Teilung nach Länge und Anzahl (auch angeheftete Feeds)');
+
+// ---- Grenzen
+$gross = [];
+for ($k = 0; $k < 200; $k++) $gross[] = $note('follow', ['did' => 'did:plc:' . str_pad((string)$k, 24, 'z'), 'handle' => "f$k.beispiel.de", 'displayName' => "F$k", 'labels' => [], 'viewer' => []], sprintf('2026-03-01T09:%02d:%02dZ', 59 - intdiv($k, 60), 59 - $k % 60));
+$db->exec("UPDATE atpc_notify SET seen_at = ''");
+$r = $view('all', ['notes' => $gross]);
+t(str_contains($html($r), '<b>28</b> <span>weitere</span>'), 'Ansicht kürzt auf 30 Mitteilungen');
+$unrate(); $set(['notes' => $gross]); atpc_cache_drop($id);
+t(gsw_api($me, 'badge', [])['count'] === 30, 'Zahl am Menüpunkt höchstens 30');
+$riesig = ['http' => [AF_PDS . '/xrpc/app.bsky.notification.listNotifications' => af_json(['notifications' => [['record' => ['text' => str_repeat('x', 2100000)]]]])]];
+$r = $view('all', $riesig);
+t(!$r['ok'], 'übergroße Antwort wird abgelehnt');
+
+// ---- Anzeige-Prüfungen
+$eigen = fn(string $text, array $x = []) => af_post('own1', af_actor(AF_DID, AF_HANDLE, 'Alice'), $text, $x);
+$bezug = function (array $own) use ($view, $note, $bert, $html) { return $html($view('all', ['notes' => [$note('like', $bert, '2026-03-01T08:00:00Z', ['reasonSubject' => $own['uri']])], 'extra' => [$own]])); };
+t(!str_contains($bezug($eigen('EIGEN-18', ['labels' => [af_label('porn')]])), 'EIGEN-18'), 'Bezugsbeitrag: 18+ bei geschlossenem Tor weg');
+t(!str_contains($bezug($eigen('EIGEN loli')), 'EIGEN'), 'Bezugsbeitrag: Schutzfilter');
+$h = $bezug($eigen('<script>alert("bezug")</script>'));
+t(str_contains($h, '&lt;script&gt;alert') && !str_contains($h, '<script>alert'), 'Bezugstext entwertet');
+$mira = $A('q', 'Mira', ['description' => 'loli']);
+$h = $html($view('all', ['notes' => [$note('follow', $mira, '2026-03-01T08:00:00Z')]]));
+t(!str_contains($h, 'Mira') && str_contains($h, 'ausgeblendet'), 'Profiltext wird geprüft (Name harmlos)');
+foreach (['18+' => $A('r', 'ADULT-NAME', ['labels' => [af_label('porn')]]), 'Schutz' => $A('s', 'Nora', ['description' => 'loli'])] as $k => $a) {
+    $wipe();
+    $r = $act('bell', ['actor' => $a['did'], 'post' => '1'], ['http' => [AF_PDS . '/xrpc/app.bsky.actor.getProfile' => af_json($a)]]);
+    t(!$r['ok'] && $writes('app.bsky.notification.putActivitySubscription') === [], "Glocke ($k): nicht abonnierbar");
+    $r = $view('subs', ['http' => [AF_PDS . '/xrpc/app.bsky.notification.listActivitySubscriptions' => af_json(['subscriptions' => [$a + ['viewer' => ['activitySubscription' => ['post' => true]]]]])]]);
+    t($r['ok'] && !str_contains($html($r), $a['displayName']) && !str_contains($html($r), $a['handle']), "Abo-Übersicht ($k): ausgeblendet");
+}
+$wipe(); set_setting('maintenance', '1'); $unrate(); $set(); atpc_cache_drop($id);
+$e = ''; try { gsn_prefs_save(gsw_ctx($me, $id), ['changes' => '{"like":{"push":false}}']); } catch (AtpcError $x) { $e = $x->getMessage(); }
+t($e !== '' && $writes('app.bsky.notification.putPreferencesV2') === [], 'Einstellungen prüfen die Schreibsperre selbst');
+set_setting('maintenance', '0');
+
+// ---- Zugang im Hintergrund
+$O2 = auth_create('gswm2' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', 1, 'Zweite Admin'); test_2fa_account($O2);
+t(gsw_may_bg($OWN) && !gsw_may_bg($O2), 'Hintergrund: nur die Besitzerin, auch nicht eine Admin mit 2FA');
+$db->exec("UPDATE users SET active = 0 WHERE id = $OWN"); t(!gsw_may_bg($OWN), 'Hintergrund: Konto gesperrt → nichts'); $db->exec("UPDATE users SET active = 1 WHERE id = $OWN");
+$wipe(); $db->exec('DELETE FROM gp_queue');
+$db->prepare("INSERT INTO gp_queue (device_id, art, ref, created, not_before, tries, state) SELECT id, 'sky_neu', 'r1', ?, ?, 0, 'neu' FROM gp_devices WHERE user_id = ?")->execute([$T, $T, $OWN]);
+$NTFY['sent'] = []; gpush_flush(100);
+t($count("SELECT COUNT(*) FROM gp_devices WHERE user_id = $OWN") === 1 && $NTFY['sent'] === [] && !$count("SELECT COUNT(*) FROM gp_queue WHERE art = 'sky_neu'"), 'auch der ntfy-Weg prüft vor dem Senden (Push aus)');
+
+// ---- Push: Zukunft, Merker, Gelesen-Stand, Pause
+$act('push_prefs', ['push' => '1', 'arts' => 'r']); $db->exec('DELETE FROM gp_throttle');
+$zukunft = $pn('reply', $T + 900000, 'zukunft'); $sum = 0;
+for ($i = 0; $i < 9; $i++) {
+    $clock(301); $batch = [$zukunft]; for ($k = 0; $k < 49; $k++) $batch[] = $pn('like', $T - 5, "z$i-$k");
+    $run($batch); if ($text()[0] !== '') $sum++;
+}
+t($sum === 1, "Zukunfts-Mitteilung nur einmal gemeldet, auch nach über 300 neuen ($sum)");
+$r = gsn_push_count([$pn('reply', $T, 'alt')], ['done' => json_encode(array_merge([substr(hash('sha256', $pn('reply', $T, 'alt')['uri'] . '|reply'), 0, 16)], array_map(fn($i) => "k$i", range(1, 299)))), 'since' => 0, 'arts' => 'r', 'seen_at' => '']);
+t($r[0] === [] && count($r[1]) === GSN_PUSH_MEMORY && in_array(substr(hash('sha256', $pn('reply', $T, 'alt')['uri'] . '|reply'), 0, 16), $r[1], true), 'was noch in der Liste steht, bleibt gemerkt');
+$act('seen', ['at' => gmdate('Y-m-d\TH:i:s\Z', $T + 300)]); $clock(301); $run([$pn('reply', $T - 100, 'nachher')]);
+t($text()[0] === 'GhostSky: 1 Antwort.', 'kein 5-Minuten-Loch nach einem Zukunfts-Stand');
+$clock(301); $db->prepare('UPDATE atpc_notify SET seen_at = ?')->execute([$iso($T)]);
+$run([$pn('reply', $T - 10, 'gesehen1')]);
+t($NTFY['sent'] === [] && $WEB === [], 'schon Gesehenes (eigener Stand) wird nicht gemeldet');
+$clock(301); $run(array_map(fn($k) => $pn('reply', $T - 1, "viel$k"), range(1, 120)));
+t($text()[0] === 'GhostSky: 50 Antworten.', 'Push zählt höchstens 50 (' . $text()[0] . ')');
+$clock(301); $run($gross, $riesig); var_dump($row(), atpc_load($OWN, $id)['state'], $calls('list'), $T);
+t((int)$row()['fails'] === 1, 'übergroße Antwort: Fehler mit Pause');
+$clock(GSN_PUSH_BACKOFF + 1); $db->exec('UPDATE atpc_session SET pause_until = 0');
+$run([], ['http' => [AF_PDS . '/xrpc/app.bsky.notification.listNotifications' => af_json(['error' => 'RateLimitExceeded'], 429, ['retry-after' => '3000'])]]);
+t((int)$row()['next_at'] >= $T + 3000, 'die Bremse des Servers (pause_until) wird abgewartet');
+$id = $connect(false, true);
+t((int)$row()['next_at'] === 0 && (int)$row()['fails'] === 0 && (int)atpc_load($OWN, $id)['pause_until'] === 0, 'neu verbinden setzt Pause und nächsten Abruf zurück');
+
+// ---- Not-Aus und Wartung
+foreach (['maintenance', 'discord_nsfw_off'] as $schalter) {
+    $db->exec('DELETE FROM gp_throttle'); $db->exec('DELETE FROM gp_web'); $db->exec('UPDATE atpc_session SET pause_until = 0');
+    $clock(301); $run([]);
+    set_setting($schalter, '1');
+    $db->prepare("INSERT INTO gp_web (user_id, sub_id, art, ref, created, not_before, state) SELECT ?, id, 'sky_neu', 'r7', ?, ?, 'neu' FROM push_subs WHERE user_id = ?")->execute([$OWN, $T, $T, $OWN]);
+    $während = [];
+    for ($i = 1; $i <= 3; $i++) { $clock(301); $während[] = $pn('reply', $T, "$schalter$i"); $x = $run($während); }
+    t($x === 0 && $calls('listNotifications') === 0 && !gsn_push_may($OWN) && $NTFY['sent'] === [] && $WEB === [], "$schalter: weder Abruf noch Meldung");
+    set_setting($schalter, '0'); $clock(301);
+    gpush_flush(100); $run($während);
+    t(count($NTFY['sent']) === 1 && count($WEB) === 1 && $text()[0] === 'GhostSky: 3 Antworten.', "$schalter vorbei: eine Zusammenfassung, kein Nachholstau (" . count($WEB) . ', ' . $text()[0] . ')');
+}
+
+// ---- Aufgabenplaner: erst zustellen, dann abrufen
+require_once $root . '/inc/core/tasks.php';
+$db->exec('DELETE FROM gp_throttle'); $db->exec('DELETE FROM gp_web');
+$clock(301); $unrate(); $set(['notes' => [$pn('reply', $T - 5, 'reihe')]]); $WEB = [];
+$db->prepare("INSERT INTO gp_web (user_id, sub_id, art, ref, created, not_before, state) SELECT ?, id, 'sky_neu', 'm1', ?, ?, 'neu' FROM push_subs WHERE user_id = ?")->execute([$OWN, $T, $T, $OWN]);
+$vorher = null;
+$GLOBALS['__af_any'] = function (string $url) use (&$WEB, &$vorher) { if (str_contains($url, 'listNotifications')) $vorher ??= count($WEB); };
+task_run('ghostpush');
+unset($GLOBALS['__af_any']);
+t($vorher === 1, 'Wartendes geht vor dem Bluesky-Abruf hinaus (' . var_export($vorher, true) . ')');
+
+// ---- über HTTP: fremdes Konto, ohne CSRF, als Gast
+$id = $connect(true, true); $wipe();
+$router = $tmp . '/router.php';
+file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); '
+    . (isset($GLOBALS['__db_cfg']) ? '$GLOBALS["__db_cfg"] = ' . var_export($GLOBALS['__db_cfg'], true) . '; ' : '')
+    . 'chdir(' . var_export($root, true) . '); $p = (string)parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); $_SERVER["SCRIPT_NAME"] = $p;'
+    . '$GLOBALS["FAKE_FILE"] = ' . var_export($GLOBALS['FAKE_FILE'], true) . '; require "tools/tests/lib/atpc_fake.php";'
+    . 'if ($p === "/login") { require_once "inc/core/pages.php"; require "tools/tests/_2fa.php"; auth_session(); test_2fa_login((int)$_GET["as"]); exit("ok"); }'
+    . 'if ($p !== "/ghostsky.php") { http_response_code(404); exit; } require "ghostsky.php";');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+session_write_close();
+$proc = proc_open([PHP_BINARY, '-d', 'log_errors=1', '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pp);
+for ($i = 0; $i < 100 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
+$http = function (string $path, string $jar = '', ?array $postData = null, array $headers = []) use ($port, $tmp): array {
+    $ch = curl_init('http://127.0.0.1:' . $port . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => array_merge(['Host: site-test.de'], $headers)]);
+    if ($jar !== '') curl_setopt_array($ch, [CURLOPT_COOKIEFILE => $tmp . "/jar-$jar", CURLOPT_COOKIEJAR => $tmp . "/jar-$jar"]);
+    if ($postData !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($postData));
+    $b = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    return [$code, $b];
+};
+$http('/login?as=' . $OWN, 'own'); $http('/login?as=' . $O2, 'fremd');
+$token = function (string $jar) use ($http): string { preg_match('/name="csrf-token" content="([^"]+)"/', $http('/ghostsky.php', $jar)[1], $m); return $m[1] ?? ''; };
+$own = ['X-CSRF-Token: ' . $token('own'), 'Origin: http://site-test.de'];
+$before = json_encode($db->query('SELECT * FROM atpc_notify')->fetchAll(PDO::FETCH_ASSOC));
+$acts = ['notifications' => [], 'badge' => [], 'seen' => ['at' => '2026-03-01T00:00:00Z'], 'notify_prefs' => ['changes' => '{"like":{"push":false}}'], 'bell' => ['actor' => AF_DID2, 'post' => '1'], 'push_prefs' => ['push' => '', 'arts' => 'r']];
+$bad = [];
+foreach ($acts as $a => $in) {
+    $p = ['act' => $a, 'konto' => $id] + $in;
+    foreach (['Gast' => '', 'fremdes Konto' => 'fremd'] as $wer => $jar) { [$c, $b] = $http('/ghostsky.php', $jar, $p, ['Origin: http://site-test.de']); if ($c !== 404 || str_contains($b, '"ok"')) $bad[] = "$wer $a ($c)"; }
+    [$c, $b] = $http('/ghostsky.php', 'own', $p, ['Origin: http://site-test.de']); if ($c !== 403) $bad[] = "ohne CSRF $a ($c)";
+    [$c, $b] = $http('/ghostsky.php', 'own', $p, ['X-CSRF-Token: falsch', 'Origin: http://site-test.de']); if ($c !== 403) $bad[] = "falsches CSRF $a ($c)";
+    if (!in_array($a, ['notifications', 'badge'], true)) { [, $b] = $http('/ghostsky.php', 'own', ['konto' => $id + 77] + $p, $own); if ((json_decode($b, true)['why'] ?? '') !== 'konto') $bad[] = "falsche Nummer $a"; }
+}
+t($bad === [], 'alle neuen Aktionen: Gast, fremdes Konto, ohne CSRF, falsche Konto-Nummer abgelehnt' . ($bad ? ' – ' . implode(', ', $bad) : ''));
+t(json_encode($db->query('SELECT * FROM atpc_notify')->fetchAll(PDO::FETCH_ASSOC)) === $before && (af_state()['writes'] ?? []) === [], '… und nichts verändert');
+[$c, $b] = $http('/ghostsky.php', 'own', ['act' => 'notifications'], $own);
+t($c === 200 && (json_decode($b, true)['ok'] ?? false), 'Gegenprobe: die Besitzerin mit Token bekommt die Ansicht');
+proc_terminate($proc); proc_close($proc);
 
 // Aufgabenplaner ruft den Lauf auf
 t(str_contains((string)file_get_contents($root . '/inc/core/tasks.php'), 'gsn_push_run()'), 'cron.php-Weg: Aufgabe „ghostpush“');

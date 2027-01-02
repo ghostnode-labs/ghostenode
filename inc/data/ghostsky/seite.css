@@ -126,8 +126,15 @@
 .gsw-bell form { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-top: 8px; }
 .gsw-unsub { margin-top: 4px; }
 .gsw-list a[href^="me.php"] { color: var(--accent-cyan); display: inline-block; min-height: 28px; }
-@media (max-width: 700px) { .gsw-list a[href^="me.php"], .gsw-bell summary { min-height: 44px; } .gsw-mit-icon, .gsw-mit-wer .gsw-handle { display: none; } .gsw-mit-wer .gsw-who { min-width: 44px; text-align: center; } }
+@media (max-width: 700px) { .gsw-list a[href^="me.php"], .gsw-bell summary { min-height: 44px; } .gsw-mit-icon, .gsw-mit-wer .gsw-handle { display: none; } }
 @media (pointer: coarse) { .gsw-list a[href^="me.php"], .gsw-bell summary { min-height: 44px; } }
+
+/* Namen in der Gruppe ohne sichtbare Abstände; die Klickfläche (44px) liegt unsichtbar darüber */
+@media (max-width: 700px), (pointer: coarse) {
+    .gsw-page .gsw-mit p.gsw-mit-wer { line-height: 2.1; }
+    .gsw-page .gsw-mit-wer .gsw-who { position: relative; min-width: 0; min-height: 0; padding: 0; vertical-align: baseline; }
+    .gsw-page .gsw-mit-wer .gsw-who::after { content: ""; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 44px; height: 44px; transform: translate(-50%, -50%); }
+}
 
 /* ---------- Schreiben ---------- */
 .gsw-box [hidden] { display: none !important; }
