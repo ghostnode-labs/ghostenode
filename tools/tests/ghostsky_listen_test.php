@@ -209,6 +209,14 @@ $GLOBALS['DB']['lists'][$FOREIGN]['purpose'] = 'app.bsky.graph.defs#curatelist';
 t(empty($act('list_block', $fr + ['on' => '1', 'ok' => '1'])['ok']) && $records('app.bsky.graph.listblock') === [], 'gewöhnliche Liste lässt sich nicht als Sperrliste blockieren');
 $GLOBALS['DB']['lists'][$FOREIGN]['purpose'] = 'app.bsky.graph.defs#modlist';
 
+// abonniert = alle Mitglieder „über eine Liste stumm“: ansehen muss man sie trotzdem
+$by = fn(array $a) => ['viewer' => ['mutedByList' => ['uri' => $FOREIGN]]] + $a;
+$GLOBALS['DB']['items'][$FOREIGN] = [$by($P['carl']), $by($P['minor'])];
+$GLOBALS['DB']['people'] = [];
+$h = $html($read('list', $fr));
+t(str_contains($h, '>Carl<') && !str_contains($h, 'SCHUTZ-KONTO'), 'Mitglieder einer stummgeschalteten Sperrliste sichtbar, Schutz bleibt');
+$GLOBALS['DB']['people'] = array_values($P);
+
 // 18+ und Schutz an Listen
 $act('list_mute', $fr + ['on' => '1', 'ok' => '1']);
 foreach ([['name' => 'GEHEIMNAME nackt', 'labels' => [af_label('porn')]], ['name' => 'GEHEIMNAME loli', 'labels' => []]] as $i => $x) {

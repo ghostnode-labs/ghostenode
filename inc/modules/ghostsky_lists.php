@@ -217,7 +217,7 @@ function gsl_view_list(array $ctx, array $in): array {
     $items = ''; $next = '';
     if ($tab === 'people') {
         $j = gsw_get($ctx, 'app.bsky.graph.getList', ['list' => $uri, 'limit' => GSW_PAGE, 'cursor' => $cursor]);
-        $items = gsl_members($ctx, gsw_arr($j['items'] ?? null), $own && $can ? $uri : '');
+        $items = gsl_members($ctx, gsw_arr($j['items'] ?? null), $own && $can ? $uri : '', false, $own || $mod);
         $next = gsw_str($j['cursor'] ?? '');
     } else {
         $j = gsw_get($ctx, 'app.bsky.feed.getListFeed', ['list' => $uri, 'limit' => GSW_PAGE, 'cursor' => $cursor]);
@@ -250,8 +250,11 @@ function gsl_add_form(string $uri): string {
         . '<label class="gsw-f gsw-q"><span>Person hinzufügen (Handle)</span><input type="text" name="actor" required maxlength="253" placeholder="name.bsky.social" autocomplete="off" autocapitalize="off" spellcheck="false"></label>'
         . '<button type="submit" class="btn">' . gn_ui('plus') . ' <span>Hinzufügen</span></button><p class="gsw-note" role="status"></p></form>';
 }
-/** Mitglieder; $own: Adresse der eigenen Liste → mit „Entfernen“ (dann zählen eigene Stumm-/Block-Angaben nicht) */
-function gsl_members(array &$ctx, array $entries, string $own, bool $follow = false): string {
+/**
+ * Mitglieder; $own: Adresse der eigenen Liste → mit „Entfernen“. $plain: eigene Stumm-/Block-Angaben zählen nicht (eigene Listen und
+ * Sperrlisten – sonst wäre eine abonnierte Sperrliste leer); 18+ und Schutzfilter gelten immer
+ */
+function gsl_members(array &$ctx, array $entries, string $own, bool $follow = false, bool $plain = false): string {
     $o = '';
     $p = gsw_parts($own);
     foreach ($entries as $i) {
@@ -259,7 +262,7 @@ function gsl_members(array &$ctx, array $entries, string $own, bool $follow = fa
         $a = gsw_arr($i['subject'] ?? null);
         $did = gsw_str($a['did'] ?? '');
         $v = gsw_arr($a['viewer'] ?? null);
-        if ($own !== '') unset($a['viewer']);
+        if ($plain || $own !== '') unset($a['viewer']);
         $row = gsw_actor_row($a, $ctx);
         if ($row === '' || !atp_valid_did($did)) continue;
         $tools = '';
@@ -341,9 +344,13 @@ function gsl_member(array $ctx, array $in): array {
         $view = gsl_list($ctx, $list, true);
         if (($view['purpose'] ?? '') === 'app.bsky.graph.defs#referencelist' && (int)($view['listItemCount'] ?? 0) >= GSL_PACK_MAX) throw new AtpcError('Ein Starterpaket fasst höchstens ' . GSL_PACK_MAX . ' Personen.');
         foreach (gsl_memberships($ctx, $a['did']) as [$l, $rec]) if ($l['uri'] === $list && $rec !== '') throw new AtpcError('Diese Person ist schon in der Liste.');
-        // Starterpakete tauchen in der Mitgliedschafts-Abfrage nicht auf: erste Seite der Liste ansehen
-        foreach (gsw_arr(gsw_get_fresh($ctx, 'app.bsky.graph.getList', ['list' => $list, 'limit' => 100])['items'] ?? null) as $i)
-            if ((gsw_arr(gsw_arr($i)['subject'] ?? null)['did'] ?? '') === $a['did']) throw new AtpcError('Diese Person ist schon in der Liste.');
+        // Starterpakete tauchen in der Mitgliedschafts-Abfrage nicht auf: ihre Liste ansehen (höchstens 150, also zwei Seiten)
+        $cursor = '';
+        for ($i = 0; $i < 2; $i++) {
+            $j = gsw_get_fresh($ctx, 'app.bsky.graph.getList', ['list' => $list, 'limit' => 100, 'cursor' => $cursor]);
+            foreach (gsw_arr($j['items'] ?? null) as $e) if ((gsw_arr(gsw_arr($e)['subject'] ?? null)['did'] ?? '') === $a['did']) throw new AtpcError('Diese Person ist schon in der Liste.');
+            if (($cursor = gsw_str($j['cursor'] ?? '')) === '') break;
+        }
         $rkey = atpc_tid();
         gsw_put($ctx, 'app.bsky.graph.listitem', $rkey, ['$type' => 'app.bsky.graph.listitem', 'subject' => $a['did'], 'list' => $list, 'createdAt' => gsw_now_iso()], false);
         atpc_cache_drop($ctx['acc']);
