@@ -26,16 +26,19 @@ const GSW_DATEIEN = ['stil' => ['seite.css', 'text/css; charset=utf-8'], 'skript
     'schreiben' => ['schreiben.js', 'text/javascript; charset=utf-8'], 'medien' => ['medien.js', 'text/javascript; charset=utf-8']];
 const GSW_CDN = ['cdn.bsky.app', 'video.bsky.app'];
 const GSW_PAGE = 30;
-const GSW_NOTE = ['like' => 'gefällt dein Beitrag', 'repost' => 'hat deinen Beitrag geteilt', 'follow' => 'folgt dir', 'mention' => 'hat dich erwähnt',
-    'reply' => 'hat dir geantwortet', 'quote' => 'hat dich zitiert', 'starterpack-joined' => 'ist über dein Starterpaket beigetreten', 'verified' => 'hat dich verifiziert',
-    'unverified' => 'hat die Verifizierung zurückgenommen', 'like-via-repost' => 'gefällt ein von dir geteilter Beitrag', 'repost-via-repost' => 'hat einen von dir geteilten Beitrag geteilt',
-    'subscribed-post' => 'hat etwas Neues gepostet', 'contact-match' => 'ist auch hier'];
-
 // ---------------------------------------------------------------- Zugang
 /** Darf diese Person GhostSky im Browser? Nur das echte Konto der Besitzerin mit 2FA in dieser Sitzung – nie Vorschau, API, Bot. */
 function gsw_may(?array $u): bool {
     return $u !== null && !empty($u['id']) && empty($u['preview']) && empty($GLOBALS['__log_admin_ctx']) && empty($GLOBALS['__vg_via_api'])
         && roles_is_real_owner($u) && twofa_admin_ok($u);
+}
+/** Dieselbe Regel für Hintergrund-Läufe (GhostPush), ohne Sitzung: Konto aktiv, Besitzerin, Zwei-Faktor eingerichtet */
+function gsw_may_bg(int $uid): bool {
+    try {
+        require_once __DIR__ . '/../core/webauthn.php';
+        $u = user_load($uid);
+        return $u !== null && !empty($u['active']) && !user_expired($u) && empty($u['service_account']) && roles_is_real_owner($u) && user_has_2fa($u);
+    } catch (Throwable $e) { error_log('ghostsky (zugang): ' . get_class($e)); return false; }
 }
 function gsw_datei_stand(string $name): int { return (int)@filemtime(APP_ROOT . '/inc/data/ghostsky/' . GSW_DATEIEN[$name][0]); }
 /** Aufrufer hat den Zugang schon geprüft; nur feste Namen */
@@ -89,7 +92,7 @@ function gsw_ctx(array $u, int $acc): array {
     try { require_once __DIR__ . '/ghosttranslate.php'; $translate = gt_may($u) && gt_enabled(); } catch (Throwable $e) { error_log('ghostsky (übersetzen): ' . get_class($e)); }
     $row = atpc_load($uid, $acc);
     $mode = $row['state'] === 'ok' ? atpc_mode($uid, $acc) : ['write' => false, 'generic' => false];
-    return ['user' => $u, 'write' => $mode['write'], 'generic' => $mode['generic'], 'uid' => $uid, 'acc' => $acc, 'me' => (string)$row['did'], 'adult' => $adult, 'block' => $block,
+    return ['user' => $u, 'write' => $mode['write'], 'generic' => $mode['generic'], 'mit' => $row['state'] === 'ok' && atpc_mit($uid, $acc), 'handle' => (string)$row['handle'], 'uid' => $uid, 'acc' => $acc, 'me' => (string)$row['did'], 'adult' => $adult, 'block' => $block,
         'badges' => $badges, 'labeler' => $labeler, 'translate' => $translate, 'hidden' => 0];
 }
 function gsw_get(array $ctx, string $nsid, array $p = []): array { return atpc_xrpc($ctx['uid'], $ctx['acc'], $nsid, $p, $ctx['labeler']); }
@@ -588,7 +591,8 @@ function gsw_view_profile(array $ctx, array $in): array {
             . (gsw_str($p['description'] ?? '') !== '' ? '<p class="gsw-bio" data-no-i18n>' . gsw_plain($p['description']) . '</p>' : '')
             . '<p class="gsw-stats"><span><b>' . (int)($p['followersCount'] ?? 0) . '</b> <span>Follower</span></span><span><b>' . (int)($p['followsCount'] ?? 0) . '</b> <span>folgt</span></span><span><b>' . (int)($p['postsCount'] ?? 0) . '</b> <span>Beiträge</span></span>'
             . ($ctx['write'] && !$own ? '<button type="button" class="btn btn-sm gsw-do gsw-follow" data-do="follow" data-actor="' . e($did) . '" data-rec="' . e(gsw_parts(gsw_str($v['following'] ?? ''))[2] ?? '') . '" aria-pressed="' . (!empty($v['following']) ? 'true' : 'false') . '"><span class="gsw-f-off">Folgen</span><span class="gsw-f-on">Entfolgen</span></button>' : '')
-            . gsw_link('https://bsky.app/profile/' . rawurlencode($did), gn_ui('extern') . ' <span>Bluesky</span>', 'btn btn-sm') . '</p></div>';
+            . gsw_link('https://bsky.app/profile/' . rawurlencode($did), gn_ui('extern') . ' <span>Bluesky</span>', 'btn btn-sm') . '</p>'
+            . ($own ? '' : gsn_bell_html($ctx, $p)) . '</div>';
         $t = [];
         foreach ($tabs as $k => $name) $t[] = [$name, 'profile', ' data-actor="' . e($did) . '" data-tab="' . $k . '"', $k === $tab, false];
         $head .= gsw_tabs($t, 'Profil');
@@ -695,35 +699,6 @@ function gsw_view_bookmarks(array $ctx, array $in): array {
     foreach (gsw_arr($j['bookmarks'] ?? null) as $b) $items .= gsw_post(gsw_arr(gsw_arr($b)['item'] ?? null), $ctx);
     return gsw_result('Lesezeichen', $cursor === '' ? '<h2>Lesezeichen</h2>' : '', $items, $ctx, ['act' => 'bookmarks'], gsw_str($j['cursor'] ?? ''), 'Noch keine Lesezeichen.');
 }
-/** nur ansehen – „gelesen“ wird nirgends gesetzt (updateSeen ist nicht erlaubt) */
-function gsw_view_notifications(array $ctx, array $in): array {
-    $cursor = gsw_cursor($in);
-    $j = gsw_get($ctx, 'app.bsky.notification.listNotifications', ['limit' => GSW_PAGE, 'cursor' => $cursor]);
-    $list = array_values(array_filter(gsw_arr($j['notifications'] ?? null), 'is_array'));
-    $uris = [];
-    foreach ($list as $n) {
-        $u = gsw_str($n['reasonSubject'] ?? '');
-        if ((gsw_parts($u)[1] ?? '') === 'app.bsky.feed.post') $uris[$u] = true;
-    }
-    $subjects = [];
-    if ($uris) foreach (gsw_arr(gsw_get($ctx, 'app.bsky.feed.getPosts', ['uris' => array_slice(array_keys($uris), 0, 25)])['posts'] ?? null) as $p) if (is_array($p)) $subjects[gsw_str($p['uri'] ?? '')] = $p;
-    $items = '';
-    foreach ($list as $n) {
-        $a = gsw_arr($n['author'] ?? null);
-        $rec = gsw_arr($n['record'] ?? null);
-        $reason = gsw_str($n['reason'] ?? '');
-        if (gsw_viewer_hidden($a) || gsw_post_verdict(['author' => $a, 'record' => $rec, 'labels' => $n['labels'] ?? null], $ctx) !== 'ok') { $ctx['hidden']++; continue; }
-        $text = ''; $ref = '';
-        if (in_array($reason, ['mention', 'reply', 'quote', 'subscribed-post'], true)) { $text = gsw_str($rec['text'] ?? ''); $ref = gsw_ref(gsw_str($n['uri'] ?? '')); }
-        elseif (($s = $subjects[gsw_str($n['reasonSubject'] ?? '')] ?? null) !== null) {
-            if (gsw_post_verdict($s, $ctx) === 'ok') { $text = gsw_str(gsw_arr($s['record'] ?? null)['text'] ?? ''); $ref = gsw_ref(gsw_str($s['uri'])); }
-        }
-        $items .= '<article class="gsw-row' . (empty($n['isRead']) ? ' gsw-neu' : '') . '">' . gsw_avatar($a, $ctx) . '<div>' . gsw_who($a) . ' <span>' . e(GSW_NOTE[$reason] ?? 'Mitteilung') . '</span>'
-            . (empty($n['isRead']) ? '<span class="gsw-tag">Neu</span>' : '') . '<div class="gsw-when">' . gsw_time(gsw_str($n['indexedAt'] ?? '')) . '</div>'
-            . ($text !== '' ? '<p data-no-i18n>' . e(mb_substr($text, 0, 200)) . '</p>' : '') . ($ref !== '' ? gsw_go('thread', $ref, 'Öffnen', 'btn btn-sm') : '') . '</div></article>';
-    }
-    return gsw_result('Mitteilungen', $cursor === '' ? '<h2>Mitteilungen</h2><p class="gsw-note">Nur zum Ansehen – sie werden nicht als gelesen markiert.</p>' : '', $items, $ctx, ['act' => 'notifications'], gsw_str($j['cursor'] ?? ''), 'Keine Mitteilungen.');
-}
 function gsw_view_trends(array $ctx): array {
     $j = gsw_get($ctx, 'app.bsky.unspecced.getTrendingTopics', ['limit' => 20]);
     $items = '';
@@ -780,11 +755,12 @@ function gsw_api(array $u, string $act, array $in): array {
         $acc = gsw_account((int)$u['id']);
         if (!$acc) return ['ok' => false, 'error' => 'Noch kein Konto verbunden.'];
         $ctx = gsw_ctx($u, $acc);
+        require_once __DIR__ . '/ghostsky_notify.php';
         return match ($act) {
             'home' => gsw_view_home($ctx, $in), 'thread' => gsw_view_thread($ctx, $in), 'profile' => gsw_view_profile($ctx, $in),
             'me' => gsw_view_profile($ctx, ['actor' => $ctx['me']] + $in),
             'search' => gsw_view_search($ctx, $in), 'feed' => gsw_view_feed($ctx, $in), 'list' => gsw_view_list($ctx, $in), 'lists' => gsw_view_lists($ctx, $in),
-            'bookmarks' => gsw_view_bookmarks($ctx, $in), 'notifications' => gsw_view_notifications($ctx, $in), 'trends' => gsw_view_trends($ctx),
+            'bookmarks' => gsw_view_bookmarks($ctx, $in), 'notifications' => gsn_view($ctx, $in), 'badge' => gsn_badge($ctx), 'trends' => gsw_view_trends($ctx),
             'uebersetzen' => gsw_translate($u, $ctx, $in),
             default => throw new AtpcError('Unbekannte Aktion.'),
         };
@@ -855,7 +831,7 @@ function gsw_dict_html(): string {
 function gsw_datenschutz(): array {
     return ['GhostSky im Browser (ghostsky.php)',
         'Handle und Kennung (DID) der verbundenen Konten, Adresse ihres Servers, Zugriffs- und Erneuerungs-Token samt Schlüssel (verschlüsselt); abgerufene Beiträge nur kurz verschlüsselt zwischengespeichert; beim Laden von Bildern und Videos deine IP-Adresse und Browser-Kennung',
-        'dein Bluesky- bzw. AT-Konto in GhostNode lesen; schreiben nur, wenn du es je Konto erlaubst: Beiträge (samt Bildern, Videos, Linkkarten), Antworten, Gefällt-mir, Teilen, Lesezeichen, Folgen, Stummschalten, Löschen eigener Beiträge; keine Direktnachrichten. Entwürfe liegen verschlüsselt nur auf unserem Server. Bilder werden vor dem Senden neu kodiert (ohne Aufnahme- und Ortsangaben); bei Videos entfernt unser Server vorher die üblichen Begleitangaben in der Datei (Ort, Gerät, Aufnahmezeit, Namen) und Zusatzspuren (z. B. GPS-Aufzeichnungen). Bild und Ton selbst bleiben unverändert: Angaben, die manche Kameras in das Bild selbst schreiben (auch unsichtbar im Videostrom), bleiben erhalten – eine vollständige Entfernung ist nicht zugesichert',
+        'dein Bluesky- bzw. AT-Konto in GhostNode lesen; schreiben nur, wenn du es je Konto erlaubst: Beiträge (samt Bildern, Videos, Linkkarten), Antworten, Gefällt-mir, Teilen, Lesezeichen, Folgen, Stummschalten, Löschen eigener Beiträge; keine Direktnachrichten. Entwürfe liegen verschlüsselt nur auf unserem Server. Bilder werden vor dem Senden neu kodiert (ohne Aufnahme- und Ortsangaben); bei Videos entfernt unser Server vorher die üblichen Begleitangaben in der Datei (Ort, Gerät, Aufnahmezeit, Namen) und Zusatzspuren (z. B. GPS-Aufzeichnungen). Bild und Ton selbst bleiben unverändert: Angaben, die manche Kameras in das Bild selbst schreiben (auch unsichtbar im Videostrom), bleiben erhalten – eine vollständige Entfernung ist nicht zugesichert. Mitteilungen: je Verbindung merken wir uns, bis wann du sie gesehen hast; nur wenn du „Mitteilungen erlaubst“, ändern wir auf deinen Klick den Gelesen-Stand, die Mitteilungs-Einstellungen und Beitrags-Abos bei deinem Konto. Schaltest du GhostPush für GhostSky ein (Standard aus), ruft unser Server deine Mitteilungen im Hintergrund höchstens alle 5 Minuten ab und speichert nur kurze Prüfsummen bereits gemeldeter Einträge; die Meldung nennt nur Art und Anzahl, nie Namen oder Inhalte',
         'eigener Server; dein PDS und die App-Ansicht von Bluesky (Bluesky Social, PBC, USA); Videos gehen zum Verarbeiten an den Video-Dienst video.bsky.app (USA); veröffentlichte Beiträge sind öffentlich und werden im Netzwerk verteilt; für Linkkarten ruft unser Server die genannte Seite ab; Bilder und Videos lädt dein Browser direkt von cdn.bsky.app und video.bsky.app (USA); „Übersetzen“ nur auf Klick über GhostTranslate',
         'Art. 6 Abs. 1 lit. b DSGVO (Verbinden auf eigenen Wunsch); Übermittlung in die USA: Art. 49 Abs. 1 lit. b DSGVO',
         'bis du die Verbindung trennst oder dein Konto löschst (dann wird sie widerrufen und gelöscht); Zwischenspeicher bei laufendem Aufgabenplaner höchstens 15 Minuten; Sende-Stände 2 Tage (danach nur noch die Einmal-Kennung ohne Inhalt, bis dein Konto gelöscht wird); Entwürfe bis du sie sendest oder löschst bzw. dein Konto löschst; Veröffentlichtes bleibt beim Server deines Kontos und im Netzwerk, bis du es löschst (Kopien anderer Stellen können bleiben)'];
@@ -863,7 +839,8 @@ function gsw_datenschutz(): array {
 /** Datenexport (Mein Bereich): nur Handle, Kennung und Datum */
 function gsw_export(int $uid): array {
     require_once __DIR__ . '/ghostsky_write.php';
-    $o = array_map(fn($a) => ['handle' => $a['handle'], 'did' => $a['did'], 'verbunden' => date('c', $a['created'])], atpc_accounts($uid));
+    require_once __DIR__ . '/ghostsky_notify.php';
+    $o = array_map(fn($a) => ['handle' => $a['handle'], 'did' => $a['did'], 'verbunden' => date('c', $a['created'])] + gsn_export($uid, $a['id']), atpc_accounts($uid));
     if ($d = gsw_draft_export($uid)) $o['entwuerfe'] = $d;
     return $o;
 }

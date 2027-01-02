@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 51;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto, 43: Kontolöschung in den Diensten, Sperrfrist für Namen, 44: GhostMedia-Webhooks, 45: GhostBuild-Setups, 46: zweite Mail-Adresse je Konto, 47: GhostLabels, 48: Seiten-Zugriff „members“ speicherbar, 49: GhostTranslate-Wortliste, 50: AT-Protokoll-Verbindungen, 51: AT-Protokoll-Entwürfe und Sende-Stände
+const SITE_SCHEMA_VERSION = 52;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto, 43: Kontolöschung in den Diensten, Sperrfrist für Namen, 44: GhostMedia-Webhooks, 45: GhostBuild-Setups, 46: zweite Mail-Adresse je Konto, 47: GhostLabels, 48: Seiten-Zugriff „members“ speicherbar, 49: GhostTranslate-Wortliste, 50: AT-Protokoll-Verbindungen, 51: AT-Protokoll-Entwürfe und Sende-Stände, 52: GhostSky-Mitteilungen (Merker, GhostPush)
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -1832,6 +1832,22 @@ function site_migrate(PDO $db): void {
                 PRIMARY KEY (user_id, einmal)
             );
         ");
+    }
+    if ($version < 52) {   // GhostSky-Mitteilungen (inc/modules/ghostsky_notify.php): Merker und GhostPush-Wahl je Verbindung, Anzahl in der Browser-Warteschlange – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS atpc_notify (
+                session_id INTEGER NOT NULL PRIMARY KEY,
+                user_id    INTEGER NOT NULL,
+                push       INTEGER NOT NULL DEFAULT 0,
+                arts       VARCHAR(120) NOT NULL DEFAULT '',
+                since      INTEGER NOT NULL DEFAULT 0,
+                next_at    INTEGER NOT NULL DEFAULT 0,
+                fails      INTEGER NOT NULL DEFAULT 0,
+                done       TEXT NOT NULL,
+                seen_at    VARCHAR(40) NOT NULL DEFAULT ''
+            );
+        ");
+        if (!in_array('ref', db_columns($db, 'gp_web'), true)) $db->exec("ALTER TABLE gp_web ADD COLUMN ref VARCHAR(32) NOT NULL DEFAULT ''");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();

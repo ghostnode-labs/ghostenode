@@ -6,6 +6,7 @@
     const $ = id => document.getElementById(id);
     const head = $('gswHead'), list = $('gswList'), msg = $('gswMsg'), more = $('gswMore'), lb = $('gswLb');
     let next = null, run = 0, loading = false, last = null;
+    const konto = () => { const s = list && list.closest('[data-konto]'); return s ? s.dataset.konto : ''; };
 
     const say = t => { if (!msg) return; msg.textContent = t; msg.hidden = !t; };
     async function call(params) {
@@ -33,6 +34,36 @@
         if (append) list.insertAdjacentHTML('beforeend', j.items);
         else { head.innerHTML = j.head; list.innerHTML = j.items; window.scrollTo(0, 0); }
         next = j.next; more.hidden = !next;
+        // Mitteilungen sind gezeigt: Stand bis zur neuesten gezeigten melden, danach die Zahl am Menüpunkt neu
+        if (params.act === 'notifications') {
+            if (j.seen) await call({ act: 'seen', at: j.seen, konto: konto() }).catch(() => null);
+            badge();
+        }
+    }
+    /** Zahl ungelesener Mitteilungen am Menüpunkt (Zahl sichtbar, Wort für Screenreader) */
+    async function badge() {
+        const b = document.querySelector('.gsw-left [data-go="notifications"]');
+        if (!b || !list) return;
+        const j = await call({ act: 'badge' }).catch(() => null);
+        if (!j || !j.ok) return;
+        let n = b.querySelector('.gsw-badge-n');
+        if (!j.count) { if (n) n.remove(); return; }
+        if (!n) {
+            n = document.createElement('span'); n.className = 'gsw-badge-n';
+            const num = document.createElement('span'), word = document.createElement('span');
+            word.className = 'gsw-sr'; word.textContent = 'neue Mitteilungen';
+            n.append(num, ' ', word); b.append(n);
+        }
+        n.firstChild.textContent = j.count + (j.more ? '+' : '');
+    }
+    /** Speichern in Mitteilungs-Formularen: Meldung direkt darunter */
+    async function save(form, data) {
+        const note = form.querySelector('[role="status"]'), button = form.querySelector('button[type="submit"]');
+        button.disabled = true; note.textContent = '';
+        const j = await call(Object.assign({ konto: konto() }, data)).catch(() => ({ ok: false }));
+        button.disabled = false;
+        note.textContent = j.ok ? 'Gespeichert.' : (j.error || 'Gerade nicht erreichbar – bitte noch einmal versuchen.');
+        return j.ok;
     }
     function go(params) {
         if (last) history.replaceState({ p: last }, '');
@@ -93,6 +124,10 @@
             t.disabled = true; box.hidden = false; box.textContent = 'Lädt …';
             const j = await call({ act: 'uebersetzen', did: t.dataset.did, rkey: t.dataset.rkey, lang: (window.GnI18n && window.GnI18n.lang) || 'de' }).catch(() => ({ ok: false }));
             if (j.ok) box.innerHTML = j.items; else { box.textContent = j.error || 'Gerade nicht erreichbar – bitte noch einmal versuchen.'; t.disabled = false; }
+        } else if (t.classList.contains('gsw-unsub')) {
+            t.disabled = true;
+            const j = await call({ act: 'bell', actor: t.dataset.actor, post: '', reply: '', konto: konto() }).catch(() => ({ ok: false }));
+            if (j.ok) t.closest('.gsw-row').remove(); else { t.disabled = false; say(j.error || 'Gerade nicht erreichbar – bitte noch einmal versuchen.'); }
         } else if (t === more && next) load(next, true);
     });
     document.addEventListener('keydown', e => {
@@ -103,6 +138,26 @@
     document.addEventListener('submit', e => {
         const f = e.target;
         if (f.dataset.confirm && !window.confirm(f.dataset.confirm)) { e.preventDefault(); return; }
+        if (f.hasAttribute('data-bell')) {
+            e.preventDefault();
+            const post = f.elements.post.checked || f.elements.reply.checked;
+            save(f, { act: 'bell', actor: f.dataset.actor, post: post ? '1' : '', reply: f.elements.reply.checked ? '1' : '' }).then(ok => { if (ok) f.elements.post.checked = post; });
+            return;
+        }
+        if (f.hasAttribute('data-pushpref')) {
+            e.preventDefault();
+            save(f, { act: 'push_prefs', push: f.elements.push.checked ? '1' : '', arts: [...f.querySelectorAll('input[name="art"]:checked')].map(c => c.value).join(',') });
+            return;
+        }
+        if (f.hasAttribute('data-nprefs')) {
+            // nur, was geändert wurde
+            e.preventDefault();
+            const changes = {}, fields = [...f.querySelectorAll('[data-k]')];
+            const value = x => (x.type === 'checkbox' ? (x.checked ? '1' : '0') : x.value);
+            fields.filter(x => value(x) !== x.dataset.orig).forEach(x => { (changes[x.dataset.k] = changes[x.dataset.k] || {})[x.dataset.f] = x.type === 'checkbox' ? x.checked : x.value; });
+            save(f, { act: 'notify_prefs', changes: JSON.stringify(changes) }).then(ok => { if (ok) fields.forEach(x => { x.dataset.orig = value(x); }); });
+            return;
+        }
         if (!f.hasAttribute('data-search')) return;
         e.preventDefault();
         const p = { act: 'search' };
@@ -113,5 +168,15 @@
     if (more && 'IntersectionObserver' in window) new IntersectionObserver(all => { if (all[0].isIntersecting && next && !loading) load(next, true); }, { rootMargin: '400px' }).observe(more);
     // für das Schreib-Skript (nur mit Schreibrecht geladen)
     window.gswPage = { say, reload: () => { if (last) load(last, false); }, current: () => last && last.act };
-    if (list) { last = { act: 'home', src: 'following' }; history.replaceState({ p: last }, ''); load(last, false); }
+    // Adresse ghostsky.php#mitteilungen (z. B. aus GhostPush) öffnet die Mitteilungen
+    const fromHash = () => (location.hash === '#mitteilungen' ? { act: 'notifications' } : null);
+    window.addEventListener('hashchange', () => { const p = fromHash(); if (p && list) go(p); });
+    if (list) {
+        last = fromHash() || { act: 'home', src: 'following' };
+        history.replaceState({ p: last }, '');
+        if (last.act === 'notifications') { const b = document.querySelector('.gsw-left [data-go="notifications"]'); if (b) { b.classList.add('active'); b.setAttribute('aria-current', 'page'); } }
+        load(last, false);
+        if (last.act !== 'notifications') badge();
+        setInterval(() => { if (!document.hidden) badge(); }, 180000);
+    }
 })();

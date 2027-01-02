@@ -1043,7 +1043,7 @@ function gsw_draft_export(int $uid): array {
 
 /** Schreib-Aktionen (Aufrufer hat gsw_may, Anmeldung und CSRF geprüft). Unbekannte Namen → null. */
 function gsw_write_api(array $u, string $act, array $in, array $files = []): ?array {
-    if (!in_array($act, ['like', 'repost', 'bookmark', 'follow', 'mute', 'delete', 'publish', 'video', 'videostatus', 'card', 'medien', 'vorschlag', 'drafts', 'draft_save', 'draft_load', 'draft_delete'], true)) return null;
+    if (!in_array($act, ['like', 'repost', 'bookmark', 'follow', 'mute', 'delete', 'publish', 'video', 'videostatus', 'card', 'medien', 'vorschlag', 'drafts', 'draft_save', 'draft_load', 'draft_delete', 'seen', 'notify_prefs', 'bell', 'push_prefs'], true)) return null;
     // beim Senden sagt JEDE Fehlerantwort, ob ein Sende-Stand mit Inhalt da ist (dann bleibt der Text fest)
     $r = gsw_write_run($u, $act, $in, $files);
     if ($act === 'publish' && empty($r['ok']) && !isset($r['resume'])) {
@@ -1060,8 +1060,14 @@ function gsw_write_run(array $u, string $act, array $in, array $files): array {
         // die Seite nennt das Konto, das sie anzeigt: nie unter einem inzwischen gewechselten senden
         if ($act !== 'vorschlag' && (int)($in['konto'] ?? 0) !== $acc) return ['ok' => false, 'error' => 'Konto wurde gewechselt – bitte Seite neu laden.', 'why' => 'konto'];
         $ctx = gsw_ctx($u, $acc);
-        if ($act !== 'vorschlag') gsw_need_write($ctx);
+        require_once __DIR__ . '/ghostsky_notify.php';
+        // „gesehen“ und GhostPush-Wahl gehen auch mit „Nur lesen“: dann wird nur auf unserem Server gemerkt
+        if (!in_array($act, ['vorschlag', 'seen', 'push_prefs'], true)) gsw_need_write($ctx);
         $r = match ($act) {
+            'seen' => gsn_seen($ctx, $in),
+            'notify_prefs' => gsn_prefs_save($ctx, $in),
+            'bell' => gsn_bell($ctx, $in),
+            'push_prefs' => gsn_push_save($ctx, $in),
             'like', 'repost', 'bookmark', 'follow', 'mute' => gsw_react($ctx, $act, $in),
             'delete' => gsw_delete($ctx, $in),
             'publish' => gsw_publish($ctx, $in, $files),
@@ -1071,8 +1077,8 @@ function gsw_write_run(array $u, string $act, array $in, array $files): array {
             'medien' => gsw_media_info($ctx, $in),
             'vorschlag' => gsw_suggest($ctx, $in),
         };
-        // nur Senden und Löschen ins Protokoll (Reaktionen wären bis zu 30 Zeilen je Minute)
-        if (!empty($r['ok']) && ($act === 'delete' || $act === 'publish')) gsw_log($u, 'info');
+        // nur Senden, Löschen und Einstellungen ins Protokoll (Reaktionen wären bis zu 30 Zeilen je Minute)
+        if (!empty($r['ok']) && in_array($act, ['delete', 'publish', 'notify_prefs', 'push_prefs'], true)) gsw_log($u, 'info');
         return $r;
     } catch (AtpcError $e) {
         return ['ok' => false, 'error' => $e->getMessage(), 'why' => $e->why];

@@ -133,7 +133,7 @@ const KL_REGELN = [
     'site.user_permissions' => [['u', 'user_id', null], ['u', 'granted_by', ['granted_by' => 0]]],
     // GhostLabels: verknüpfte Bluesky-Konten räumt lbl_delete_user (Abzeichen aus); hier nur das Netz darunter
     'site.atpc_session' => [['u', 'user_id', null]], 'site.atpc_flow' => [['u', 'user_id', null]],
-    'site.atpc_draft' => [['u', 'user_id', null]], 'site.atpc_pub' => [['u', 'user_id', null]],
+    'site.atpc_draft' => [['u', 'user_id', null]], 'site.atpc_pub' => [['u', 'user_id', null]], 'site.atpc_notify' => [['u', 'user_id', null]],
     'site.lbl_person' => [['u', 'user_id', ['user_id' => null]]], 'site.lbl_badge' => [['u', 'granted_by', ['granted_by' => 0]]],
     'site.lbl_block' => [['u', 'by_user', ['by_user' => 0]]], 'site.lbl_log' => [['v', 'actor', ['actor' => '@']]],
     'site.gl_links' => [['u', 'user_id', null]], 'site.gl_quota' => [['u', 'user_id', null]], 'site.gl_reports' => [['u', 'handled_by', ['handled_by' => 0]]],

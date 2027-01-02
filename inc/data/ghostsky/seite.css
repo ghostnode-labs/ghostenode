@@ -100,6 +100,34 @@
 }
 @media (pointer: coarse) { .gsw-page .btn, .gsw-who, .gsw-chip, .gsw-act { min-height: 44px; } .gsw-act { min-width: 44px; } }
 
+/* ---------- Mitteilungen ---------- */
+.gsw-badge-n { display: inline-block; min-width: 1.4em; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--accent-cyan); color: #041014; font-size: .75rem; font-weight: 700; line-height: 1.6; text-align: center; }
+.gsw-mit > div { flex: 1 1 auto; }
+.gsw-mit-icon { flex: 0 0 auto; display: inline-flex; padding-top: 4px; color: var(--accent-cyan); }
+.gsw-neu { background: rgba(56, 213, 230, .07); }
+.gsw-neu-tag { border-color: var(--accent-cyan); font-weight: 700; }
+.gsw-avs { display: flex; flex-wrap: wrap; gap: 4px; }
+.gsw-mit .gsw-avs .gsw-av { width: 32px; height: 32px; }
+.gsw-mit p.gsw-mit-wer { margin: 2px 0 0; display: block; }
+.gsw-mit p.gsw-mit-text { color: var(--text-muted); margin-bottom: 6px; }
+.gsw-mit .gsw-post { margin-top: 6px; }
+.gsw-allow form { margin: 0 0 8px; }
+.gsw-set { margin: 0 0 18px; min-width: 0; }
+.gsw-set h3 { margin: 0 0 6px; font-size: 1rem; }
+.gsw-prefs { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.gsw-pref { border: 1px solid var(--border-color); border-radius: 8px; padding: 6px 10px; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gsw-pref legend { font-size: .8125rem; font-weight: 700; }
+.gsw-pushf { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.gsw-pushf .gsw-pref { align-self: stretch; flex-direction: row; flex-wrap: wrap; gap: 2px 16px; }
+.gsw-bell { margin: 0 0 8px; }
+.gsw-bell summary { display: inline-flex; gap: 6px; align-items: center; width: max-content; list-style: none; }
+.gsw-bell summary::-webkit-details-marker { display: none; }
+.gsw-bell form { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-top: 8px; }
+.gsw-unsub { margin-top: 4px; }
+.gsw-list a[href^="me.php"] { color: var(--accent-cyan); display: inline-block; min-height: 28px; }
+@media (max-width: 700px) { .gsw-list a[href^="me.php"], .gsw-bell summary { min-height: 44px; } .gsw-mit-icon { display: none; } }
+@media (pointer: coarse) { .gsw-list a[href^="me.php"], .gsw-bell summary { min-height: 44px; } }
+
 /* ---------- Schreiben ---------- */
 .gsw-box [hidden] { display: none !important; }
 button.gsw-count { background: transparent; border: 0; border-radius: 6px; font: inherit; font-size: .8125rem; cursor: pointer; min-width: 28px; justify-content: center; padding: 0 4px; }

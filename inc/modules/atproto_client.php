@@ -11,6 +11,8 @@
  *    nach „Schreiben erlauben“): repo: nur die Sammlungen aus ATPC_COLL, blob: Bilder und MP4, rpc: nur die nötigen Aufrufe, Video-Dienst.
  *    Ausweichweg transition:generic nur auf ausdrücklichen Knopf; benutzt wird auch dann nur die feste Liste, nie Direktnachrichten.
  *    Der erteilte Umfang steht je Verbindung bei den Token und wird vor JEDEM Schreiben geprüft (atpc_can).
+ *    Mitteilungs-Rechte (ATPC_MIT_*: Einstellungen, Glocke, „gelesen“) werden NUR auf „Mitteilungen erlauben“ zusätzlich angefragt
+ *    (Merkmal „mit“ je Verbindung) – ältere Verbindungen behalten ihren Umfang und werden beim Erneuern auch nur gegen den geprüft.
  *  - Token und DPoP-Schlüssel nur verschlüsselt (Zweck „atproto_client“) in atpc_session; nie an den Browser, ins Protokoll oder in Fehlertexte.
  *  - Anfragen nur an den PDS des Kontos (Weiterleitung an den AppView per Kopf atproto-proxy): lesen nur ATPC_READ, schreiben nur ATPC_WRITE;
  *    repo ist immer die DID der Verbindung, Sammlung und rkey prüft der Server.
@@ -47,6 +49,11 @@ const ATPC_WRITE = [
     'app.bsky.bookmark.createBookmark' => 'POST', 'app.bsky.bookmark.deleteBookmark' => 'POST',
     'app.bsky.graph.muteThread' => 'POST', 'app.bsky.graph.unmuteThread' => 'POST',
 ];
+/** Mitteilungen, eigener Umfang (nur nach „Mitteilungen erlauben“): Lesen mit Sekunden im Zwischenspeicher … */
+const ATPC_MIT_READ = ['app.bsky.notification.getPreferences' => 30, 'app.bsky.notification.listActivitySubscriptions' => 30];
+/** … und Schreiben (nur zusammen mit „Schreiben erlauben“) */
+const ATPC_MIT_WRITE = ['app.bsky.notification.putActivitySubscription' => 'POST', 'app.bsky.notification.putPreferencesV2' => 'POST', 'app.bsky.notification.updateSeen' => 'POST'];
+const ATPC_NO_MIT = 'Bluesky hat die Mitteilungs-Rechte nicht erteilt.';
 /** Sammlungen, in die je geschrieben bzw. aus denen gelöscht wird */
 const ATPC_COLL = ['app.bsky.feed.post', 'app.bsky.feed.like', 'app.bsky.feed.repost', 'app.bsky.graph.follow', 'app.bsky.feed.threadgate', 'app.bsky.feed.postgate'];
 const ATPC_BLOBS = ['image/*', 'video/mp4'];
@@ -79,10 +86,14 @@ function atpc_site(): string {
 function atpc_client_id(): string { return atpc_site() . '/atproto-client.json'; }
 function atpc_redirect(): string { return atpc_site() . '/atproto-cb.php'; }
 /** einzelne Umfang-Angaben (Wörter) – die Reihenfolge und Schreibweise bleiben fest, sonst erkennt der Anmeldeserver sie nicht wieder */
-function atpc_scope_tokens(bool $write): array {
+function atpc_scope_tokens(bool $write, bool $mit = false): array {
     $l = array_merge(array_keys(ATPC_READ), ATPC_SCOPE_ONLY);
     sort($l, SORT_STRING);
     $t = ['atproto', 'rpc?lxm=' . implode('&lxm=', $l) . '&aud=' . str_replace('#', '%23', ATPC_APPVIEW)];
+    $app = '&aud=' . str_replace('#', '%23', ATPC_APPVIEW);
+    // eigene Wörter, damit die bisherigen unverändert bleiben (bestehende Verbindungen)
+    if ($mit) $t[] = 'rpc?lxm=' . implode('&lxm=', array_keys(ATPC_MIT_READ)) . $app;
+    if ($mit && $write) $t[] = 'rpc?lxm=' . implode('&lxm=', array_keys(ATPC_MIT_WRITE)) . $app;
     if (!$write) return $t;
     foreach (ATPC_COLL as $c) $t[] = 'repo:' . $c . '?action=create&action=delete';
     foreach (ATPC_BLOBS as $b) $t[] = 'blob:' . $b;
@@ -91,11 +102,11 @@ function atpc_scope_tokens(bool $write): array {
     return $t;
 }
 /** angefragter Umfang: nur lesen, mit Schreiben oder der allgemeine Ausweichweg */
-function atpc_scope(bool $write = false, bool $generic = false): string {
-    return $generic ? 'atproto transition:generic' : implode(' ', atpc_scope_tokens($write));
+function atpc_scope(bool $write = false, bool $generic = false, bool $mit = false): string {
+    return $generic ? 'atproto transition:generic' : implode(' ', atpc_scope_tokens($write, $mit));
 }
 /** alles, was je angefragt werden kann – steht in den Client-Angaben (bestehende Verbindungen behalten ihre Wörter darin) */
-function atpc_scope_all(): string { return implode(' ', array_merge(atpc_scope_tokens(true), ['transition:generic'])); }
+function atpc_scope_all(): string { return implode(' ', array_unique(array_merge(atpc_scope_tokens(true), atpc_scope_tokens(true, true), ['transition:generic']))); }
 /** 'ok' · 'fehlt' · 'unlesbar' – vor jedem Zugriff geprüft, damit crypto_key() bei einer nur kurz unlesbaren Datei keinen neuen Schlüssel anlegt */
 function atpc_keyfile(string $name): string {
     clearstatcache();
@@ -193,7 +204,7 @@ function atpc_server(string $pds, float $dl): array {
 
 // ---------------------------------------------------------------- Verbinden
 /** Schritt 1 → Adresse beim Anmeldeserver. $sess bindet den Ablauf an diese Sitzung. */
-function atpc_start(int $uid, string $input, string $sess, bool $write = false, bool $generic = false): string {
+function atpc_start(int $uid, string $input, string $sess, bool $write = false, bool $generic = false, bool $mit = false): string {
     if ($uid <= 0 || $sess === '') throw new AtpcError('Bitte neu anmelden.');
     if (atpc_site() === '') throw new AtpcError('Die Adresse der Webseite ist nicht eingerichtet (Haupt-Domain in der Zentrale bzw. GN_SITE_URL).');
     if (nw_rate_over('atpc-start|' . $uid, 10)) throw new AtpcError('Zu viele Versuche – bitte kurz warten.', 'rate');
@@ -209,14 +220,14 @@ function atpc_start(int $uid, string $input, string $sess, bool $write = false, 
     $state = atp_b64(random_bytes(32));
     $verifier = atp_b64(random_bytes(48));
     $nonce = '';
-    $r = atpc_as_post($as['par'], $c, ['redirect_uri' => atpc_redirect(), 'response_type' => 'code', 'scope' => atpc_scope($write, $generic), 'state' => $state,
+    $r = atpc_as_post($as['par'], $c, ['redirect_uri' => atpc_redirect(), 'response_type' => 'code', 'scope' => atpc_scope($write, $generic, $mit), 'state' => $state,
         'code_challenge' => atp_b64(hash('sha256', $verifier, true)), 'code_challenge_method' => 'S256', 'login_hint' => $id['handle']], $pem, $nonce, $dl);
-    if (($r['json']['error'] ?? '') === 'invalid_scope') throw new AtpcError($write ? ATPC_NO_WRITE : ATPC_NO_READ, $generic ? '' : 'fine');
+    if (($r['json']['error'] ?? '') === 'invalid_scope') throw new AtpcError($mit ? ATPC_NO_MIT : ($write ? ATPC_NO_WRITE : ATPC_NO_READ), $generic ? '' : 'fine');
     $uri = $r['json']['request_uri'] ?? null;
     if (!in_array($r['code'], [200, 201], true) || !is_string($uri) || $uri === '' || strlen($uri) > 2000) throw new AtpcError('Der Anmeldeserver hat die Anfrage abgelehnt.');
     atpc_q('DELETE FROM atpc_flow WHERE expires < ? OR user_id = ?', [atpc_now(), $uid]);
     atpc_q('INSERT INTO atpc_flow (state, user_id, sess, data, expires) VALUES (?, ?, ?, ?, ?)', [hash('sha256', $state), $uid, hash('sha256', $sess),
-        crypto_encrypt('atproto_client', ['did' => $id['did'], 'verifier' => $verifier, 'key' => $pem, 'nonce' => $nonce, 'token' => $as['token'], 'revoke' => $as['revoke'], 'redirect' => atpc_redirect(), 'write' => $write, 'generic' => $generic] + $c),
+        crypto_encrypt('atproto_client', ['did' => $id['did'], 'verifier' => $verifier, 'key' => $pem, 'nonce' => $nonce, 'token' => $as['token'], 'revoke' => $as['revoke'], 'redirect' => atpc_redirect(), 'write' => $write, 'generic' => $generic, 'mit' => $mit] + $c),
         atpc_now() + ATPC_FLOW_TTL]);
     return $as['authorize'] . (strpos($as['authorize'], '?') === false ? '?' : '&') . http_build_query(['client_id' => $c['client_id'], 'request_uri' => $uri], '', '&', PHP_QUERY_RFC3986);
 }
@@ -252,7 +263,7 @@ function atpc_atoms(array $tokens, bool &$unknown = false): array {
     return array_keys($o);
 }
 /** Erteilt ist genau das Angefragte: nichts fehlt, nichts darüber hinaus */
-function atpc_scope_check(array $granted, bool $write = false, bool $generic = false): void {
+function atpc_scope_check(array $granted, bool $write = false, bool $generic = false, bool $mit = false): void {
     if (!in_array('atproto', $granted, true)) throw new AtpcError('Die Anmeldung ist fehlgeschlagen.');
     $unknown = false;
     $have = atpc_atoms($granted, $unknown);
@@ -262,9 +273,10 @@ function atpc_scope_check(array $granted, bool $write = false, bool $generic = f
         if ($unknown || array_diff($have, atpc_atoms(explode(' ', atpc_scope_all())))) throw new AtpcError($more);
         return;
     }
-    $want = atpc_atoms(atpc_scope_tokens($write));
+    $want = atpc_atoms(atpc_scope_tokens($write, $mit));
     $read = atpc_atoms(atpc_scope_tokens(false));
     if (array_diff($read, $have)) throw new AtpcError(ATPC_NO_READ, 'fine');
+    if ($mit && array_diff(atpc_atoms(atpc_scope_tokens($write)), $have) === [] && array_diff($want, $have)) throw new AtpcError(ATPC_NO_MIT, 'fine');
     if (array_diff($want, $have)) throw new AtpcError(ATPC_NO_WRITE, 'fine');
     if ($unknown || array_diff($have, $want)) throw new AtpcError($more);
 }
@@ -283,18 +295,32 @@ function atpc_mode(int $uid, int $id): array {
     $d = atpc_decrypt('atproto_client', (string)atpc_load($uid, $id)['data']);
     return ['write' => is_array($d) && atpc_can($d, 'repo:app.bsky.feed.post:create'), 'generic' => is_array($d) && !empty($d['generic'])];
 }
+/** Hat die Verbindung die Mitteilungs-Rechte? (allgemeine Rechte schließen sie ein) */
+function atpc_mit(int $uid, int $id): bool {
+    $d = atpc_decrypt('atproto_client', (string)atpc_load($uid, $id)['data']);
+    return is_array($d) && (!empty($d['mit']) || !empty($d['generic']));
+}
+/** … zum Handle bzw. zur DID: beim neuen Anmelden („Nur lesen“, „Schreiben erlauben“) nicht verlieren */
+function atpc_mit_of(int $uid, string $who): bool {
+    $who = ltrim(strtolower(trim($who)), '@');
+    foreach (atpc_accounts($uid) as $a) if ($who === strtolower((string)$a['handle']) || $who === strtolower((string)$a['did'])) {
+        $d = atpc_decrypt('atproto_client', (string)atpc_load($uid, $a['id'])['data']);
+        return is_array($d) && !empty($d['mit']);
+    }
+    return false;
+}
 /** Token-Antwort prüfen → zu speichernde Werte */
-function atpc_token_data(array $r, string $did, string $pem, bool $write = false, bool $generic = false): array {
+function atpc_token_data(array $r, string $did, string $pem, bool $write = false, bool $generic = false, bool $mit = false): array {
     $j = $r['json'];
     $s = fn(string $k) => is_string($j[$k] ?? null) ? $j[$k] : '';
     if ($r['code'] !== 200 || strcasecmp($s('token_type'), 'DPoP') !== 0) throw new AtpcError('Die Anmeldung ist fehlgeschlagen.');
     if (!hash_equals($did, $s('sub'))) throw new AtpcError('Angemeldet wurde ein anderes Konto als angegeben.');
     $scope = preg_split('/\s+/', $s('scope'), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-    atpc_scope_check($scope, $write, $generic);
+    atpc_scope_check($scope, $write, $generic, $mit);
     foreach (['access_token', 'refresh_token'] as $k) if (!preg_match('/^[\x21-\x7e]{1,8000}$/D', $s($k))) throw new AtpcError('Die Anmeldung ist fehlgeschlagen.');
     $ttl = is_int($j['expires_in'] ?? null) ? max(60, min(3600, $j['expires_in'])) : 300;
     return ['access' => $s('access_token'), 'refresh' => $s('refresh_token'), 'key' => $pem, 'exp' => atpc_now() + $ttl,
-        'scope' => implode(' ', $scope), 'write' => $write, 'generic' => $generic];
+        'scope' => implode(' ', $scope), 'write' => $write, 'generic' => $generic, 'mit' => $mit];
 }
 
 /** Schritt 2: Rückkehr. state einmalig und an Konto + Sitzung gebunden. → ['id', 'did', 'handle'] */
@@ -315,7 +341,7 @@ function atpc_finish(int $uid, array $q, string $sess): array {
     $r = atpc_as_post($f['token'], $c, ['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $f['redirect'], 'code_verifier' => $f['verifier']], $f['key'], $nonce, $dl);
     // ab hier gibt es beim Server eine Sitzung: wird sie nicht übernommen, wird sie widerrufen
     try {
-        $data = atpc_token_data($r, (string)$f['did'], $f['key'], !empty($f['write']), !empty($f['generic']));
+        $data = atpc_token_data($r, (string)$f['did'], $f['key'], !empty($f['write']), !empty($f['generic']), !empty($f['mit']));
         // gehört dieser Anmeldeserver wirklich (noch) zur DID? Frisch auflösen
         $doc = atp_did_doc($f['did'], $dl);
         $as = atpc_server($doc['pds'], $dl);
@@ -413,7 +439,7 @@ function atpc_refresh(int $uid, int $id, string $stale): array {
         $err = (string)($r['json']['error'] ?? '');
         if (($r['code'] === 400 && $err === 'invalid_grant') || (in_array($r['code'], [400, 401], true) && $err === 'invalid_client')) { atpc_expire($id, 'lock_token', $lock); throw new AtpcError(ATPC_EXPIRED, 'expired'); }
         if ($r['code'] !== 200) throw new AtpcError('Der Anmeldeserver ist gerade nicht erreichbar.');
-        try { $new = atpc_token_data($r, (string)$row['did'], $d['key'], !empty($d['write']), !empty($d['generic'])); }
+        try { $new = atpc_token_data($r, (string)$row['did'], $d['key'], !empty($d['write']), !empty($d['generic']), !empty($d['mit'])); }
         catch (AtpcError $e) { atpc_expire($id, 'lock_token', $lock); throw new AtpcError(ATPC_EXPIRED, 'expired'); }   // der alte Erneuerungs-Token ist verbraucht
         $new += ['token' => $d['token'], 'revoke' => $d['revoke'], 'as_nonce' => $nonce, 'issuer' => $d['issuer'], 'client_id' => $d['client_id'], 'kid' => $d['kid']];
         if (atpc_q('UPDATE atpc_session SET data = ?, updated = ? WHERE id = ? AND lock_token = ?', [crypto_encrypt('atproto_client', $new), atpc_now(), $id, $lock])->rowCount() !== 1) {
@@ -437,6 +463,7 @@ function atpc_disconnect(int $uid, int $id): bool {
         $ok = is_array($d) && isset($d['client_id'], $d['kid']) && atpc_revoke($d);
     } catch (Throwable $e) { error_log('atproto: Widerruf fehlgeschlagen (' . get_class($e) . ')'); }
     atpc_q('DELETE FROM atpc_session WHERE id = ? AND user_id = ?', [$id, $uid]);
+    atpc_q('DELETE FROM atpc_notify WHERE session_id = ? AND user_id = ?', [$id, $uid]);   // Merker und GhostPush-Einstellung
     atpc_cache_drop($id);
     return $ok;
 }
@@ -458,6 +485,7 @@ function atpc_delete_user(int $uid): void {
     atpc_q('DELETE FROM atpc_flow WHERE user_id = ?', [$uid]);
     atpc_q('DELETE FROM atpc_pub WHERE user_id = ?', [$uid]);
     atpc_q('DELETE FROM atpc_draft WHERE user_id = ?', [$uid]);
+    atpc_q('DELETE FROM atpc_notify WHERE user_id = ?', [$uid]);
 }
 /** Aufgabenplaner: Zwischenspeicher nach 10 Minuten und abgelaufene Anmelde-Stände löschen */
 function atpc_purge(): int {
@@ -546,12 +574,14 @@ function atpc_send(int $uid, int $id, string $method, string $nsid, string $qs, 
  * $labeler: zusätzlicher eigener Label-Dienst (DID) – der Moderationsdienst von Bluesky bleibt dann ausdrücklich dabei. $fresh: ohne Zwischenspeicher.
  */
 function atpc_xrpc(int $uid, int $id, string $nsid, array $params = [], string $labeler = '', bool $fresh = false): array {
-    if (!isset(ATPC_READ[$nsid])) throw new AtpcError('Unbekannte Aktion.');
+    $ttl = ATPC_READ[$nsid] ?? ATPC_MIT_READ[$nsid] ?? null;
+    if ($ttl === null) throw new AtpcError('Unbekannte Aktion.');
     $row = atpc_load($uid, $id);
     if ($row['state'] !== 'ok') throw new AtpcError(ATPC_EXPIRED, 'expired');
+    if (isset(ATPC_MIT_READ[$nsid]) && !atpc_mit($uid, $id)) throw new AtpcError('Dafür fehlt die Mitteilungs-Berechtigung dieser Verbindung.', 'right');
     $qs = atpc_query($params);
     $cache = atpc_cache_dir() . '/c' . $id . '_' . substr($nsid, strrpos($nsid, '.') + 1) . '_' . hash('sha256', $row['did'] . "\n" . $nsid . $qs . "\n" . $labeler) . '.php';
-    if (!$fresh && ($hit = atpc_cache_get($cache, ATPC_READ[$nsid])) !== null) return $hit;
+    if (!$fresh && ($hit = atpc_cache_get($cache, $ttl)) !== null) return $hit;
     if (nw_rate_over('atpc|' . $id, ATPC_RATE)) throw new AtpcError('Zu viele Abrufe – bitte kurz warten.', 'rate');
     $h = [];
     if (str_starts_with($nsid, 'app.bsky.')) $h[] = 'atproto-proxy: ' . ATPC_APPVIEW;
@@ -591,14 +621,15 @@ function atpc_need(string $nsid, array $body, string $mime): string {
     }
     if ($nsid === 'com.atproto.repo.uploadBlob') return $mime === 'video/mp4' || preg_match('#^image/(jpeg|png|webp)$#D', $mime) ? 'blob:' . $mime : '';
     if ($nsid === 'com.atproto.server.getServiceAuth') return in_array($body['lxm'] ?? '', ATPC_VIDEO_RPC, true) && preg_match('/^did:web:[a-z0-9.-]{1,253}$/D', (string)($body['aud'] ?? '')) ? 'rpc:' . $body['lxm'] . '|' . $body['aud'] : '';
-    return in_array($nsid, ATPC_WRITE_RPC, true) ? 'rpc:' . $nsid . '|' . ATPC_APPVIEW : '';
+    return in_array($nsid, ATPC_WRITE_RPC, true) || isset(ATPC_MIT_WRITE[$nsid]) ? 'rpc:' . $nsid . '|' . ATPC_APPVIEW : '';
 }
 /**
  * Ein Schreib-Aufruf. Nur ATPC_WRITE, nur mit erteiltem Recht; repo ist IMMER die DID der Verbindung. $body: Felder (bzw. Abfrage bei GET);
  * $raw/$mime für uploadBlob. why 'unknown' = vielleicht ausgeführt (keine Antwort).
  */
 function atpc_write(int $uid, int $id, string $nsid, array $body = [], string $raw = '', string $mime = ''): array {
-    if (!isset(ATPC_WRITE[$nsid])) throw new AtpcError('Unbekannte Aktion.');
+    $method = ATPC_WRITE[$nsid] ?? ATPC_MIT_WRITE[$nsid] ?? null;
+    if ($method === null) throw new AtpcError('Unbekannte Aktion.');
     $row = atpc_load($uid, $id);
     if ($row['state'] !== 'ok') throw new AtpcError(ATPC_EXPIRED, 'expired');
     $need = atpc_need($nsid, $body, $mime);
@@ -612,7 +643,6 @@ function atpc_write(int $uid, int $id, string $nsid, array $body = [], string $r
         if (!atpc_rkey_ok((string)($body['rkey'] ?? ''))) throw new AtpcError('Unbekannte Aktion.');
         $body = ['repo' => (string)$row['did']] + $body;
     }
-    $method = ATPC_WRITE[$nsid];
     $h = []; $qs = ''; $send = '';
     if (str_starts_with($nsid, 'app.bsky.')) $h[] = 'atproto-proxy: ' . ATPC_APPVIEW;
     if ($method === 'GET') $qs = atpc_query($body);

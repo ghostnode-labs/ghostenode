@@ -35,11 +35,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $mode = (string)($_POST['mode'] ?? 'lesen');
                 $generic = $mode === 'allgemein';
                 $write = $mode === 'schreiben' || ($generic && !empty($_POST['write']));
+                $mit = !empty($_POST['mit']) || atpc_mit_of($uid, $handle);   // einmal erlaubt, bleibt beim neuen Anmelden
                 if (!$write) atpc_write_off($uid, $handle);
                 if ($write && gsw_write_blocked()) throw new AtpcError('Gerade ist das Schreiben gesperrt (Not-Aus oder Wartung).');
-                $_SESSION['gsw_try'] = ['handle' => mb_substr($handle, 0, 253), 'write' => $write, 'generic' => $generic];
+                $_SESSION['gsw_try'] = ['handle' => mb_substr($handle, 0, 253), 'write' => $write, 'generic' => $generic, 'mit' => $mit];
                 unset($_SESSION['gsw_offer']);
-                $url = atpc_start($uid, $handle, $bind, $write, $generic);
+                $url = atpc_start($uid, $handle, $bind, $write, $generic, $mit);
                 $back = $url;
             } elseif ($act === 'disconnect') {
                 $ok = atpc_disconnect($uid, (int)($_POST['account'] ?? 0));
@@ -137,7 +138,7 @@ $nav = ['home' => ['Start', 'haus'], 'search' => ['Suche', 'suchen'], 'trends' =
                 <h2 id="gswOffer">Mit allgemeinen Rechten verbinden</h2>
                 <p>Der Server hat die feinen Rechte nicht erteilt. Mit allgemeinen Rechten erlaubt Bluesky GhostNode mehr, als nötig ist – GhostNode benutzt trotzdem nur die feste Liste seiner Aufrufe, nie Direktnachrichten.</p>
                 <form method="post" action="ghostsky.php"><?php echo csrf_field(); ?><input type="hidden" name="act" value="connect"><input type="hidden" name="mode" value="allgemein">
-                    <input type="hidden" name="handle" value="<?php echo e($offer['handle']); ?>"><input type="hidden" name="write" value="<?php echo $offer['write'] ? '1' : ''; ?>">
+                    <input type="hidden" name="handle" value="<?php echo e($offer['handle']); ?>"><input type="hidden" name="write" value="<?php echo $offer['write'] ? '1' : ''; ?>"><input type="hidden" name="mit" value="<?php echo empty($offer['mit']) ? '' : '1'; ?>">
                     <button type="submit" class="btn">Mit allgemeinen Rechten verbinden</button></form>
             </section>
 <?php endif; ?>
@@ -153,7 +154,7 @@ $nav = ['home' => ['Start', 'haus'], 'search' => ['Suche', 'suchen'], 'trends' =
 <?php endif; echo $connectForm('gswHandle'); ?>
             </section>
 <?php else: ?>
-            <section class="cm-card sz-xl" aria-live="polite">
+            <section class="cm-card sz-xl" aria-live="polite" data-konto="<?php echo $acc; ?>">
                 <div id="gswHead"></div>
                 <div id="gswList" class="gsw-list" aria-busy="false"></div>
                 <p id="gswMsg" class="gsw-note" role="status" hidden></p>

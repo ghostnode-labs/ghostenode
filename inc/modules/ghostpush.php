@@ -54,7 +54,12 @@ const GPUSH_MEMBER_CATS = ['nachricht' => 'Neue Nachricht im Postfach'];
 const GPUSH_MEMBER_ARTEN = [
     'post_neu' => ['nachricht', 'Neue Nachricht im Postfach.', false, 300, 'postfach.php'],
     'probe'    => ['', 'Testmeldung: GhostPush funktioniert.', true, 60, 'me.php?tab=push'],
+    // GhostSky: Schalter je Verbindung dort (Standard aus); Text zusätzlich nur Art und Anzahl (gpush_sky_text), nie Namen oder Inhalte
+    'sky_neu'  => ['', 'GhostSky: neue Mitteilungen.', false, 240, 'ghostsky.php#mitteilungen'],
 ];
+/** Zählarten in gp_web/gp_queue.ref (z. B. „r2m1“) => [Einzahl, Mehrzahl] */
+const GPUSH_SKY_ARTEN = ['r' => ['Antwort', 'Antworten'], 'm' => ['Erwähnung', 'Erwähnungen'], 'q' => ['Zitat', 'Zitate'], 'a' => ['abonnierter Beitrag', 'abonnierte Beiträge'],
+    'l' => ['„Gefällt mir“', '„Gefällt mir“'], 'p' => ['Mal geteilt', 'Mal geteilt'], 'f' => ['neuer Follower', 'neue Follower']];
 const GPUSH_BUDGET = 20;          // Sekunden je Zustell-Lauf; der Rest bleibt in der Warteschlange
 const GPUSH_BUDGET_MAIL = 5;      // bei der Postfach-Zustellung (Kommandozeile)
 const GPUSH_TEST_DAY_CAP = 20;    // Testmeldungen je Person und Tag, eigener Zähler
@@ -302,8 +307,35 @@ function gpush_export(int $uid): array {
 
 /** Eintrag einer Art (Warnung oder Mitglied) oder null */
 function gpush_art(string $art): ?array { return GPUSH_ARTEN[$art] ?? GPUSH_MEMBER_ARTEN[$art] ?? null; }
+/** „r2m1“ → ['r' => 2, 'm' => 1]; Unbekanntes fällt weg */
+function gpush_sky_counts(string $ref): array {
+    $o = [];
+    if (preg_match_all('/([rmqalpf])(\d{1,3})/', $ref, $m, PREG_SET_ORDER)) foreach ($m as [, $k, $n]) if ((int)$n > 0) $o[$k] = min(999, ($o[$k] ?? 0) + (int)$n);
+    return $o;
+}
+function gpush_sky_ref(array $counts): string {
+    $o = '';
+    foreach (GPUSH_SKY_ARTEN as $k => $_) if (($n = (int)($counts[$k] ?? 0)) > 0) $o .= $k . min(999, $n);
+    return $o;
+}
+function gpush_sky_add(string $a, string $b): string {
+    $x = gpush_sky_counts($a);
+    foreach (gpush_sky_counts($b) as $k => $n) $x[$k] = ($x[$k] ?? 0) + $n;
+    return gpush_sky_ref($x);
+}
+/** Quelle einer Art darf (noch) melden? Fehler → nein */
+function gpush_source_ok(int $uid, string $art): bool {
+    if ($art !== 'sky_neu') return true;
+    try { require_once __DIR__ . '/ghostsky_notify.php'; return gsn_push_may($uid); }
+    catch (Throwable $e) { error_log('gpush_source_ok: ' . get_class($e)); return false; }
+}
 function gpush_text(string $art, string $ref): string {
     $t = gpush_art($art)[1];
+    if ($art === 'sky_neu') {
+        $o = [];
+        foreach (gpush_sky_counts($ref) as $k => $n) $o[] = $n . ' ' . GPUSH_SKY_ARTEN[$k][$n === 1 ? 0 : 1];
+        return $o ? 'GhostSky: ' . implode(', ', $o) . '.' : $t;
+    }
     return str_contains($t, '%s') ? sprintf($t, GPUSH_DIENSTE[$ref] ?? 'Ein Dienst') : $t;
 }
 /** Zähler je Person: 1 = darf gesendet werden (und merkt sich den Zeitpunkt), 0 = gedrosselt */
@@ -354,13 +386,23 @@ function gpush_day_cap(int $uid, bool $urgent, int $now, string $k = 'tag', ?int
  * Benachrichtigung an EIN Mitglied: nur eine Art aus GPUSH_MEMBER_ARTEN, nie Text, Absender oder Betreff. Legt je Ziel höchstens einen
  * wartenden Eintrag an → Zahl der Einträge. Wirft nie; in Webanfragen wird erst nach der Antwort zugestellt. $app = false: nur Browser.
  */
-function gpush_send(int $uid, string $art, bool $app = true): int {
+function gpush_send(int $uid, string $art, bool $app = true, string $ref = '', ?bool &$gedrosselt = null): int {
+    $gedrosselt = false;
     try {
         if (!isset(GPUSH_MEMBER_ARTEN[$art]) || !gpush_member_ok($uid)) return 0;
         [$cat, , $urgent, $gap] = GPUSH_MEMBER_ARTEN[$art];
         $p = gpush_prefs($uid);
         if ($cat !== '' && !$p['member'][$cat]) return 0;
         $db = site_db();
+        $merged = 0;   // mit Anzahl: wartende Einträge zählen mit (z. B. nach der Ruhezeit eine Summe)
+        if ($ref !== '') foreach (['gp_web' => 'user_id = ?', 'gp_queue' => 'device_id IN (SELECT id FROM gp_devices WHERE user_id = ?)'] as $table => $mine) {
+            $st = $db->prepare("SELECT id, ref FROM $table WHERE art = ? AND state = 'neu' AND $mine");
+            $st->execute([$art, $uid]);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $db->prepare("UPDATE $table SET ref = ? WHERE id = ? AND state = 'neu'")->execute([gpush_sky_add((string)$r['ref'], $ref), $r['id']]);
+                $merged++;
+            }
+        }
         // zuerst die Ziele ohne wartenden Eintrag – sonst verbraucht eine Meldung, die nichts anlegt, Abstand und Tageskontingent
         $subs = [];
         if ($p['web']) {
@@ -373,16 +415,17 @@ function gpush_send(int $uid, string $art, bool $app = true): int {
             $st->execute([$uid, $art]);
             $devs = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
         }
-        if (!$subs && !$devs) return 0;
+        if (!$subs && !$devs) return $merged;
         $now = gpush_now();
-        [$k, $cap] = $art === 'probe' ? ['tagp', GPUSH_TEST_DAY_CAP] : ['tagm', GPUSH_MEMBER_DAY_CAP];
-        if (!gpush_throttle($uid, 'm|' . $art, $gap, $now) || !gpush_day_cap($uid, $urgent, $now, $k, $cap)) { gpush_count('gedrosselt'); return 0; }
+        // GhostSky mit eigenem Tageszähler: ein reger Feed verbraucht nie das Kontingent der Postfach-Hinweise
+        [$k, $cap] = $art === 'probe' ? ['tagp', GPUSH_TEST_DAY_CAP] : [$art === 'sky_neu' ? 'tagsky' : 'tagm', GPUSH_MEMBER_DAY_CAP];
+        if (!gpush_throttle($uid, 'm|' . $art, $gap, $now) || !gpush_day_cap($uid, $urgent, $now, $k, $cap)) { gpush_count('gedrosselt'); $gedrosselt = !$merged; return $merged; }
         // created = frühester Versand: so lässt eine lange Ruhezeit die Meldung nicht verfallen
         $at = $urgent ? $now : max($now, gpush_quiet_end($p, $now));
-        foreach ($subs as $id) $db->prepare("INSERT INTO gp_web (user_id, sub_id, art, created, not_before, state) VALUES (?, ?, ?, ?, ?, 'neu')")->execute([$uid, $id, $art, $at, $at]);
-        foreach ($devs as $id) $db->prepare("INSERT INTO gp_queue (device_id, art, ref, created, not_before, tries, state) VALUES (?, ?, '', ?, ?, 0, 'neu')")->execute([$id, $art, $at, $at]);
+        foreach ($subs as $id) $db->prepare("INSERT INTO gp_web (user_id, sub_id, art, ref, created, not_before, state) VALUES (?, ?, ?, ?, ?, ?, 'neu')")->execute([$uid, $id, $art, $ref, $at, $at]);
+        foreach ($devs as $id) $db->prepare("INSERT INTO gp_queue (device_id, art, ref, created, not_before, tries, state) VALUES (?, ?, ?, ?, ?, 0, 'neu')")->execute([$id, $art, $ref, $at, $at]);
         if (gpush_cli()) gpush_flush(10, $uid, GPUSH_BUDGET_MAIL); else gpush_flush_later();
-        return count($subs) + count($devs);
+        return $merged + count($subs) + count($devs);
     } catch (Throwable $e) { error_log('gpush_send: ' . get_class($e)); return 0; }
 }
 /**
@@ -497,7 +540,7 @@ function gpush_flush_app(int $limit, ?int $nurUid, float $end): int {
             if (isset(GPUSH_MEMBER_ARTEN[$art])) {
                 $p = gpush_prefs($uid);
                 $cat = GPUSH_MEMBER_ARTEN[$art][0];
-                $may = ($ok['m' . $uid] ??= gpush_member_ok($uid)) && $p['app'] && ($cat === '' || $p['member'][$cat]);
+                $may = ($ok['m' . $uid] ??= gpush_member_ok($uid)) && $p['app'] && ($cat === '' || $p['member'][$cat]) && gpush_source_ok($uid, $art);
             } else $may = isset(GPUSH_ARTEN[$art]) && (int)$r['warn'] === 1 && ($ok[$uid] ??= gpush_eligible($uid));
             $topic = (string)crypto_decrypt('ghostpush', (string)$r['topic']);
             if (!$may || $r['dstate'] !== 'ok' || !preg_match('/^gn_[0-9a-f]{32}$/D', $topic) || gpush_now() - (int)$r['created'] > GPUSH_QUEUE_TTL) {
@@ -540,7 +583,7 @@ function gpush_flush_web(int $limit, ?int $nurUid, float $end): int {
         $db = site_db();
         $now = gpush_now();
         gpush_unstick('gp_web', $now);
-        $st = $db->prepare("SELECT id, user_id, sub_id, art, created FROM gp_web WHERE state = 'neu' AND not_before <= ?" . ($nurUid !== null ? ' AND user_id = ?' : '') . ' ORDER BY id LIMIT ' . max(1, min(200, $limit)));
+        $st = $db->prepare("SELECT id, user_id, sub_id, art, ref, created FROM gp_web WHERE state = 'neu' AND not_before <= ?" . ($nurUid !== null ? ' AND user_id = ?' : '') . ' ORDER BY id LIMIT ' . max(1, min(200, $limit)));
         $st->execute($nurUid !== null ? [$now, $nurUid] : [$now]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             if (gpush_clock() >= $end) break;
@@ -553,11 +596,11 @@ function gpush_flush_web(int $limit, ?int $nurUid, float $end): int {
             $s->execute([(int)$r['sub_id'], $uid]);
             $sub = $s->fetch(PDO::FETCH_ASSOC);
             $s->closeCursor();
-            if (!$a || !$sub || gpush_now() - (int)$r['created'] > GPUSH_QUEUE_TTL || !$p['web'] || ($a[0] !== '' && !$p['member'][$a[0]]) || !gpush_member_ok($uid)) {
+            if (!$a || !$sub || gpush_now() - (int)$r['created'] > GPUSH_QUEUE_TTL || !$p['web'] || ($a[0] !== '' && !$p['member'][$a[0]]) || !gpush_member_ok($uid) || !gpush_source_ok($uid, $art)) {
                 $db->prepare('DELETE FROM gp_web WHERE id = ?')->execute([$r['id']]);
                 continue;
             }
-            try { $done = gpush_web_deliver($sub, ['title' => 'GhostNode', 'body' => $a[1], 'tag' => $art, 'url' => $a[4]]); } catch (Throwable $e) { $done = false; }
+            try { $done = gpush_web_deliver($sub, ['title' => 'GhostNode', 'body' => gpush_text($art, (string)$r['ref']), 'tag' => $art, 'url' => $a[4]]); } catch (Throwable $e) { $done = false; }
             if ($done) { $db->prepare('DELETE FROM gp_web WHERE id = ?')->execute([$r['id']]); gpush_count('gesendet'); $sent++; }
             else gpush_retry('gp_web', (int)$r['id']);   // ist das Abo abgelaufen und entfernt, fällt der Eintrag beim nächsten Lauf weg
         }
@@ -657,8 +700,8 @@ function gpush_cleanup(): void {
         $now = gpush_now();
         foreach (['gp_web', 'gp_queue'] as $t) $db->prepare("DELETE FROM $t WHERE created < ?")->execute([$now - GPUSH_QUEUE_TTL]);
         $db->prepare('DELETE FROM gp_daily WHERE day < ?')->execute([date('Y-m-d', $now - 30 * 86400)]);
-        $db->prepare("DELETE FROM gp_throttle WHERE k IN ('tag', 'tagm', 'tagp', 'add') AND last < ?")->execute([(int)date('Ymd', $now - 30 * 86400)]);   // last = Tag als JJJJMMTT
-        $db->prepare("DELETE FROM gp_throttle WHERE k NOT IN ('tag', 'tagm', 'tagp', 'add') AND last < ?")->execute([$now - 7 * 86400]);
+        $db->prepare("DELETE FROM gp_throttle WHERE k IN ('tag', 'tagm', 'tagp', 'tagsky', 'add') AND last < ?")->execute([(int)date('Ymd', $now - 30 * 86400)]);   // last = Tag als JJJJMMTT
+        $db->prepare("DELETE FROM gp_throttle WHERE k NOT IN ('tag', 'tagm', 'tagp', 'tagsky', 'add') AND last < ?")->execute([$now - 7 * 86400]);
     } catch (Throwable $e) { error_log('gpush_cleanup: ' . get_class($e)); }
 }
 /** ein Lauf: Aufräumen (immer zuerst), Abgleich, Zustellung */

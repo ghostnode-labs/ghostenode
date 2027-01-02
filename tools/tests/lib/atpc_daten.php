@@ -41,6 +41,16 @@ function af_posts(): array {
     $badge = af_post('k1', af_actor(AF_DID, AF_HANDLE, 'Alice Beispiel', ['labels' => [af_label('furry', 'did:plc:dddddddddddddddddddddddd'), af_label('furry', 'did:plc:eeeeeeeeeeeeeeeeeeeeeeee')]]), 'Mit Abzeichen', ['labels' => [af_label('!no-unauthenticated')]]);
     return compact('p1', 'p2', 'p3', 'adult', 'self', 'minor', 'takedown', 'hide', 'muted', 'blocked', 'badge');
 }
+/** die Antwort aus den Mitteilungen */
+function af_antwort(): array { return af_post('r1', af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'Antwort 🦊'); }
+/** Mitteilungs-Einstellungen in der Form von app.bsky.notification.defs#preferences */
+function af_prefs(): array {
+    $f = fn(string $inc, bool $list, bool $push) => ['include' => $inc, 'list' => $list, 'push' => $push];
+    $p = ['chat' => ['include' => 'all', 'push' => true]];
+    foreach (['follow', 'like', 'likeViaRepost', 'mention', 'quote', 'reply', 'repost', 'repostViaRepost'] as $k) $p[$k] = $f('all', true, true);
+    foreach (['starterpackJoined', 'subscribedPost', 'unverified', 'verified'] as $k) $p[$k] = ['list' => true, 'push' => false];
+    return $p;
+}
 /** Video-Dienst: Grenzen, Hochladen (nur mit Dienst-Token des eigenen Servers), Stand */
 function af_video(string $method, string $url, array $headers, string $body): array {
     $path = (string)parse_url($url, PHP_URL_PATH);
@@ -105,18 +115,27 @@ function af_data(string $nsid, array $q, string $url): ?array {
         case 'app.bsky.actor.searchActors': return ['actors' => [af_actor(AF_DID2, AF_HANDLE2, 'Bert'), af_actor('did:plc:ffffffffffffffffffffffff', 'nackt.beispiel.de', 'ERWACHSEN-KONTO', ['labels' => [af_label('porn')]])]];
         case 'app.bsky.feed.searchPosts': return ['posts' => [$P['p1'], $P['adult']]];
         case 'app.bsky.feed.getPosts':
-            $u = (string)($q['uris'] ?? '');
-            foreach ($P as $p) if ($p['uri'] === $u) return ['posts' => [$p]];
-            return ['posts' => [$P['p1']]];
+            preg_match_all('/[?&]uris=([^&]*)/', $url, $m);
+            $want = array_map('rawurldecode', $m[1]);
+            $found = array_values(array_filter(array_merge(array_values($P), [af_antwort()], af_cfg('extra') ?? []), fn($p) => in_array($p['uri'], $want, true)));
+            return ['posts' => $found ?: (af_cfg('notes') === null ? [$P['p1']] : [])];
         case 'app.bsky.feed.getPostThread':
             return str_ends_with((string)($q['uri'] ?? ''), '/gibtsnicht') ? null : ['thread' => ['$type' => 'app.bsky.feed.defs#threadViewPost', 'post' => $P['p1'],
                 'parent' => ['$type' => 'app.bsky.feed.defs#notFoundPost', 'uri' => 'at://x', 'notFound' => true],
                 'replies' => [['post' => $P['p2'], 'replies' => [['post' => $P['p3']]]], ['$type' => 'app.bsky.feed.defs#blockedPost', 'blocked' => true, 'uri' => 'at://y'], ['post' => $P['adult']]]]];
         case 'app.bsky.bookmark.getBookmarks': return ['bookmarks' => [['item' => $P['p1']], ['item' => ['$type' => 'app.bsky.feed.defs#notFoundPost', 'notFound' => true, 'uri' => 'at://x']]]];
+        case 'app.bsky.notification.getPreferences': return ['preferences' => af_prefs()];
+        case 'app.bsky.notification.listActivitySubscriptions':
+            return ['subscriptions' => [af_actor(AF_DID2, AF_HANDLE2, 'Bert', ['viewer' => ['activitySubscription' => ['post' => true, 'reply' => true]]])]];
         case 'app.bsky.notification.listNotifications':
+            if (($notes = af_cfg('notes')) !== null) {
+                preg_match_all('/[?&]reasons=([^&]*)/', $url, $m);
+                if ($m[1]) $notes = array_values(array_filter($notes, fn($n) => in_array($n['reason'], $m[1], true)));
+                return ['notifications' => $notes] + (af_cfg('notes_mehr') ? ['cursor' => 'weiter'] : []);
+            }
             return ['notifications' => [
                 ['uri' => 'at://' . AF_DID2 . '/app.bsky.feed.like/l1', 'author' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'reason' => 'like', 'reasonSubject' => $P['p1']['uri'], 'record' => [], 'isRead' => false, 'indexedAt' => '2027-01-01T14:00:00Z'],
-                ['uri' => $P['p2']['uri'], 'author' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'reason' => 'reply', 'record' => ['text' => 'Antwort 🦊'], 'isRead' => true, 'indexedAt' => '2027-01-01T15:00:00Z']]];
+                ['uri' => af_antwort()['uri'], 'author' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'reason' => 'reply', 'record' => ['text' => 'Antwort 🦊'], 'isRead' => true, 'indexedAt' => '2027-01-01T15:00:00Z']]];
         case 'app.bsky.unspecced.getTrendingTopics': return ['topics' => [['topic' => 'Füchse', 'displayName' => 'Füchse', 'link' => '/search?q=x']], 'suggested' => []];
     }
     return null;
