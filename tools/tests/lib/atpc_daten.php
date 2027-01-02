@@ -96,6 +96,8 @@ function af_data(string $nsid, array $q, string $url): ?array {
         if ($nsid === 'app.bsky.feed.getPosts') return ['posts' => [$x]];
     }
     switch ($nsid) {
+        case 'app.bsky.graph.getMutes': return ['mutes' => af_cfg('mutes') ?? []] + (($q['cursor'] ?? '') === '' && af_cfg('mehr') ? ['cursor' => 'm2'] : []);
+        case 'app.bsky.graph.getBlocks': return ['blocks' => af_cfg('blocks') ?? []];
         case 'app.bsky.feed.getTimeline':
             return ['feed' => ($q['cursor'] ?? '') === 'seite2' ? [['post' => af_post('z1', af_actor(AF_DID, AF_HANDLE, 'Alice'), 'Zweite Seite')]] : $feed, 'cursor' => ($q['cursor'] ?? '') === '' ? 'seite2' : ''];
         case 'app.bsky.feed.getFeed': case 'app.bsky.feed.getListFeed': case 'app.bsky.feed.getAuthorFeed': case 'app.bsky.feed.getActorLikes':

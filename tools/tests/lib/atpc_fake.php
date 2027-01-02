@@ -111,6 +111,11 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
     // öffentlicher Abruf eines eigenen Datensatzes (ohne Token)
     if ($method === 'GET' && $path === AF_PDS . '/xrpc/com.atproto.repo.getRecord') {
         parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
+        if ($q['collection'] === 'app.bsky.actor.profile') {
+            if (af_cfg('record_code')) return af_json(['error' => 'InternalServerError'], (int)af_cfg('record_code'));
+            $p = af_state()['profile'] ?? null;
+            return $p ? ['code' => 200, 'headers' => ['content-type' => 'application/json'], 'body' => '{"uri":"at://' . $q['repo'] . '/app.bsky.actor.profile/self","cid":"' . $p['cid'] . '","value":' . $p['value'] . '}'] : af_json(['error' => 'RecordNotFound'], 400);
+        }
         $k = $q['collection'] . '/' . $q['rkey'];
         return isset(af_state()['records'][$k]) ? af_json(['uri' => 'at://' . $q['repo'] . '/' . $k, 'cid' => 'cid-' . $q['rkey']]) : af_json(['error' => 'RecordNotFound'], 400);
     }
@@ -138,6 +143,25 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
             return af_json(['blob' => ['$type' => 'blob', 'ref' => ['$link' => 'bafblob' . count($st['blobs'])], 'mimeType' => af_head($headers, 'Content-Type'), 'size' => strlen($body)]]);
         }
         $in = (array)json_decode($body, true);
+        if ($nsid === 'app.bsky.actor.putPreferences') {   // Text unverändert merken – wie ein Server, der alles ersetzt
+            if (af_cfg('put_fail')) return af_json(['error' => 'InternalServerError'], 500);
+            if (isset($GLOBALS['__af_put'])) { $body = ($GLOBALS['__af_put'])($body); $st = af_state(); }
+            $st['prefs'] = $body; $st['puts'][] = $body; af_state($st);
+            return af_cfg('put_lose') ? ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Zeitüberschreitung'] : af_json([]);
+        }
+        if ($nsid === 'com.atproto.repo.putRecord') {
+            if (isset($GLOBALS['__af_record'])) { ($GLOBALS['__af_record'])(); $st = af_state(); }   // jemand anders ändert dazwischen
+            if (($in['swapRecord'] ?? null) !== ($st['profile']['cid'] ?? null)) return af_json(['error' => 'InvalidSwap', 'message' => 'Record was at ' . ($st['profile']['cid'] ?? 'null')], 400);
+            $raw = substr($body, strpos($body, '"record":') + 9, strrpos($body, ',"swapRecord":') - strpos($body, '"record":') - 9);
+            $st['putraw'][] = $body;
+            $st['profile'] = ['cid' => 'cid-profil-' . (count($st['putraw']) + 1), 'value' => $raw]; af_state($st);
+            return af_json(['uri' => 'at://' . $in['repo'] . '/app.bsky.actor.profile/self', 'cid' => $st['profile']['cid']]);
+        }
+        if ($nsid === 'com.atproto.moderation.createReport') {
+            if (af_cfg('report') === 'deny') return af_json(['error' => 'InvalidRequest'], 400);
+            $st['reports'][] = [af_head($headers, 'atproto-proxy'), $in]; af_state($st);
+            return af_cfg('report') === 'lose' ? ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Zeitüberschreitung'] : af_json(['id' => count($st['reports'])]);
+        }
         if ($nsid === 'com.atproto.repo.createRecord' && isset($GLOBALS['__af_hook'])) { ($GLOBALS['__af_hook'])($in); $st = af_state(); }   // mitten im Senden: zweiter Klick, Absturz …
         $st['writes'][] = [$nsid, $in];
         if ($nsid === 'app.bsky.notification.updateSeen') $st['seenAt'] = $in['seenAt'];
@@ -168,6 +192,11 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
         $GLOBALS['FAKE_LAST'] = $headers;
         parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
         if ($nsid === 'com.atproto.server.getServiceAuth') { $st['service'][] = [$q['aud'], $q['lxm']]; af_state($st); return af_json(['token' => 'DIENST-' . count($st['service'])]); }
+        if ($nsid === 'app.bsky.actor.getPreferences') {
+            if (af_cfg('prefs_slow')) usleep(300000);
+            if (($c = af_cfg('prefs_code')) !== null) return af_json(['error' => 'InternalServerError'], (int)$c);
+            if (($b = af_cfg('prefs_body') ?? ($st['prefs'] ?? null)) !== null) return ['code' => 200, 'headers' => ['content-type' => 'application/json'], 'body' => $b];
+        }
         require_once __DIR__ . '/atpc_daten.php';
         $d = af_data($nsid, $q, $url);
         return $d === null ? af_json(['error' => 'NotFound', 'message' => 'not found'], 400) : af_json($d);
