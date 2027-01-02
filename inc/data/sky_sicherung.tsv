@@ -114,3 +114,37 @@ Zu viele Weiterleitungen.	Too many redirects.	Trop de redirections.	リダイレ
 Zu viele Werte in einem Block (CBOR).	Too many values in one block (CBOR).	Trop de valeurs dans un bloc (CBOR).	1 つのブロックの値が多すぎます（CBOR）。
 Zuordnung länger als die Daten (CBOR).	Map longer than the data (CBOR).	Table plus longue que les données (CBOR).	マップがデータより長いです（CBOR）。
 Inzwischen gibt es einen neueren Stand – bitte die Seite neu laden und noch einmal prüfen.	There is a newer snapshot now – please reload the page and check again.	Un état plus récent existe – veuillez recharger la page et vérifier à nouveau.	より新しい版があります。ページを再読み込みして確認し直してください。
+Sicherung: Mein Konto	Backup: my account	Sauvegarde : mon compte	バックアップ：自分のアカウント
+Sicherung: weitere Konten	Backup: other accounts	Sauvegarde : autres comptes	バックアップ：その他のアカウント
+Nur für dich – nicht weitergeben. Angezeigt werden nur Zahlen.	For you only – do not pass it on. Only numbers are shown.	Pour toi uniquement – ne pas transmettre. Seuls des chiffres sont affichés.	自分専用です。他人に渡さないでください。表示されるのは数値のみです。
+Nur öffentliche Daten, nicht im Server-Backup. „Mein Konto“ kommt immer zuerst.	Public data only, not in the server backup. “My account” always comes first.	Données publiques uniquement, pas dans la sauvegarde du serveur. « Mon compte » passe toujours en premier.	公開データのみ。サーバーバックアップには含まれません。「自分のアカウント」が常に先です。
+Noch keine weiteren Konten.	No other accounts yet.	Pas encore d’autres comptes.	その他のアカウントはまだありません。
+Dieses Konto bittet darum, nicht ohne Anmeldung gezeigt zu werden.	This account asks not to be shown without signing in.	Ce compte demande à ne pas être montré sans connexion.	このアカウントは、ログインしていない人に表示しないよう求めています。
+Bitte prüfen	Please check	À vérifier	確認してください
+Gesichert	Backed up	Sauvegardé	保存済み
+Notizname	Note name	Nom de note	メモ名
+Auch Bilder und Videos sichern	Also back up images and videos	Sauvegarder aussi les images et vidéos	画像と動画も保存する
+Konto entfernen	Remove account	Retirer le compte	アカウントを削除
+Konto entfernen?	Remove account?	Retirer le compte ?	アカウントを削除しますか？
+Löscht die Sicherung dieses Kontos und nimmt es aus der Liste. Das lässt sich nicht rückgängig machen.	Deletes this account’s backup and removes it from the list. This cannot be undone.	Supprime la sauvegarde de ce compte et le retire de la liste. Action irréversible.	このアカウントのバックアップを削除し、一覧から外します。元に戻せません。
+Höchstens 10 Konten.	At most 10 accounts.	10 comptes au maximum.	アカウントは最大 10 件です。
+Alles löschen (alle Konten)	Delete everything (all accounts)	Tout supprimer (tous les comptes)	すべて削除（全アカウント）
+Alles löschen (alle Konten)?	Delete everything (all accounts)?	Tout supprimer (tous les comptes) ?	すべて削除しますか（全アカウント）？
+Löscht alle Stände, Bilder, Videos und alle eingetragenen Konten. Das lässt sich nicht rückgängig machen.	Deletes all snapshots, images, videos and all configured accounts. This cannot be undone.	Supprime tous les états, images, vidéos et tous les comptes enregistrés. Action irréversible.	すべての版、画像、動画、登録アカウントを削除します。元に戻せません。
+Speichergrenze in GB (alle Konten zusammen)	Storage limit in GB (all accounts together)	Limite de stockage en Go (tous les comptes)	保存上限 GB（全アカウント合計）
+Speichergrenze dieses Kontos in GB	Storage limit of this account in GB	Limite de stockage de ce compte en Go	このアカウントの保存上限（GB）
+Wegen Minderjährigenschutz nicht geladen:	Not downloaded for child protection:	Non téléchargés (protection des mineurs) :	未成年者保護のため未取得：
+Ins tägliche Server-Backup geht nur „Mein Konto“: die neuesten Datensätze, nicht die Bilder und Videos.	Only “My account” goes into the daily server backup: the latest records, not images or videos.	Seul « Mon compte » entre dans la sauvegarde quotidienne : les derniers enregistrements, sans images ni vidéos.	毎日のサーバーバックアップに入るのは「自分のアカウント」の最新レコードのみで、画像と動画は含まれません。
+Hinzugefügt – die erste Sicherung beginnt in Kürze.	Added – the first backup starts shortly.	Ajouté – la première sauvegarde commence bientôt.	追加しました。まもなく最初のバックアップが始まります。
+Weiteres Konto hinzugefügt	Other account added	Autre compte ajouté	別のアカウントを追加
+Alles gelöscht	Everything deleted	Tout supprimé	すべて削除
+Dieses Konto gibt es nicht.	This account does not exist.	Ce compte n’existe pas.	このアカウントは存在しません。
+Zuerst „Mein Konto“ eintragen.	Enter “My account” first.	Enregistrez d’abord « Mon compte ».	先に「自分のアカウント」を登録してください。
+Das ist schon „Mein Konto“.	That is already “My account”.	C’est déjà « Mon compte ».	それはすでに「自分のアカウント」です。
+Dieses Konto ist schon in der Liste.	This account is already in the list.	Ce compte est déjà dans la liste.	このアカウントはすでに一覧にあります。
+Das Profil fällt unter den Minderjährigenschutz – dieses Konto wird nicht gesichert.	The profile falls under child protection – this account is not backed up.	Le profil relève de la protection des mineurs – ce compte n’est pas sauvegardé.	プロフィールが未成年者保護に該当するため、このアカウントは保存しません。
+Das Profil fällt unter den Minderjährigenschutz – dieses Konto wird nicht gesichert. Bitte seine Sicherung löschen.	The profile falls under child protection – this account is not backed up. Please delete its backup.	Le profil relève de la protection des mineurs – ce compte n’est pas sauvegardé. Veuillez supprimer sa sauvegarde.	プロフィールが未成年者保護に該当するため、このアカウントは保存しません。バックアップを削除してください。
+Für weitere Konten ist kein Platz frei – Grenze erhöhen oder etwas löschen.	There is no room for other accounts – raise the limit or delete something.	Plus de place pour d’autres comptes – augmentez la limite ou supprimez quelque chose.	その他のアカウント用の空きがありません。上限を上げるか何かを削除してください。
+Die CAR-Datei nennt zu viele Bilder und Videos – verworfen.	The CAR file names too many images and videos – discarded.	Le fichier CAR cite trop d’images et de vidéos – rejeté.	CAR ファイルが参照する画像と動画が多すぎるため破棄しました。
+Zu groß	Too large	Trop volumineux	大きすぎます
+Die Prüfung dieses Kontos wird in der Zeit je Lauf nicht fertig – seit mehreren Tagen ohne Fortschritt. So wird es nicht gesichert.	Checking this account does not finish within the time per run – no progress for several days. It is not being backed up this way.	La vérification de ce compte ne se termine pas dans le temps imparti – aucun progrès depuis plusieurs jours. Il n’est pas sauvegardé ainsi.	このアカウントの確認は 1 回の実行時間内に終わりません。数日間進んでいないため、このままでは保存されません。

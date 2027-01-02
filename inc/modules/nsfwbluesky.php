@@ -39,11 +39,11 @@ function nsfw_bsky_account(string $s): string {
  * Gesperrt? $texts = Fließtext (Beitrag, Alt-Texte, Anzeigename, Suchwörter), $names = Handle, $tags = Hashtags ohne „#“.
  * Sperrlisten wie bei den anderen Quellen (fest + Blacklist der Person + eigene Sperrwörter), Hashtags auch als Wortteil.
  */
-function nsfw_bsky_blocked(array $texts, array $names, array $tags, array $block): bool {
-    if (nsfw_social_blocked($texts, array_merge($names, $tags), $block)) return true;
-    foreach ($tags as $t) if (nsfw_x_tag_blocked(mb_strtolower((string)$t), $block)) return true;
+function nsfw_bsky_blocked(array $texts, array $names, array $tags, array $block, ?array $list = null): bool {   // $list: feste Liste statt nsfw_blacklist() (ohne Datenbank)
+    if (nsfw_social_blocked($texts, array_merge($names, $tags), $block, $list)) return true;
+    foreach ($tags as $t) if (nsfw_x_tag_blocked(mb_strtolower((string)$t), $block, $list)) return true;
     if (nsfw_social_minor($texts, $names, $tags)) return true;
-    foreach ($names as $h) if (nsfw_x_tag_blocked(mb_strtolower(str_replace(['.', '-'], '', (string)preg_replace('/\.bsky\.social$/iD', '', (string)$h))), $block)) return true;
+    foreach ($names as $h) if (nsfw_x_tag_blocked(mb_strtolower(str_replace(['.', '-'], '', (string)preg_replace('/\.bsky\.social$/iD', '', (string)$h))), $block, $list)) return true;
     foreach (array_merge($texts, $names, $tags) as $t) {
         $n = nsfw_pixiv_norm((string)$t);
         if (!mb_check_encoding((string)$t, 'UTF-8') || preg_match(NSFW_PIXIV_BLOCK_RX, $n) !== 0) return true;

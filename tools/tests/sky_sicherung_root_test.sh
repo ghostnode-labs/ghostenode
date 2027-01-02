@@ -35,6 +35,7 @@ TI=$SKYS_UNIT_DIR/ghostnode-zusatz93.timer; AT=$SKYS_UNIT_DIR/ghostnode-zusatz93
 has "$LOG" "install -d -m 0700 -o www-test -g www-test $SKYS_DATA"; t $(( $? == 0 )) "Ordner 0700, Webseiten-Benutzer"
 has "$S" "^User=www-test$" && has "$S" "^ExecStart=.*php $WEB_DIR/tools/zusatz93\.php taeglich$" && has "$A" "zusatz93\.php auftrag$"; t $(( $? == 0 )) "Dienste laufen als Webseiten-Benutzer"
 for k in NoNewPrivileges=true ProtectSystem=strict ProtectHome=true PrivateTmp=true PrivateDevices=true CapabilityBoundingSet= "ReadWritePaths=$SKYS_DATA" UMask=0077; do has "$S" "^$k\$" && has "$A" "^$k\$"; t $(( $? == 0 )) "Härtung $k"; done
+for k in Nice=10 IOSchedulingClass=idle CPUWeight=20 CPUQuota=50% IOWeight=10 MemoryMax=1G; do has "$S" "^$k\$" && has "$A" "^$k\$"; t $(( $? == 0 )) "Last klein: $k"; done
 [ "$(grep -c '^ReadWritePaths=' "$S")" = 1 ]; t $(( $? == 0 )) "Schreibrecht nur auf den Sicherungsordner"
 ! grep -qiE 'password|passwort|EnvironmentFile' "$S" "$A"; t $(( $? == 0 )) "keine Zugangsdaten in den Dienst-Dateien"
 has "$A" "^ConditionPathExists=$SKYS_DATA/auftrag$" && ! has "$S" '^ConditionPathExists'; t $(( $? == 0 )) "Auftrags-Dienst nur mit Auftrag"
@@ -55,6 +56,8 @@ echo b > "$SKYS_DATA/blobs/bbild"; echo x > "$SKYS_DATA/repo/.tmp-1"; echo k > "
 inhalt() { tar -tf "$W/zusatz93.tar" | sort | tr '\n' ' '; }
 . "$H"; [ "$ZUSATZ93_BACKUP_FEHLER" = 0 ] && [ "$(inhalt)" = 'einstellungen.json repo/20261201-140500.car repo/20261201-140500.json repo/20261231-140500.car repo/20261231-140500.json repo/20270101-140500.car repo/20270101-140500.json stand.json ' ]; t $(( $? == 0 )) "Archiv: nur die 3 neuesten Stände + Stand, keine blobs, keine Reste ($(inhalt))"
 has "$LOG" '^runuser -u www-test -- bash'; t $(( $? == 0 )) "gelesen als Webseiten-Benutzer"
+mkdir -p "$SKYS_DATA/weitere/aaaa/repo"; echo f > "$SKYS_DATA/weitere/aaaa/repo/20270103-140500.car"; echo '{"did":"x"}' > "$SKYS_DATA/weitere/aaaa/einstellungen.json"; echo '{}' > "$SKYS_DATA/vorschlag.json"
+. "$H"; ! tar -tf "$W/zusatz93.tar" | grep -qE 'weitere|vorschlag|lauf'; t $(( $? == 0 )) "weitere Konten und Vorschlag gehen nie ins Server-Backup"
 has "$H" '^ZUSATZ93_MAX=2147483648$'; t $(( $? == 0 )) "Obergrenze 2 GB"
 has "$HERE/../../inc/modules/sky_sicherung.php" '^const SKYS_BACKUP_MAX = 2147483648;'; t $(( $? == 0 )) "… wie in der Webseite"
 truncate -s 5000 "$SKYS_DATA/repo/20270101-140500.car"

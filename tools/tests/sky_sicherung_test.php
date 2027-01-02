@@ -123,7 +123,8 @@ $post = fn(array $in) => admin_skys_post($in);
 $confirm = fn() => admin_skys_post(['befehl' => 'klein_ok', 'stand' => (string)(skys_newest()['zeit'] ?? '')]);
 $view = function () { ob_start(); admin_gsky_view(); return ob_get_clean(); };
 $actions = [['befehl' => 'pruefen', 'konto' => $HANDLE], ['befehl' => 'uebernehmen', 'did' => $DID], ['befehl' => 'an'], ['befehl' => 'aus'], ['befehl' => 'jetzt'], ['befehl' => 'grenze', 'limit_gb' => '1'],
-    ['befehl' => 'klein_ok'], ['befehl' => 'loeschen', 'ja' => '1'], ['befehl' => 'laden_car'], ['befehl' => 'laden_json']];
+    ['befehl' => 'klein_ok'], ['befehl' => 'loeschen', 'ja' => '1'], ['befehl' => 'laden_car'], ['befehl' => 'laden_json'],
+    ['befehl' => 'w_pruefen', 'konto' => 'zwei.example.org'], ['befehl' => 'w_uebernehmen', 'did' => 'did:plc:' . str_repeat('c', 24)], ['befehl' => 'alles_loeschen', 'ja' => '1'], ['befehl' => 'optionen', 'konto_id' => str_repeat('a', 24)]];
 $nothing = function () use ($dir, $post, $actions) { foreach ($actions as $a) if ($post($a) !== '') return false; return !glob("$dir/*") && !glob("$dir/repo/*"); };
 
 unset($_SESSION['auth']); current_user(true);
@@ -286,13 +287,13 @@ $GLOBALS['__sky_http'] = $inner;
 $fresh(); skys_run(false);
 $get = function (string $w) { [$head, $emit] = skys_download($w); $o = ''; $emit(function (string $d) use (&$o) { $o .= $d; }); return [$head, $o]; };
 [$head, $body] = $get('car');
-t($body === $W['car'] && in_array('X-Content-Type-Options: nosniff', $head, true) && in_array('Cache-Control: private, no-store', $head, true) && (bool)preg_grep('/^Content-Disposition: attachment; filename="bluesky-sicherung-\d{8}\.car"$/', $head), 'CAR: Inhalt, attachment, nosniff, privat');
+t($body === $W['car'] && in_array('X-Content-Type-Options: nosniff', $head, true) && in_array('Cache-Control: private, no-store', $head, true) && (bool)preg_grep('/^Content-Disposition: attachment; filename="bluesky-sicherung-name\.example\.org-\d{8}\.car"$/', $head), 'CAR: Inhalt, attachment, nosniff, privat');
 [$head, $body] = $get('json');
 $j = json_decode($body, true);
 $bild = array_values(array_filter((array)$j, fn($p) => str_starts_with($p['text'], 'Mit <script>')))[0] ?? [];
 t(is_array($j) && count($j) === 5 && ($bild['links'] ?? []) === ['https://example.org/a'] && ($bild['medien'][0]['datei'] ?? '') === 'blobs/' . blobcid($IMG) && $bild['medien'][0]['beschreibung'] === 'ein Bild'
     && $bild['antwort_auf'] === 'at://eltern' && $bild['zitat'] === 'at://did:plc:q/app.bsky.feed.post/1' && $bild['zeit'] === '2027-01-01T12:00:00Z' && str_starts_with($bild['uri'], "at://$DID/app.bsky.feed.post/"), 'lesbare Fassung: Text, Zeit, Links, Bilder, Verweise');
-t(count(preg_grep('/attachment; filename="beitraege-\d{8}\.json"/', $head)) === 1, 'JSON als Anhang');
+t(count(preg_grep('/attachment; filename="beitraege-name\.example\.org-\d{8}\.json"/', $head)) === 1, 'JSON als Anhang');
 foreach (['laden_../../etc', 'laden_', 'laden_json/..', 'x'] as $c) if (msg(fn() => $post(['befehl' => $c, 'datei' => '../../x'])) === '') t(false, "Befehl $c angenommen");
 $fresh(); $setRepo($recs + ['app.bsky.feed.post/3kq' => post('schief', ['facets' => [new SkysCid(cidbin('q'))]])], '3kaaaaaaaaaa2'); skys_run(false);
 t(count((array)json_decode($get('json')[1], true)) === 6, 'schief geformter Datensatz: lesbare Fassung bleibt gültiges JSON');
@@ -564,6 +565,229 @@ $later(); $line = skys_run(true); $voll = str_contains($line, 'Speichergrenze') 
 $later(91 * 86400); $line = skys_run(true);
 t($voll && $line === 'gesichert' && count(glob("$dir/blobs/b*")) === 6, 'volle Grenze: nach 90 Tagen gehen die ungenutzten weg und die neuen kommen (' . $line . ')');
 unset($GLOBALS['__skys_limit']);
+$fresh(); skys_run(false);
+
+// ---------------------------------------------------------------- Mehrere Konten
+$D = ['ich' => $DID, 'b' => 'did:plc:' . str_repeat('b', 24), 'c' => 'did:plc:' . str_repeat('c', 24), 'd' => 'did:plc:' . str_repeat('d', 24)];
+$H = ['ich' => $HANDLE, 'b' => 'beta.example.org', 'c' => 'gamma.example.org', 'd' => 'delta.example.org'];
+$ID = array_map('skys_id', $D);
+$M = [];
+$mset = function (string $k, array $recs, int $rev, array $profile = []) use (&$M, $D) {
+    $all = $recs + ['app.bsky.actor.profile/self' => $profile + ['$type' => 'app.bsky.actor.profile', 'displayName' => "Konto $k"]];
+    $M[$k] = ($M[$k] ?? ['down' => '', 'profil' => []]);
+    $M[$k]['rev'] = '3kaaaaaaaaaa' . $rev; $M[$k]['car'] = mkcar($all, $D[$k], $M[$k]['rev']); $M[$k]['profil'] = $all['app.bsky.actor.profile/self'];
+};
+$pics = function (string $k, array $extra = []) use (&$M): array {
+    $o = []; $M[$k]['blobs'] = [];
+    foreach (array_merge(["$k eins" => 'ein Bild', "$k zwei" => 'noch eins'], $extra) as $data => $alt) { $M[$k]['blobs'][blobcid($data)] = $data;
+        $o['app.bsky.feed.post/3k' . substr(md5($data), 0, 11)] = post("Beitrag $data", ['embed' => ['images' => [['image' => ref($data, 'image/png'), 'alt' => $alt]]]]); }
+    return $o;
+};
+$kOf = fn(string $url) => (string)array_search(true, array_map(fn($d) => str_contains(urldecode($url), $d), $D), true);
+$multi = function (string $url) use (&$M, $kOf, $json, &$W) {
+    $W['calls'][] = $url; $W['clock'] += $W['cost'];
+    $k = $kOf($url); $m = basename((string)parse_url($url, PHP_URL_PATH)); parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
+    if (!isset($M[$k])) return ['code' => 404, 'headers' => [], 'body' => ''];
+    if ($M[$k]['down'] === $m) return ['code' => 500, 'headers' => [], 'body' => ''];
+    if ($M[$k]['down'] === 'wirft' && $m === 'com.atproto.sync.getRepo') throw new TypeError('kaputt');
+    if ($m === 'com.atproto.sync.getLatestCommit') return $json(['rev' => $M[$k]['rev']]);
+    if ($m === 'com.atproto.sync.getRepo') { $W['clock'] += $M[$k]['langsam'] ?? 0; return ['code' => 200, 'headers' => [], 'body' => $M[$k]['car']]; }
+    if ($m === 'com.atproto.sync.listBlobs') return $json(['cids' => array_keys($M[$k]['blobs'])]);
+    return isset($M[$k]['blobs'][$q['cid'] ?? '']) ? ['code' => 200, 'headers' => [], 'body' => $M[$k]['blobs'][$q['cid']]] : ['code' => 404, 'headers' => [], 'body' => ''];
+};
+$oldNet = $GLOBALS['__net_http']; $oldDns = $GLOBALS['__atp_dns']; $oldSky = $GLOBALS['__sky_http'];
+$GLOBALS['__atp_dns'] = function (string $name) use ($D, $H) { $k = array_search(substr($name, 9), $H, true); return $k === false ? [] : ['did=' . $D[$k]]; };
+$GLOBALS['__net_http'] = function (string $meth, string $url) use (&$M, $D, $H, $json, $PDS, $kOf) {
+    $k = $kOf($url);
+    if (str_starts_with($url, 'https://plc.directory/') && $k !== '') return $json(['id' => $D[$k], 'alsoKnownAs' => ['at://' . $H[$k]], 'service' => [['id' => '#atproto_pds', 'type' => 'AtprotoPersonalDataServer', 'serviceEndpoint' => $PDS]]]);
+    if (str_contains($url, 'getRecord') && isset($M[$k])) return $json(['value' => $M[$k]['profil']]);
+    return ['code' => 404, 'headers' => [], 'body' => ''];
+};
+$GLOBALS['__sky_http'] = $multi;
+$kp = fn(array $in) => admin_skys_post($in);
+// ohne die Übersetzungsliste – sie enthält jeden Satz und würde jede Suche erfüllen
+$card = fn() => (string)preg_replace('#<script.*?</script>#s', '', skys_cards(current_user()));
+$add = function (string $k, bool $bilder = false) use ($kp, $H, $D) { $kp(['befehl' => 'w_pruefen', 'konto' => $H[$k]]); return $kp(['befehl' => 'w_uebernehmen', 'did' => $D[$k], 'notiz' => "Notiz $k", 'bilder' => $bilder ? '1' : '']); };
+$in = fn(string $k, callable $fn) => skys_with($k === 'ich' ? '' : $ID[$k], $fn);
+$files = fn(string $k) => $in($k, fn() => [array_keys(skys_stands()), array_values(array_filter(array_map('basename', (array)glob(skys_dir() . '/blobs/*')), 'skys_blob_name'))]);
+$reset = function () use ($kp, $mset, $pics, &$M, &$W, $NOW, $post, $DID, $HANDLE) {
+    $kp(['befehl' => 'alles_loeschen', 'ja' => '1']); $GLOBALS['__skys_now'] = $NOW; $W['cost'] = 0.0; $W['calls'] = []; $M = [];
+    foreach (['ich', 'b', 'c', 'd'] as $k) { $M[$k] = ['down' => '', 'profil' => [], 'blobs' => []]; $mset($k, $pics($k), 2); }
+    $post(['befehl' => 'pruefen', 'konto' => $HANDLE]); $post(['befehl' => 'uebernehmen', 'did' => $DID]);
+};
+$fresh(); $post(['befehl' => 'loeschen', 'ja' => '1']);
+$M['b'] = ['down' => '', 'profil' => [], 'blobs' => []]; $mset('b', $pics('b'), 2);
+t(str_contains(msg(fn() => $kp(['befehl' => 'w_pruefen', 'konto' => $H['b']])), 'Zuerst'), 'weitere Konten erst nach „Mein Konto“');
+$reset();
+t(str_contains(msg(fn() => $kp(['befehl' => 'w_pruefen', 'konto' => $H['ich']])), 'schon „Mein Konto“'), '„Mein Konto“ nicht noch einmal');
+$kp(['befehl' => 'w_pruefen', 'konto' => $H['b']]);
+$v = skys_read("$dir/vorschlag.json");
+t($v['did'] === $D['b'] && !$v['versteckt'] && !skys_extra_ids() && !isset(skys_cfg()['vorschlag']['did']), 'prüfen: Vorschlag außerhalb der Dateien fürs Server-Backup, noch nicht angelegt');
+skys_write("$dir/vorschlag.json", json_encode(['zeit' => skys_now() - SKYS_VORSCHLAG_TTL - 5] + $v));
+t(str_contains(msg(fn() => $kp(['befehl' => 'w_uebernehmen', 'did' => $D['b']])), 'noch einmal') && str_contains(msg(fn() => $kp(['befehl' => 'w_uebernehmen', 'did' => $D['c']])), 'noch einmal'), 'hinzufügen: nur der frisch geprüfte Vorschlag');
+foreach (['Name' => ['displayName' => 'süße loli'], 'Beschreibung' => ['description' => 'bin 14 jahre alt, nsfw'], 'Selbstbeschreibung' => ['description' => 'shota art']] as $was => $p) {
+    $mset('c', $pics('c'), 2, $p);
+    t(str_contains(msg(fn() => $kp(['befehl' => 'w_pruefen', 'konto' => $H['c']])), 'Minderjährigenschutz'), "Profil betroffen ($was): abgelehnt");
+}
+$mset('c', $pics('c'), 2, ['labels' => ['$type' => 'com.atproto.label.defs#selfLabels', 'values' => [['val' => '!no-unauthenticated']]]]);
+$kp(['befehl' => 'w_pruefen', 'konto' => $H['c']]);
+t(str_contains($card(), 'bittet darum, nicht ohne Anmeldung gezeigt zu werden'), '!no-unauthenticated: Hinweis, Entscheidung bei ihr');
+$add('b'); $add('c', true);
+t(skys_extra_ids() === array_values(array_intersect([min($ID['b'], $ID['c']), max($ID['b'], $ID['c'])], [$ID['b'], $ID['c']])) && is_file("$dir/weitere/{$ID['b']}/einstellungen.json") && is_file("$dir/einstellungen.json")
+    && $in('b', 'skys_cfg')['limit_gb'] === 5 && $in('b', 'skys_cfg')['bilder'] === false && (skys_request_pending()['konten'] ?? []) === ['ich', $ID['b'], $ID['c']] && $logged('Weiteres Konto hinzugefügt') >= 2, 'Ablage: Mein Konto wie bisher im Ordner, weitere in weitere/<Kennung>; Bilder Vorgabe aus, 5 GB, Auftrag sammelt');
+t(str_contains(msg(fn() => $add('b')), 'schon in der Liste') && str_contains(msg(fn() => $post(['befehl' => 'pruefen', 'konto' => $H['b']])), 'anderen Kontos'), 'nie doppelt, auch nicht als „Mein Konto“');
+$W['calls'] = []; $line = skys_run(false);
+$order = array_values(array_unique(array_map($kOf, array_filter($W['calls'], fn($u) => str_contains($u, 'getLatestCommit')))));
+t($order[0] === 'ich' && count($order) === 3 && count($files('ich')[1]) === 2 && count($files('b')[0]) === 1 && $files('b')[1] === [] && count($files('c')[1]) === 2, 'ein Lauf: „Mein Konto“ zuerst, dann nacheinander; Bilder nur wo eingeschaltet (' . $line . ')');
+t(!array_filter($W['calls'], fn($u) => $kOf($u) !== 'ich' && str_contains($u, 'listBlobs')) && !array_filter($W['calls'], fn($u) => $kOf($u) === 'b' && str_contains($u, 'getBlob')), 'weitere Konten: nie listBlobs, ohne Bilder kein getBlob');
+$h = $card();
+t(str_contains($h, 'Nur für dich – nicht weitergeben.') && substr_count($h, 'class="gsky-row"><details>') === 2 && str_contains($h, 'Notiz b') && str_contains($h, $D['c']) && !str_contains($h, 'Beitrag c eins') && str_contains($h, 'geht nur „Mein Konto“'), 'Karte: Liste mit Status, Hinweise, keine Inhalte');
+
+// Minderjährigenschutz bei Bildern
+$bad = ['c drei' => 'little loli', 'c vier' => 'harmlos'];
+$recs = $pics('c', $bad);
+$recs['app.bsky.feed.post/3k' . substr(md5('c vier'), 0, 11)]['facets'] = [['features' => [['$type' => 'app.bsky.richtext.facet#tag', 'tag' => 'shota']]]];
+$mset('c', $recs, 3); $later(); $W['calls'] = []; skys_run(true);
+$got = $files('c')[1];
+t(count($got) === 2 && !in_array(blobcid('c drei'), $got, true) && !in_array(blobcid('c vier'), $got, true) && $in('c', 'skys_newest')['gesperrt'] === 2
+    && !array_filter($W['calls'], fn($u) => str_contains($u, blobcid('c drei')) || str_contains($u, blobcid('c vier'))), 'gesperrte Bilder (Alt-Text bzw. Tag) werden nicht geladen');
+t(preg_match('/Wegen Minderjährigenschutz nicht geladen:<\/span> <b data-no-i18n>2</', $card()) === 1, 'Zahl steht in der Karte');
+$own = $pics('ich', ['ich drei' => 'little loli']); $mset('ich', $own, 3); $later(); skys_run(true);
+t(count($files('ich')[1]) === 3, '„Mein Konto“ bleibt ungefiltert');
+$mset('b', $pics('b'), 4, ['description' => 'loli lover']); $before = $files('b'); $later(); skys_run(true); $later(); $W['calls'] = []; skys_run(true);
+t($files('b') === $before && $in('b', 'skys_stand')['abgelehnt'] && !array_filter($W['calls'], fn($u) => $kOf($u) === 'b') && str_contains($card(), 'Abgelehnt'), 'Profil später betroffen: nichts Neues, Konto abgelehnt und nicht mehr abgeholt');
+
+// Fehler bei einem Konto stört die anderen nicht
+$reset(); $add('b'); $add('c'); $add('d'); skys_run(false);
+foreach (['ich' => 'com.atproto.sync.getRepo', 'b' => 'wirft', 'c' => 'com.atproto.sync.getRepo'] as $k => $down) { $M[$k]['down'] = $down; }
+foreach (['ich', 'b', 'c', 'd'] as $k) $mset($k, $pics($k, ["$k neu" => 'x']), 3);
+$later(); skys_run(true);
+t($in('ich', 'skys_stand')['fehler'] !== '' && $in('b', 'skys_stand')['fehler'] !== '' && $in('c', 'skys_stand')['fehler'] !== '' && $in('d', 'skys_stand')['fehler'] === '' && count($files('d')[0]) === 2, 'Fehler (auch unerwartete) bei anderen Konten: das vierte wird trotzdem gesichert');
+foreach ($M as $k => $x) $M[$k]['down'] = '';
+
+// je Konto: Schrumpf-Schutz, „Das war Absicht“, An/Aus, jetzt, Herunterladen, Löschen
+$later(); skys_run(true); $later(); $mset('b', [], 5); skys_run(true);
+t($in('b', 'skys_stand')['geschrumpft'] && !$in('ich', 'skys_stand')['geschrumpft'] && !$in('c', 'skys_stand')['geschrumpft'], 'Schrumpf-Schutz je Konto');
+$kp(['befehl' => 'klein_ok', 'konto_id' => $ID['b'], 'stand' => $in('b', 'skys_newest')['zeit']]); $W['calls'] = []; skys_run(false);
+t(!$in('b', 'skys_stand')['geschrumpft'] && !array_filter($W['calls'], fn($u) => $kOf($u) !== 'b'), '„Das war Absicht“ und der Auftrag gelten nur diesem Konto');
+$kp(['befehl' => 'aus', 'konto_id' => $ID['c']]); $later(); $W['calls'] = []; skys_run(true);
+t(!$in('c', 'skys_cfg')['an'] && $in('ich', 'skys_cfg')['an'] && !array_filter($W['calls'], fn($u) => $kOf($u) === 'c'), '„Aus“ je Konto');
+$car = $in('b', fn() => skys_download('car')); ob_start(); $car[1](function ($d) { echo $d; }); $bytes = ob_get_clean();
+t($bytes === $M['b']['car'], 'Herunterladen je Konto');
+foreach (['../..', str_repeat('a', 24), 'ich'] as $x) if (msg(fn() => $kp(['befehl' => 'loeschen', 'ja' => '1', 'konto_id' => $x])) === '') t(false, "Konto-Kennung $x angenommen");
+t(msg(fn() => $kp(['befehl' => 'w_pruefen', 'konto_id' => $ID['b'], 'konto' => $H['d']])) !== '' && count(skys_extra_ids()) === 3, 'unbekannte Konto-Kennungen und Pfade abgelehnt');
+$mine = $files('ich'); $bb = $files('b');
+$kp(['befehl' => 'loeschen', 'ja' => '1', 'konto_id' => $ID['c']]);
+t(!is_dir("$dir/weitere/{$ID['c']}") && $files('ich') === $mine && $files('b') === $bb && count(skys_extra_ids()) === 2, 'ein Konto entfernen lässt die anderen');
+$post(['befehl' => 'loeschen', 'ja' => '1']);
+t(!is_file("$dir/einstellungen.json") && !glob("$dir/repo/*") && $files('b') === $bb && count(skys_extra_ids()) === 2, '„Mein Konto“ löschen lässt die weiteren');
+$h = skys_lock(); $kp(['befehl' => 'loeschen', 'ja' => '1', 'konto_id' => $ID['b']]); flock($h, LOCK_UN); fclose($h); skys_run(false);
+t(!is_dir("$dir/weitere/{$ID['b']}") && count(skys_extra_ids()) === 1, 'Löschen während eines Laufs: der Dienst holt es nach');
+$kp(['befehl' => 'alles_loeschen', 'ja' => '1']);
+t(!glob("$dir/*") && $logged('Alles gelöscht') >= 1, '„Alles löschen“: kein Rest');
+
+// Grenzen: „Mein Konto“ hat Vorrang
+$reset(); $add('b', true); skys_run(false);
+$big = function (string $k, int $bytes) use ($in) { $in($k, function () use ($bytes) { $f = fopen(skys_sub('blobs') . '/' . blobcid('gross'), 'w'); ftruncate($f, $bytes); fclose($f); }); };
+$GiB = 1073741824;
+t($in('b', 'skys_limit') === min(5 * $GiB, 20 * $GiB - SKYS_EXTRA_RESERVE - $in('ich', 'skys_used')), 'Grenze weiterer Konten: eigene 5 GB, höchstens was nach „Mein Konto“ und Reserve bleibt');
+$post(['befehl' => 'grenze', 'limit_gb' => '8']); $big('ich', 7 * $GiB);
+t($in('b', 'skys_limit') === 0 && $in('ich', 'skys_limit') === 8 * $GiB, '„Mein Konto“ voll: für weitere bleibt nichts, sein Platz bleibt');
+$mset('b', $pics('b', ['b neu' => 'x']), 3); $mset('ich', $pics('ich', ['ich neu' => 'x']), 3); $later(); skys_run(true);
+t(str_contains($in('b', 'skys_stand')['fehler'], 'kein Platz') && $in('ich', 'skys_stand')['fehler'] === '' && count($files('ich')[1]) === 4, '… „Mein Konto“ sichert weiter, das weitere meldet es');
+$reset(); $add('b', true); $post(['befehl' => 'grenze', 'limit_gb' => '8']); skys_run(false); $kp(['befehl' => 'grenze', 'limit_gb' => '2000', 'konto_id' => $ID['b']]); $big('b', 7 * $GiB);
+t($in('ich', 'skys_limit') === 8 * $GiB && skys_used() < 8 * $GiB, 'volle weitere Konten zählen nicht gegen „Mein Konto“');
+$mset('ich', $pics('ich', ['ich neu' => 'x']), 3); $later(); skys_run(true);
+t($in('ich', 'skys_stand')['fehler'] === '' && count($files('ich')[1]) === 3, '… es sichert weiter');
+$reset(); $add('b', true); $GLOBALS['__skys_free'] = SKYS_FREE_MIN + $GiB; skys_run(false);
+t($in('ich', 'skys_stand')['fehler'] === '' && str_contains($in('b', 'skys_stand')['fehler'], '10 GB'), 'wenig Platte: weitere Konten hören früher auf');
+$GLOBALS['__skys_free'] = 500 * $GiB;
+
+// Gesamtzeit und reihum
+$reset(); $add('b'); $add('c'); $add('d'); skys_run(false);
+$W['cost'] = 400.0;   // „Mein Konto“ braucht 2 Abrufe + Bilder, jedes weitere sprengt seine 10 Minuten
+foreach (['b', 'c', 'd'] as $k) $mset($k, $pics($k, ["$k neu" => 'x']), 3);
+$seen = [];
+for ($day = 0; $day < 3; $day++) { $later(); $W['calls'] = []; skys_run(true); $o = array_values(array_unique(array_map($kOf, $W['calls']))); $seen[] = array_values(array_diff($o, ['ich'])); t(($o[0] ?? '') === 'ich', "Tag $day: „Mein Konto“ zuerst"); }
+$first = array_map(fn($x) => $x[0] ?? '', $seen);
+t(count(array_unique(array_merge(...$seen))) === 3 && count($seen[0]) < 3 && $first[1] !== $first[0], 'Gesamtzeit begrenzt; die übrigen kommen reihum dran (' . json_encode($seen) . ')');
+t((skys_request_pending()['konten'] ?? ['ich']) === ['ich'], 'nur „Mein Konto“ wird am selben Tag fortgesetzt');
+$W['cost'] = 0.0;
+$reset(); foreach (range(1, 9) as $i) { $id = substr(hash('sha256', "x$i"), 0, 24); @mkdir("$dir/weitere", 0700); mkdir("$dir/weitere/$id", 0700); file_put_contents("$dir/weitere/$id/einstellungen.json", json_encode(['did' => "did:plc:$i", 'handle' => "x$i.example.org"])); }
+t(str_contains(msg(fn() => $add('b')), 'Höchstens 10') && !str_contains($card(), 'w_pruefen'), 'höchstens 10 Konten');
+$kp(['befehl' => 'alles_loeschen', 'ja' => '1']);
+
+// ein Konto, das den Prozess abschießt, sperrt die anderen nicht aus
+if (function_exists('pcntl_fork') && function_exists('posix_kill')) {
+    $reset(); $add('b'); $add('c'); $add('d'); skys_run(false);
+    $order = skys_extra_ids(); $keyById = array_flip($ID); $kill = $keyById[$order[0]];
+    foreach (['b', 'c', 'd'] as $k) $mset($k, $pics($k, ["$k neu" => 'x']), 3);
+    $GLOBALS['__sky_http'] = function (string $url) use ($multi, $kOf, $kill) {
+        if ($kOf($url) === $kill && str_contains($url, 'getLatestCommit')) posix_kill(posix_getpid(), 9);
+        return $multi($url);
+    };
+    $day = function () use ($later): void { $later(); $pid = pcntl_fork(); if ($pid === 0) { skys_run(true); posix_kill(posix_getpid(), 9); } pcntl_waitpid($pid, $s); };
+    $day();
+    $stands = fn() => array_map(fn($id) => count(skys_with($id, 'skys_stands')), $order);
+    t($stands() === [1, 1, 1] && (skys_read("$dir/lauf.json")['reihum'] ?? '') === $order[0], 'Absturz mitten im ersten weiteren Konto: es ist vorher gemerkt');
+    $day();
+    t($stands() === [1, 2, 2], '… ab Tag 2 sind die anderen dran (' . json_encode($stands()) . ')');
+    $GLOBALS['__sky_http'] = $multi;
+}
+
+// zu viele Verweise in der CAR-Datei
+$reset(); $add('b', true);
+foreach (['__skys_max_refs' => 1, '__skys_max_refs_rec' => 0] as $hook => $max) {
+    $GLOBALS[$hook] = $max; $later(); skys_run(true);
+    t(str_contains($in('ich', 'skys_stand')['fehler'], 'zu viele Bilder') && str_contains($in('b', 'skys_stand')['fehler'], 'zu viele Bilder') && $files('b') === [[], []], "Grenze der genannten Bilder ($hook): verworfen, nichts gespeichert");
+    unset($GLOBALS[$hook]);
+}
+
+// Dateinamen beim Herunterladen
+$later(); skys_run(true);
+$name = fn(string $k, string $what) => $in($k, fn() => preg_match('/filename="([^"]+)"/', implode("\n", skys_download($what)[0]), $x) ? $x[1] : '');
+t(preg_match('/^bluesky-sicherung-beta\.example\.org-\d{8}\.car$/D', $name('b', 'car')) === 1 && preg_match('/^beitraege-name\.example\.org-\d{8}\.json$/D', $name('ich', 'json')) === 1, 'Dateiname mit Handle');
+$in('b', fn() => skys_cfg_save(['handle' => "x\"\r\n/../y"] + skys_cfg()));
+t(preg_match('/^bluesky-sicherung-' . $ID['b'] . '-\d{8}\.car$/D', $name('b', 'car')) === 1, 'Dateiname bei unbrauchbarem Handle: Kennung');
+
+// konto_id, die kein Text ist, trifft nie „Mein Konto“
+$mine = $files('ich');
+foreach ([['x'], 5, null, true, ' '] as $x) if (msg(fn() => $kp(['befehl' => 'loeschen', 'ja' => '1', 'konto_id' => $x])) === '') t(false, 'konto_id angenommen: ' . json_encode($x));
+t($files('ich') === $mine && is_file("$dir/einstellungen.json") && count(skys_extra_ids()) === 1, 'konto_id ohne Text bzw. leer gemeint: abgelehnt, nichts gelöscht');
+
+// ein Formular je weiterem Konto
+$kp(['befehl' => 'optionen', 'konto_id' => $ID['b'], 'notiz' => 'Neu', 'limit_gb' => '7']);
+$h = $in('b', fn() => skys_extra_row(''));
+t($in('b', 'skys_cfg')['limit_gb'] === 7 && $in('b', 'skys_cfg')['notiz'] === 'Neu' && $in('b', 'skys_cfg')['bilder'] === false && substr_count($h, '>Speichern</button>') === 1 && !str_contains($h, 'value="grenze"')
+    && str_contains(msg(fn() => $kp(['befehl' => 'optionen', 'konto_id' => $ID['b'], 'limit_gb' => '0'])), 'zwischen'), 'Notizname, Bilder und Grenze mit einem „Speichern“');
+
+// „Alles löschen“ während eines Laufs (bei „Mein Konto“ bzw. bei einem weiteren)
+foreach (['ich', 'b'] as $bei) {
+    $reset(); $add('b'); $add('c'); skys_run(false); skys_write("$dir/vorschlag.json", '{}'); skys_write("$dir/lauf.json", '{}');
+    foreach (['ich', 'b', 'c'] as $k) $mset($k, $pics($k, ["$k neu" => 'x']), 3);
+    $done = false;
+    $GLOBALS['__sky_http'] = function (string $url) use ($multi, $kOf, $bei, $kp, &$done, $dir) {
+        if (!$done && $kOf($url) === $bei && str_contains($url, 'getRepo')) { $done = true; $kp(['befehl' => 'alles_loeschen', 'ja' => '1']); t(!is_file("$dir/vorschlag.json") && !is_file("$dir/lauf.json"), 'Vorschlag und Reihum-Merker sofort weg'); }
+        return $multi($url);
+    };
+    $later(); skys_run(true);
+    if (glob("$dir/*")) echo implode(" ", glob("$dir/{,*/,*/*/}*", GLOB_BRACE)), "\n";
+    t($done && !glob("$dir/*") && !glob("$dir/weitere/*"), "„Alles löschen“ während des Laufs (bei $bei): nach diesem Lauf kein Rest");
+    $GLOBALS['__sky_http'] = $multi;
+}
+
+// ein Konto, das nie fertig wird
+$reset(); $add('b'); $M['b']['langsam'] = SKYS_EXTRA_SECS + 100;
+for ($i = 1; $i <= SKYS_STUCK_DAYS; $i++) {
+    if ($i === SKYS_STUCK_DAYS) t(!str_contains($card(), '<span>Zu groß</span>'), 'Hinweis erst nach ' . SKYS_STUCK_DAYS . ' Tagen');
+    $later(); skys_run(true);
+}
+$h = $card();
+t($in('b', 'skys_stand')['zeit_tage'] === SKYS_STUCK_DAYS && str_contains($h, '<span>Zu groß</span>') && str_contains($h, 'nicht fertig') && $in('ich', 'skys_stand')['zeit_tage'] === 0, 'nie fertig: ehrlicher Hinweis statt „Wartet“');
+$M['b']['langsam'] = 0; $later(); skys_run(true);
+t($in('b', 'skys_stand')['zeit_tage'] === 0 && !str_contains($card(), '<span>Zu groß</span>') && count($files('b')[0]) === 1, 'geht es wieder, verschwindet der Hinweis');
+$kp(['befehl' => 'alles_loeschen', 'ja' => '1']);
+$GLOBALS['__net_http'] = $oldNet; $GLOBALS['__atp_dns'] = $oldDns; $GLOBALS['__sky_http'] = $oldSky; $W['calls'] = [];
 $fresh(); skys_run(false);
 
 // ---------------------------------------------------------------- M2: weder Protokoll noch öffentliches Wörterbuch nennen die Funktion
