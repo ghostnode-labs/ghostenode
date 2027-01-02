@@ -72,8 +72,10 @@ function gsn_unread(array $n, float $local): bool {
 function gsn_visible(array $n, array $ctx): bool {
     $a = gsw_arr($n['author'] ?? null);
     $rec = gsw_arr($n['record'] ?? null);
-    return $a && gsw_actor_verdict($a, $ctx) === 'ok'
-        && gsw_post_verdict(['author' => $a, 'record' => $rec, 'labels' => $n['labels'] ?? null, 'embed' => $rec['embed'] ?? null], $ctx) === 'ok';
+    $p = ['uri' => $n['uri'] ?? '', 'author' => $a, 'record' => $rec, 'labels' => $n['labels'] ?? null, 'embed' => $rec['embed'] ?? null];
+    // stumme Wörter und ausgeblendete Beiträge nur dort, wo die Mitteilung selbst ein Beitrag ist
+    return $a && gsw_actor_verdict($a, $ctx) === 'ok' && gsw_post_verdict($p, $ctx) === 'ok'
+        && !(in_array($n['reason'] ?? '', GSN_POSTS, true) && gsp_muted($p, $ctx));
 }
 /** eine Seite, auf die angefragte Zahl gekürzt (auch wenn der Server mehr schickt) */
 function gsn_cut(array $j, int $limit): array { return array_values(array_filter(array_slice(gsw_arr($j['notifications'] ?? null), 0, $limit), 'is_array')); }
@@ -87,6 +89,7 @@ function gsn_list(array $ctx, string $cursor, bool $mentions): array {
 /** Zahl am Menüpunkt: ungelesene der neuesten Seite, die auch angezeigt würden */
 function gsn_badge(array $ctx): array {
     [$list, $cursor] = gsn_list($ctx, '', false);
+    gsp_mutes($ctx);
     $local = gsn_ts((string)gsn_row($ctx['uid'], $ctx['acc'])['seen_at']);
     $new = array_filter($list, fn($n) => gsn_unread($n, $local));
     $n = count(array_filter($new, fn($x) => gsn_visible($x, $ctx)));
@@ -132,6 +135,7 @@ function gsn_view(array $ctx, array $in): array {
     [$all, $after] = gsn_list($ctx, $cursor, $mentions);
     $local = gsn_ts((string)gsn_row($ctx['uid'], $ctx['acc'])['seen_at']);
     $list = []; $uris = [];
+    gsp_mutes($ctx);   // einmal laden, gilt für alle Einträge
     foreach ($all as $n) {
         if ($mentions && !in_array($n['reason'] ?? '', GSN_MENTIONS, true)) continue;
         if (!gsn_visible($n, $ctx)) { $ctx['hidden']++; continue; }
@@ -351,13 +355,14 @@ function gsn_push_may(int $uid): bool {
     return !gsw_write_blocked() && gsw_may_bg($uid) && atpc_row("SELECT n.session_id FROM atpc_notify n JOIN atpc_session s ON s.id = n.session_id AND s.user_id = n.user_id WHERE n.user_id = ? AND n.push = 1 AND s.state = 'ok'", [$uid]) !== null;
 }
 /** neue Mitteilungen einer Liste gegen den Merker → [Zählung, neuer Merker] */
-function gsn_push_count(array $list, array $row): array {
+function gsn_push_count(array $list, array $row, ?array $mutes = null): array {
     $done = json_decode((string)$row['done'], true);
     $done = is_array($done) ? $done : [];
     $seen = array_flip($done);
     $arts = gsn_arts((string)$row['arts']);
     $local = gsn_ts((string)$row['seen_at']);
-    $ctx = ['adult' => false, 'block' => []];   // ohne Sitzung: 18+-Tor gilt als zu
+    // ohne Sitzung: 18+-Tor gilt als zu
+    $ctx = ['adult' => false, 'block' => [], 'mutes' => $mutes ?? ['words' => [], 'hidden' => [], 'failed' => false]];
     $counts = []; $current = [];
     foreach ($list as $n) {
         if (!is_array($n) || gsn_ts(gsw_str($n['indexedAt'] ?? '')) < (int)$row['since']) continue;
@@ -409,6 +414,11 @@ function gsn_push_run(float $budget = GSN_PUSH_BUDGET): int {
                     continue;
                 }
                 [$counts, $done] = gsn_push_count(gsn_cut($j, GSN_PUSH_PAGE), $row);
+                // stumme Wörter nur holen, wenn überhaupt etwas zu melden wäre
+                if ($counts) {
+                    $m = ['uid' => $uid, 'acc' => $id, 'labeler' => ''];
+                    [$counts] = gsn_push_count(gsn_cut($j, GSN_PUSH_PAGE), $row, gsp_mutes($m));
+                }
                 foreach ($counts as $k => $n) $sum[$k] = ($sum[$k] ?? 0) + $n;
                 // Merker VOR der Meldung: lieber eine verlieren als dieselbe zweimal
                 atpc_q('UPDATE atpc_notify SET done = ?, fails = 0 WHERE session_id = ? AND since = ?', [(string)json_encode($done), $id, $row['since']]);

@@ -90,7 +90,7 @@
     /** Klick auf den Beitrag selbst (nicht auf Verweise, Video, Aufklapper; nicht beim Markieren von Text) */
     function openPost(e) {
         const post = e.target.closest('.gsw-post[data-open]');
-        if (!post || e.target.closest('a, button, video, summary, input, select, label') || String(window.getSelection())) return;
+        if (!post || e.target.closest('a, button, video, summary, input, select, label, .gsw-menu') || String(window.getSelection())) return;
         go({ act: 'thread', did: post.dataset.did, rkey: post.dataset.rkey });
     }
     document.addEventListener('keydown', e => {
@@ -167,7 +167,7 @@
     // Nachladen, sobald der Knopf in Sicht kommt
     if (more && 'IntersectionObserver' in window) new IntersectionObserver(all => { if (all[0].isIntersecting && next && !loading) load(next, true); }, { rootMargin: '400px' }).observe(more);
     // für das Schreib-Skript (nur mit Schreibrecht geladen)
-    window.gswPage = { say, reload: () => { if (last) load(last, false); }, current: () => last && last.act };
+    window.gswPage = { say, reload: () => (last ? load(last, false) : Promise.resolve()), current: () => last && last.act };
     // Adresse ghostsky.php#mitteilungen (z. B. aus GhostPush) öffnet die Mitteilungen
     const fromHash = () => (location.hash === '#mitteilungen' ? { act: 'notifications' } : null);
     window.addEventListener('hashchange', () => { const p = fromHash(); if (p && list) go(p); });
