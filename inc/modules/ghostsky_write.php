@@ -493,7 +493,7 @@ function gsw_target_post(array $ctx, string $uri): array {
     if (!$p || gsw_str($p['uri'] ?? '') === '' || gsw_str($p['cid'] ?? '') === '' || gsw_post_verdict($p, $ctx) !== 'ok') throw new AtpcError('Nicht gefunden – vielleicht gelöscht oder nicht erreichbar.', 'gone');
     return $p;
 }
-function gsw_get_fresh(array $ctx, string $nsid, array $p): array { return atpc_xrpc($ctx['uid'], $ctx['acc'], $nsid, $p, $ctx['labeler'], true); }
+function gsw_get_fresh(array $ctx, string $nsid, array $p): array { return atpc_xrpc($ctx['uid'], $ctx['acc'], $nsid, $p, $ctx['accept'], true); }
 function gsw_strong(array $p): array { return ['uri' => gsw_str($p['uri'] ?? ''), 'cid' => gsw_str($p['cid'] ?? '')]; }
 function gsw_now_iso(): string { return gmdate('Y-m-d\TH:i:s.', atpc_now()) . '000Z'; }
 /** 'did|rkey' → Beitrags-URI oder '' */
@@ -1043,7 +1043,7 @@ function gsw_draft_export(int $uid): array {
 
 /** Schreib-Aktionen (Aufrufer hat gsw_may, Anmeldung und CSRF geprüft). Unbekannte Namen → null. */
 function gsw_write_api(array $u, string $act, array $in, array $files = []): ?array {
-    if (!in_array($act, GSP_ACTS, true) && !in_array($act, ['like', 'repost', 'bookmark', 'follow', 'mute', 'delete', 'publish', 'video', 'videostatus', 'card', 'medien', 'vorschlag', 'drafts', 'draft_save', 'draft_load', 'draft_delete', 'seen', 'notify_prefs', 'bell', 'push_prefs'], true)) return null;
+    if (!in_array($act, GSP_ACTS, true) && !in_array($act, GSL_ACTS, true) && !in_array($act, ['like', 'repost', 'bookmark', 'follow', 'mute', 'delete', 'publish', 'video', 'videostatus', 'card', 'medien', 'vorschlag', 'drafts', 'draft_save', 'draft_load', 'draft_delete', 'seen', 'notify_prefs', 'bell', 'push_prefs'], true)) return null;
     // beim Senden sagt JEDE Fehlerantwort, ob ein Sende-Stand mit Inhalt da ist (dann bleibt der Text fest)
     $r = gsw_write_run($u, $act, $in, $files);
     if ($act === 'publish' && empty($r['ok']) && !isset($r['resume'])) {
@@ -1063,11 +1063,16 @@ function gsw_write_run(array $u, string $act, array $in, array $files): array {
         require_once __DIR__ . '/ghostsky_notify.php';
         // „gesehen“ und GhostPush-Wahl gehen auch mit „Nur lesen“: dann wird nur auf unserem Server gemerkt
         if (!in_array($act, ['vorschlag', 'seen', 'push_prefs'], true)) gsw_need_write($ctx);
-        if (in_array($act, GSP_ACTS, true) && !$ctx['ord']) return ['ok' => false, 'why' => 'ord', 'error' => 'Dafür fehlt die Berechtigung „Profil und Ordnung“ dieser Verbindung.', 'allow' => gsp_allow_form($ctx)];
+        $ordActs = array_merge(GSP_ACTS, GSL_ACTS);
+        if (in_array($act, $ordActs, true) && !$ctx['ord']) return ['ok' => false, 'why' => 'ord', 'error' => 'Dafür fehlt die Berechtigung „Profil und Ordnung“ dieser Verbindung.', 'allow' => gsp_allow_form($ctx)];
         $r = match ($act) {
             'muteactor' => gsp_mute_actor($ctx, $in), 'blockactor' => gsp_block_actor($ctx, $in), 'hidepost' => gsp_hide_post($ctx, $in), 'report' => gsp_report($ctx, $in),
             'hidden_trim' => gsp_hidden_trim($ctx), 'word_save' => gsp_word_save($ctx, $in), 'word_delete' => gsp_word_delete($ctx, $in), 'profile_save' => gsp_profile_save($ctx, $in, $files), 'pinpost' => gsp_pin_post($ctx, $in),
             'feed_pin', 'feed_move', 'feed_remove', 'feed_add' => gsp_feed_change($ctx, $act, $in),
+            'list_save' => gsl_list_save($ctx, $in, $files), 'list_delete' => gsl_list_delete($ctx, $in), 'member' => gsl_member($ctx, $in),
+            'list_mute' => gsl_list_mute($ctx, $in), 'list_block' => gsl_list_block($ctx, $in), 'pack_save' => gsl_pack_save($ctx, $in), 'pack_delete' => gsl_pack_delete($ctx, $in),
+            'followplan' => gsl_followplan(gsa_apply($ctx), $in), 'followall' => gsl_followall(gsa_apply($ctx), $in),
+            'labeler_set' => gsa_labeler_set($ctx, $in), 'label_set' => gsa_label_set($ctx, $in), 'live_set' => gsv_set($ctx, $in), 'live_end' => gsv_end_live($ctx),
             'seen' => gsn_seen($ctx, $in),
             'notify_prefs' => gsn_prefs_save($ctx, $in),
             'bell' => gsn_bell($ctx, $in),
@@ -1082,7 +1087,7 @@ function gsw_write_run(array $u, string $act, array $in, array $files): array {
             'vorschlag' => gsw_suggest($ctx, $in),
         };
         // nur Senden, Löschen und Einstellungen ins Protokoll (Reaktionen wären bis zu 30 Zeilen je Minute)
-        if (!empty($r['ok']) && in_array($act, array_merge(['delete', 'publish', 'notify_prefs', 'push_prefs'], GSP_ACTS), true)) gsw_log($u, 'info');
+        if (!empty($r['ok']) && in_array($act, array_merge(['delete', 'publish', 'notify_prefs', 'push_prefs'], array_diff($ordActs, ['followplan'])), true)) gsw_log($u, 'info');
         return $r;
     } catch (AtpcError $e) {
         return ['ok' => false, 'error' => $e->getMessage(), 'why' => $e->why];

@@ -220,3 +220,27 @@ label.gsw-act:focus-within { outline: 2px solid var(--accent-cyan); outline-offs
     .gsw-feedrow .gsw-av { display: none; }
 }
 @media (pointer: coarse) { .gsw-menu > summary { min-width: 44px; min-height: 44px; } .gsw-item { min-height: 44px; } }
+
+/* ---------- Listen, Starterpakete, Labeler, Live ---------- */
+.gsw-new-item { margin: 0 0 10px; }
+.gsw-new-item > summary { display: inline-flex; align-items: center; gap: 5px; width: max-content; list-style: none; cursor: pointer; }
+.gsw-new-item > summary::-webkit-details-marker { display: none; }
+.gsw-new-item[open] > summary { margin-bottom: 10px; }
+.gsw-edit textarea { resize: vertical; }
+.gsw-list .gsw-row > div, .gsw-ghost > div { flex: 1 1 auto; }
+.gsw-row .gsw-tools { margin-top: 6px; }
+.gsw-tools .btn { display: inline-flex; align-items: center; gap: 5px; }
+.gsw-members { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow: auto; }
+.gsw-members .gsw-check span { min-width: 0; overflow-wrap: anywhere; }
+.gsw-labs summary, .gsw-lab { min-height: 32px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; cursor: pointer; font-size: .875rem; }
+.gsw-labs summary { display: list-item; line-height: 32px; }
+.gsw-labs ul { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.gsw-labs li small { display: block; color: var(--text-muted); font-size: .8125rem; }
+.gsw-lab b { flex: 1 1 140px; min-width: 0; }
+.gsw-lab select { min-height: 32px; font: inherit; font-size: .875rem; }
+.gsw-live { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; margin: 0 4px 0 6px; padding: 0 8px; border: 1px solid #ff8f8f; border-radius: 20px; color: #ff8f8f; font-size: .75rem; font-weight: 700; text-decoration: none; vertical-align: middle; }
+.gsw-livecard { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 6px 0; overflow-wrap: anywhere; }
+.gsw-livecard a { min-height: 28px; display: inline-flex; align-items: center; color: var(--accent-cyan); }
+.gsw-livecard .gsw-live { margin-left: 0; }
+@media (max-width: 700px) { .gsw-labs summary { line-height: 44px; } .gsw-lab, .gsw-lab select, .gsw-live, .gsw-livecard a, .gsw-members .gsw-check { min-height: 44px; } .gsw-live { min-width: 44px; } }
+@media (pointer: coarse) { .gsw-labs summary { line-height: 44px; } .gsw-lab, .gsw-lab select, .gsw-live, .gsw-livecard a, .gsw-members .gsw-check { min-height: 44px; } .gsw-live { min-width: 44px; } }

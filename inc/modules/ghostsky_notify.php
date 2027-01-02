@@ -106,7 +106,7 @@ function gsn_names(array $actors): string {
 function gsn_posts(array $ctx, array $uris, ?bool &$partial = null): array {
     $o = [];
     try {
-        foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getPosts', 'uris', $uris, 'posts', $ctx['labeler'], $partial) as $p) if (is_array($p)) $o[gsw_str($p['uri'] ?? '')] = $p;
+        foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getPosts', 'uris', $uris, 'posts', $ctx['accept'], $partial) as $p) if (is_array($p)) $o[gsw_str($p['uri'] ?? '')] = $p;
     } catch (AtpError $e) {   // alles ausgefallen: die Mitteilungen selbst bleiben trotzdem sichtbar
         if ($e instanceof AtpcError && $e->why === 'expired') throw $e;
         $partial = true;

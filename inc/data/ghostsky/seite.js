@@ -158,6 +158,15 @@
             save(f, { act: 'notify_prefs', changes: JSON.stringify(changes) }).then(ok => { if (ok) fields.forEach(x => { x.dataset.orig = value(x); }); });
             return;
         }
+        // Liste bzw. Starterpaket per Adresse öffnen
+        if (f.hasAttribute('data-open-form')) {
+            e.preventDefault();
+            const note = f.querySelector('[role="status"]');
+            note.textContent = '';
+            call({ act: 'open', kind: f.elements.kind.value, adresse: f.elements.adresse.value }).catch(() => ({ ok: false }))
+                .then(j => { if (j.ok) go(j.go); else note.textContent = j.error || 'Gerade nicht erreichbar – bitte noch einmal versuchen.'; });
+            return;
+        }
         if (!f.hasAttribute('data-search')) return;
         e.preventDefault();
         const p = { act: 'search' };
@@ -167,7 +176,7 @@
     // Nachladen, sobald der Knopf in Sicht kommt
     if (more && 'IntersectionObserver' in window) new IntersectionObserver(all => { if (all[0].isIntersecting && next && !loading) load(next, true); }, { rootMargin: '400px' }).observe(more);
     // für das Schreib-Skript (nur mit Schreibrecht geladen)
-    window.gswPage = { say, reload: () => (last ? load(last, false) : Promise.resolve()), current: () => last && last.act };
+    window.gswPage = { say, go, reload: () => (last ? load(last, false) : Promise.resolve()), current: () => last && last.act };
     // Adresse ghostsky.php#mitteilungen (z. B. aus GhostPush) öffnet die Mitteilungen
     const fromHash = () => (location.hash === '#mitteilungen' ? { act: 'notifications' } : null);
     window.addEventListener('hashchange', () => { const p = fromHash(); if (p && list) go(p); });

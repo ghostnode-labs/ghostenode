@@ -61,7 +61,7 @@ function gsp_actor_items(array $a, array $ctx, bool $report = true): string {
     $list = gsp_block_list($v);
     if ($rec !== '') $block = gsp_item('blockactor', 'offen', 'Blockierung aufheben', $who . ' data-on="" data-rec="' . e($rec) . '"') . ($list === null ? '' : gsp_via_list('Zusätzlich über eine Liste blockiert', $list, $ctx));
     else $block = $list !== null ? gsp_via_list('Über eine Liste blockiert', $list, $ctx) : gsp_item('blockactor', 'verboten', 'Blockieren', $who . ' data-on="1"' . $name);
-    return $mute . $block . ($report ? gsp_item('report', 'flagge', 'Konto melden', $who . $name) : '');
+    return gsp_item('lists_for', 'liste', 'Zu Liste hinzufügen', $who . $name) . $mute . $block . ($report ? gsp_item('report', 'flagge', 'Konto melden', $who . $name) : '');
 }
 /** rkey des EIGENEN Block-Datensatzes; viewer.blocking kann auch auf eine Liste zeigen */
 function gsp_block_rkey(array $viewer, array $ctx): string {
@@ -105,7 +105,7 @@ function gsp_post_menu(array $p, array &$ctx, string $ref): string {
     // „Melden“ gilt hier dem Beitrag; das Konto meldet man über sein Profil
     return gsp_menu($thread . gsp_item('hidepost', 'auge-zu', 'Beitrag ausblenden', $ref . ' data-on="1"') . gsp_actor_items($a, $ctx, false) . gsp_item('report', 'flagge', 'Beitrag melden', $ref . $who));
 }
-/** Fenster „Melden“ und „Rechte erlauben“ (zwischen den Seitenleisten) */
+/** Fenster „Melden“, „Zu Liste hinzufügen“ und „Rechte erlauben“ (zwischen den Seitenleisten) */
 function gsp_dialogs_html(array $ctx): string {
     $opts = '';
     foreach (GSP_REASONS as $k => [, $name]) $opts .= '<option value="' . $k . '">' . $name . '</option>';
@@ -116,6 +116,9 @@ function gsp_dialogs_html(array $ctx): string {
         . '<label class="gsw-f"><span>Erklärung (freiwillig)</span><textarea name="text" rows="4" maxlength="' . GSP_REPORT_G . '"></textarea></label>'
         . '<p class="gsw-note" id="gswRMsg" role="status" aria-live="polite"></p>'
         . '<div class="gsw-send"><button type="submit" class="btn btn-gold">Meldung senden</button><button type="button" class="btn gsw-dlgclose">Abbrechen</button></div></form></div>'
+        . '<div class="gsw-dlg" id="gswLists" hidden role="dialog" aria-modal="true" aria-labelledby="gswLT"><div class="gsw-box"><h2 id="gswLT">Zu Liste hinzufügen</h2>'
+        . '<p class="gsw-note"><b data-no-i18n id="gswLWho"></b></p><div id="gswLBody" class="gsw-members"></div><p class="gsw-note" id="gswLMsg" role="status" aria-live="polite"></p>'
+        . '<div class="gsw-send"><button type="button" class="btn gsw-dlgclose">Schließen</button></div></div></div>'
         . '<div class="gsw-dlg" id="gswAllow" hidden role="dialog" aria-modal="true" aria-labelledby="gswAT"><div class="gsw-box"><h2 id="gswAT">Rechte erlauben</h2><div id="gswABody"></div>'
         . '<div class="gsw-send"><button type="button" class="btn gsw-dlgclose">Abbrechen</button></div></div></div>';
 }
@@ -174,12 +177,13 @@ function gsp_block_actor(array $ctx, array $in): array {
 /** Übersichten „Stummgeschaltet“, „Blockiert“ und die Reiter zu Wörtern und Ausgeblendetem */
 function gsp_view_order(array $ctx, array $in): array {
     $tab = gsw_str($in['tab'] ?? '') ?: 'muted';
-    $tabs = ['muted' => 'Stummgeschaltet', 'blocked' => 'Blockiert', 'words' => 'Stumme Wörter', 'hidden' => 'Ausgeblendet'];
+    $tabs = ['muted' => 'Stummgeschaltet', 'blocked' => 'Blockiert', 'words' => 'Stumme Wörter', 'hidden' => 'Ausgeblendet', 'labels' => 'Labeler'];
     if (!isset($tabs[$tab])) throw new AtpcError('Unbekannte Aktion.');
     $cursor = gsw_cursor($in);
     $t = [];
     foreach ($tabs as $k => $name) $t[] = [$name, 'order', ' data-tab="' . $k . '"', $k === $tab, false];
     $head = $cursor === '' ? '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert') : '';
+    if ($tab === 'labels') return gsa_view($ctx, '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert'));
     if ($tab === 'words') return gsp_view_words($ctx, '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert'), $in);
     if ($tab === 'hidden') return gsp_view_hidden($ctx, '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert'), $in);
     if (!$ctx['ord']) return ['ok' => true, 'title' => 'Stumm & blockiert', 'head' => $head, 'items' => gsp_allow_form($ctx), 'next' => null];
@@ -227,7 +231,7 @@ function gsp_profile_write(array $ctx, array $map, ?string $swap): void {
 function gsp_view_edit(array $ctx): array {
     gsw_need_write($ctx);
     if (!$ctx['ord']) return ['ok' => true, 'title' => 'Profil bearbeiten', 'head' => '<h2>Profil bearbeiten</h2>', 'items' => gsp_allow_form($ctx), 'next' => null];
-    $p = atpc_xrpc($ctx['uid'], $ctx['acc'], 'app.bsky.actor.getProfile', ['actor' => $ctx['me']], $ctx['labeler'], true);
+    $p = atpc_xrpc($ctx['uid'], $ctx['acc'], 'app.bsky.actor.getProfile', ['actor' => $ctx['me']], $ctx['accept'], true);
     $plain = $p; unset($plain['viewer']);
     // dieselben Filter wie beim Ansehen des Profils – auch für die eigenen Bilder
     if (gsw_actor_verdict($plain, $ctx) !== 'ok') return gsw_result('Profil bearbeiten', gsw_note('Dieses Profil ist ausgeblendet.'), '', $ctx, null, '', '');

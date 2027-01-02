@@ -15,6 +15,9 @@ require_once __DIR__ . '/atproto_client.php';
 require_once __DIR__ . '/searchblock.php';   // sb_blocked(): feste Sperre zum Schutz Minderjähriger, für ALLES, immer
 require_once __DIR__ . '/ghostsky_prefs.php';    // stumme Wörter, ausgeblendete Beiträge, Feeds
 require_once __DIR__ . '/ghostsky_profile.php';  // Profil, Stummschalten, Blockieren, Melden
+require_once __DIR__ . '/ghostsky_lists.php';    // Listen, Sperrlisten, Starterpakete
+require_once __DIR__ . '/ghostsky_labels.php';   // Label-Dienste
+require_once __DIR__ . '/ghostsky_live.php';     // Live-Status
 require_once __DIR__ . '/../core/roles.php';
 require_once __DIR__ . '/../core/twofa.php';
 require_once __DIR__ . '/../core/uiicons.php';
@@ -95,9 +98,9 @@ function gsw_ctx(array $u, int $acc): array {
     $row = atpc_load($uid, $acc);
     $mode = $row['state'] === 'ok' ? atpc_mode($uid, $acc) : ['write' => false, 'generic' => false];
     return ['user' => $u, 'write' => $mode['write'], 'generic' => $mode['generic'], 'mit' => $row['state'] === 'ok' && atpc_mit($uid, $acc), 'ord' => $row['state'] === 'ok' && atpc_ord($uid, $acc), 'handle' => (string)$row['handle'], 'uid' => $uid, 'acc' => $acc, 'me' => (string)$row['did'], 'adult' => $adult, 'block' => $block,
-        'badges' => $badges, 'labeler' => $labeler, 'translate' => $translate, 'hidden' => 0];
+        'badges' => $badges, 'labeler' => $labeler, 'accept' => $labeler, 'rules' => [], 'translate' => $translate, 'hidden' => 0];
 }
-function gsw_get(array $ctx, string $nsid, array $p = []): array { return atpc_xrpc($ctx['uid'], $ctx['acc'], $nsid, $p, $ctx['labeler']); }
+function gsw_get(array $ctx, string $nsid, array $p = []): array { return atpc_xrpc($ctx['uid'], $ctx['acc'], $nsid, $p, $ctx['accept']); }
 
 // ---------------------------------------------------------------- Prüfen
 /** aktive Label-Werte aus Label-Listen (abgelaufene und zurückgenommene nicht) */
@@ -131,7 +134,8 @@ function gsw_verdict(array $labels, array $texts, array $names, array $tags, arr
 /** Konto (ProfileView*) */
 function gsw_actor_verdict(array $a, array $ctx): string {
     if (gsw_viewer_hidden($a)) return 'hide';
-    return gsw_verdict(gsw_labels(gsw_arr($a['labels'] ?? null)), [gsw_str($a['displayName'] ?? ''), gsw_str($a['description'] ?? '')], [gsw_str($a['handle'] ?? '')], [], $ctx);
+    $v = gsw_verdict(gsw_labels(gsw_arr($a['labels'] ?? null)), [gsw_str($a['displayName'] ?? ''), gsw_str($a['description'] ?? '')], [gsw_str($a['handle'] ?? '')], [], $ctx);
+    return $v === 'ok' && gsa_rule($ctx, gsw_str($a['did'] ?? ''), gsw_arr($a['labels'] ?? null)) === 'hide' ? 'hide' : $v;
 }
 /** Texte der Anhänge eines Beitrags (ohne das Zitat – das prüft sich selbst) */
 function gsw_embed_texts(array $e): array {
@@ -165,7 +169,13 @@ function gsw_post_verdict(array $p, array $ctx): string {
     $embeds = gsw_arr($p['embed'] ?? null) ? [gsw_arr($p['embed'])] : array_filter(gsw_arr($p['embeds'] ?? null), 'is_array');
     $texts = [gsw_str($rec['text'] ?? ''), gsw_str($a['displayName'] ?? '')];
     foreach ($embeds as $e) $texts = array_merge($texts, gsw_embed_texts($e));
-    return gsw_verdict($labels, $texts, [gsw_str($a['handle'] ?? '')], gsw_record_tags($rec), $ctx);
+    $v = gsw_verdict($labels, $texts, [gsw_str($a['handle'] ?? '')], gsw_record_tags($rec), $ctx);
+    return $v === 'ok' && gsw_post_rule($p, $ctx) === 'hide' ? 'hide' : $v;
+}
+/** Regel der abonnierten Label-Dienste zu einem Beitrag (Beitrag und Konto) */
+function gsw_post_rule(array $p, array $ctx): string {
+    $a = gsw_arr($p['author'] ?? null);
+    return gsa_rule($ctx, gsw_str($a['did'] ?? ''), gsw_arr($p['labels'] ?? null), gsw_arr($a['labels'] ?? null));
 }
 
 // ---------------------------------------------------------------- Kennungen
@@ -342,7 +352,8 @@ function gsw_quote(array $r, array &$ctx): string {
         }
         $media .= gsw_embed($e, $ctx);
     }
-    return '<div class="gsw-quote"><header>' . gsw_avatar($a, $ctx, 24) . gsw_who($a) . '</header>' . gsw_warn_wrap('<div class="gsw-text" data-no-i18n>' . gsw_text(gsw_str($v['text'] ?? ''), gsw_arr($v['facets'] ?? null)) . '</div>' . $media, gsw_post_labels($r))
+    return '<div class="gsw-quote"><header>' . gsw_avatar($a, $ctx, 24) . gsw_who($a) . '</header>' . gsw_warn_wrap('<div class="gsw-text" data-no-i18n>' . gsw_text(gsw_str($v['text'] ?? ''), gsw_arr($v['facets'] ?? null)) . '</div>' . $media,
+            array_merge(gsw_post_labels($r), gsw_post_rule($r, $ctx) === 'warn' ? ['!warn'] : []))
         . gsw_go('thread', gsw_ref(gsw_str($r['uri'] ?? '')), 'Zitierten Beitrag öffnen') . '</div>';
 }
 function gsw_embed(array $e, array &$ctx): string {
@@ -389,7 +400,7 @@ function gsw_post(array $p, array &$ctx, array $o = []): string {
     }
     $text = '<div class="gsw-text" data-no-i18n>' . gsw_text(gsw_str($rec['text'] ?? ''), gsw_arr($rec['facets'] ?? null)) . '</div>';
     $body = $text . (is_array($p['embed'] ?? null) ? gsw_embed($p['embed'], $ctx) : '');
-    $body = gsw_warn_wrap($body, gsw_post_labels($p));
+    $body = gsw_warn_wrap($body, array_merge(gsw_post_labels($p), gsw_post_rule($p, $ctx) === 'warn' ? ['!warn'] : []));
     $ref = gsw_ref($uri);
     $count = fn(string $icon, string $name, int $n) => '<span class="gsw-count" title="' . e($name) . '">' . gn_ui($icon) . ' ' . $n . '<span class="gsw-sr">' . e($name) . '</span></span>';
     $text = fn(string $icon, string $name) => gn_ui($icon) . ' <span class="gsw-lbl">' . e($name) . '</span>';
@@ -410,7 +421,7 @@ function gsw_post(array $p, array &$ctx, array $o = []): string {
         . ($ctx['translate'] && trim(gsw_str($rec['text'] ?? '')) !== '' ? '<button type="button" class="gsw-act gsw-tr" aria-label="Übersetzen"' . $ref . '>' . $text('welt', 'Übersetzen') . '</button>' : '')
         . '<a class="gsw-act" aria-label="Bluesky" href="' . e('https://bsky.app/profile/' . rawurlencode($parts[0]) . '/post/' . rawurlencode($parts[2])) . '" target="_blank" rel="noopener noreferrer">' . $text('extern', 'Bluesky') . '</a></span>';
     $main = !empty($o['main']);
-    return '<article class="gsw-post' . ($main ? ' gsw-main' : '') . '"' . ($main ? '' : ' data-open tabindex="0"' . $ref) . '>' . $head . '<header>' . gsw_avatar($a, $ctx) . '<div>' . gsw_who($a) . gsw_badges($ctx, gsw_arr($a['labels'] ?? null), gsw_arr($p['labels'] ?? null))
+    return '<article class="gsw-post' . ($main ? ' gsw-main' : '') . '"' . ($main ? '' : ' data-open tabindex="0"' . $ref) . '>' . $head . '<header>' . gsw_avatar($a, $ctx) . '<div>' . gsw_who($a) . gsv_tag($a, $ctx) . gsw_badges($ctx, gsw_arr($a['labels'] ?? null), gsw_arr($p['labels'] ?? null))
         . '<div class="gsw-when">' . gsw_time(gsw_str($rec['createdAt'] ?? $p['indexedAt'] ?? '')) . '</div></div></header>' . $body . '<footer>' . $foot . '</footer><div class="gsw-trans" hidden></div></article>';
 }
 /** Einträge eines Feeds (FeedViewPost) */
@@ -460,7 +471,8 @@ function gsw_actor_row(array $a, array &$ctx, string $extra = ''): string {
 function gsw_thing_ok(array $x, array &$ctx): bool {
     $c = gsw_arr($x['creator'] ?? null);
     $ok = !gsw_viewer_hidden($c) && gsw_verdict(gsw_labels(gsw_arr($x['labels'] ?? null), gsw_arr($c['labels'] ?? null)),
-        [gsw_str($x['displayName'] ?? $x['name'] ?? ''), gsw_str($x['description'] ?? '')], [gsw_str($c['handle'] ?? '')], [], $ctx) === 'ok';
+        [gsw_str($x['displayName'] ?? $x['name'] ?? ''), gsw_str($x['description'] ?? '')], [gsw_str($c['handle'] ?? '')], [], $ctx) === 'ok'
+        && gsa_rule($ctx, gsw_str($c['did'] ?? ''), gsw_arr($x['labels'] ?? null), gsw_arr($c['labels'] ?? null)) !== 'hide';
     if (!$ok) $ctx['hidden']++;
     return $ok;
 }
@@ -599,9 +611,9 @@ function gsw_view_profile(array $ctx, array $in): array {
             . (gsw_str($p['description'] ?? '') !== '' ? '<p class="gsw-bio" data-no-i18n>' . gsw_plain($p['description']) . '</p>' : '')
             . '<p class="gsw-stats"><span><b>' . (int)($p['followersCount'] ?? 0) . '</b> <span>Follower</span></span><span><b>' . (int)($p['followsCount'] ?? 0) . '</b> <span>folgt</span></span><span><b>' . (int)($p['postsCount'] ?? 0) . '</b> <span>Beiträge</span></span>'
             . ($ctx['write'] && !$own ? '<button type="button" class="btn btn-sm gsw-do gsw-follow" data-do="follow" data-actor="' . e($did) . '" data-rec="' . e(gsw_parts(gsw_str($v['following'] ?? ''))[2] ?? '') . '" aria-pressed="' . (!empty($v['following']) ? 'true' : 'false') . '"><span class="gsw-f-off">Folgen</span><span class="gsw-f-on">Entfolgen</span></button>' : '')
-            . ($ctx['write'] && $own ? gsw_go('edit', '', gn_ui('bearbeiten') . ' <span>Profil bearbeiten</span>', 'btn btn-sm') : '')
+            . ($ctx['write'] && $own ? gsw_go('edit', '', gn_ui('bearbeiten') . ' <span>Profil bearbeiten</span>', 'btn btn-sm') . gsw_go('live', '', gn_ui('video') . ' <span>Live-Status</span>', 'btn btn-sm') : '')
             . gsw_link('https://bsky.app/profile/' . rawurlencode($did), gn_ui('extern') . ' <span>Bluesky</span>', 'btn btn-sm') . ($own ? '' : gsp_actor_menu($p, $ctx)) . '</p>'
-            . ($own ? '' : gsn_bell_html($ctx, $p)) . '</div>';
+            . gsv_card($p, $ctx) . ($own ? '' : gsn_bell_html($ctx, $p)) . '</div>';
         $t = [];
         foreach ($tabs as $k => $name) $t[] = [$name, 'profile', ' data-actor="' . e($did) . '" data-tab="' . $k . '"', $k === $tab, false];
         $head .= gsw_tabs($t, 'Profil');
@@ -659,28 +671,7 @@ function gsw_view_search(array $ctx, array $in): array {
     return gsw_result('Suche', $head, $items, $ctx, $next, gsw_str($j['cursor'] ?? ''));
 }
 
-/** einzelner Feed oder einzelne Liste (aus Suche, Profil, Zitat) */
-function gsw_view_list(array $ctx, array $in): array {
-    $uri = gsw_uri_from($in, 'app.bsky.graph.list');
-    $tab = ($in['tab'] ?? '') === 'people' ? 'people' : 'posts';
-    $cursor = gsw_cursor($in);
-    $m = gsw_get($ctx, 'app.bsky.graph.getList', ['list' => $uri, 'limit' => $tab === 'people' ? GSW_PAGE : 1, 'cursor' => $tab === 'people' ? $cursor : '']);
-    $info = gsw_arr($m['list'] ?? null);
-    $c = $ctx;
-    if (!gsw_thing_ok($info, $c)) return gsw_result('Liste', gsw_note('Diese Liste ist ausgeblendet.'), '', $ctx, null, '', '');
-    $items = '';
-    if ($tab === 'people') {
-        foreach (gsw_arr($m['items'] ?? null) as $i) $items .= gsw_actor_row(gsw_arr(gsw_arr($i)['subject'] ?? null), $ctx);
-        $next = gsw_str($m['cursor'] ?? '');
-    } else {
-        $j = gsw_get($ctx, 'app.bsky.feed.getListFeed', ['list' => $uri, 'limit' => GSW_PAGE, 'cursor' => $cursor]);
-        $items = gsw_feed_items(gsw_arr($j['feed'] ?? null), $ctx);
-        $next = gsw_str($j['cursor'] ?? '');
-    }
-    $head = $cursor !== '' ? '' : '<h2 data-no-i18n>' . e(gsw_str($info['name'] ?? '')) . '</h2>' . (gsw_str($info['description'] ?? '') !== '' ? '<p data-no-i18n>' . e($info['description']) . '</p>' : '')
-        . gsw_tabs([['Beiträge', 'list', gsw_ref($uri) . ' data-tab="posts"', $tab === 'posts', false], ['Mitglieder', 'list', gsw_ref($uri) . ' data-tab="people"', $tab === 'people', false]], 'Liste');
-    return gsw_result('Liste', $head, $items, $ctx, ['act' => 'list', 'did' => $in['did'], 'rkey' => $in['rkey'], 'tab' => $tab], $next, 'Hier ist noch nichts.');
-}
+/** einzelner Feed (aus Suche, Profil, Zitat); Listen: ghostsky_lists.php */
 function gsw_view_feed(array $ctx, array $in): array {
     $uri = gsw_uri_from($in, 'app.bsky.feed.generator');
     $cursor = gsw_cursor($in);
@@ -694,13 +685,6 @@ function gsw_view_feed(array $ctx, array $in): array {
     }
     $j = gsw_get($ctx, 'app.bsky.feed.getFeed', ['feed' => $uri, 'limit' => GSW_PAGE, 'cursor' => $cursor]);
     return gsw_result('Feed', $head, gsw_feed_items(gsw_arr($j['feed'] ?? null), $ctx), $ctx, ['act' => 'feed', 'did' => $in['did'], 'rkey' => $in['rkey']], gsw_str($j['cursor'] ?? ''), 'Hier ist noch nichts.');
-}
-function gsw_view_lists(array $ctx, array $in): array {
-    $cursor = gsw_cursor($in);
-    $j = gsw_get($ctx, 'app.bsky.graph.getLists', ['actor' => $ctx['me'], 'limit' => GSW_PAGE, 'cursor' => $cursor]);
-    $items = '';
-    foreach (gsw_arr($j['lists'] ?? null) as $x) $items .= gsw_list_row(gsw_arr($x), $ctx);
-    return gsw_result('Listen', $cursor === '' ? '<h2>Deine Listen</h2>' : '', $items, $ctx, ['act' => 'lists'], gsw_str($j['cursor'] ?? ''), 'Du hast noch keine Listen.');
 }
 function gsw_view_bookmarks(array $ctx, array $in): array {
     $cursor = gsw_cursor($in);
@@ -767,10 +751,14 @@ function gsw_api(array $u, string $act, array $in): array {
         if (!$acc) return ['ok' => false, 'error' => 'Noch kein Konto verbunden.'];
         $ctx = gsw_ctx($u, $acc);
         require_once __DIR__ . '/ghostsky_notify.php';
+        // abonnierte Label-Dienste gelten für alle Anzeigen
+        if (in_array($act, ['home', 'thread', 'profile', 'me', 'search', 'feed', 'list', 'lists', 'pack', 'bookmarks', 'notifications', 'uebersetzen'], true)) $ctx = gsa_apply($ctx);
         return match ($act) {
             'home' => gsw_view_home($ctx, $in), 'thread' => gsw_view_thread($ctx, $in), 'profile' => gsw_view_profile($ctx, $in),
             'me' => gsw_view_profile($ctx, ['actor' => $ctx['me']] + $in),
-            'search' => gsw_view_search($ctx, $in), 'feed' => gsw_view_feed($ctx, $in), 'list' => gsw_view_list($ctx, $in), 'lists' => gsw_view_lists($ctx, $in),
+            'search' => gsw_view_search($ctx, $in), 'feed' => gsw_view_feed($ctx, $in), 'list' => gsl_view_list($ctx, $in), 'lists' => gsl_view_lists($ctx, $in),
+            'pack' => gsl_view_pack($ctx, $in), 'packedit' => gsl_view_packedit($ctx, $in), 'listedit' => gsl_view_edit($ctx, $in), 'lists_for' => gsl_lists_for($ctx, $in),
+            'open' => gsl_open($ctx, $in), 'live' => gsv_view($ctx),
             'bookmarks' => gsw_view_bookmarks($ctx, $in), 'notifications' => gsn_view($ctx, $in), 'badge' => gsn_badge($ctx), 'trends' => gsw_view_trends($ctx),
             'uebersetzen' => gsw_translate($u, $ctx, $in),
             'feeds' => gsp_view_feeds($ctx), 'order' => gsp_view_order($ctx, $in), 'edit' => gsp_view_edit($ctx),

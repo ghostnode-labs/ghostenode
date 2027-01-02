@@ -57,10 +57,23 @@ const ATPC_MIT_READ = ['app.bsky.notification.getPreferences' => 30, 'app.bsky.n
 const ATPC_MIT_WRITE = ['app.bsky.notification.putActivitySubscription' => 'POST', 'app.bsky.notification.putPreferencesV2' => 'POST', 'app.bsky.notification.updateSeen' => 'POST'];
 const ATPC_NO_MIT = 'Bluesky hat die Mitteilungs-Rechte nicht erteilt.';
 /** Profil und Ordnung, eigener Umfang (nur nach „Profil und Ordnung erlauben“): Lesen … */
-const ATPC_ORD_READ = ['app.bsky.graph.getBlocks' => 30, 'app.bsky.graph.getMutes' => 30];
+const ATPC_ORD_READ = ['app.bsky.graph.getBlocks' => 30, 'app.bsky.graph.getMutes' => 30,
+    'app.bsky.graph.getListBlocks' => 30, 'app.bsky.graph.getListMutes' => 30, 'app.bsky.graph.getListsWithMembership' => 20,
+    'app.bsky.graph.getActorStarterPacks' => 60, 'app.bsky.graph.getStarterPack' => 60, 'app.bsky.labeler.getServices' => 600];
 /** … und Schreiben (nur zusammen mit „Schreiben erlauben“) */
 const ATPC_ORD_WRITE = ['app.bsky.actor.putPreferences' => 'POST', 'app.bsky.graph.muteActor' => 'POST', 'app.bsky.graph.unmuteActor' => 'POST',
-    'com.atproto.moderation.createReport' => 'POST', 'com.atproto.repo.putRecord' => 'POST'];
+    'com.atproto.moderation.createReport' => 'POST', 'com.atproto.repo.putRecord' => 'POST', 'com.atproto.repo.applyWrites' => 'POST',
+    'app.bsky.graph.muteActorList' => 'POST', 'app.bsky.graph.unmuteActorList' => 'POST'];
+/** Sammlungen dieser Stufe (Listen, Starterpakete, Sperrlisten, Live-Status, Blockieren, Profil) => erlaubte Aktionen */
+const ATPC_ORD_REPO = ['app.bsky.graph.block' => ['create', 'delete'], 'app.bsky.actor.profile' => ['create', 'update'],
+    'app.bsky.graph.list' => ['create', 'update', 'delete'], 'app.bsky.graph.listitem' => ['create', 'delete'], 'app.bsky.graph.starterpack' => ['create', 'update', 'delete'],
+    'app.bsky.graph.listblock' => ['create', 'delete'], 'app.bsky.actor.status' => ['create', 'update', 'delete']];
+/** Datensätze, die sich per putRecord ändern lassen ('' = jeder rkey) */
+const ATPC_PUT = ['app.bsky.actor.profile' => 'self', 'app.bsky.actor.status' => 'self', 'app.bsky.graph.list' => '', 'app.bsky.graph.starterpack' => ''];
+/** applyWrites nur für genau diese Fälle: viele Personen folgen, viele Listen-Einträge entfernen */
+const ATPC_APPLY = ['create' => ['app.bsky.graph.follow'], 'delete' => ['app.bsky.graph.listitem']];
+/** höchstens so viele Label-Dienste je Abruf (samt Moderationsdienst von Bluesky) */
+const ATPC_MAX_LABELERS = 20;
 const ATPC_NO_ORD = 'Bluesky hat die Rechte für Profil und Ordnung nicht erteilt.';
 /** Meldungen gehen immer an den Moderationsdienst von Bluesky (moderation.bsky.app) */
 const ATPC_MODSERVICE = 'did:plc:ar7c4by46qjdydhdevvrndac#atproto_labeler';
@@ -110,10 +123,9 @@ function atpc_scope_tokens(bool $write, bool $mit = false, bool $ord = false): a
     if ($mit && $write) $t[] = 'rpc?lxm=' . implode('&lxm=', array_keys(ATPC_MIT_WRITE)) . $app;
     if ($ord) $t[] = 'rpc?lxm=' . implode('&lxm=', array_keys(ATPC_ORD_READ)) . $app;
     if ($ord && $write) {
-        $t[] = 'rpc?lxm=app.bsky.actor.putPreferences&lxm=app.bsky.graph.muteActor&lxm=app.bsky.graph.unmuteActor' . $app;
+        $t[] = 'rpc?lxm=app.bsky.actor.putPreferences&lxm=app.bsky.graph.muteActor&lxm=app.bsky.graph.muteActorList&lxm=app.bsky.graph.unmuteActor&lxm=app.bsky.graph.unmuteActorList' . $app;
         $t[] = 'rpc?lxm=com.atproto.moderation.createReport&aud=' . str_replace('#', '%23', ATPC_MODSERVICE);
-        $t[] = 'repo:app.bsky.graph.block?action=create&action=delete';
-        $t[] = 'repo:app.bsky.actor.profile?action=create&action=update';
+        foreach (ATPC_ORD_REPO as $c => $a) $t[] = 'repo:' . $c . '?action=' . implode('&action=', $a);
     }
     if (!$write) return $t;
     foreach (ATPC_COLL as $c) $t[] = 'repo:' . $c . '?action=create&action=delete';
@@ -597,6 +609,13 @@ function atpc_send(int $uid, int $id, string $method, string $nsid, string $qs, 
         return ['code' => $code, 'json' => $j, 'headers' => (array)$r['headers'], 'body' => (string)$r['body'], 'err' => $err];
     }
 }
+/** Kopf „atproto-accept-labelers“: Moderationsdienst von Bluesky immer zuerst (redact), dann die weiteren ($labeler: DIDs mit Komma) */
+function atpc_accept(string $labeler): array {
+    $bsky = strtok(ATPC_MODSERVICE, '#');
+    $o = [];
+    foreach (explode(',', $labeler) as $d) if ($d !== '' && $d !== $bsky && atp_valid_did($d)) $o[$d] = $d;
+    return $o ? array_merge([$bsky . ';redact'], array_slice(array_values($o), 0, ATPC_MAX_LABELERS - 1)) : [];
+}
 /**
  * Ein Lese-Aufruf für das Konto $id des Webseiten-Kontos $uid. Nur NSIDs aus ATPC_READ, nur GET, nur an den PDS dieses Kontos.
  * $labeler: zusätzlicher eigener Label-Dienst (DID) – der Moderationsdienst von Bluesky bleibt dann ausdrücklich dabei. $fresh: ohne Zwischenspeicher.
@@ -614,7 +633,7 @@ function atpc_xrpc(int $uid, int $id, string $nsid, array $params = [], string $
     if (nw_rate_over('atpc|' . $id, ATPC_RATE)) throw new AtpcError('Zu viele Abrufe – bitte kurz warten.', 'rate');
     $h = [];
     if (str_starts_with($nsid, 'app.bsky.')) $h[] = 'atproto-proxy: ' . ATPC_APPVIEW;
-    if ($labeler !== '' && atp_valid_did($labeler)) $h[] = 'atproto-accept-labelers: did:plc:ar7c4by46qjdydhdevvrndac;redact, ' . $labeler;
+    if ($accept = atpc_accept($labeler)) $h[] = 'atproto-accept-labelers: ' . implode(', ', $accept);
     $r = atpc_send($uid, $id, 'GET', $nsid, $qs, $h, '');
     $code = $r['code'];
     if ($code !== 200) {
@@ -690,16 +709,31 @@ function atpc_tid(): string {
 function atpc_rkey_ok(string $r): bool { return preg_match('/^[A-Za-z0-9._~:-]{1,512}$/D', $r) === 1 && $r !== '.' && $r !== '..'; }
 /** Welches Recht braucht dieser Aufruf? '' = nicht erlaubt */
 function atpc_need(string $nsid, array $body, string $mime): string {
+    $c = (string)($body['collection'] ?? '');
     if ($nsid === 'com.atproto.repo.createRecord' || $nsid === 'com.atproto.repo.deleteRecord') {
-        $c = (string)($body['collection'] ?? '');
-        return in_array($c, ATPC_COLL, true) || $c === 'app.bsky.graph.block' ? 'repo:' . $c . ':' . ($nsid === 'com.atproto.repo.createRecord' ? 'create' : 'delete') : '';
+        $a = $nsid === 'com.atproto.repo.createRecord' ? 'create' : 'delete';
+        return in_array($c, ATPC_COLL, true) || in_array($a, ATPC_ORD_REPO[$c] ?? [], true) ? 'repo:' . $c . ':' . $a : '';
     }
-    // ändern nur den eigenen Profil-Datensatz
-    if ($nsid === 'com.atproto.repo.putRecord') return ($body['collection'] ?? '') === 'app.bsky.actor.profile' && ($body['rkey'] ?? '') === 'self' ? 'repo:app.bsky.actor.profile:update' : '';
+    // ändern nur Profil, Live-Status, Listen und Starterpakete
+    if ($nsid === 'com.atproto.repo.putRecord') return isset(ATPC_PUT[$c]) && (ATPC_PUT[$c] === '' || ($body['rkey'] ?? '') === ATPC_PUT[$c]) ? 'repo:' . $c . ':update' : '';
     if ($nsid === 'com.atproto.moderation.createReport') return 'rpc:' . $nsid . '|' . ATPC_MODSERVICE;
     if ($nsid === 'com.atproto.repo.uploadBlob') return $mime === 'video/mp4' || preg_match('#^image/(jpeg|png|webp)$#D', $mime) ? 'blob:' . $mime : '';
     if ($nsid === 'com.atproto.server.getServiceAuth') return in_array($body['lxm'] ?? '', ATPC_VIDEO_RPC, true) && preg_match('/^did:web:[a-z0-9.-]{1,253}$/D', (string)($body['aud'] ?? '')) ? 'rpc:' . $body['lxm'] . '|' . $body['aud'] : '';
-    return in_array($nsid, ATPC_WRITE_RPC, true) || isset(ATPC_MIT_WRITE[$nsid]) || isset(ATPC_ORD_WRITE[$nsid]) ? 'rpc:' . $nsid . '|' . ATPC_APPVIEW : '';
+    return $nsid !== 'com.atproto.repo.applyWrites' && (in_array($nsid, ATPC_WRITE_RPC, true) || isset(ATPC_MIT_WRITE[$nsid]) || isset(ATPC_ORD_WRITE[$nsid])) ? 'rpc:' . $nsid . '|' . ATPC_APPVIEW : '';
+}
+/** alle Rechte eines Aufrufs (applyWrites: je Eintrag eines); [] = nicht erlaubt */
+function atpc_needs(string $nsid, array $body, string $mime): array {
+    if ($nsid !== 'com.atproto.repo.applyWrites') return ($n = atpc_need($nsid, $body, $mime)) === '' ? [] : [$n];
+    $writes = $body['writes'] ?? null;
+    if (!is_array($writes) || !$writes || count($writes) > 200) return [];
+    $o = [];
+    foreach ($writes as $w) {
+        $a = ['com.atproto.repo.applyWrites#create' => 'create', 'com.atproto.repo.applyWrites#delete' => 'delete'][$w['$type'] ?? ''] ?? '';
+        $c = (string)($w['collection'] ?? '');
+        if ($a === '' || !in_array($c, ATPC_APPLY[$a], true) || !atpc_rkey_ok((string)($w['rkey'] ?? ''))) return [];
+        $o['repo:' . $c . ':' . $a] = 'repo:' . $c . ':' . $a;
+    }
+    return array_values($o);
 }
 /**
  * Ein Schreib-Aufruf. Nur ATPC_WRITE, nur mit erteiltem Recht; repo ist IMMER die DID der Verbindung. $body: Felder (bzw. Abfrage bei GET);
@@ -710,14 +744,16 @@ function atpc_write(int $uid, int $id, string $nsid, array $body = [], string $r
     if ($method === null) throw new AtpcError('Unbekannte Aktion.');
     $row = atpc_load($uid, $id);
     if ($row['state'] !== 'ok') throw new AtpcError(ATPC_EXPIRED, 'expired');
-    $need = atpc_need($nsid, $body, $mime);
-    if ($need === '' || !atpc_can(atpc_data($row), $need)) throw new AtpcError('Dafür fehlt die Schreib-Berechtigung dieser Verbindung.', 'right');
+    $needs = atpc_needs($nsid, $body, $mime);
+    $d = atpc_data($row);
+    if (!$needs || array_filter($needs, fn($n) => !atpc_can($d, $n))) throw new AtpcError('Dafür fehlt die Schreib-Berechtigung dieser Verbindung.', 'right');
     // Dienst-Token nur für genau diese Empfänger: Grenzen beim Video-Dienst abfragen, Hochladen zum eigenen Server
     if ($nsid === 'com.atproto.server.getServiceAuth') {
         $aud = ($body['lxm'] ?? '') === 'com.atproto.repo.uploadBlob' ? 'did:web:' . strtolower((string)parse_url((string)$row['pds'], PHP_URL_HOST)) : 'did:web:video.bsky.app';
         if (($body['aud'] ?? '') !== $aud) throw new AtpcError('Unbekannte Aktion.');
     }
-    if (str_starts_with($nsid, 'com.atproto.repo.') && $nsid !== 'com.atproto.repo.uploadBlob') {
+    if ($nsid === 'com.atproto.repo.applyWrites') $body = ['repo' => (string)$row['did'], 'writes' => array_values($body['writes'])];
+    elseif (str_starts_with($nsid, 'com.atproto.repo.') && $nsid !== 'com.atproto.repo.uploadBlob') {
         if (!atpc_rkey_ok((string)($body['rkey'] ?? ''))) throw new AtpcError('Unbekannte Aktion.');
         $body = ['repo' => (string)$row['did']] + $body;
     }
@@ -757,9 +793,18 @@ function atpc_record_raw(string $pds, string $did, string $coll, string $rkey): 
     if ($m === null || !isset($m['value']) || !is_string($cid) || $cid === '' || gsp_map($m['value'][1]) === null) throw new AtpcError('Gerade nicht erreichbar – bitte noch einmal versuchen.');
     return ['cid' => $cid, 'value' => $m['value'][1]];
 }
-/** Profil-Datensatz schreiben (Text unverändert übernommen); $swap: Stand, den er ersetzt – null = es darf noch keinen geben */
-function atpc_put_profile(int $uid, int $id, string $record, ?string $swap): void {
+/** Datensatz schreiben (Text unverändert übernommen); $swap: Stand, den er ersetzt – null = es darf noch keinen geben */
+function atpc_put_record(int $uid, int $id, string $coll, string $rkey, string $record, ?string $swap): void {
     $did = (string)atpc_load($uid, $id)['did'];
-    $raw = '{"repo":' . json_encode($did) . ',"collection":"app.bsky.actor.profile","rkey":"self","record":' . $record . ',"swapRecord":' . json_encode($swap) . '}';
-    atpc_write($uid, $id, 'com.atproto.repo.putRecord', ['collection' => 'app.bsky.actor.profile', 'rkey' => 'self'], $raw, 'application/json');
+    $raw = '{"repo":' . json_encode($did) . ',"collection":' . json_encode($coll) . ',"rkey":' . json_encode($rkey) . ',"record":' . $record . ',"swapRecord":' . json_encode($swap) . '}';
+    atpc_write($uid, $id, 'com.atproto.repo.putRecord', ['collection' => $coll, 'rkey' => $rkey], $raw, 'application/json');
+}
+function atpc_put_profile(int $uid, int $id, string $record, ?string $swap): void { atpc_put_record($uid, $id, 'app.bsky.actor.profile', 'self', $record, $swap); }
+/** eigene Datensätze einer Sammlung, eine Seite (öffentlicher Abruf am PDS, ohne Token) → ['records' => [...], 'cursor' => '']. Wirft bei allem anderen. */
+function atpc_list_records(string $pds, string $did, string $coll, string $cursor = ''): array {
+    $r = net_fetch(atp_origin($pds) . '/xrpc/com.atproto.repo.listRecords' . atpc_query(['repo' => $did, 'collection' => $coll, 'limit' => 100, 'cursor' => $cursor]),
+        ['headers' => ['Accept: application/json'], 'redirects' => 0, 'max' => ATPC_MAX_BODY, 'timeout' => 10, 'connect' => 5, 'schemes' => ['https'], 'ports' => [443]]);
+    $j = json_decode((string)$r['body'], true);
+    if ((int)$r['code'] !== 200 || !is_array($j['records'] ?? null)) throw new AtpcError('Gerade nicht erreichbar – bitte noch einmal versuchen.');
+    return ['records' => $j['records'], 'cursor' => is_string($j['cursor'] ?? null) && $j['records'] ? $j['cursor'] : ''];
 }

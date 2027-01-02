@@ -135,9 +135,10 @@ function gsp_same(array $sent, array $got): bool {
 }
 /**
  * Die EINE Stelle, die Einstellungen schreibt. $change(?string $eintrag, array $alle): ?string – bekommt den Text des letzten Eintrags der
- * Art $type (null = keiner) und gibt den neuen zurück bzw. null = nichts zu tun. → true = geschrieben
+ * Art $type (null = keiner) und gibt den neuen zurück bzw. null = nichts zu tun. $match(string): bool wählt bei mehreren Einträgen
+ * derselben Art (contentLabelPref) den gemeinten. → true = geschrieben
  */
-function gsp_prefs_update(array $ctx, string $type, callable $change): bool {
+function gsp_prefs_update(array $ctx, string $type, callable $change, ?callable $match = null): bool {
     // eigene Sperre je Konto (DID); die Sperre der Token-Erneuerung bleibt frei
     $lock = fopen(data_path('cache/gsw-prefs-' . substr(hash('sha256', $ctx['me']), 0, 32) . '.lock'), 'c');
     if (!$lock) throw new AtpcError('Gerade nicht erreichbar – bitte noch einmal versuchen.');
@@ -149,7 +150,7 @@ function gsp_prefs_update(array $ctx, string $type, callable $change): bool {
         $read = atpc_prefs_raw($ctx['uid'], $ctx['acc']);
         $items = gsp_parse($read);
         $at = null;
-        foreach ($items as $i => $raw) if (gsp_type($raw) === $type) $at = $i;
+        foreach ($items as $i => $raw) if (gsp_type($raw) === $type && ($match === null || $match($raw))) $at = $i;
         $new = $change($at === null ? null : $items[$at], $items);
         if ($new === null || ($at !== null && $new === $items[$at])) return false;
         if (gsp_map($new) === null || gsp_type($new) !== $type) throw new AtpcError(GSP_NO_READ, 'prefs');
@@ -369,6 +370,11 @@ function gsp_feed_check(array $ctx, string $uri): void {
     $v = gsw_arr(gsw_arr(gsw_get_fresh($ctx, 'app.bsky.feed.getFeedGenerators', ['feeds' => [$uri]])['feeds'] ?? null)[0] ?? null);
     if (!$v || ($v['uri'] ?? '') !== $uri || !gsw_thing_ok($v, $ctx)) throw new AtpcError('Nicht gefunden – vielleicht gelöscht oder nicht erreichbar.', 'gone');
 }
+/** nur eine Liste, die auch angezeigt werden darf und als Feed taugt */
+function gsp_list_check(array $ctx, string $uri): void {
+    $l = gsl_list($ctx, $uri, true);
+    if (gsl_is_mod($l) || !gsw_thing_ok($l, $ctx)) throw new AtpcError('Nicht gefunden – vielleicht gelöscht oder nicht erreichbar.', 'gone');
+}
 /** angeheftete zuerst (wie die Bluesky-App), sonst bleibt die Reihenfolge */
 function gsp_pinned_first(array $items): array {
     $a = []; $b = [];
@@ -381,11 +387,12 @@ function gsp_feed_change(array $ctx, string $act, array $in): array {
     $on = ($in['on'] ?? '') === '1';
     $uri = '';
     if ($act === 'feed_add') { $uri = gsp_feed_address($ctx, gsw_str($in['adresse'] ?? '')); $on = true; }
-    elseif ($act === 'feed_pin' && $id === '') $uri = gsw_uri_from($in, 'app.bsky.feed.generator');
+    elseif ($act === 'feed_pin' && $id === '') $uri = gsw_uri_from($in, ($in['kind'] ?? '') === 'list' ? 'app.bsky.graph.list' : 'app.bsky.feed.generator');
     elseif ($id === '') throw new AtpcError('Unbekannte Aktion.');
-    if ($uri !== '' && $on) gsp_feed_check($ctx, $uri);
+    $kind = $uri !== '' && gsw_parts($uri)[1] === 'app.bsky.graph.list' ? 'list' : 'feed';
+    if ($uri !== '' && $on) { if ($kind === 'list') gsp_list_check($ctx, $uri); else gsp_feed_check($ctx, $uri); }
     gsw_limit($ctx);
-    gsp_prefs_update($ctx, GSP_FEEDS, function (?string $entry, array $all) use ($act, $id, $on, $uri, $in) {
+    gsp_prefs_update($ctx, GSP_FEEDS, function (?string $entry, array $all) use ($act, $id, $on, $uri, $in, $kind) {
         if ($entry === null) {
             // nur die alte Form vorhanden: eine neue Liste würde die bisherigen Feeds in anderen Apps verdecken
             foreach ($all as $raw) if (gsp_type($raw) === GSP_FEEDS_ALT) throw new AtpcError('Deine Feeds liegen noch in der alten Form – bitte öffne einmal die Feeds in der Bluesky-App.', 'prefs');
@@ -400,7 +407,7 @@ function gsp_feed_change(array $ctx, string $act, array $in): array {
             if ($uri === '') throw new AtpcError('Der Eintrag ist nicht mehr da – bitte neu laden.', 'gone');
             if (!$on) return null;
             if (count($items) >= GSP_MAX_ITEMS) throw new AtpcError('Zu viele Feeds – bitte alte entfernen.');
-            $items[] = gsp_enc(['id' => atpc_tid(), 'type' => 'feed', 'value' => $uri, 'pinned' => true]);
+            $items[] = gsp_enc(['id' => atpc_tid(), 'type' => $kind, 'value' => $uri, 'pinned' => true]);
             return gsp_section_out($map, gsp_pinned_first($items));
         }
         $timeline = $field($items[$at], 'type') === 'timeline';
@@ -425,11 +432,11 @@ function gsp_feed_change(array $ctx, string $act, array $in): array {
     return ['ok' => true];
 }
 /** Knopf „Anheften“ bzw. „Lösen“ im Kopf eines Feeds */
-function gsp_feed_button(string $uri, array $ctx): string {
+function gsp_feed_button(string $uri, array $ctx, string $kind = 'feed'): string {
     if (!$ctx['write']) return '';
     try { $pinned = (bool)array_filter(gsp_saved_feeds($ctx), fn($i) => ($i['value'] ?? '') === $uri && !empty($i['pinned'])); }
     catch (AtpError $e) { return ''; }
-    return '<p><button type="button" class="btn btn-sm" data-ord="feed_pin"' . gsw_ref($uri) . ' data-on="' . ($pinned ? '' : '1') . '">' . gn_ui('anheften') . ' <span>' . ($pinned ? 'Feed lösen' : 'Feed anheften') . '</span></button></p>';
+    return '<p><button type="button" class="btn btn-sm" data-ord="feed_pin"' . gsw_ref($uri) . ($kind === 'list' ? ' data-kind="list"' : '') . ' data-on="' . ($pinned ? '' : '1') . '">' . gn_ui('anheften') . ' <span>' . ($pinned ? 'Feed lösen' : ($kind === 'list' ? 'Als Feed anheften' : 'Feed anheften')) . '</span></button></p>';
 }
 /** Übersicht „Feeds“: angeheftet und gespeichert */
 function gsp_view_feeds(array $ctx): array {
@@ -437,7 +444,7 @@ function gsp_view_feeds(array $ctx): array {
     $uris = [];
     foreach ($items as $i) if (($i['type'] ?? '') === 'feed' && gsw_parts(gsw_str($i['value'] ?? ''))) $uris[] = $i['value'];
     $views = [];
-    if ($uris) foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getFeedGenerators', 'feeds', $uris, 'feeds', $ctx['labeler'], $partial) as $v)
+    if ($uris) foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getFeedGenerators', 'feeds', $uris, 'feeds', $ctx['accept'], $partial) as $v)
         if (is_array($v)) $views[gsw_str($v['uri'] ?? '')] = $v;
     $can = $ctx['write'] && !gsw_write_blocked();
     $groups = [true => [], false => []];
@@ -542,7 +549,7 @@ function gsp_view_hidden(array $ctx, string $head, array $in): array {
     } else $head = '';
     $page = array_slice($uris, $from, GSP_PAGE_HIDDEN);
     $posts = [];
-    if ($page) foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getPosts', 'uris', $page, 'posts', $ctx['labeler'], $partial) as $p) if (is_array($p)) $posts[gsw_str($p['uri'] ?? '')] = $p;
+    if ($page) foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getPosts', 'uris', $page, 'posts', $ctx['accept'], $partial) as $p) if (is_array($p)) $posts[gsw_str($p['uri'] ?? '')] = $p;
     $items = '';
     foreach ($page as $u) {
         $p = $posts[$u] ?? null;

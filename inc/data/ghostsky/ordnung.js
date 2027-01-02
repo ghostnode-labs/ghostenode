@@ -5,7 +5,7 @@
     'use strict';
     const $ = id => document.getElementById(id);
     const page = window.gswPage;
-    const report = $('gswReport'), rform = $('gswReportForm'), allow = $('gswAllow');
+    const report = $('gswReport'), rform = $('gswReportForm'), allow = $('gswAllow'), lists = $('gswLists');
     if (!page || !report) return;
     const tx = s => (window.gnT ? window.gnT(s) : s);
     const konto = () => rform.dataset.konto || '';
@@ -33,9 +33,46 @@
     const DONE = { muteactor: ['Stummschaltung aufgehoben.', 'Stummgeschaltet.'], blockactor: ['Blockierung aufgehoben.', 'Blockiert.'], hidepost: ['Wieder eingeblendet.', 'Beitrag ausgeblendet.'],
         pinpost: ['Vom Profil gelöst.', 'Am Profil angeheftet.'], feed_pin: ['Feed gelöst.', 'Feed angeheftet.'] };
 
+    /** „Zu Liste hinzufügen“: Häkchen je eigener Liste */
+    async function listsFor(b) {
+        $('gswLBody').textContent = 'Lädt …';
+        $('gswLMsg').textContent = '';
+        $('gswLWho').textContent = b.dataset.who || tx('Ausgeblendetes Konto');
+        show(lists);
+        const j = await call({ act: 'lists_for', actor: b.dataset.actor });
+        if (j.ok) $('gswLBody').innerHTML = j.items; else $('gswLBody').textContent = j.error || 'Gerade nicht erreichbar – bitte noch einmal versuchen.';
+        const first = $('gswLBody').querySelector('input, button');
+        if (first) first.focus();
+    }
+    async function toggleMember(box) {
+        const d = box.dataset;
+        if (box.checked && d.mod !== undefined && !window.confirm(tx('Zu einer Sperrliste hinzufügen? Das ist öffentlich und gilt für alle, die die Liste abonniert haben.'))) { box.checked = false; return; }
+        box.disabled = true;
+        const j = await call({ act: 'member', did: d.did, rkey: d.rkey, actor: d.actor, on: box.checked ? '1' : '', rec: d.rec });
+        box.disabled = false;
+        if (j.ok) { d.rec = j.rec || ''; $('gswLMsg').textContent = j.message || ''; return; }
+        box.checked = !box.checked;
+        $('gswLMsg').textContent = j.error || 'Gerade nicht erreichbar – bitte noch einmal versuchen.';
+    }
+    /** „Allen folgen“: erst zählen, dann mit genau dieser Zahl bestätigen; höchstens 50 je Klick */
+    async function followAll(b) {
+        if (busy) return;
+        busy = true; b.disabled = true;
+        const ref = { did: b.dataset.did, rkey: b.dataset.rkey };
+        let j = await call(Object.assign({ act: 'followplan' }, ref));
+        if (j.ok && window.confirm(tx('Diesen Personen jetzt folgen? Folgen ist öffentlich.') + '\n' + tx('Anzahl jetzt:') + ' ' + j.batch + (j.n > j.batch ? '\n' + tx('Insgesamt offen:') + ' ' + j.n + (j.partial ? '+' : '') : ''))) {
+            j = await call(Object.assign({ act: 'followall', ok: '1', n: j.batch }, ref));
+            if (j.ok) { await page.reload(); page.say(j.message); }
+        } else if (j.ok) j = { ok: true };
+        busy = false; b.disabled = false;
+        if (!j.ok) fail(j);
+    }
+
     async function act(b) {
         const name = b.dataset.ord, d = b.dataset;
         const menu = b.closest('details.gsw-menu');
+        if (name === 'lists_for') { if (menu) menu.open = false; listsFor(b); return; }
+        if (name === 'followplan') { followAll(b); return; }
         if (name === 'report') {
             target = d.actor ? { actor: d.actor } : { did: d.did, rkey: d.rkey };
             $('gswRWho').textContent = d.who || tx('Ausgeblendetes Konto');
@@ -46,7 +83,14 @@
             return;
         }
         const p = { act: name };
-        ['actor', 'did', 'rkey', 'on', 'rec', 'id', 'vor', 'key'].forEach(k => { if (d[k] !== undefined) p[k] = d[k]; });
+        ['actor', 'did', 'rkey', 'on', 'rec', 'id', 'vor', 'key', 'kind', 'cursor'].forEach(k => { if (d[k] !== undefined) p[k] = d[k]; });
+        if (d.ask) {
+            if (!window.confirm(tx(d.ask) + (d.n !== undefined ? '\n' + tx('Mitglieder:') + ' ' + d.n : ''))) return;
+            p.ok = '1';
+        }
+        if (name === 'member' && !window.confirm(tx('Diese Person aus der Liste entfernen?'))) return;
+        if (name === 'live_end' && !window.confirm(tx('Live-Status jetzt beenden?'))) return;
+        if (name === 'labeler_set' && d.on !== '1' && !window.confirm(tx('Diesen Label-Dienst abbestellen?'))) return;
         if (name === 'blockactor' && d.on === '1') {
             if (!window.confirm(tx('Dieses Konto blockieren? Blockieren ist bei Bluesky öffentlich sichtbar (Stummschalten nicht).'))) return;
             p.ok = '1';
@@ -60,6 +104,9 @@
         busy = false; b.disabled = false;
         if (menu) menu.open = false;
         if (!j.ok) { fail(j); return; }
+        // Löschen in Portionen: Knopf bleibt und macht beim nächsten Klick weiter
+        if (j.done === false) { b.dataset.cursor = j.cursor || ''; page.say(j.message); return; }
+        if (j.go) { page.go(j.go); await new Promise(r => setTimeout(r, 0)); page.say(j.message || ''); return; }
         // ausblenden: gleich weg, mit „Rückgängig“
         const post = b.closest('.gsw-post');
         if (name === 'hidepost' && d.on === '1' && post) {
@@ -83,7 +130,7 @@
             if (f) f.focus();
         }
         const done = DONE[name];
-        page.say(done ? done[d.on === '1' ? 1 : 0] : '');
+        page.say(j.message || (done ? done[d.on === '1' ? 1 : 0] : ''));
     }
 
     // Menü nie über den Fensterrand hinaus
@@ -102,10 +149,10 @@
         if (b && b.classList.contains('gsw-wedit')) wordForm(b);
         else if (b && b.dataset.ord) act(b);
         else if (b && b.classList.contains('gsw-dlgclose')) hide(b.closest('.gsw-dlg'));
-        else if (e.target === report || e.target === allow) hide(e.target);
+        else if (e.target === report || e.target === allow || e.target === lists) hide(e.target);
     });
     document.addEventListener('keydown', e => {
-        const dlg = !report.hidden ? report : (!allow.hidden ? allow : null);
+        const dlg = [allow, report, lists].find(x => !x.hidden) || null;
         if (e.key === 'Escape') {
             if (dlg) { hide(dlg); return; }
             const open = document.querySelector('details.gsw-menu[open]');
@@ -117,6 +164,19 @@
         const first = f[0], last = f[f.length - 1];
         if (!dlg.contains(document.activeElement) || (e.shiftKey && document.activeElement === first)) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+
+    document.addEventListener('change', async e => {
+        const x = e.target;
+        if (x.dataset.member !== undefined) { toggleMember(x); return; }
+        if (x.dataset.label === undefined || !x.value) return;
+        x.disabled = true;
+        const j = await call({ act: 'label_set', actor: x.dataset.actor, val: x.dataset.label, vis: x.value });
+        x.disabled = false;
+        if (!j.ok) { fail(j); return; }
+        const empty = x.querySelector('option[value=""]');
+        if (empty) empty.remove();
+        page.say(j.message || 'Gespeichert.');
     });
 
     rform.addEventListener('submit', async e => {
@@ -185,7 +245,7 @@
         e.preventDefault();
         if (busy) return;
         const name = f.dataset.ordform;
-        const required = f.querySelector('input[required]');
+        const required = [...f.querySelectorAll('input[required]')].find(x => !x.value.trim()) || f.querySelector('input[required]');
         if (required && !required.value.trim()) { required.focus(); return; }
         const data = new FormData(f);
         data.set('act', name);
@@ -201,7 +261,8 @@
         }
         if (!j.ok) { if (note && !j.allow) note.textContent = j.error || ''; else fail(j); return; }
         if (name === 'profile_save') { const me = document.querySelector('.gsw-left [data-go="me"]'); if (me) me.click(); await new Promise(r => setTimeout(r, 0)); page.say(j.message || 'Profil gespeichert.'); return; }
+        if (j.go) { page.go(j.go); await new Promise(r => setTimeout(r, 0)); page.say(j.message || 'Gespeichert.'); return; }
         await page.reload();
-        page.say(name === 'feed_add' ? 'Feed angeheftet.' : 'Gespeichert.');
+        page.say(j.message || (name === 'feed_add' ? 'Feed angeheftet.' : 'Gespeichert.'));
     });
 })();
