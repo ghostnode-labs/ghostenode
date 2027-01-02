@@ -468,7 +468,8 @@ t(gsw_may($me) && !gsw_may(['preview' => ['role' => 1]] + $me) && !gsw_may(null)
 // ---------------------------------------------------------------- Prüfung 2: Token-Erneuerung, Listen, verdeckte Profile, Grenzen
 // Melden, während das Token abgelaufen und das Namensverzeichnis weg ist (AtpError, nicht AtpcError): nichts gesendet, später genau einmal
 $id = $connect(); $st('reports', null);
-$rep2 = ['did' => AF_DID2, 'rkey' => 'p2', 'reason' => 'irre', 'text' => 'Verzeichnis weg', 'ok' => '1'];
+// eine Person melden: davor gibt es keinen anderen Abruf, erst das Senden selbst stößt die Erneuerung an
+$rep2 = ['actor' => AF_DID2, 'reason' => 'irre', 'text' => 'Verzeichnis weg', 'ok' => '1'];
 $unrate(); $GLOBALS['__atpc_now'] = time() + 2000;
 $set(['http' => [ATP_PLC . '/' . AF_DID => ['code' => 500, 'headers' => [], 'body' => '']]]);
 $r = gsw_write_api($me, 'report', $rep2 + ['konto' => $id]);
@@ -483,7 +484,7 @@ $bl = ['blocking' => $LIST, 'blockingByList' => ['uri' => $LIST, 'name' => 'Nerv
 $st('records', null); $st('muted', null); $st('writes', null);
 $h = $html($read('profile', ['actor' => AF_DID2], ['viewer' => $bl]));
 t(str_contains($h, 'Über eine Liste blockiert') && str_contains($h, 'Nervige Leute') && !str_contains($h, 'data-ord="blockactor"'), 'Liste statt Knopf, mit Name');
-$h = $html($read('profile', ['actor' => AF_DID2], ['viewer' => ['blocking' => $LIST]]));
+$h = $html($read('profile', ['actor' => AF_DID2], ['viewer' => ['blocking' => 'at://' . AF_DID . '/app.bsky.graph.list/eigene']]));
 t(str_contains($h, 'Über eine Liste blockiert') && !str_contains($h, 'data-ord="blockactor"'), 'viewer.blocking zeigt auf eine Liste: kein „Blockierung aufheben“');
 $h = $html($read('profile', ['actor' => AF_DID2], ['viewer' => ['blockingByList' => ['name' => 'loli liste']]]));
 t(str_contains($h, 'Über eine Liste blockiert') && !str_contains($h, 'loli'), 'Listenname nur durch die Filter');
