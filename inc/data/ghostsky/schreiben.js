@@ -145,7 +145,7 @@
     /** angefangenes Senden: gesendet wird der gespeicherte Stand, darum sind die Texte dann fest */
     function freeze(on) { box.querySelectorAll('.gsw-text, .gsw-alttext').forEach(t => { t.readOnly = on; });
         box.querySelectorAll('.gsw-prev .gsw-act').forEach(b => { b.hidden = on; });
-        box.querySelectorAll('.gsw-in-img, .gsw-in-vid').forEach(i => { i.disabled = on; });
+        box.querySelectorAll('.gsw-in-img, .gsw-in-vid').forEach(i => { i.disabled = on; i.closest('label').hidden = on; });
         if (!on) parts().forEach(p => { if (p._stored) { delete p._stored; preview(p); } }); $('gswAddPart').hidden = on; parts().forEach(p => { q('.gsw-partdel', p).hidden = on || parts().length < 2; }); }
     function open(o) {
         o = o || {};
