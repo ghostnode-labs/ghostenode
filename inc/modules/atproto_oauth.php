@@ -112,7 +112,11 @@ function atp_auth_server(string $pds, float $deadline): array {
         if (!is_string($u) || !preg_match('#^https://[A-Za-z0-9._~:/?=&%-]+$#D', $u) || strpos($u, '@') !== false || !net_url_ok($u, ['schemes' => ['https'], 'ports' => [443]]))
             throw new AtpError('Der Anmeldeserver nennt eine ungültige Adresse.');
     }
-    return ['issuer' => $iss, 'authorize' => $m['authorization_endpoint'], 'token' => $m['token_endpoint'], 'par' => $m['pushed_authorization_request_endpoint']];
+    // Zusätze für vertrauliche Clients (inc/modules/atproto_client.php); GhostLabels nutzt sie nicht
+    $rev = $m['revocation_endpoint'] ?? '';
+    if (!is_string($rev) || !preg_match('#^https://[A-Za-z0-9._~:/?=&%-]+$#D', $rev) || !net_url_ok($rev, ['schemes' => ['https'], 'ports' => [443]])) $rev = '';
+    return ['issuer' => $iss, 'authorize' => $m['authorization_endpoint'], 'token' => $m['token_endpoint'], 'par' => $m['pushed_authorization_request_endpoint'], 'revoke' => $rev,
+        'confidential' => $has('token_endpoint_auth_methods_supported', 'private_key_jwt') && $has('token_endpoint_auth_signing_alg_values_supported', 'ES256') && $has('grant_types_supported', 'refresh_token')];
 }
 
 // ---------- DPoP ----------
@@ -135,13 +139,13 @@ function atp_der_to_raw(string $der): string {
     }
     return $o;
 }
-function atp_dpop(string $pem, string $method, string $url, string $nonce = ''): string {
+function atp_dpop(string $pem, string $method, string $url, string $nonce = '', array $extra = []): string {
     $key = openssl_pkey_get_private($pem);
     $ec = $key ? (openssl_pkey_get_details($key)['ec'] ?? null) : null;
     if (!$ec) throw new AtpError('Schlüssel unlesbar.');
     $pad = fn(string $b) => atp_b64(str_pad($b, 32, "\0", STR_PAD_LEFT));
     $head = ['typ' => 'dpop+jwt', 'alg' => 'ES256', 'jwk' => ['kty' => 'EC', 'crv' => 'P-256', 'x' => $pad($ec['x']), 'y' => $pad($ec['y'])]];
-    $body = ['jti' => atp_b64(random_bytes(18)), 'htm' => $method, 'htu' => preg_replace('/[?#].*$/', '', $url), 'iat' => time()] + ($nonce !== '' ? ['nonce' => $nonce] : []);
+    $body = ['jti' => atp_b64(random_bytes(18)), 'htm' => $method, 'htu' => preg_replace('/[?#].*$/', '', $url), 'iat' => time()] + ($nonce !== '' ? ['nonce' => $nonce] : []) + $extra;   // $extra z. B. „ath“ bei Abrufen mit Zugriffs-Token
     $in = atp_b64(json_encode($head, JSON_UNESCAPED_SLASHES)) . '.' . atp_b64(json_encode($body, JSON_UNESCAPED_SLASHES));
     if (!openssl_sign($in, $der, $key, OPENSSL_ALGO_SHA256)) throw new AtpError('Signieren fehlgeschlagen.');
     return $in . '.' . atp_b64(atp_der_to_raw($der));
