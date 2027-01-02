@@ -537,6 +537,12 @@ $r2 = $act('follow', ['actor' => $extra[0]['did'], 'on' => '', 'rec' => $r['rec'
 $r3 = $act('follow', ['actor' => $extra[0]['did'], 'on' => '1']);
 t(!empty($r2['ok']) && !empty($r3['ok']) && count($follows()) === 15 && count(array_unique($follows())) === 15, 'entfolgen und wieder folgen geht weiter');
 
+// erst einzeln gefolgt, dann „Allen folgen“: die nachhinkende Ansicht führt zu keinem zweiten Eintrag
+$wipe(); $GLOBALS['DB']['lag'] = true;
+$act('follow', ['actor' => $extra[2]['did'], 'on' => '1']);
+$r = $fa(9);
+t(!empty($r['ok']) && count($follows()) === 10 && count(array_unique($follows())) === 10, 'einzeln Gefolgte zählen beim „Allen folgen“ mit');
+
 // ---------------------------------------------------------------- Löschen: erst nach einem sauberen Durchlauf
 $seed = function (int $count) use ($st, $wipe, $P) {
     $wipe();
@@ -557,6 +563,12 @@ t(empty($r['done']) && !empty($r['ok']) && $left() > 0 && $there(), 'zu viel fü
 $st('records', $st('records') + ['app.bsky.graph.listitem/z9999' => ['list' => 'at://' . AF_DID . '/app.bsky.graph.list/gross', 'subject' => $P['dora']['did']]]);
 for ($i = 0; $i < 8 && empty($r['done']); $i++) $r = $act('list_delete', $GR + ['cursor' => 'a'], ['list_page' => 2]);
 t(!empty($r['done']) && $left() === 0 && !$there(), 'zwischen zwei Portionen Hinzugekommenes wird mitgelöscht, nichts verwaist');
+// ein Eintrag mit fremder Kennung mitten im schon durchsuchten Teil: nur ein neuer Durchlauf ab Anfang findet ihn
+$seed(150);
+$r = $act('list_delete', $GR, ['list_page' => 2]);
+$st('records', $st('records') + ['app.bsky.graph.listitem/m0100x' => ['list' => 'at://' . AF_DID . '/app.bsky.graph.list/gross', 'subject' => $P['dora']['did']]]);
+for ($i = 0; $i < 8 && empty($r['done']); $i++) $r = $act('list_delete', $GR, ['list_page' => 2]);
+t(empty($r['ok']) === false && !empty($r['done']) && $left() === 0, 'nach einem Durchlauf mit Treffern folgt ein weiterer ab Anfang');
 // sauberer, aber über Klicks verteilter Durchlauf: das vorn Hinzugekommene wird trotzdem gefunden
 $seed(0);
 $o = $st('records');
