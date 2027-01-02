@@ -38,7 +38,7 @@
         const menu = b.closest('details.gsw-menu');
         if (name === 'report') {
             target = d.actor ? { actor: d.actor } : { did: d.did, rkey: d.rkey };
-            $('gswRWho').textContent = d.who || '';
+            $('gswRWho').textContent = d.who || tx('Ausgeblendetes Konto');
             rform.reset(); $('gswRMsg').textContent = '';
             rform.querySelector('[type="submit"]').disabled = false;
             if (menu) menu.open = false;
@@ -51,6 +51,7 @@
             if (!window.confirm(tx('Dieses Konto blockieren? Blockieren ist bei Bluesky öffentlich sichtbar (Stummschalten nicht).'))) return;
             p.ok = '1';
         }
+        if (name === 'hidden_trim' && !window.confirm(tx('Die ältesten 100 ausgeblendeten Beiträge wieder einblenden?'))) return;
         if (name === 'feed_remove' && !window.confirm(tx('Diesen Feed entfernen?'))) return;
         if (name === 'word_delete' && !window.confirm(tx('Dieses stumme Wort löschen?'))) return;
         if (busy) return;
@@ -98,7 +99,8 @@
         const menu = e.target.closest('details.gsw-menu');
         closeMenus(menu);
         const b = e.target.closest('button');
-        if (b && b.dataset.ord) act(b);
+        if (b && b.classList.contains('gsw-wedit')) wordForm(b);
+        else if (b && b.dataset.ord) act(b);
         else if (b && b.classList.contains('gsw-dlgclose')) hide(b.closest('.gsw-dlg'));
         else if (e.target === report || e.target === allow) hide(e.target);
     });
@@ -132,6 +134,40 @@
         $('gswRMsg').textContent = j.error || '';
     });
 
+    /** stummes Wort ändern: das Formular entsteht erst beim Klick */
+    function wordForm(b) {
+        const row = b.closest('.gsw-word > div'), tpl = $('gswWordT');
+        const open = row.querySelector('form');
+        if (open) { open.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+        if (!tpl) return;
+        const form = tpl.content.firstElementChild.cloneNode(true);
+        form.elements.key.value = b.dataset.key;
+        form.elements.value.value = b.dataset.value;
+        form.elements.target.value = b.dataset.target;
+        form.elements.expiry.value = 'keep';
+        form.elements.nofollow.checked = b.dataset.nofollow === '1';
+        row.append(form);
+        b.setAttribute('aria-expanded', 'true');
+        form.elements.value.focus();
+    }
+    /** Konflikt im Profil: Getipptes bleibt, Unberührtes bekommt den neuen Stand, daneben steht der aktuelle */
+    function conflict(form, j) {
+        form.querySelectorAll('.gsw-current').forEach(x => x.remove());
+        form.elements.cid.value = j.cid;
+        Object.keys(j.current).forEach(k => {
+            const field = form.elements[k];
+            if (!field) return;
+            const now = j.current[k];
+            if (field.value === field.defaultValue) { field.value = now; field.defaultValue = now; return; }
+            if (field.value === now) return;
+            const p = document.createElement('p'); p.className = 'gsw-note gsw-current';
+            const label = document.createElement('span'); label.textContent = 'Aktueller Stand:';
+            const value = document.createElement('b'); value.setAttribute('data-no-i18n', ''); value.textContent = now || '–';
+            p.append(label, ' ', value);
+            field.closest('label').after(p);
+        });
+        form.querySelectorAll('[data-max]').forEach(count);
+    }
     /** Zähler an den Profil-Feldern */
     function count(field) {
         const c = field.closest('label') && field.closest('label').querySelector('.gsw-cnt');
@@ -159,7 +195,10 @@
         busy = true; button.disabled = true; if (note) note.textContent = 'Wird gespeichert …';
         const j = await call(data);
         busy = false; button.disabled = false; if (note) note.textContent = '';
-        if (j.why === 'swap') { await page.reload(); page.say(j.error); return; }
+        if (j.why === 'swap') {
+            if (j.current) { conflict(f, j); if (note) note.textContent = j.error; } else { await page.reload(); page.say(j.error); }
+            return;
+        }
         if (!j.ok) { if (note && !j.allow) note.textContent = j.error || ''; else fail(j); return; }
         if (name === 'profile_save') { const me = document.querySelector('.gsw-left [data-go="me"]'); if (me) me.click(); await new Promise(r => setTimeout(r, 0)); page.say(j.message || 'Profil gespeichert.'); return; }
         await page.reload();

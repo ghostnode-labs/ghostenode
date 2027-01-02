@@ -21,7 +21,14 @@ const GSP_HIDDEN = 'app.bsky.actor.defs#hiddenPostsPref';
 const GSP_WORD_G = 1000;
 const GSP_WORD_B = 10000;
 const GSP_MAX_ITEMS = 1000;
-const GSP_MAX_BYTES = 2000000;   // größer wird nie geschrieben
+/** größer wird nichts mehr, was wir schreiben: der Server nimmt höchstens rund 300 KB – und die Bluesky-App muss danach noch speichern können */
+const GSP_MAX_BYTES = 250000;
+const GSP_MAX_HIDDEN = 1000;     // ausgeblendete Beiträge
+const GSP_TRIM = 100;            // so viele der ältesten blendet „aufräumen“ wieder ein
+const GSP_PAGE_WORDS = 50;
+const GSP_PAGE_HIDDEN = 25;
+const GSP_LIST_MAX = 25;         // Listen-Namen je Aufruf der Feed-Übersicht
+const GSP_LIST_SECONDS = 8;
 const GSP_EXPIRY = ['24h' => 86400, '7d' => 604800, '30d' => 2592000];
 const GSP_LOCK_WAIT = 15;
 const GSP_NO_READ = 'Die Einstellungen ließen sich nicht sicher lesen – nichts wurde geändert.';
@@ -139,7 +146,8 @@ function gsp_prefs_update(array $ctx, string $type, callable $change): bool {
         usleep(100000);
     }
     try {
-        $items = gsp_parse(atpc_prefs_raw($ctx['uid'], $ctx['acc']));
+        $read = atpc_prefs_raw($ctx['uid'], $ctx['acc']);
+        $items = gsp_parse($read);
         $at = null;
         foreach ($items as $i => $raw) if (gsp_type($raw) === $type) $at = $i;
         $new = $change($at === null ? null : $items[$at], $items);
@@ -147,7 +155,9 @@ function gsp_prefs_update(array $ctx, string $type, callable $change): bool {
         if (gsp_map($new) === null || gsp_type($new) !== $type) throw new AtpcError(GSP_NO_READ, 'prefs');
         if ($at === null) $items[] = $new; else $items[$at] = $new;
         $body = '{"preferences":' . gsp_list($items) . '}';
-        if (strlen($body) > GSP_MAX_BYTES || !gsp_valid($body)) throw new AtpcError('Die Einstellungen sind zu umfangreich – nichts wurde geändert.', 'prefs');
+        if (!gsp_valid($body)) throw new AtpcError(GSP_NO_READ, 'prefs');
+        // Verkleinern (Aufräumen) bleibt immer möglich
+        if (strlen($body) > GSP_MAX_BYTES && strlen($body) >= strlen($read)) throw new AtpcError('Deine Einstellungen wären dann zu groß für den Server – nichts wurde geändert. Entferne zuerst alte stumme Wörter oder ausgeblendete Beiträge.', 'prefs');
         try { atpc_write($ctx['uid'], $ctx['acc'], 'app.bsky.actor.putPreferences', [], $body, 'application/json'); }
         catch (AtpcError $e) {
             if ($e->why === 'unknown') throw new AtpcError('Keine Antwort vom Server – bitte neu laden und prüfen, ob die Änderung gespeichert ist.', 'unknown');
@@ -251,8 +261,8 @@ function gsp_muted(array $p, array &$ctx): bool {
 function gsp_muted_text(array $texts, array $tags, array &$ctx): bool { return gsp_words_hit(gsp_mutes($ctx)['words'], $texts, $tags, false); }
 
 // ---------------------------------------------------------------- Stumme Wörter ändern
-/** Kennung eines Eintrags: id, bei alten ohne id der Wortlaut */
-function gsp_word_key(array $w): string { return is_string($w['id'] ?? null) && $w['id'] !== '' ? $w['id'] : 'v:' . gsw_str($w['value'] ?? ''); }
+/** Kennung eines Eintrags: id, bei alten ohne id eine Prüfsumme (der Wortlaut steht nie in Attributen) */
+function gsp_word_key(array $w): string { return is_string($w['id'] ?? null) && $w['id'] !== '' ? $w['id'] : 'h:' . substr(hash('sha256', gsw_str($w['value'] ?? '')), 0, 20); }
 function gsp_word_save(array $ctx, array $in): array {
     $value = gsp_word_clean(gsw_str($in['value'] ?? ''));
     if ($value === '') throw new AtpcError('Bitte ein Wort angeben.');
@@ -267,6 +277,14 @@ function gsp_word_save(array $ctx, array $in): array {
     gsp_prefs_update($ctx, GSP_WORDS, function (?string $entry) use ($value, $key, $targets, $who, $ablauf, $until) {
         [$map, $items] = gsp_section($entry, GSP_WORDS);
         $found = false;
+        // dasselbe Wort mit gleichem Ziel nicht ein zweites Mal; ein abgelaufener Eintrag wird stattdessen erneuert
+        $same = fn(array $w) => gsp_norm(gsp_word_clean(gsw_str($w['value'] ?? ''))) === gsp_norm($value) && in_array('content', (array)($w['targets'] ?? []), true) === in_array('content', $targets, true);
+        foreach ($items as $raw) {
+            $w = (array)json_decode($raw, true);
+            if (!$same($w) || ($key !== '' && gsp_word_key($w) === $key)) continue;
+            if ($key === '' && !gsp_compile([$w])) { $key = gsp_word_key($w); break; }
+            throw new AtpcError('Dieses Wort ist schon eingetragen.');
+        }
         foreach ($items as $i => $raw) {
             $w = gsp_map($raw);
             if ($w === null || $key === '' || gsp_word_key((array)json_decode($raw, true)) !== $key) continue;
@@ -309,10 +327,26 @@ function gsp_hide_post(array $ctx, array $in): array {
         if ($entry === null && !$on) return null;
         [$map, $items] = gsp_section($entry, GSP_HIDDEN);
         $left = array_values(array_filter($items, fn($raw) => json_decode($raw) !== $uri));
-        if ($on) { if (count($left) !== count($items)) return null; $left[] = gsp_enc($uri); }
+        if ($on) {
+            if (count($left) !== count($items)) return null;
+            if (count($items) >= GSP_MAX_HIDDEN) throw new AtpcError('Du hast schon sehr viele Beiträge ausgeblendet. Räume zuerst unter „Stumm & blockiert“, Reiter „Ausgeblendet“, auf.');
+            $left[] = gsp_enc($uri);
+        }
         elseif (count($left) === count($items)) return null;
         return gsp_section_out($map, $left);
     });
+    return ['ok' => true];
+}
+
+/** die ältesten ausgeblendeten Beiträge wieder einblenden (nur auf Klick) */
+function gsp_hidden_trim(array $ctx): array {
+    gsw_limit($ctx);
+    $done = gsp_prefs_update($ctx, GSP_HIDDEN, function (?string $entry) {
+        if ($entry === null) return null;
+        [$map, $items] = gsp_section($entry, GSP_HIDDEN);
+        return $items ? gsp_section_out($map, array_slice($items, GSP_TRIM)) : null;
+    });
+    if (!$done) throw new AtpcError('Keine ausgeblendeten Beiträge.');
     return ['ok' => true];
 }
 
@@ -407,6 +441,8 @@ function gsp_view_feeds(array $ctx): array {
         if (is_array($v)) $views[gsw_str($v['uri'] ?? '')] = $v;
     $can = $ctx['write'] && !gsw_write_blocked();
     $groups = [true => [], false => []];
+    // Listen-Namen einzeln abrufen: begrenzte Zahl und Gesamtzeit, der Rest erscheint ohne Namen
+    $asked = 0; $until = microtime(true) + GSP_LIST_SECONDS; $unnamed = 0;
     foreach ($items as $i) {
         $type = gsw_str($i['type'] ?? ''); $uri = gsw_str($i['value'] ?? '');
         if (!is_string($i['id'] ?? null)) continue;
@@ -415,9 +451,13 @@ function gsp_view_feeds(array $ctx): array {
             $v = $views[$uri];
             if (!gsw_thing_ok($v, $ctx)) continue;
             $row = ['name' => gsw_str($v['displayName'] ?? ''), 'own' => true, 'go' => ['feed', gsw_ref($uri)], 'av' => gsw_cdn($v['avatar'] ?? ''), 'icon' => 'liste'];
+        } elseif ($type === 'list' && gsw_parts($uri) && ($asked >= GSP_LIST_MAX || microtime(true) > $until)) {
+            $unnamed++;
+            $row = ['name' => 'Liste', 'own' => false, 'go' => ['list', gsw_ref($uri)], 'av' => '', 'icon' => 'liste'];
         } elseif ($type === 'list' && gsw_parts($uri)) {
+            $asked++;
             try { $v = gsw_arr(gsw_get($ctx, 'app.bsky.graph.getList', ['list' => $uri, 'limit' => 1])['list'] ?? null); }
-            catch (AtpcError $e) { if ($e->why === 'expired') throw $e; $v = []; }
+            catch (AtpError $e) { if ($e instanceof AtpcError && $e->why === 'expired') throw $e; $v = []; }
             if (!$v || !gsw_thing_ok($v, $ctx)) { if (!$v) $ctx['hidden']++; continue; }
             $row = ['name' => gsw_str($v['name'] ?? ''), 'own' => true, 'go' => ['list', gsw_ref($uri)], 'av' => gsw_cdn($v['avatar'] ?? ''), 'icon' => 'liste'];
         } else { $ctx['hidden']++; continue; }
@@ -442,7 +482,7 @@ function gsp_view_feeds(array $ctx): array {
                 . '</div></article>';
         }
     }
-    $head = '<h2>Feeds</h2>';
+    $head = '<h2>Feeds</h2>' . ($unnamed ? gsw_note('Bei einigen Listen wird der Name hier nicht geladen.') : '');
     if (!$ctx['write']) $head .= gsw_note('Nur lesen – zum Ändern „Schreiben erlauben“.');
     elseif (!$ctx['ord']) $head .= gsp_allow_form($ctx);
     elseif ($can) $head .= '<form class="gsw-search" data-ordform="feed_add"><label class="gsw-f gsw-q"><span>Feed hinzufügen (Adresse)</span><input type="url" name="adresse" required maxlength="700" placeholder="https://bsky.app/profile/…/feed/…" autocomplete="off"></label>'
@@ -451,54 +491,67 @@ function gsp_view_feeds(array $ctx): array {
 }
 
 // ---------------------------------------------------------------- Ansicht: stumme Wörter und ausgeblendete Beiträge
-function gsp_word_form(array $w): string {
-    $new = !$w;
-    $tag = !$new && !in_array('content', (array)($w['targets'] ?? []), true);
-    $opt = fn(string $v, string $n, bool $on = false) => '<option value="' . $v . '"' . ($on ? ' selected' : '') . '>' . $n . '</option>';
-    return '<form class="gsw-wform" data-ordform="word_save"><input type="hidden" name="key" value="' . ($new ? '' : e(gsp_word_key($w))) . '">'
-        . '<label class="gsw-f"><span>Wort oder Hashtag</span><input type="text" name="value" required maxlength="' . GSP_WORD_G . '" value="' . e(gsw_str($w['value'] ?? '')) . '" autocomplete="off"></label>'
-        . '<label class="gsw-f"><span>Gilt für</span><select name="target">' . $opt('beides', 'Text und Tags', !$tag) . $opt('tag', 'Nur Tags', $tag) . '</select></label>'
-        . '<label class="gsw-f"><span>Ablauf</span><select name="expiry">' . ($new ? '' : $opt('keep', 'Unverändert', true)) . $opt('', 'Immer') . $opt('24h', '24 Stunden') . $opt('7d', '7 Tage') . $opt('30d', '30 Tage') . '</select></label>'
-        . '<label class="gsw-check"><input type="checkbox" name="nofollow" value="1"' . (($w['actorTarget'] ?? '') === 'exclude-following' ? ' checked' : '') . '> <span>Nicht bei Personen, denen ich folge</span></label>'
-        . '<button type="submit" class="btn btn-sm">' . ($new ? 'Hinzufügen' : 'Speichern') . '</button></form>';
+/** Formular zum Hinzufügen bzw. (edit) zum Ändern – die Werte trägt beim Ändern erst der Browser ein */
+function gsp_word_form(bool $edit = false): string {
+    $opt = fn(string $v, string $n) => '<option value="' . $v . '">' . $n . '</option>';
+    return '<form class="gsw-wform" data-ordform="word_save"><input type="hidden" name="key" value="">'
+        . '<label class="gsw-f"><span>Wort oder Hashtag</span><input type="text" name="value" required maxlength="' . GSP_WORD_G . '" autocomplete="off"></label>'
+        . '<label class="gsw-f"><span>Gilt für</span><select name="target">' . $opt('beides', 'Text und Tags') . $opt('tag', 'Nur Tags') . '</select></label>'
+        . '<label class="gsw-f"><span>Ablauf</span><select name="expiry">' . ($edit ? $opt('keep', 'Unverändert') : '') . $opt('', 'Immer') . $opt('24h', '24 Stunden') . $opt('7d', '7 Tage') . $opt('30d', '30 Tage') . '</select></label>'
+        . '<label class="gsw-check"><input type="checkbox" name="nofollow" value="1"> <span>Nicht bei Personen, denen ich folge</span></label>'
+        . '<button type="submit" class="btn btn-sm">' . ($edit ? 'Speichern' : 'Hinzufügen') . '</button></form>';
 }
-function gsp_view_words(array $ctx, string $head): array {
+/** Seitenanfang aus der Fortsetzungs-Marke */
+function gsp_offset(array $in): int { $c = gsw_cursor($in); return ctype_digit($c) ? min(100000, (int)$c) : 0; }
+function gsp_view_words(array $ctx, string $head, array $in): array {
     $can = $ctx['write'] && $ctx['ord'] && !gsw_write_blocked();
+    $from = gsp_offset($in);
     $items = '';
-    if (!$ctx['write']) $head .= gsw_note('Nur lesen – zum Ändern „Schreiben erlauben“.');
-    elseif (!$ctx['ord']) $head .= gsp_allow_form($ctx);
-    elseif ($can) $head .= gsp_word_form([]);
-    foreach (gsp_read_items($ctx, GSP_WORDS) as $w) {
-        if (!is_array($w) || !is_string($w['value'] ?? null)) continue;
+    if ($from === 0) {
+        if (!$ctx['write']) $head .= gsw_note('Nur lesen – zum Ändern „Schreiben erlauben“.');
+        elseif (!$ctx['ord']) $head .= gsp_allow_form($ctx);
+        elseif ($can) $head .= gsp_word_form() . '<template id="gswWordT">' . gsp_word_form(true) . '</template>';
+    } else $head = '';
+    // neueste zuerst
+    $all = array_reverse(array_values(array_filter(gsp_read_items($ctx, GSP_WORDS), fn($w) => is_array($w) && is_string($w['value'] ?? null))));
+    foreach (array_slice($all, $from, GSP_PAGE_WORDS) as $w) {
         $until = is_string($w['expiresAt'] ?? null) ? strtotime($w['expiresAt']) : false;
-        $info = '<span>' . (in_array('content', (array)($w['targets'] ?? []), true) ? 'Text und Tags' : 'Nur Tags') . '</span>'
+        $content = in_array('content', (array)($w['targets'] ?? []), true);
+        $info = '<span>' . ($content ? 'Text und Tags' : 'Nur Tags') . '</span>'
             . ($until === false ? '' : ' · <span>' . ($until <= atpc_now() ? 'abgelaufen' : 'bis') . '</span> ' . gsw_time($w['expiresAt']))
             . (($w['actorTarget'] ?? '') === 'exclude-following' ? ' · <span>nicht bei Personen, denen ich folge</span>' : '');
-        // Begriffe aus der Schutz-Sperre werden nicht wiederholt
-        $name = sb_blocked($w['value']) ? '<b>Gesperrter Begriff</b>' : '<b data-no-i18n>' . e($w['value']) . '</b>';
+        // Begriffe aus der Schutz-Sperre werden nicht wiederholt – auch nicht in Attributen
+        $blocked = sb_blocked($w['value']);
+        $name = $blocked ? '<b>Gesperrter Begriff</b>' : '<b data-no-i18n>' . e($w['value']) . '</b>';
+        $key = ' data-key="' . e(gsp_word_key($w)) . '"';
         $items .= '<article class="gsw-row gsw-word"><div>' . $name . '<p class="gsw-note">' . $info . '</p>'
-            . (!$can ? '' : (sb_blocked($w['value']) ? '' : '<details><summary class="btn btn-sm">Ändern</summary>' . gsp_word_form($w) . '</details>')
-                . '<button type="button" class="gsw-act" data-ord="word_delete" data-key="' . e(gsp_word_key($w)) . '">' . gn_ui('loeschen') . ' <span>Löschen</span></button>') . '</div></article>';
+            . (!$can ? '' : ($blocked ? '' : '<button type="button" class="gsw-act gsw-wedit"' . $key . ' data-value="' . e($w['value']) . '" data-target="' . ($content ? 'beides' : 'tag') . '" data-nofollow="' . (($w['actorTarget'] ?? '') === 'exclude-following' ? '1' : '') . '">' . gn_ui('bearbeiten') . ' <span>Ändern</span></button>')
+                . '<button type="button" class="gsw-act" data-ord="word_delete"' . $key . '>' . gn_ui('loeschen') . ' <span>Löschen</span></button>') . '</div></article>';
     }
-    return gsw_result('Stumm & blockiert', $head, $items, $ctx, null, '', 'Noch keine stummen Wörter.');
+    return gsw_result('Stumm & blockiert', $head, $items, $ctx, ['act' => 'order', 'tab' => 'words'], count($all) > $from + GSP_PAGE_WORDS ? (string)($from + GSP_PAGE_WORDS) : '', 'Noch keine stummen Wörter.');
 }
-function gsp_view_hidden(array $ctx, string $head): array {
+function gsp_view_hidden(array $ctx, string $head, array $in): array {
     $uris = array_reverse(array_values(array_filter(gsp_read_items($ctx, GSP_HIDDEN), fn($u) => is_string($u) && gsw_parts($u))));
     $can = $ctx['write'] && $ctx['ord'] && !gsw_write_blocked();
-    if (!$ctx['write']) $head .= gsw_note('Nur lesen – zum Ändern „Schreiben erlauben“.');
-    elseif (!$ctx['ord']) $head .= gsp_allow_form($ctx);
+    $from = gsp_offset($in);
+    if ($from === 0) {
+        if (!$ctx['write']) $head .= gsw_note('Nur lesen – zum Ändern „Schreiben erlauben“.');
+        elseif (!$ctx['ord']) $head .= gsp_allow_form($ctx);
+        elseif ($can && count($uris) > GSP_TRIM) $head .= '<p class="gsw-note"><b>' . count($uris) . '</b> <span>ausgeblendete Beiträge, höchstens</span> <b>' . GSP_MAX_HIDDEN . '</b></p>'
+            . '<p><button type="button" class="btn btn-sm" data-ord="hidden_trim">' . gn_ui('auge') . ' <span>Die ältesten 100 wieder einblenden</span></button></p>';
+    } else $head = '';
+    $page = array_slice($uris, $from, GSP_PAGE_HIDDEN);
     $posts = [];
-    if ($uris) foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getPosts', 'uris', array_slice($uris, 0, 25), 'posts', $ctx['labeler'], $partial) as $p) if (is_array($p)) $posts[gsw_str($p['uri'] ?? '')] = $p;
+    if ($page) foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getPosts', 'uris', $page, 'posts', $ctx['labeler'], $partial) as $p) if (is_array($p)) $posts[gsw_str($p['uri'] ?? '')] = $p;
     $items = '';
-    foreach (array_slice($uris, 0, 25) as $u) {
+    foreach ($page as $u) {
         $p = $posts[$u] ?? null;
         // dieselben Filter wie sonst (18+, Schutz), nur das Ausblenden selbst nicht
         if ($p !== null && gsw_post_verdict($p, $ctx) !== 'ok') { $ctx['hidden']++; continue; }
         $a = gsw_arr($p['author'] ?? null);
         $items .= '<article class="gsw-row"><div>' . ($p === null ? '<p class="gsw-note">Dieser Beitrag wurde gelöscht oder ist nicht abrufbar.</p>'
-            : gsw_who($a) . '<p data-no-i18n>' . e(mb_substr(gsw_str(gsw_arr($p['record'] ?? null)['text'] ?? ''), 0, 200)) . '</p>')
+            : gsw_who($a) . gsw_warn_wrap('<p data-no-i18n>' . e(mb_substr(gsw_str(gsw_arr($p['record'] ?? null)['text'] ?? ''), 0, 200)) . '</p>', gsw_post_labels($p)))
             . ($can ? '<button type="button" class="gsw-act" data-ord="hidepost" data-on=""' . gsw_ref($u) . '>' . gn_ui('auge') . ' <span>Wieder einblenden</span></button>' : '') . '</div></article>';
     }
-    if (count($uris) > 25) $items .= gsw_note('Gezeigt werden die 25 zuletzt ausgeblendeten.');
-    return gsw_result('Stumm & blockiert', $head, $items, $ctx, null, '', 'Keine ausgeblendeten Beiträge.');
+    return gsw_result('Stumm & blockiert', $head, $items, $ctx, ['act' => 'order', 'tab' => 'hidden'], count($uris) > $from + GSP_PAGE_HIDDEN ? (string)($from + GSP_PAGE_HIDDEN) : '', 'Keine ausgeblendeten Beiträge.');
 }

@@ -207,7 +207,7 @@ function gsn_seen(array $ctx, array $in): array {
             atpc_write($ctx['uid'], $ctx['acc'], 'app.bsky.notification.updateSeen', ['seenAt' => $send]);
             atpc_cache_drop($ctx['acc'], ['listNotifications']);
             $remote = true;
-        } catch (AtpcError $e) { $error = $e->getMessage(); }   // der eigene Stand bleibt trotzdem
+        } catch (AtpError $e) { $error = $e->getMessage(); }   // der eigene Stand bleibt trotzdem
     }
     gsn_ensure($ctx['uid'], $ctx['acc']);
     if ($ts > gsn_ts((string)gsn_row($ctx['uid'], $ctx['acc'])['seen_at'])) atpc_q('UPDATE atpc_notify SET seen_at = ? WHERE session_id = ? AND user_id = ?', [mb_substr($at, 0, 40), $ctx['acc'], $ctx['uid']]);

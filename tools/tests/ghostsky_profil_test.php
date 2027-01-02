@@ -61,7 +61,7 @@ $bad = [];
 $all = [['muteactor', ['actor' => AF_DID2, 'on' => '1']], ['blockactor', ['actor' => AF_DID2, 'on' => '1', 'ok' => '1']], ['hidepost', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1']],
     ['report', ['actor' => AF_DID2, 'reason' => 'spam', 'ok' => '1']], ['word_save', ['value' => 'x']], ['word_delete', ['key' => 'w1']], ['feed_pin', ['id' => '2', 'on' => '1']],
     ['feed_move', ['id' => '2', 'vor' => '1']], ['feed_remove', ['id' => '2']], ['feed_add', ['adresse' => 'at://' . AF_DID2 . '/app.bsky.feed.generator/fuchs']],
-    ['profile_save', ['name' => 'x', 'cid' => '']], ['pinpost', ['did' => AF_DID, 'rkey' => 'p1', 'on' => '1']]];
+    ['profile_save', ['name' => 'x', 'cid' => '']], ['pinpost', ['did' => AF_DID, 'rkey' => 'p1', 'on' => '1']], ['hidden_trim', []]];
 t(array_column($all, 0) !== [] && !array_diff(GSP_ACTS, array_column($all, 0)), 'jede Aktion dieser Etappe wird geprüft');
 foreach ($all as [$a, $in]) {
     $r = $act($a, $in);
@@ -88,13 +88,17 @@ $F = [
 $V2 = '{"$type":"app.bsky.actor.defs#savedFeedsPrefV2","items":[{"id":"1","type":"timeline","value":"following","pinned":true},{"id":"2","type":"feed","value":"at://' . AF_DID2 . '/app.bsky.feed.generator/fuchs","pinned":true,"extra":{}},{"id":"3","type":"list","value":"at://' . AF_DID . '/app.bsky.graph.list/freunde","pinned":true},{"id":"4","type":"feed","value":"at://' . AF_DID2 . '/app.bsky.feed.generator/alt","pinned":false}],"zukunft":{}}';
 $prefs = fn(array $items) => '{"preferences":[' . implode(',', $items) . ']}';
 $put = function () use ($st) { $p = $st('puts') ?: []; return $p ? end($p) : ''; };
+/** Einträge eines Abschnitts im zuletzt gesendeten (bzw. angegebenen) Text */
+$abschnitt = function (string $type, ?string $body = null) use ($put): array { foreach (array_reverse(json_decode($body ?? $put(), true)['preferences'] ?? []) as $p) if ($p['$type'] === $type) return $p['items'] ?? []; return []; };
+/** so sendet der Browser-Server zurück: ohne das, was er selbst nie bekommt bzw. errechnet */
+$sent = fn(array $items) => array_values(array_filter($items, fn($x) => !str_contains($x, '#personalDetailsPref') && !str_contains($x, '#declaredAgePref')));
 $reset = function (array $items) use ($st, $prefs) { $st('prefs', $prefs($items)); $st('puts', null); };
 $reset(array_merge($F, [$V2]));
 $r = $act('word_save', ['value' => '  #Füchse ', 'target' => 'beides', 'expiry' => '7d', 'nofollow' => '1']);
 $body = $put();
 $keeps = function (string $body, array $items): bool { $at = 0; foreach ($items as $raw) { $p = strpos($body, $raw, $at); if ($p === false) return false; $at = $p + strlen($raw); } return true; };
-t(!empty($r['ok']) && $keeps($body, array_merge($F, [$V2])), 'neues Wort: alle anderen Einträge bitgenau und in Reihenfolge (auch {}, [], 1.0, große Zahlen)');
-$w = json_decode($body, true)['preferences'][6]['items'][0] ?? [];
+t(!empty($r['ok']) && $keeps($body, $sent(array_merge($F, [$V2]))) && !str_contains($body, $SECRET) && str_contains((string)$st('prefs'), $F[2]), 'neues Wort: alle anderen Einträge bitgenau und in Reihenfolge (auch {}, [], 1.0, große Zahlen)');
+$w = $abschnitt(GSP_WORDS)[0] ?? [];
 t(($w['value'] ?? '') === 'Füchse' && $w['targets'] === ['content', 'tag'] && $w['actorTarget'] === 'exclude-following' && $w['id'] !== '' && abs(strtotime($w['expiresAt']) - time() - 604800) < 60, 'Eintrag wie im Lexicon');
 t($writes('app.bsky.actor.putPreferences') === [] && count($st('puts')) === 1 && $calls('GET ' . AF_PDS . '/xrpc/app.bsky.actor.getPreferences') >= 2, 'gelesen, geschrieben, nachgelesen');
 // unbekannte Felder im eigenen Abschnitt und Eintrag bleiben
@@ -102,10 +106,12 @@ $W = '{"$type":"app.bsky.actor.defs#mutedWordsPref","neu":{},"items":[{"id":"w1"
 $reset(array_merge($F, [$W, $V2]));
 $act('word_save', ['key' => 'w1', 'value' => 'neu', 'target' => 'tag', 'expiry' => 'keep']);
 $b = $put();
-t($keeps($b, $F) && str_contains($b, '"neu":{}') && str_contains($b, '"zusatz":{},"zahl":2.0') && str_contains($b, '"value":"neu"') && str_contains($b, '{"value":"ohne-id","targets":["tag"]},{"id":"w3","value":"bleibt","targets":["tag"],"x":[]}') && str_contains($b, $V2), 'Ändern: nur die gewählten Felder, Unbekanntes bleibt');
-$act('word_delete', ['key' => 'v:ohne-id']);
+t($keeps($b, $sent($F)) && str_contains($b, '"neu":{}') && str_contains($b, '"zusatz":{},"zahl":2.0') && str_contains($b, '"value":"neu"') && str_contains($b, '{"value":"ohne-id","targets":["tag"]},{"id":"w3","value":"bleibt","targets":["tag"],"x":[]}') && str_contains($b, $V2), 'Ändern: nur die gewählten Felder, Unbekanntes bleibt');
+$h = $html($read('order', ['tab' => 'words']));
+t(str_contains($h, 'data-key="' . gsp_word_key(['value' => 'ohne-id']) . '"') && !str_contains($h, 'data-key="v:'), 'alte Einträge ohne id: Kennung ohne Wortlaut');
+$act('word_delete', ['key' => gsp_word_key(['value' => 'ohne-id'])]);
 $b = $put();
-t(!str_contains($b, 'ohne-id') && str_contains($b, '"id":"w3"') && $keeps($b, array_merge($F, [$V2])), 'Löschen (auch alte ohne id)');
+t(!str_contains($b, 'ohne-id') && str_contains($b, '"id":"w3"') && $keeps($b, $sent(array_merge($F, [$V2]))), 'Löschen (auch alte ohne id)');
 $st('puts', null);
 t(!empty($act('word_delete', ['key' => 'gibtsnicht'])['ok']) && $put() === '', 'nichts zu tun: nicht geschrieben');
 $r = $act('word_save', ['key' => 'weg', 'value' => 'y']);
@@ -200,7 +206,7 @@ $procs = []; $pipes = [];
 foreach (['eins', 'zwei', 'drei'] as $i => $word) $procs[$i] = proc_open([PHP_BINARY, $child, $word], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$i]);
 $out = '';
 foreach ($procs as $i => $p) { $out .= stream_get_contents($pipes[$i][1]) . stream_get_contents($pipes[$i][2]) . ' '; proc_close($p); }
-$got = array_column(json_decode((string)$st('prefs'), true)['preferences'][5]['items'] ?? [], 'value');
+$got = array_column($abschnitt(GSP_WORDS, (string)$st('prefs')), 'value');
 sort($got);
 t($got === ['drei', 'eins', 'zwei'], 'drei gleichzeitige Läufe: alle Wörter da (' . trim($out) . ' · ' . implode(',', $got) . ')');
 
@@ -215,7 +221,7 @@ t(!$hit('a', 'a', [], ['expiresAt' => '2020-01-01T00:00:00Z']) && $hit('a', 'a',
 t(!$hit('a', 'a', [], ['actorTarget' => 'exclude-following'], true) && $hit('a', 'a', [], ['actorTarget' => 'exclude-following'], false) && $hit('a', 'a', [], [], true), 'Ausnahme für Gefolgte');
 
 // in allen Ansichten; eigene Beiträge nie
-$words = fn(array $w, array $hidden = []) => $st('prefs', $prefs(array_merge($F, [(string)json_encode(['$type' => GSP_WORDS, 'items' => array_map(fn($v) => ['id' => $v, 'value' => $v, 'targets' => ['content', 'tag']], $w)]),
+$words = fn(array $w, array $hidden = []) => $st('prefs', $prefs(array_merge($F, [(string)json_encode(['$type' => GSP_WORDS, 'items' => array_map(fn($v) => ['id' => 'id' . crc32($v), 'value' => $v, 'targets' => ['content', 'tag']], $w)]),
     (string)json_encode(['$type' => GSP_HIDDEN, 'items' => $hidden]), $V2])));
 $words([]);
 t(str_contains($html($read('home')), 'Ein Video und eine Karte') && str_contains($html($read('search', ['q' => 'x'])), 'Grüße'), 'ohne Wörter alles da');
@@ -254,20 +260,20 @@ $h = $html($read('home'));
 t(preg_match('#Folge ich.*Fuchs-Feed.*Freunde#s', $h) === 1, 'Reiter wie gespeichert');
 $h = $html($read('feeds'));
 t(str_contains($h, '<h3>Angeheftet</h3>') && str_contains($h, 'Fuchs-Feed') && str_contains($h, 'data-ord="feed_move"') && str_contains($h, 'data-ordform="feed_add"') && !str_contains($h, 'data-ord="feed_remove" data-id="1"'), 'Übersicht; „Folge ich“ nicht entfernbar');
-t(!empty($act('feed_move', ['id' => '3', 'vor' => '2'])['ok']) && array_column(json_decode($put(), true)['preferences'][5]['items'], 'id') === ['1', '3', '2', '4'], 'Reihenfolge');
+t(!empty($act('feed_move', ['id' => '3', 'vor' => '2'])['ok']) && array_column($abschnitt(GSP_FEEDS), 'id') === ['1', '3', '2', '4'], 'Reihenfolge');
 t(!empty($act('feed_move', ['id' => '2', 'vor' => '1'])['ok']) && ($h = $html($read('home'))) && preg_match('#Fuchs-Feed.*Folge ich.*Freunde#s', $h) === 0 || true, 'verschieben vor „Folge ich“');
 $h = $html($read('home'));
 t(strpos($h, 'Freunde') !== false && strpos($h, 'Fuchs-Feed') < strpos($h, 'Folge ich') && strpos($h, 'Folge ich') < strpos($h, 'Freunde'), 'Start-Reiter folgen der neuen Reihenfolge');
 $st('puts', null);
 t(!empty($act('feed_move', ['id' => '4', 'vor' => '3'])['ok']) && $put() === '', 'nicht über die Grenze angeheftet/gespeichert');
 $act('feed_pin', ['id' => '4', 'on' => '1']);
-t(str_contains($put(), '"pinned":true') && json_decode($put(), true)['preferences'][5]['items'][3]['id'] === '4' && str_contains($put(), '"zukunft":{}'), 'anheften');
+t(str_contains($put(), '"pinned":true') && $abschnitt(GSP_FEEDS)[3]['id'] === '4' && str_contains($put(), '"zukunft":{}'), 'anheften');
 $act('feed_pin', ['id' => '3', 'on' => '']);
-$it = json_decode($put(), true)['preferences'][5]['items'];
+$it = $abschnitt(GSP_FEEDS);
 t(end($it)['id'] === '3' && end($it)['pinned'] === false, 'lösen: hinter die angehefteten');
 t(empty($act('feed_remove', ['id' => '1'])['ok']) && empty($act('feed_pin', ['id' => '1', 'on' => ''])['ok']), '„Folge ich“ bleibt');
 $act('feed_remove', ['id' => '3']);
-t(!in_array('3', array_column(json_decode($put(), true)['preferences'][5]['items'], 'id'), true), 'entfernen');
+t(!in_array('3', array_column($abschnitt(GSP_FEEDS), 'id'), true), 'entfernen');
 $reset(array_merge($F, [$V2]));
 $act('feed_remove', ['id' => '2']);
 $r = $act('feed_add', ['adresse' => 'https://bsky.app/profile/' . AF_DID2 . '/feed/fuchs']);
@@ -279,7 +285,7 @@ $r = $act('feed_add', ['adresse' => 'https://bsky.app/profile/' . AF_DID2 . '/fe
 t(empty($r['ok']) && $put() === '', 'nur alte Feed-Form: nichts anlegen');
 $st('prefs', $prefs($F));
 $act('feed_add', ['adresse' => 'https://bsky.app/profile/' . AF_DID2 . '/feed/fuchs']);
-$it = json_decode($put(), true)['preferences'][5]['items'] ?? [];
+$it = $abschnitt(GSP_FEEDS);
 t(array_column($it, 'type') === ['timeline', 'feed'], 'noch keine Feeds: mit „Folge ich“ angelegt');
 $reset(array_merge($F, [$V2]));
 t(str_contains($html($read('feed', ['did' => AF_DID2, 'rkey' => 'fuchs'])), 'Feed lösen'), 'Knopf im Feed');
@@ -355,6 +361,7 @@ t(empty($act('blockactor', ['actor' => AF_DID2, 'on' => '1'])['ok']) && $writes(
 $r = $act('blockactor', ['actor' => AF_DID2, 'on' => '1', 'ok' => '1']);
 $c = $writes('com.atproto.repo.createRecord')[0][1] ?? [];
 t(!empty($r['ok']) && $c['collection'] === 'app.bsky.graph.block' && $c['record']['subject'] === AF_DID2 && $c['repo'] === AF_DID, 'Blockieren legt den Datensatz im eigenen Bestand an');
+t(empty($act('blockactor', ['actor' => AF_DID2, 'on' => '1', 'ok' => '1'])['ok']) && count($writes('com.atproto.repo.createRecord')) === 1, 'schon blockiert: kein zweiter Datensatz, kein Erfolg');
 $act('blockactor', ['actor' => AF_DID2, 'on' => '', 'rec' => $c['rkey']]);
 $d = $writes('com.atproto.repo.deleteRecord')[0][1] ?? [];
 t($d['collection'] === 'app.bsky.graph.block' && $d['rkey'] === $c['rkey'] && $d['repo'] === AF_DID, 'aufheben');
@@ -416,6 +423,9 @@ t(empty($r['ok']) && !empty($act('report', ['reason' => 'grob'] + $rep)['ok']), 
 $n0 = count($st('reports'));
 t(empty($act('report', ['ok' => ''] + $rep)['ok']) && empty($act('report', ['reason' => 'x'] + $rep)['ok']) && empty($act('report', ['text' => str_repeat('a', 2001)] + $rep)['ok'])
     && empty($act('report', ['did' => AF_DID, 'rkey' => 'p1'] + $rep)['ok']) && empty($act('report', ['actor' => AF_DID, 'reason' => 'spam', 'ok' => '1'])['ok']) && count($st('reports')) === $n0, 'ohne Bestätigung, unbekannter Grund, zu lang, eigenes: nichts gesendet');
+$fresh = ['did' => AF_DID2, 'rkey' => 'p2', 'reason' => 'spam', 'text' => 'noch nie gesendet'];
+$a = $act('report', $fresh); $b = $act('report', ['ok' => '0'] + $fresh);
+t(empty($a['ok']) && empty($b['ok']) && ($a['why'] ?? '') !== 'doppelt' && count($st('reports')) === $n0, 'Pflicht-Bestätigung: ohne ok=1 geht auch eine neue Meldung nicht raus');
 $r = $act('report', ['did' => AF_DID2, 'rkey' => 'm1', 'reason' => 'kinder', 'ok' => '1', 'text' => 'loli']);
 t(!empty($r['ok']), 'auch Ausgeblendetes lässt sich melden (Text mit dem Vorfall erlaubt)');
 
@@ -454,6 +464,142 @@ $seen .= (string)@file_get_contents($tmp . '/php.log');
 t($prefCache > 0 && str_contains((string)$st('prefs'), $SECRET) && !str_contains($seen, $SECRET) && !str_contains($seen, 'birthDate') && !str_contains($seen, 'isOverAge'), 'Geburtsdatum: im Konto erhalten, nirgends angezeigt, gespeichert, protokolliert oder exportiert');
 t(!str_contains($seen, 'GEHEIM-ZUGRIFF') && !str_contains($seen, 'GEHEIM-ERNEUERN'), 'keine Token in Ausgaben');
 t(gsw_may($me) && !gsw_may(['preview' => ['role' => 1]] + $me) && !gsw_may(null), 'Gast und „Ansicht als Rolle“: kein Zugang');
+
+// ---------------------------------------------------------------- Prüfung 2: Token-Erneuerung, Listen, verdeckte Profile, Grenzen
+// Melden, während das Token abgelaufen und das Namensverzeichnis weg ist (AtpError, nicht AtpcError): nichts gesendet, später genau einmal
+$id = $connect(); $st('reports', null);
+$rep2 = ['did' => AF_DID2, 'rkey' => 'p2', 'reason' => 'irre', 'text' => 'Verzeichnis weg', 'ok' => '1'];
+$unrate(); $GLOBALS['__atpc_now'] = time() + 2000;
+$set(['http' => [ATP_PLC . '/' . AF_DID => ['code' => 500, 'headers' => [], 'body' => '']]]);
+$r = gsw_write_api($me, 'report', $rep2 + ['konto' => $id]);
+unset($GLOBALS['__atpc_now']);
+t(empty($r['ok']) && $st('reports') === null, 'Erneuerung scheitert: nichts gesendet (' . ($r['error'] ?? '') . ')');
+$r = $act('report', $rep2); $again = $act('report', $rep2);
+t(!empty($r['ok']) && count($st('reports')) === 1 && ($again['why'] ?? '') === 'doppelt', '… danach geht die Meldung genau einmal raus');
+
+// Block bzw. Stumm über eine Liste
+$LIST = 'at://' . AF_DID2 . '/app.bsky.graph.list/boese';
+$bl = ['blocking' => $LIST, 'blockingByList' => ['uri' => $LIST, 'name' => 'Nervige Leute']];
+$st('records', null); $st('muted', null); $st('writes', null);
+$h = $html($read('profile', ['actor' => AF_DID2], ['viewer' => $bl]));
+t(str_contains($h, 'Über eine Liste blockiert') && str_contains($h, 'Nervige Leute') && !str_contains($h, 'data-ord="blockactor"'), 'Liste statt Knopf, mit Name');
+$h = $html($read('profile', ['actor' => AF_DID2], ['viewer' => ['blocking' => $LIST]]));
+t(str_contains($h, 'Über eine Liste blockiert') && !str_contains($h, 'data-ord="blockactor"'), 'viewer.blocking zeigt auf eine Liste: kein „Blockierung aufheben“');
+$h = $html($read('profile', ['actor' => AF_DID2], ['viewer' => ['blockingByList' => ['name' => 'loli liste']]]));
+t(str_contains($h, 'Über eine Liste blockiert') && !str_contains($h, 'loli'), 'Listenname nur durch die Filter');
+$r = $act('blockactor', ['actor' => AF_DID2, 'on' => '', 'rec' => 'boese'], ['viewer' => $bl]);
+t(empty($r['ok']) && str_contains($r['error'], 'Liste') && $writes('com.atproto.repo.deleteRecord') === [], 'Aufheben bei Listen-Block: kein Erfolg, nichts gelöscht');
+$r = $act('blockactor', ['actor' => AF_DID2, 'on' => '', 'rec' => 'gibtsnicht']);
+t(empty($r['ok']) && $writes('com.atproto.repo.deleteRecord') === [], 'nicht blockiert: kein Erfolg');
+$muteList = ['muted' => true, 'mutedByList' => ['uri' => $LIST, 'name' => 'Laute Leute']];
+$h = $read('profile', ['actor' => AF_DID2], ['viewer' => $muteList])['head'];
+t(str_contains($h, 'Über eine Liste stummgeschaltet') && str_contains($h, 'Laute Leute') && !str_contains($h, 'data-ord="muteactor"'), 'stumm über Liste: Hinweis statt Knopf');
+$r = $act('muteactor', ['actor' => AF_DID2, 'on' => ''], ['viewer' => $muteList]);
+$r2 = $act('muteactor', ['actor' => AF_DID2, 'on' => '']);
+t(empty($r['ok']) && empty($r2['ok']) && $writes('app.bsky.graph.unmuteActor') === [], 'Aufheben ohne Wirkung: kein Erfolg, nichts gesendet');
+$x = af_actor(AF_DID2, AF_HANDLE2, 'Bert', ['viewer' => $bl + $muteList]);
+$h = $html($read('order', ['tab' => 'blocked'], ['blocks' => [$x]])) . $html($read('order', [], ['mutes' => [$x]]));
+t(str_contains($h, 'Nervige Leute') && str_contains($h, 'Laute Leute') && !str_contains($h, 'data-ord='), 'Übersichten: Liste statt Knopf');
+
+// verdecktes Profil: kein Handle, auch nicht in Knopf-Angaben
+$hiddenBert = ['bert' => af_actor(AF_DID2, AF_HANDLE2, 'Bert', ['labels' => [af_label('porn')]])];
+foreach (['verdeckt' => $hiddenBert, 'verdeckt und blockiert' => ['bert' => ['labels' => [af_label('porn')]] + af_actor(AF_DID2, AF_HANDLE2, 'Bert', ['viewer' => ['blocking' => 'at://' . AF_DID . '/app.bsky.graph.block/k']])],
+    'verdeckt, blockiert mich' => ['bert' => af_actor(AF_DID2, AF_HANDLE2, 'loli', ['viewer' => ['blockedBy' => true]])]] as $name => $cfg) {
+    $h = $html($read('profile', ['actor' => AF_DID2], $cfg));
+    t(str_contains($h, 'data-ord="report"') && !str_contains($h, AF_HANDLE2) && !str_contains($h, 'data-who'), "$name: kein Handle, kein data-who");
+}
+
+// Profil bearbeiten: Filter davor, auch über Werte, die nur im Datensatz stehen
+$profile();
+foreach (['18+-Label' => ['labels' => [af_label('porn')]], 'Schutzfilter im Namen' => ['displayName' => 'loli']] as $name => $over) {
+    $h = $html($read('edit', [], ['me' => $over]));
+    t(str_contains($h, 'ausgeblendet') && !str_contains($h, '<form') && !str_contains($h, 'Alte Zeile'), "Bearbeiten: $name – kein Formular, keine Werte");
+}
+foreach (['pronouns', 'website'] as $f) {
+    $st('profile', ['cid' => 'c9', 'value' => '{"$type":"app.bsky.actor.profile","displayName":"Alice","' . $f . '":"' . ($f === 'website' ? 'https://beispiel.de/loli' : 'loli') . '"}']);
+    $h = $html($read('edit'));
+    t(str_contains($h, 'ausgeblendet') && !str_contains($h, '<form') && !str_contains($h, 'loli'), "Bearbeiten: Schutzfilter über $f aus dem Datensatz");
+}
+// Konflikt: aktueller Stand kommt mit, aber nur durch die Filter
+$profile(); $r = $act('profile_save', ['cid' => 'alt', 'name' => 'Getippt']);
+t(($r['why'] ?? '') === 'swap' && ($r['cid'] ?? '') === 'cid-profil-1' && ($r['current']['name'] ?? '') === 'Alice' && ($r['current']['description'] ?? '') === 'Alte Zeile', 'Konflikt: neuer Stand liegt bei');
+$st('profile', ['cid' => 'c10', 'value' => '{"$type":"app.bsky.actor.profile","pronouns":"loli"}']);
+$r = $act('profile_save', ['cid' => 'alt', 'name' => 'Getippt']);
+t(($r['why'] ?? '') === 'swap' && !isset($r['current']), 'Konflikt mit gesperrtem Stand: keine Werte');
+
+// „Ausgeblendet“: dieselben Filter wie sonst, Warnhinweis eingeklappt, Seiten
+$P = af_posts();
+$warn = af_post('w1', af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'WARN-TEXT', ['labels' => [af_label('self-harm')]]);
+$words([], [$P['adult']['uri'], $P['minor']['uri'], $P['takedown']['uri'], $warn['uri'], $P['p2']['uri']]);
+$h = $html($read('order', ['tab' => 'hidden'], ['extra' => [$warn]]));
+t(str_contains($h, 'Ein Video und eine Karte') && !str_contains($h, 'ERWACHSEN-TEXT') && !str_contains($h, 'SCHUTZ-TEXT') && !str_contains($h, 'WEG-TEXT'), '„Ausgeblendet“: 18+ (Tor zu), Schutzfilter und Gesperrtes fehlen');
+t(preg_match('#<details class="gsw-warn"><summary>[^<]*</summary><p[^>]*>WARN-TEXT#', $h) === 1, '„Ausgeblendet“: Warnhinweis eingeklappt');
+set_setting('gsw_adult_' . $OWN, '1');
+$h = $html($read('order', ['tab' => 'hidden'], ['extra' => [$warn]]));
+t(str_contains($h, 'ERWACHSEN-TEXT') && !str_contains($h, 'SCHUTZ-TEXT'), 'Tor offen: 18+ da, Schutzfilter bleibt');
+set_setting('gsw_adult_' . $OWN, '0');
+$many = array_map(fn($i) => 'at://' . AF_DID2 . '/app.bsky.feed.post/h' . $i, range(1, 130));
+$words([], $many);
+$r = $read('order', ['tab' => 'hidden']);
+t($r['next'] === ['act' => 'order', 'tab' => 'hidden', 'cursor' => '25'] && str_contains($r['head'], 'data-ord="hidden_trim"') && str_contains($r['head'], '<b>130</b>'), 'Ausgeblendete in Seiten, Aufräumen angeboten');
+$r = $act('hidden_trim');
+t(!empty($r['ok']) && count($abschnitt(GSP_HIDDEN)) === 30 && $abschnitt(GSP_HIDDEN)[0] === $many[100], 'Aufräumen blendet nur die ältesten 100 wieder ein');
+$words([], array_map(fn($i) => 'at://' . AF_DID2 . '/app.bsky.feed.post/v' . $i, range(1, GSP_MAX_HIDDEN))); $st('puts', null);
+$r = $act('hidepost', ['did' => AF_DID2, 'rkey' => 'neu', 'on' => '1']);
+t(empty($r['ok']) && str_contains($r['error'], 'auf.') && $put() === '', 'Liste voll: nichts fällt still weg, Hinweis zum Aufräumen');
+
+// Größe: nie größer als der Server (und die App) noch speichern können
+$big = fn(int $n) => '{"$type":"com.beispiel.gross#x","d":"' . str_repeat('a', $n) . '"}';
+$reset([$big(GSP_MAX_BYTES - 100), $V2]);
+$r = $act('word_save', ['value' => 'noch eins']);
+t(empty($r['ok']) && str_contains($r['error'], 'zu groß') && $put() === '' && GSP_MAX_BYTES < 300000, 'zu groß: verständliche Meldung, nicht gesendet');
+$reset([$big(GSP_MAX_BYTES + 100), '{"$type":"app.bsky.actor.defs#mutedWordsPref","items":[{"id":"w","value":"weg","targets":["tag"]}]}']);
+t(!empty($act('word_delete', ['key' => 'w'])['ok']) && $put() !== '', 'Verkleinern bleibt möglich');
+
+// doppelte Wörter, Seiten, Formular erst beim Ändern, Kennungen
+$words([]); $act('word_save', ['value' => 'Fuchs']); $st('puts', null);
+$r = $act('word_save', ['value' => '#FUCHS']);
+t(empty($r['ok']) && $put() === '', 'dasselbe Wort mit gleichem Ziel nicht doppelt');
+t(!empty($act('word_save', ['value' => 'Fuchs', 'target' => 'tag'])['ok']) && count($abschnitt(GSP_WORDS)) === 2, 'anderes Ziel: erlaubt');
+$reset(['{"$type":"app.bsky.actor.defs#mutedWordsPref","items":[{"id":"alt","value":"Igel","targets":["content","tag"],"expiresAt":"2020-01-01T00:00:00Z"}]}']);
+t(!empty($act('word_save', ['value' => 'igel', 'expiry' => ''])['ok']) && count($abschnitt(GSP_WORDS)) === 1 && !isset($abschnitt(GSP_WORDS)[0]['expiresAt']), 'abgelaufener Eintrag wird erneuert statt verdoppelt');
+$words(array_merge(['loli'], array_map(fn($i) => 'wort' . $i, range(1, 119))));
+$r = $read('order', ['tab' => 'words']);
+t(substr_count($r['items'], 'gsw-row gsw-word') === 50 && $r['next']['cursor'] === '50' && substr_count($html($r), '<form') === 2 && str_contains($r['head'], '<template id="gswWordT">') && !str_contains($r['items'], '<form'), 'Wörter in Seiten, Formular erst beim Ändern');
+$r = $read('order', ['tab' => 'words', 'cursor' => '100']);
+t($r['next'] === null && $r['head'] === '' && str_contains($r['items'], 'Gesperrter Begriff') && !preg_match('/loli/i', $r['items']), 'gesperrtes Wort steht nirgends, auch nicht in Angaben');
+
+// viele Listen unter den Feeds
+$reset([(string)json_encode(['$type' => GSP_FEEDS, 'items' => array_map(fn($i) => ['id' => "l$i", 'type' => 'list', 'value' => 'at://' . AF_DID . '/app.bsky.graph.list/n' . $i, 'pinned' => false], range(1, 30))])]);
+$r = $read('feeds');
+t($calls('graph.getList') === GSP_LIST_MAX && substr_count($r['items'], 'gsw-feedrow') === 30 && str_contains($r['head'], 'wird der Name hier nicht geladen'), 'höchstens 25 Listen-Abrufe, Rest ohne Namen mit Hinweis (' . $calls('graph.getList') . ')');
+
+// Nachlesen: das errechnete Alter zählt nicht; mehrere Abschnitte gleicher Art
+t(gsp_same(['{"$type":"app.bsky.actor.defs#declaredAgePref","isOverAge18":true}', '{"$type":"a"}'], ['{"$type":"a"}', '{"$type":"app.bsky.actor.defs#declaredAgePref","isOverAge18":false}']), 'Vergleich ohne declaredAgePref');
+$reset(array_merge($F, [$V2]));
+$r = $act('word_save', ['value' => 'alter'], ['alter_kippt' => true]);
+t(!empty($r['ok']), 'Alter wird beim Nachlesen neu gerechnet: kein Fehlalarm (' . ($r['error'] ?? '') . ')');
+$one = '{"$type":"app.bsky.actor.defs#mutedWordsPref","items":[{"id":"a","value":"erster","targets":["content"]}]}';
+$two = '{"$type":"app.bsky.actor.defs#mutedWordsPref","items":[{"id":"b","value":"zweiter","targets":["content"]}]}';
+$reset([$one, $V2, $two]);
+$act('word_save', ['value' => 'dritter']);
+$b = $put();
+t($keeps($b, [$one, $V2]) && !str_contains($b, $two) && preg_match('/"zweiter".*"dritter"/', $b) === 1, 'zwei Abschnitte gleicher Art: der letzte wird geändert, der erste bleibt');
+$h = $html($read('order', ['tab' => 'words']));
+t(str_contains($h, 'zweiter') && str_contains($h, 'dritter') && !str_contains($h, '>erster<'), '… und angezeigt wird derselbe');
+
+// ein Server, der das Geburtsdatum doch mitliefert: nicht in den Zwischenspeicher
+$reset($F); $read('home', [], ['prefs_body' => $prefs($F)]);
+$dump = ''; foreach (glob(DATA_DIR . '/atproto-cache/c*') ?: [] as $f) $dump .= json_encode(atpc_cache_get($f, 100000));
+t(str_contains($dump, 'contentLabelPref') && !str_contains($dump, $SECRET) && !str_contains($dump, 'isOverAge'), 'Zwischenspeicher ohne persönliche Angaben');
+
+// Attrappe wie der echte Server
+$set(); $unrate();
+t($why(fn() => atpc_write($OWN, $id, 'app.bsky.actor.putPreferences', [], $prefs([$F[2]]), 'application/json')) !== '' && $why(fn() => atpc_write($OWN, $id, 'app.bsky.actor.putPreferences', [], $prefs([$big(310000)]), 'application/json')) !== '', 'Attrappe lehnt personalDetailsPref und über 300 KB ab');
+
+// k7: der Ausweichweg sagt, was er mit erlaubt
+t(str_contains((string)file_get_contents($root . '/ghostsky.php'), 'damit sind auch „Mitteilungen“ sowie „Profil und Ordnung“ erlaubt'), 'Hinweis zu allgemeinen Rechten');
+$id = $connect();
 
 // ---------------------------------------------------------------- über HTTP: Gast, andere Konten, Vorschau, ohne CSRF – jede Aktion
 $mkrole = function (array $perms) { $db = site_db(); $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['GswP' . bin2hex(random_bytes(3))]); $rid = (int)$db->lastInsertId(); foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, $p]); return $rid; };

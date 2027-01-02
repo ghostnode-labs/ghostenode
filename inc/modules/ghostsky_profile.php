@@ -12,7 +12,7 @@
  */
 
 /** Aktionsnamen dieser Etappe (alle schreiben und brauchen „Profil und Ordnung“) */
-const GSP_ACTS = ['muteactor', 'blockactor', 'hidepost', 'report', 'word_save', 'word_delete', 'feed_pin', 'feed_move', 'feed_remove', 'feed_add', 'profile_save', 'pinpost'];
+const GSP_ACTS = ['muteactor', 'blockactor', 'hidepost', 'report', 'word_save', 'word_delete', 'feed_pin', 'feed_move', 'feed_remove', 'feed_add', 'profile_save', 'pinpost', 'hidden_trim'];
 /** Feld im Formular => [Feld im Datensatz, Grapheme, Byte, Name] */
 const GSP_FIELDS = ['name' => ['displayName', 64, 640, 'Anzeigename'], 'description' => ['description', 256, 2560, 'Beschreibung'],
     'pronouns' => ['pronouns', 20, 200, 'Pronomen'], 'website' => ['website', 2000, 2000, 'Webseite']];
@@ -51,11 +51,33 @@ function gsp_actor_items(array $a, array $ctx, bool $report = true): string {
     if (!$ctx['write'] || $did === $ctx['me'] || !atp_valid_did($did)) return '';
     $v = gsw_arr($a['viewer'] ?? null);
     $who = ' data-actor="' . e($did) . '"';
-    $name = ' data-who="@' . e(gsw_str($a['handle'] ?? '')) . '"';
-    $blocking = gsw_parts(gsw_str($v['blocking'] ?? ''));
-    return (!empty($v['muted']) ? gsp_item('muteactor', 'ton', 'Stummschaltung aufheben', $who . ' data-on=""') : gsp_item('muteactor', 'stumm', 'Stummschalten', $who . ' data-on="1"'))
-        . ($blocking ? gsp_item('blockactor', 'offen', 'Blockierung aufheben', $who . ' data-on="" data-rec="' . e($blocking[2]) . '"') : gsp_item('blockactor', 'verboten', 'Blockieren', $who . ' data-on="1"' . $name))
-        . ($report ? gsp_item('report', 'flagge', 'Konto melden', $who . $name) : '');
+    // Handle nur, wenn das Konto selbst gezeigt werden darf (18+, Schutzfilter, gesperrt) – eigene Stumm-/Block-Angaben zählen dabei nicht
+    $plain = $a; unset($plain['viewer']);
+    $name = gsw_actor_verdict($plain, $ctx) === 'ok' ? ' data-who="@' . e(gsw_str($a['handle'] ?? '')) . '"' : '';
+    // über eine Liste: kein Knopf, der nichts ändern könnte
+    $mute = is_array($v['mutedByList'] ?? null) ? gsp_via_list('Über eine Liste stummgeschaltet', $v['mutedByList'], $ctx)
+        : (!empty($v['muted']) ? gsp_item('muteactor', 'ton', 'Stummschaltung aufheben', $who . ' data-on=""') : gsp_item('muteactor', 'stumm', 'Stummschalten', $who . ' data-on="1"'));
+    $rec = gsp_block_rkey($v, $ctx);
+    $list = gsp_block_list($v);
+    if ($rec !== '') $block = gsp_item('blockactor', 'offen', 'Blockierung aufheben', $who . ' data-on="" data-rec="' . e($rec) . '"') . ($list === null ? '' : gsp_via_list('Zusätzlich über eine Liste blockiert', $list, $ctx));
+    else $block = $list !== null ? gsp_via_list('Über eine Liste blockiert', $list, $ctx) : gsp_item('blockactor', 'verboten', 'Blockieren', $who . ' data-on="1"' . $name);
+    return $mute . $block . ($report ? gsp_item('report', 'flagge', 'Konto melden', $who . $name) : '');
+}
+/** rkey des EIGENEN Block-Datensatzes; viewer.blocking kann auch auf eine Liste zeigen */
+function gsp_block_rkey(array $viewer, array $ctx): string {
+    $p = gsw_parts(gsw_str($viewer['blocking'] ?? ''));
+    return $p && $p[0] === $ctx['me'] && $p[1] === 'app.bsky.graph.block' ? $p[2] : '';
+}
+/** Blockiert über eine Liste? → deren Angaben (ggf. leer), sonst null */
+function gsp_block_list(array $viewer): ?array {
+    if (is_array($viewer['blockingByList'] ?? null)) return $viewer['blockingByList'];
+    return (gsw_parts(gsw_str($viewer['blocking'] ?? ''))[1] ?? '') === 'app.bsky.graph.list' ? [] : null;
+}
+/** Hinweis „über eine Liste“, mit Name nur, wenn er durch die Filter kommt */
+function gsp_via_list(string $text, array $list, array $ctx): string {
+    $name = gsw_str($list['name'] ?? '');
+    if ($name !== '' && gsw_verdict(gsw_labels(gsw_arr($list['labels'] ?? null)), [$name], [], [], $ctx) !== 'ok') $name = '';
+    return '<p class="gsw-note gsw-vialist"><span>' . $text . '</span>' . ($name === '' ? '' : ': <b data-no-i18n>' . e($name) . '</b>') . '</p>';
 }
 function gsp_actor_menu(array $a, array $ctx): string { $i = gsp_actor_items($a, $ctx); return $i === '' ? '' : gsp_menu($i); }
 /** in Hinweisen (blockiert, ausgeblendet): die Knöpfe ohne Menü */
@@ -64,7 +86,7 @@ function gsp_actor_actions(array $a, array $ctx): string { $i = gsp_actor_items(
 function gsp_own_pinned(array &$ctx): string {
     if (!isset($ctx['pinned'])) {
         try { $ctx['pinned'] = gsw_str(gsw_arr(gsw_get($ctx, 'app.bsky.actor.getProfile', ['actor' => $ctx['me']])['pinnedPost'] ?? null)['uri'] ?? ''); }
-        catch (AtpcError $e) { if ($e->why === 'expired') throw $e; $ctx['pinned'] = ''; }
+        catch (AtpError $e) { if ($e instanceof AtpcError && $e->why === 'expired') throw $e; $ctx['pinned'] = ''; }
     }
     return $ctx['pinned'];
 }
@@ -108,9 +130,22 @@ function gsp_mute_actor(array $ctx, array $in): array {
     $did = gsp_target_actor($ctx, $in);
     $on = ($in['on'] ?? '') === '1';
     gsw_limit($ctx);
+    // nie Erfolg melden, wenn sich nichts ändert (nicht abrufbare Konten: ausführen wie verlangt)
+    $v = gsp_viewer_now($ctx, $did);
+    if ($v !== null) {
+        $byList = is_array($v['mutedByList'] ?? null);
+        if (!$on && $byList) throw new AtpcError('Dieses Konto ist über eine Liste stummgeschaltet – das lässt sich nur an der Liste ändern.');
+        if (!$on && empty($v['muted'])) throw new AtpcError('Dieses Konto ist nicht stummgeschaltet.');
+        if ($on && !empty($v['muted']) && !$byList) throw new AtpcError('Dieses Konto ist schon stummgeschaltet.');
+    }
     atpc_write($ctx['uid'], $ctx['acc'], $on ? 'app.bsky.graph.muteActor' : 'app.bsky.graph.unmuteActor', ['actor' => $did]);
     atpc_cache_drop($ctx['acc']);
     return ['ok' => true];
+}
+/** frische Angaben zum Verhältnis; null = Konto nicht abrufbar (z. B. deaktiviert) */
+function gsp_viewer_now(array $ctx, string $did): ?array {
+    try { return gsw_arr(gsw_get_fresh($ctx, 'app.bsky.actor.getProfile', ['actor' => $did])['viewer'] ?? null); }
+    catch (AtpcError $e) { if ($e->why !== 'gone') throw $e; return null; }
 }
 function gsp_block_actor(array $ctx, array $in): array {
     $did = gsp_target_actor($ctx, $in);
@@ -118,14 +153,21 @@ function gsp_block_actor(array $ctx, array $in): array {
     if ($on && ($in['ok'] ?? '') !== '1') throw new AtpcError('Bitte das Blockieren bestätigen.');
     $rec = gsw_str($in['rec'] ?? '');
     gsw_limit($ctx);
-    if ($on || !atpc_rkey_ok($rec)) {
-        $own = gsw_parts(gsw_str(gsw_arr(gsw_get_fresh($ctx, 'app.bsky.actor.getProfile', ['actor' => $did])['viewer'] ?? null)['blocking'] ?? ''));
-        $rec = $own && $own[0] === $ctx['me'] && $own[1] === 'app.bsky.graph.block' ? $own[2] : '';
+    if ($on) {
+        if (gsp_block_rkey((array)gsp_viewer_now($ctx, $did), $ctx) !== '') throw new AtpcError('Dieses Konto ist schon blockiert.');
+        atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.createRecord', ['collection' => 'app.bsky.graph.block', 'rkey' => atpc_tid(),
+            'record' => ['$type' => 'app.bsky.graph.block', 'subject' => $did, 'createdAt' => gsw_now_iso()]]);
+    } else {
+        // Löschen eines nicht vorhandenen Datensatzes meldet der Server auch als Erfolg: darum vorher nachsehen
+        $pds = (string)atpc_load($ctx['uid'], $ctx['acc'])['pds'];
+        if (!atpc_rkey_ok($rec) || gsw_record_seen($pds, $ctx['me'], 'app.bsky.graph.block', $rec) === '') {
+            $v = (array)gsp_viewer_now($ctx, $did);
+            $rec = gsp_block_rkey($v, $ctx);
+            if ($rec === '') throw new AtpcError(gsp_block_list($v) !== null ? 'Dieses Konto ist über eine Liste blockiert – das lässt sich nur an der Liste ändern.' : 'Dieses Konto ist nicht blockiert.');
+        }
+        // löschen kann nur den eigenen Datensatz dieser Sammlung treffen (repo setzt der Kern)
+        atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.deleteRecord', ['collection' => 'app.bsky.graph.block', 'rkey' => $rec]);
     }
-    if ($on && $rec === '') atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.createRecord', ['collection' => 'app.bsky.graph.block', 'rkey' => atpc_tid(),
-        'record' => ['$type' => 'app.bsky.graph.block', 'subject' => $did, 'createdAt' => gsw_now_iso()]]);
-    // löschen kann nur den eigenen Datensatz dieser Sammlung treffen (repo setzt der Kern)
-    if (!$on && $rec !== '') atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.deleteRecord', ['collection' => 'app.bsky.graph.block', 'rkey' => $rec]);
     atpc_cache_drop($ctx['acc']);
     return ['ok' => true];
 }
@@ -138,8 +180,8 @@ function gsp_view_order(array $ctx, array $in): array {
     $t = [];
     foreach ($tabs as $k => $name) $t[] = [$name, 'order', ' data-tab="' . $k . '"', $k === $tab, false];
     $head = $cursor === '' ? '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert') : '';
-    if ($tab === 'words') return gsp_view_words($ctx, $head);
-    if ($tab === 'hidden') return gsp_view_hidden($ctx, $head);
+    if ($tab === 'words') return gsp_view_words($ctx, '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert'), $in);
+    if ($tab === 'hidden') return gsp_view_hidden($ctx, '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert'), $in);
     if (!$ctx['ord']) return ['ok' => true, 'title' => 'Stumm & blockiert', 'head' => $head, 'items' => gsp_allow_form($ctx), 'next' => null];
     $blocked = $tab === 'blocked';
     $head .= $cursor !== '' ? '' : gsw_note($blocked ? 'Blockieren ist bei Bluesky öffentlich sichtbar.' : 'Stummschalten sieht niemand außer dir.');
@@ -149,14 +191,18 @@ function gsp_view_order(array $ctx, array $in): array {
     foreach (gsw_arr($j[$blocked ? 'blocks' : 'mutes'] ?? null) as $a) {
         $a = gsw_arr($a);
         $did = gsw_str($a['did'] ?? '');
-        $own = gsw_parts(gsw_str(gsw_arr($a['viewer'] ?? null)['blocking'] ?? ''));
+        $v = gsw_arr($a['viewer'] ?? null);
+        $rec = gsp_block_rkey($v, $ctx);
         // ohne die eigenen Stumm-/Block-Angaben: sonst wäre hier alles weg; 18+ und Schutzfilter gelten weiter
         $plain = $a; unset($plain['viewer']);
         $row = gsw_actor_row($plain, $ctx);
         if ($row === '' || !atp_valid_did($did)) continue;
-        if ($can) $row = substr($row, 0, -strlen('</div></article>')) . ($blocked
-            ? '<button type="button" class="btn btn-sm" data-ord="blockactor" data-actor="' . e($did) . '" data-on="" data-rec="' . e($own[2] ?? '') . '">' . gn_ui('offen') . ' <span>Blockierung aufheben</span></button>'
-            : '<button type="button" class="btn btn-sm" data-ord="muteactor" data-actor="' . e($did) . '" data-on="">' . gn_ui('ton') . ' <span>Stummschaltung aufheben</span></button>') . '</div></article>';
+        $button = fn(string $ord, string $icon, string $text, string $extra) => !$can ? '' : '<button type="button" class="btn btn-sm" data-ord="' . $ord . '" data-actor="' . e($did) . '" data-on=""' . $extra . '>' . gn_ui($icon) . ' <span>' . $text . '</span></button>';
+        if ($blocked) {
+            $list = gsp_block_list($v);
+            $extra = $rec === '' && $list !== null ? gsp_via_list('Über eine Liste blockiert', $list, $ctx) : $button('blockactor', 'offen', 'Blockierung aufheben', ' data-rec="' . e($rec) . '"');
+        } else $extra = is_array($v['mutedByList'] ?? null) ? gsp_via_list('Über eine Liste stummgeschaltet', $v['mutedByList'], $ctx) : $button('muteactor', 'ton', 'Stummschaltung aufheben', '');
+        $row = substr($row, 0, -strlen('</div></article>')) . $extra . '</div></article>';
         $items .= $row;
     }
     return gsw_result('Stumm & blockiert', $head, $items, $ctx, ['act' => 'order', 'tab' => $tab], gsw_str($j['cursor'] ?? ''), $blocked ? 'Du hast niemanden blockiert.' : 'Du hast niemanden stummgeschaltet.');
@@ -188,6 +234,8 @@ function gsp_view_edit(array $ctx): array {
     $cur = gsp_profile_record($ctx);
     [$map] = gsp_profile_map($cur);
     $val = fn(string $f) => gsw_str(gsp_get_field($map, $f));
+    // auch jeder Wert aus dem Datensatz, der gleich im Formular steht (die Ansicht kennt z. B. Pronomen und Webseite nicht immer)
+    if (!gsp_values_ok($map, $ctx)) return gsw_result('Profil bearbeiten', gsw_note('Dieses Profil ist ausgeblendet.'), '', $ctx, null, '', '');
     $field = function (string $k) use ($val): string {
         [$f, $max, , $name] = GSP_FIELDS[$k];
         $attr = ' name="' . $k . '" data-max="' . $max . '" autocomplete="off"';
@@ -209,11 +257,22 @@ function gsp_view_edit(array $ctx): array {
         . gsw_go('me', '', '<span>Abbrechen</span>', 'btn') . '</div></form>';
     return ['ok' => true, 'title' => 'Profil bearbeiten', 'head' => '<h2>Profil bearbeiten</h2>', 'items' => $items, 'next' => null];
 }
+/** dürfen die Texte des Datensatzes angezeigt werden? */
+function gsp_values_ok(array $map, array $ctx): bool {
+    return gsw_verdict([], array_map(fn($f) => gsw_str(gsp_get_field($map, $f[0])), array_values(GSP_FIELDS)), [], [], $ctx) === 'ok';
+}
+/** Konflikt: nichts überschreiben; der Browser behält die Eingaben und stellt den aktuellen Stand daneben */
+function gsp_profile_stale(array $ctx): array {
+    $r = ['ok' => false, 'why' => 'swap', 'error' => 'Dein Profil wurde inzwischen anderswo geändert – nichts überschrieben. Deine Eingaben sind noch da, daneben steht der aktuelle Stand.'];
+    $cur = gsp_profile_record($ctx);
+    [$map] = gsp_profile_map($cur);
+    if (gsp_values_ok($map, $ctx)) $r += ['cid' => (string)($cur['cid'] ?? ''), 'current' => array_map(fn($f) => gsw_str(gsp_get_field($map, $f[0])), GSP_FIELDS)];
+    return $r;
+}
 function gsp_profile_save(array $ctx, array $in, array $files): array {
-    $stale = fn() => ['ok' => false, 'why' => 'swap', 'error' => 'Dein Profil wurde inzwischen anderswo geändert – nichts überschrieben. Der aktuelle Stand ist neu geladen.'];
     gsw_limit($ctx);
     $cur = gsp_profile_record($ctx);
-    if (($cur['cid'] ?? '') !== gsw_str($in['cid'] ?? '')) return $stale();
+    if (($cur['cid'] ?? '') !== gsw_str($in['cid'] ?? '')) return gsp_profile_stale($ctx);
     [$map, $swap] = gsp_profile_map($cur);
     $changed = []; $texts = [];
     foreach (GSP_FIELDS as $k => [$f, $maxG, $maxB, $name]) {
@@ -238,7 +297,7 @@ function gsp_profile_save(array $ctx, array $in, array $files): array {
     // erst hochladen, wenn alles geprüft ist
     foreach ($upload as $k => $bytes) gsp_set($map, $k, gsw_blob($ctx, $bytes, 'image/jpeg'));
     try { gsp_profile_write($ctx, $map, $swap); }
-    catch (AtpcError $e) { if ($e->why === 'swap') return $stale(); throw $e; }
+    catch (AtpcError $e) { if ($e->why === 'swap') return gsp_profile_stale($ctx); throw $e; }
     return ['ok' => true, 'message' => 'Profil gespeichert.'];
 }
 /** eigenen Beitrag am Profil anheften bzw. lösen */
@@ -251,7 +310,7 @@ function gsp_pin_post(array $ctx, array $in): array {
     [$map, $swap] = gsp_profile_map(gsp_profile_record($ctx));
     if ($on) gsp_set($map, 'pinnedPost', gsw_strong($post));
     elseif ((gsp_get_field($map, 'pinnedPost')['uri'] ?? '') === $uri) unset($map['pinnedPost']);
-    else return ['ok' => true];
+    else throw new AtpcError('Dieser Beitrag ist nicht angeheftet.');
     try { gsp_profile_write($ctx, $map, $swap); }
     catch (AtpcError $e) { if ($e->why === 'swap') throw new AtpcError('Dein Profil wurde gerade anderswo geändert – bitte noch einmal versuchen.', 'swap'); throw $e; }
     return ['ok' => true];
@@ -284,9 +343,9 @@ function gsp_report(array $ctx, array $in): array {
         return ['ok' => false, 'why' => 'doppelt', 'error' => 'Diese Meldung wurde schon gesendet – sie geht nicht noch einmal raus.'];
     try {
         atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.moderation.createReport', ['reasonType' => $reason, 'subject' => $subject] + ($text !== '' ? ['reason' => $text] : []));
-    } catch (AtpcError $e) {
+    } catch (AtpError $e) {   // auch Fehler der Anmelde-Erneuerung (AtpError): dann wurde nichts gesendet
         // ohne Antwort kann sie angekommen sein: Merker bleibt
-        if ($e->why === 'unknown') return ['ok' => false, 'why' => 'unknown', 'error' => 'Keine Antwort – die Meldung kann angekommen sein und wird nicht noch einmal gesendet.'];
+        if ($e instanceof AtpcError && $e->why === 'unknown') return ['ok' => false, 'why' => 'unknown', 'error' => 'Keine Antwort – die Meldung kann angekommen sein und wird nicht noch einmal gesendet.'];
         atpc_q('DELETE FROM atpc_pub WHERE user_id = ? AND einmal = ?', [$ctx['uid'], $once]);
         throw $e;
     }

@@ -117,7 +117,7 @@ function gsw_facets(string $text, callable $resolve): array {
 }
 function gsw_resolver(array $ctx): callable {
     return function (string $h) use ($ctx): string {
-        try { $d = gsw_str(gsw_get($ctx, 'app.bsky.actor.getProfile', ['actor' => $h])['did'] ?? ''); } catch (AtpcError $e) { return ''; }
+        try { $d = gsw_str(gsw_get($ctx, 'app.bsky.actor.getProfile', ['actor' => $h])['did'] ?? ''); } catch (AtpError $e) { return ''; }
         return atp_valid_did($d) ? $d : '';
     };
 }
@@ -571,7 +571,7 @@ function gsw_delete(array $ctx, array $in): array {
     gsw_limit($ctx);
     atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.deleteRecord', ['collection' => 'app.bsky.feed.post', 'rkey' => $rkey]);
     foreach (['app.bsky.feed.threadgate', 'app.bsky.feed.postgate'] as $c)
-        try { atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.deleteRecord', ['collection' => $c, 'rkey' => $rkey]); } catch (AtpcError $e) { /* gab es nicht */ }
+        try { atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.deleteRecord', ['collection' => $c, 'rkey' => $rkey]); } catch (AtpError $e) { /* gab es nicht */ }
     atpc_cache_drop($ctx['acc']);
     return ['ok' => true];
 }
@@ -1066,7 +1066,7 @@ function gsw_write_run(array $u, string $act, array $in, array $files): array {
         if (in_array($act, GSP_ACTS, true) && !$ctx['ord']) return ['ok' => false, 'why' => 'ord', 'error' => 'Dafür fehlt die Berechtigung „Profil und Ordnung“ dieser Verbindung.', 'allow' => gsp_allow_form($ctx)];
         $r = match ($act) {
             'muteactor' => gsp_mute_actor($ctx, $in), 'blockactor' => gsp_block_actor($ctx, $in), 'hidepost' => gsp_hide_post($ctx, $in), 'report' => gsp_report($ctx, $in),
-            'word_save' => gsp_word_save($ctx, $in), 'word_delete' => gsp_word_delete($ctx, $in), 'profile_save' => gsp_profile_save($ctx, $in, $files), 'pinpost' => gsp_pin_post($ctx, $in),
+            'hidden_trim' => gsp_hidden_trim($ctx), 'word_save' => gsp_word_save($ctx, $in), 'word_delete' => gsp_word_delete($ctx, $in), 'profile_save' => gsp_profile_save($ctx, $in, $files), 'pinpost' => gsp_pin_post($ctx, $in),
             'feed_pin', 'feed_move', 'feed_remove', 'feed_add' => gsp_feed_change($ctx, $act, $in),
             'seen' => gsn_seen($ctx, $in),
             'notify_prefs' => gsn_prefs_save($ctx, $in),

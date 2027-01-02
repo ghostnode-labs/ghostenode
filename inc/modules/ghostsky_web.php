@@ -512,7 +512,7 @@ function gsw_pinned(array $ctx): array {
     }
     foreach ($lists as $uri) {
         try { $l = gsw_arr(gsw_get($ctx, 'app.bsky.graph.getList', ['list' => $uri, 'limit' => 1])['list'] ?? null); }
-        catch (AtpcError $e) { if ($e->why !== 'gone') throw $e; continue; }
+        catch (AtpError $e) { if (!$e instanceof AtpcError || $e->why !== 'gone') throw $e; continue; }
         if (gsw_thing_ok($l, $c)) $names[$uri] = gsw_str($l['name'] ?? '');
     }
     $out = [];
@@ -539,7 +539,7 @@ function gsw_view_home(array $ctx, array $in): array {
         $following = ['Folge ich', 'home', ' data-src="following"', $src === 'following', false];
         $tabs = [];
         try { foreach (gsw_pinned($ctx) as [$kind, $uri, $name]) $tabs[] = $kind === 'following' ? $following : [$name, 'home', ' data-src="' . $kind . '"' . gsw_ref($uri), $uri === $cur, true]; }
-        catch (AtpcError $e) { if ($e->why === 'expired') throw $e; $tabs = [$following]; $head .= gsw_note('Deine angehefteten Feeds sind gerade nicht abrufbar.'); }
+        catch (AtpError $e) { if ($e instanceof AtpcError && $e->why === 'expired') throw $e; $tabs = [$following]; $head .= gsw_note('Deine angehefteten Feeds sind gerade nicht abrufbar.'); }
         $head = gsw_tabs($tabs, 'Feeds') . $head;
     }
     $next = ['act' => 'home', 'src' => $src] + ($cur !== '' ? ['did' => $in['did'], 'rkey' => $in['rkey']] : []);

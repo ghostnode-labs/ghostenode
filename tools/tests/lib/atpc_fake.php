@@ -62,6 +62,27 @@ function af_cfg_png(): string {
     $im = imagecreatetruecolor(40, 20); imagefill($im, 0, 0, imagecolorallocate($im, 200, 100, 50));
     ob_start(); imagepng($im); return (string)ob_get_clean();
 }
+/** Speichern: ersetzt alles, was diese Anmeldung sehen darf – personalDetailsPref bleibt, ein mitgeschicktes declaredAgePref fällt weg */
+function af_prefs_store(string $sent, string $old): string {
+    $top = gsp_map($sent);
+    $new = array_values(array_filter(gsp_items($top['preferences'][1] ?? '[]') ?? [], fn($r) => gsp_type($r) !== 'app.bsky.actor.defs#declaredAgePref'));
+    $o = $old !== '' ? gsp_map($old) : null;
+    foreach (gsp_items($o['preferences'][1] ?? '[]') ?? [] as $r) if (gsp_type($r) === 'app.bsky.actor.defs#personalDetailsPref') $new[] = $r;
+    return '{"preferences":' . gsp_list($new) . '}';
+}
+/** Lesen: ohne personalDetailsPref, das Alter daraus errechnet. Kaputte Vorgaben bleiben, wie sie sind. */
+function af_prefs_read(string $stored, bool $written): string {
+    $top = gsp_map($stored);
+    $items = isset($top['preferences']) ? gsp_items($top['preferences'][1]) : null;
+    if (!$items) return $stored;
+    $types = array_map(fn($r) => gsp_map($r) === null ? '' : gsp_type($r), $items);
+    if (!in_array('app.bsky.actor.defs#personalDetailsPref', $types, true)) return $stored;
+    $o = [];
+    foreach ($items as $i => $r) if (!in_array($types[$i], ['app.bsky.actor.defs#personalDetailsPref', 'app.bsky.actor.defs#declaredAgePref'], true)) $o[] = $r;
+    // „alter_kippt“: zwischen Lesen und Nachlesen wird neu gerechnet
+    $o[] = '{"$type":"app.bsky.actor.defs#declaredAgePref","isOverAge13":true,"isOverAge16":true,"isOverAge18":' . (af_cfg('alter_kippt') && $written ? 'false' : 'true') . '}';
+    return '{"preferences":' . gsp_list($o) . '}';
+}
 function af_who(): string { return (string)(af_cfg('who') ?? AF_DID); }
 
 $GLOBALS['__net_resolve'] = fn(string $host) => ['93.184.216.34'];
@@ -145,8 +166,12 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
         $in = (array)json_decode($body, true);
         if ($nsid === 'app.bsky.actor.putPreferences') {   // Text unverändert merken – wie ein Server, der alles ersetzt
             if (af_cfg('put_fail')) return af_json(['error' => 'InternalServerError'], 500);
-            if (isset($GLOBALS['__af_put'])) { $body = ($GLOBALS['__af_put'])($body); $st = af_state(); }
-            $st['prefs'] = $body; $st['puts'][] = $body; af_state($st);
+            // wie der echte PDS bei OAuth: Größengrenze, kein personalDetailsPref annehmen
+            if (strlen($body) > 307200) return af_json(['error' => 'PayloadTooLargeError'], 413);
+            if (str_contains($body, 'app.bsky.actor.defs#personalDetailsPref')) return af_json(['error' => 'InvalidRequest', 'message' => 'Do not have authorization to set preferences.'], 400);
+            $st['puts'][] = $body;
+            if (isset($GLOBALS['__af_put'])) $body = ($GLOBALS['__af_put'])($body);
+            $st['prefs'] = af_prefs_store($body, (string)($st['prefs'] ?? '')); $st['geschrieben'] = 1; af_state($st);
             return af_cfg('put_lose') ? ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Zeitüberschreitung'] : af_json([]);
         }
         if ($nsid === 'com.atproto.repo.putRecord') {
@@ -164,6 +189,8 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
         }
         if ($nsid === 'com.atproto.repo.createRecord' && isset($GLOBALS['__af_hook'])) { ($GLOBALS['__af_hook'])($in); $st = af_state(); }   // mitten im Senden: zweiter Klick, Absturz …
         $st['writes'][] = [$nsid, $in];
+        if ($nsid === 'app.bsky.graph.muteActor') $st['muted'][$in['actor']] = 1;
+        if ($nsid === 'app.bsky.graph.unmuteActor') unset($st['muted'][$in['actor']]);
         if ($nsid === 'app.bsky.notification.updateSeen') $st['seenAt'] = $in['seenAt'];
         if ($nsid === 'com.atproto.repo.createRecord') {
             $k = $in['collection'] . '/' . $in['rkey'];
@@ -195,7 +222,8 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
         if ($nsid === 'app.bsky.actor.getPreferences') {
             if (af_cfg('prefs_slow')) usleep(300000);
             if (($c = af_cfg('prefs_code')) !== null) return af_json(['error' => 'InternalServerError'], (int)$c);
-            if (($b = af_cfg('prefs_body') ?? ($st['prefs'] ?? null)) !== null) return ['code' => 200, 'headers' => ['content-type' => 'application/json'], 'body' => $b];
+            if (($b = af_cfg('prefs_body')) !== null) return ['code' => 200, 'headers' => ['content-type' => 'application/json'], 'body' => $b];
+            if (($b = $st['prefs'] ?? null) !== null) return ['code' => 200, 'headers' => ['content-type' => 'application/json'], 'body' => af_prefs_read($b, !empty($st['geschrieben']))];
         }
         require_once __DIR__ . '/atpc_daten.php';
         $d = af_data($nsid, $q, $url);

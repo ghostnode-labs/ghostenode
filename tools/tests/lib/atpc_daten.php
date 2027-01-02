@@ -113,7 +113,12 @@ function af_data(string $nsid, array $q, string $url): ?array {
         case 'app.bsky.unspecced.getPopularFeedGenerators': return ['feeds' => [$gen]];
         case 'app.bsky.actor.getProfile':
             $a = (string)($q['actor'] ?? '');
-            return $a === AF_DID || $a === AF_HANDLE ? $me : af_actor(AF_DID2, AF_HANDLE2, 'Bert', ['viewer' => ['following' => 'at://x'], 'followersCount' => 1]);
+            if ($a === AF_DID || $a === AF_HANDLE) return (af_cfg('me') ?? []) + $me;
+            // wie der Server: Stumm- und Block-Angaben folgen dem, was geschrieben wurde
+            $viewer = ['following' => 'at://x'];
+            if (!empty(af_state()['muted'][AF_DID2])) $viewer['muted'] = true;
+            foreach (af_state()['records'] ?? [] as $k => $r) if (str_starts_with($k, 'app.bsky.graph.block/') && ($r['subject'] ?? '') === AF_DID2) $viewer['blocking'] = 'at://' . AF_DID . '/' . $k;
+            return (af_cfg('bert') ?? []) + af_actor(AF_DID2, AF_HANDLE2, 'Bert', ['viewer' => (af_cfg('viewer') ?? []) + $viewer, 'followersCount' => 1]);
         case 'app.bsky.actor.searchActors': return ['actors' => [af_actor(AF_DID2, AF_HANDLE2, 'Bert'), af_actor('did:plc:ffffffffffffffffffffffff', 'nackt.beispiel.de', 'ERWACHSEN-KONTO', ['labels' => [af_label('porn')]])]];
         case 'app.bsky.feed.searchPosts': return ['posts' => [$P['p1'], $P['adult']]];
         case 'app.bsky.feed.getPosts':

@@ -203,8 +203,9 @@ label.gsw-act:focus-within { outline: 2px solid var(--accent-cyan); outline-offs
 .gsw-act:disabled { opacity: .4; cursor: default; background: transparent; }
 .gsw-list h3 { margin: 6px 0 0; font-size: 1rem; }
 .gsw-wform { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; align-items: end; margin: 8px 0 12px; }
-.gsw-word details > summary, .gsw-stats a.btn { display: inline-flex; align-items: center; gap: 5px; width: max-content; list-style: none; }
-.gsw-word details > summary::-webkit-details-marker { display: none; }
+.gsw-vialist { margin: 2px 0; padding: 0 10px; }
+.gsw-current { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.gsw-stats a.btn { display: inline-flex; align-items: center; gap: 5px; }
 .gsw-word > div { flex: 1 1 auto; }
 .gsw-edit { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
 .gsw-edit :is(textarea, input), #gswReport textarea { font: inherit; font-size: .875rem; width: 100%; box-sizing: border-box; }
@@ -215,7 +216,7 @@ label.gsw-act:focus-within { outline: 2px solid var(--accent-cyan); outline-offs
 .gsw-undo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 @media (max-width: 700px) {
     .gsw-menu > summary { min-width: 44px; min-height: 44px; }
-    .gsw-item, .gsw-word details > summary, .gsw-list h3 + .gsw-row .gsw-act { min-height: 44px; }
+    .gsw-item, .gsw-list h3 + .gsw-row .gsw-act { min-height: 44px; }
     .gsw-feedrow .gsw-av { display: none; }
 }
-@media (pointer: coarse) { .gsw-menu > summary { min-width: 44px; min-height: 44px; } .gsw-item, .gsw-word details > summary { min-height: 44px; } }
+@media (pointer: coarse) { .gsw-menu > summary { min-width: 44px; min-height: 44px; } .gsw-item { min-height: 44px; } }

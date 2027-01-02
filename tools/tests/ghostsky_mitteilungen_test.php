@@ -441,6 +441,10 @@ $r = gsn_push_count([$pn('reply', $T, 'alt')], ['done' => json_encode(array_merg
 t($r[0] === [] && count($r[1]) === GSN_PUSH_MEMORY && in_array(substr(hash('sha256', $pn('reply', $T, 'alt')['uri'] . '|reply'), 0, 16), $r[1], true), 'was noch in der Liste steht, bleibt gemerkt');
 $act('seen', ['at' => gmdate('Y-m-d\TH:i:s\Z', $T + 300)]); $clock(301); $run([$pn('reply', $T - 100, 'nachher')]);
 t($text()[0] === 'GhostSky: 1 Antwort.', 'kein 5-Minuten-Loch nach einem Zukunfts-Stand');
+// schon einmal angesehen, dann eine neue Antwort mit über 60 s Vorlauf (Uhr des Absenders geht vor): genau eine Meldung
+$act('seen', ['at' => gmdate('Y-m-d\TH:i:s\Z', $T)]); $db->exec('DELETE FROM gp_throttle'); $vorlauf = $pn('reply', $T + 600, 'vorlauf'); $sum = 0;
+for ($i = 0; $i < 4; $i++) { $clock(301); $run([$vorlauf]); if ($text()[0] !== '') $sum++; }
+t($sum === 1, "Antwort mit Vorlauf nach dem Ansehen: genau eine Push-Meldung ($sum)");
 $clock(301); $db->prepare('UPDATE atpc_notify SET seen_at = ?')->execute([$iso($T)]);
 $run([$pn('reply', $T - 10, 'gesehen1')]);
 t($NTFY['sent'] === [] && $WEB === [], 'schon Gesehenes (eigener Stand) wird nicht gemeldet');

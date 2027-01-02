@@ -137,7 +137,7 @@ $nav = ['home' => ['Start', 'haus'], 'search' => ['Suche', 'suchen'], 'trends' =
 <?php if ($offer): ?>
             <section class="cm-card sz-xl" aria-labelledby="gswOffer">
                 <h2 id="gswOffer">Mit allgemeinen Rechten verbinden</h2>
-                <p>Der Server hat die feinen Rechte nicht erteilt. Mit allgemeinen Rechten erlaubt Bluesky GhostNode mehr, als nötig ist – GhostNode benutzt trotzdem nur die feste Liste seiner Aufrufe, nie Direktnachrichten.</p>
+                <p>Der Server hat die feinen Rechte nicht erteilt. Mit allgemeinen Rechten erlaubt Bluesky GhostNode mehr, als nötig ist – damit sind auch „Mitteilungen“ sowie „Profil und Ordnung“ erlaubt. GhostNode benutzt trotzdem nur die feste Liste seiner Aufrufe, nie Direktnachrichten.</p>
                 <form method="post" action="ghostsky.php"><?php echo csrf_field(); ?><input type="hidden" name="act" value="connect"><input type="hidden" name="mode" value="allgemein">
                     <input type="hidden" name="handle" value="<?php echo e($offer['handle']); ?>"><input type="hidden" name="write" value="<?php echo $offer['write'] ? '1' : ''; ?>"><input type="hidden" name="mit" value="<?php echo empty($offer['mit']) ? '' : '1'; ?>"><input type="hidden" name="ord" value="<?php echo empty($offer['ord']) ? '' : '1'; ?>">
                     <button type="submit" class="btn">Mit allgemeinen Rechten verbinden</button></form>
