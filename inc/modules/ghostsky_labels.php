@@ -72,8 +72,10 @@ function gsa_apply(array $ctx): array {
         if ($subs) $ctx['accept'] = implode(',', array_unique(array_merge(array_filter([$ctx['labeler']]), $subs)));
         $known = array_fill_keys(array_merge($subs, [GSA_BSKY]), true);
         $rules = []; $adult = [];
-        // Vorgaben der Dienste (braucht „Profil und Ordnung“)
-        if ($ctx['ord'] && $subs) foreach (gsa_services($ctx, $subs) as $did => $s) {
+        // Vorgaben der Dienste (braucht „Profil und Ordnung“); fallen sie aus, gilt die eigene Wahl trotzdem
+        try { $services = $ctx['ord'] && $subs ? gsa_services($ctx, $subs) : []; }
+        catch (AtpError $e) { if ($e instanceof AtpcError && $e->why === 'expired') throw $e; $services = []; }
+        foreach ($services as $did => $s) {
             if (!isset($known[$did])) continue;
             foreach (gsa_defs($s) as $val => $d) {
                 if ($d['adult']) $adult[$did . '|' . $val] = 'adult';

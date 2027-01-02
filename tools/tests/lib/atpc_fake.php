@@ -137,8 +137,22 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
             $p = af_state()['profile'] ?? null;
             return $p ? ['code' => 200, 'headers' => ['content-type' => 'application/json'], 'body' => '{"uri":"at://' . $q['repo'] . '/app.bsky.actor.profile/self","cid":"' . $p['cid'] . '","value":' . $p['value'] . '}'] : af_json(['error' => 'RecordNotFound'], 400);
         }
+        if (af_cfg('record_code')) return af_json(['error' => 'InternalServerError'], (int)af_cfg('record_code'));
         $k = $q['collection'] . '/' . $q['rkey'];
-        return isset(af_state()['records'][$k]) ? af_json(['uri' => 'at://' . $q['repo'] . '/' . $k, 'cid' => 'cid-' . $q['rkey']]) : af_json(['error' => 'RecordNotFound'], 400);
+        $st = af_state();
+        return isset($st['records'][$k]) ? af_json(['uri' => 'at://' . $q['repo'] . '/' . $k, 'cid' => $st['cids'][$k] ?? 'cid-' . $q['rkey'], 'value' => $st['records'][$k]]) : af_json(['error' => 'RecordNotFound'], 400);
+    }
+    if ($method === 'GET' && $path === AF_PDS . '/xrpc/com.atproto.repo.listRecords') {
+        parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
+        if (af_cfg('list_code')) return af_json(['error' => 'InternalServerError'], (int)af_cfg('list_code'));
+        $all = [];
+        foreach (af_state()['records'] ?? [] as $k => $v) if (str_starts_with($k, $q['collection'] . '/')) $all[substr($k, strlen($q['collection']) + 1)] = $v;
+        krsort($all, SORT_STRING);
+        if (($q['cursor'] ?? '') !== '') $all = array_filter($all, fn($k) => strcmp((string)$k, $q['cursor']) < 0, ARRAY_FILTER_USE_KEY);
+        $page = array_slice($all, 0, (int)af_cfg('list_page', 100), true);
+        $o = [];
+        foreach ($page as $k => $v) $o[] = ['uri' => 'at://' . $q['repo'] . '/' . $q['collection'] . '/' . $k, 'cid' => 'cid-' . $k, 'value' => $v];
+        return af_json(['records' => $o] + (count($all) > count($page) ? ['cursor' => (string)array_key_last($page)] : []));
     }
     if (str_starts_with($url, 'https://video.bsky.app/')) {
         require_once __DIR__ . '/atpc_daten.php';
@@ -174,6 +188,15 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
             $st['prefs'] = af_prefs_store($body, (string)($st['prefs'] ?? '')); $st['geschrieben'] = 1; af_state($st);
             return af_cfg('put_lose') ? ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Zeitüberschreitung'] : af_json([]);
         }
+        if ($nsid === 'com.atproto.repo.putRecord' && $in['collection'] !== 'app.bsky.actor.profile') {
+            if (isset($GLOBALS['__af_record'])) { ($GLOBALS['__af_record'])(); $st = af_state(); }
+            $k = $in['collection'] . '/' . $in['rkey'];
+            $cur = isset($st['records'][$k]) ? ($st['cids'][$k] ?? 'cid-' . $in['rkey']) : null;
+            if (($in['swapRecord'] ?? null) !== $cur) return af_json(['error' => 'InvalidSwap'], 400);
+            $st['puts_rec'][] = $body;
+            $st['records'][$k] = $in['record']; $st['cids'][$k] = 'cid-neu-' . count($st['puts_rec']); af_state($st);
+            return af_json(['uri' => 'at://' . $in['repo'] . '/' . $k, 'cid' => $st['cids'][$k]]);
+        }
         if ($nsid === 'com.atproto.repo.putRecord') {
             if (isset($GLOBALS['__af_record'])) { ($GLOBALS['__af_record'])(); $st = af_state(); }   // jemand anders ändert dazwischen
             if (($in['swapRecord'] ?? null) !== ($st['profile']['cid'] ?? null)) return af_json(['error' => 'InvalidSwap', 'message' => 'Record was at ' . ($st['profile']['cid'] ?? 'null')], 400);
@@ -189,6 +212,23 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
         }
         if ($nsid === 'com.atproto.repo.createRecord' && isset($GLOBALS['__af_hook'])) { ($GLOBALS['__af_hook'])($in); $st = af_state(); }   // mitten im Senden: zweiter Klick, Absturz …
         $st['writes'][] = [$nsid, $in];
+        if ($nsid === 'com.atproto.repo.applyWrites') {   // wie der echte Server: ganz oder gar nicht
+            $st['applies'] = (int)($st['applies'] ?? 0) + 1;
+            if ((int)af_cfg('apply_drop') === $st['applies']) { af_state($st); return ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Zeitüberschreitung']; }
+            if ((int)af_cfg('apply_deny') === $st['applies']) { af_state($st); return af_json(['error' => 'InvalidRequest'], 400); }
+            foreach ($in['writes'] as $w) {
+                $k = $w['collection'] . '/' . $w['rkey'];
+                if (str_ends_with($w['$type'], '#create') === isset($st['records'][$k])) { af_state($st); return af_json(['error' => 'InvalidRequest'], 400); }
+            }
+            foreach ($in['writes'] as $w) {
+                $k = $w['collection'] . '/' . $w['rkey'];
+                if (str_ends_with($w['$type'], '#create')) $st['records'][$k] = $w['value']; else unset($st['records'][$k]);
+            }
+            af_state($st);
+            return (int)af_cfg('apply_lose') === $st['applies'] ? ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Zeitüberschreitung'] : af_json(['results' => []]);
+        }
+        if ($nsid === 'app.bsky.graph.muteActorList') $st['mutedlists'][$in['list']] = 1;
+        if ($nsid === 'app.bsky.graph.unmuteActorList') unset($st['mutedlists'][$in['list']]);
         if ($nsid === 'app.bsky.graph.muteActor') $st['muted'][$in['actor']] = 1;
         if ($nsid === 'app.bsky.graph.unmuteActor') unset($st['muted'][$in['actor']]);
         if ($nsid === 'app.bsky.notification.updateSeen') $st['seenAt'] = $in['seenAt'];
@@ -226,7 +266,8 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
             if (($b = $st['prefs'] ?? null) !== null) return ['code' => 200, 'headers' => ['content-type' => 'application/json'], 'body' => af_prefs_read($b, !empty($st['geschrieben']))];
         }
         require_once __DIR__ . '/atpc_daten.php';
-        $d = af_data($nsid, $q, $url);
+        $d = isset($GLOBALS['__af_data']) ? ($GLOBALS['__af_data'])($nsid, $q) : null;   // eigene Inhalte eines Tests gehen vor
+        $d ??= af_data($nsid, $q, $url);
         return $d === null ? af_json(['error' => 'NotFound', 'message' => 'not found'], 400) : af_json($d);
     }
     return ['code' => 404, 'headers' => [], 'body' => ''];
