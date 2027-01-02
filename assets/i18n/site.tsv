@@ -3372,3 +3372,45 @@ Kein Begriff angegeben.	No term given.	Aucun terme indiqué.	キーワードが�
 Der Begriff ist zu lang (höchstens 60 Zeichen).	The term is too long (60 characters at most).	Le terme est trop long (60 caractères au maximum).	キーワードが長すぎます（60文字まで）。
 Mehr als 120 Begriffe gehen nicht – bitte zuerst welche entfernen.	No more than 120 terms – please remove some first.	120 termes au maximum – retirez-en d’abord.	キーワードは120個までです。先にいくつか削除してください。
 Mehr als 60 Suchen gehen nicht – bitte zuerst welche entfernen.	No more than 60 searches – please remove some first.	60 recherches au maximum – retirez-en d’abord.	検索は60件までです。先にいくつか削除してください。
+// GhostTranslate: Weiche, Zustimmung, Wortliste
+Automatisch (empfohlen)	Automatic (recommended)	Automatique (recommandé)	自動（おすすめ）
+Privater Text (Nachricht, Chat, Mail) – nur auf dem GhostNode-Server	Private text (message, chat, e-mail) – only on the GhostNode server	Texte privé (message, discussion, e-mail) – uniquement sur le serveur GhostNode	非公開の文章（メッセージ・チャット・メール）– GhostNode サーバーのみ
+Besser übersetzen	Translate better	Mieux traduire	より高品質に翻訳
+Mit DeepL – der Text geht dann an die DeepL SE in Köln.	Uses DeepL – the text is then sent to DeepL SE in Cologne.	Avec DeepL – le texte est alors envoyé à DeepL SE à Cologne.	DeepL を使用します。文章はケルンの DeepL SE に送られます。
+Automatisch und DeepL	Automatic and DeepL	Automatique et DeepL	自動と DeepL
+„Automatisch“ darf DeepL benutzen	“Automatic” may use DeepL	« Automatique » peut utiliser DeepL	「自動」で DeepL の使用を許可する
+Dann geht dein Text, wenn es passt, an die DeepL SE in Köln. Private Texte gehen nie dorthin. Du kannst das jederzeit wieder abschalten.	Your text is then sent to DeepL SE in Cologne when that fits. Private texts never go there. You can switch this off again at any time.	Votre texte est alors envoyé à DeepL SE à Cologne quand c’est utile. Les textes privés n’y vont jamais. Vous pouvez le désactiver à tout moment.	適した場合、文章はケルンの DeepL SE に送られます。非公開の文章が送られることはありません。いつでもオフにできます。
+Automatisch:	Automatic:	Automatique :	自動：
+je Text genau ein Übersetzer. DeepL nur, wenn du es erlaubt hast; als „privat“ markierte Texte nie.	exactly one translator per text. DeepL only if you allowed it; never for texts marked as private.	un seul traducteur par texte. DeepL seulement si vous l’avez autorisé ; jamais pour les textes marqués comme privés.	1 つの文章につき翻訳エンジンは 1 つです。DeepL は許可した場合のみ使用し、非公開の文章には使いません。
+Meine Wortliste	My word list	Ma liste de mots	自分の単語リスト
+Begriffe, die nie oder immer gleich übersetzt werden sollen. Deine Liste geht der gemeinsamen von GhostNode vor; nur du siehst sie.	Terms that should never be translated or always the same way. Your list takes priority over GhostNode’s shared list; only you can see it.	Termes à ne jamais traduire ou à toujours traduire de la même façon. Votre liste est prioritaire sur la liste commune de GhostNode ; vous seul la voyez.	翻訳しない、または常に同じ訳にする用語です。自分のリストは GhostNode の共通リストより優先され、自分だけが見られます。
+Wortliste	Word list	Liste de mots	単語リスト
+Begriff	Term	Terme	用語
+Regel	Rule	Règle	ルール
+Groß/klein	Case	Casse	大文字・小文字
+nie übersetzen	never translate	ne jamais traduire	翻訳しない
+genau	exact	exacte	区別する
+feste Übersetzung	fixed translation	traduction imposée	固定の訳
+Zielsprache (bei fester Übersetzung)	Target language (for a fixed translation)	Langue cible (pour une traduction imposée)	訳の言語（固定の訳の場合）
+Groß- und Kleinschreibung egal	Ignore upper and lower case	Ignorer les majuscules et minuscules	大文字と小文字を区別しない
+Begriff speichern	Save term	Enregistrer le terme	用語を保存
+Begriff gespeichert.	Term saved.	Terme enregistré.	用語を保存しました。
+Begriff entfernt.	Term removed.	Terme retiré.	用語を削除しました。
+Diesen Begriff gibt es nicht.	This term does not exist.	Ce terme n’existe pas.	この用語は存在しません。
+Dieser Begriff ist zu kurz oder enthält keine Buchstaben.	This term is too short or contains no letters.	Ce terme est trop court ou ne contient aucune lettre.	用語が短すぎるか、文字が含まれていません。
+Begriff: 1 bis 80 Zeichen in einer Zeile.	Term: 1 to 80 characters on one line.	Terme : de 1 à 80 caractères sur une ligne.	用語：1 行で 1～80 文字。
+Übersetzung: 1 bis 80 Zeichen in einer Zeile.	Translation: 1 to 80 characters on one line.	Traduction : de 1 à 80 caractères sur une ligne.	訳：1 行で 1～80 文字。
+Die Liste ist voll (höchstens 200 Begriffe).	The list is full (at most 200 terms).	La liste est pleine (200 termes au maximum).	リストがいっぱいです（最大 200 件）。
+Die Liste ist voll (höchstens 500 Begriffe).	The list is full (at most 500 terms).	La liste est pleine (500 termes au maximum).	リストがいっぱいです（最大 500 件）。
+DeepL ist für „Automatisch“ erlaubt.	DeepL is allowed for “Automatic”.	DeepL est autorisé pour « Automatique ».	「自動」で DeepL を許可しました。
+DeepL ist für „Automatisch“ abgeschaltet.	DeepL is switched off for “Automatic”.	DeepL est désactivé pour « Automatique ».	「自動」の DeepL をオフにしました。
+Private Texte bleiben auf dem GhostNode-Server – DeepL wird dafür nie benutzt.	Private texts stay on the GhostNode server – DeepL is never used for them.	Les textes privés restent sur le serveur GhostNode – DeepL n’est jamais utilisé.	非公開の文章は GhostNode サーバーに留まり、DeepL は使用されません。
+Private Texte gehen nur über den eigenen GhostNode-Server, und der ist nicht eingerichtet. An DeepL gehen sie nie.	Private texts only go through our own GhostNode server, and it is not set up. They never go to DeepL.	Les textes privés passent uniquement par notre serveur GhostNode, qui n’est pas configuré. Ils ne vont jamais chez DeepL.	非公開の文章は自社の GhostNode サーバーのみで処理されますが、未設定です。DeepL には送られません。
+Für „Automatisch“ fehlt ein Übersetzer. Erlaube DeepL für „Automatisch“ oder wähle einen Anbieter.	“Automatic” has no translator available. Allow DeepL for “Automatic” or choose a provider.	Aucun traducteur pour « Automatique ». Autorisez DeepL pour « Automatique » ou choisissez un fournisseur.	「自動」で使える翻訳エンジンがありません。DeepL を許可するか、エンジンを選んでください。
+Das DeepL-Kontingent reicht gerade nicht – übersetzt auf dem GhostNode-Server.	The DeepL quota is not enough right now – translated on the GhostNode server.	Le quota DeepL ne suffit pas pour le moment – traduit sur le serveur GhostNode.	DeepL の残量が不足しているため、GhostNode サーバーで翻訳しました。
+DeepL hat gerade nicht geklappt – übersetzt auf dem GhostNode-Server.	DeepL did not work just now – translated on the GhostNode server.	DeepL n’a pas fonctionné – traduit sur le serveur GhostNode.	DeepL が利用できなかったため、GhostNode サーバーで翻訳しました。
+Dein Kontingent reicht nicht – übersetzt mit deinem DeepL-Schlüssel.	Your quota is not enough – translated with your DeepL key.	Votre quota ne suffit pas – traduit avec votre clé DeepL.	残量が不足しているため、あなたの DeepL キーで翻訳しました。
+Der GhostNode-Server hat gerade nicht geklappt – übersetzt mit DeepL.	The GhostNode server did not work just now – translated with DeepL.	Le serveur GhostNode n’a pas fonctionné – traduit avec DeepL.	GhostNode サーバーが利用できなかったため、DeepL で翻訳しました。
+Die Wortliste ließ sich bei diesem Text nicht anwenden.	The word list could not be applied to this text.	La liste de mots n’a pas pu être appliquée à ce texte.	この文章には単語リストを適用できませんでした。
+Gemeinsame Wortliste	Shared word list	Liste de mots commune	共通の単語リスト
+Gilt für alle und für beide Übersetzer. Keine 18+-Begriffe und keine Personennamen ohne Einverständnis eintragen.	Applies to everyone and to both translators. Do not add 18+ terms or people’s names without consent.	S’applique à tous et aux deux traducteurs. N’ajoutez pas de termes 18+ ni de noms de personnes sans leur accord.	全員と両方の翻訳エンジンに適用されます。18+ の用語や、同意のない人名は登録しないでください。

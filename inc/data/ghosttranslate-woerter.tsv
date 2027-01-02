@@ -1,0 +1,41 @@
+# GhostTranslate: Startliste der gemeinsamen Wortliste (nur jugendfreie Begriffe, wird einmalig bei Migration 49 eingelesen; danach in der Zentrale bearbeiten).
+# Spalten (Tab): Begriff, Groß-/Kleinschreibung egal (1/0), feste Übersetzungen „CODE=Wort;CODE=Wort“ (leer = nie übersetzen)
+GhostNode	1	
+GhostNode Labs	1	
+GhostID	1	
+GhostCommunity	1	
+GhostSocials	1	
+GhostPictures	1	
+GhostSky	1	
+GhostChat	1	
+GhostVoice	1	
+GhostCloud	1	
+GhostPad	1	
+GhostMail	1	
+GhostDrop	1	
+GhostGames	1	
+GhostServers	1	
+GhostBot	1	
+GhostExtensions	1	
+GhostProfile	1	
+GhostTranslate	1	
+GhostSearch	1	
+GhostMedia	1	
+GhostMovie	1	
+GhostLive	1	
+GhostLinks	1	
+GhostLabels	1	
+GhostPush	1	
+GhostPlaner	1	
+GhostBuild	1	
+GhostVPN	1	
+VRChat	1	
+VRC Nexus	1	
+D2 Nexus	1	
+Fursuit	1	
+Fursona	1	
+OSC	0	
+Con	0	
+Avatar	1	EN-US=avatar;EN-GB=avatar;DE=Avatar;FR=avatar;JA=アバター
+Instanz	1	EN-US=instance;EN-GB=instance;FR=instance;JA=インスタンス
+Instance	1	DE=Instanz;FR=instance;JA=インスタンス

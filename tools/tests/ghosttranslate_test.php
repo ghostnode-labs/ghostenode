@@ -70,7 +70,7 @@ $M2 = $mk('Mzw', ['ghosttranslate.use']);
 $N = $mk('Non', ['media.browse']);
 $A = $mk('Adm', ['admin.access', 'ghosttranslate.manage']);
 $u = fn(int $id) => user_load($id);
-$tr = function (int $id, array $in) use ($u, $db) { $db->exec("DELETE FROM gt_usage WHERE scope LIKE 'r%'"); return gt_translate($u($id), $in + ['target' => 'EN-US']); };   // Minuten-Bremse wird eigens geprüft
+$tr = function (int $id, array $in) use ($u, $db) { $db->exec("DELETE FROM gt_usage WHERE scope LIKE 'r%'"); return gt_translate($u($id), $in + ['target' => 'EN-US', 'zweck' => 'normal']); };   // Minuten-Bremse wird eigens geprüft
 
 // ---- Server-Umgebung
 foreach (['http://evil.test:5000', 'https://127.0.0.1:5000', 'http://127.0.0.1', 'http://127.0.0.1:5000/pfad', 'http://localhost:5000', 'http://127.0.0.1:5000@evil.test', 'http://127.0.0.1:99999', "http://127.0.0.1:5000\nx"] as $bad) {
@@ -209,10 +209,10 @@ t((int)$db->query('SELECT COUNT(*) FROM gt_cache')->fetchColumn() === 0, 'Fehler
 // ---- Minuten-Bremse und gleichzeitige Anfragen
 $db->exec('DELETE FROM gt_usage');
 $me = $u($M2); $GLOBALS['__gt_now'] = 1900000000;
-for ($i = 0, $ok = 0; $i < 20; $i++) if (err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE'])) === '') $ok++;
-t($ok === 20 && str_contains(err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE'])), 'eine Minute warten'), 'höchstens 20 Anfragen je Minute (auch Treffer im Zwischenspeicher)');
+for ($i = 0, $ok = 0; $i < 20; $i++) if (err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE', 'zweck' => 'normal'])) === '') $ok++;
+t($ok === 20 && str_contains(err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE', 'zweck' => 'normal'])), 'eine Minute warten'), 'höchstens 20 Anfragen je Minute (auch Treffer im Zwischenspeicher)');
 $GLOBALS['__gt_now'] += 60;
-t(err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE'])) === '', 'nach einer Minute geht es weiter');
+t(err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE', 'zweck' => 'normal'])) === '', 'nach einer Minute geht es weiter');
 unset($GLOBALS['__gt_now']);
 $s1 = gt_slot($M); $s2 = gt_slot($M); $calls = count($NET['log']);
 t($s1 && $s2 && gt_slot($M) === null && str_contains(err(fn() => $tr($M, ['text' => 'dritte'])), 'schon zwei') && count($NET['log']) === $calls && gt_used('u' . $M, gt_period('day')) === 0, 'höchstens 2 gleichzeitige je Person, nichts gebucht');

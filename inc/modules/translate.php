@@ -120,8 +120,8 @@ function tr_deepl_base(string $key): string {
  * (ghosttranslate.php). $source '' = erkennen; $formality '' | 'more' | 'less' geht als prefer_* (Sprachen ohne Anrede-Stufen
  * antworten dann normal statt mit Fehler). → ['text', 'detected']
  */
-function tr_deepl(string $key, string $text, string $target, string $source = '', string $formality = ''): array {
-    $body = ['text' => [$text], 'target_lang' => $target];
+function tr_deepl(string $key, string $text, string $target, string $source = '', string $formality = '', array $extra = []): array {
+    $body = ['text' => [$text], 'target_lang' => $target] + $extra;
     if ($source !== '') $body['source_lang'] = $source;
     if ($formality === 'more' || $formality === 'less') $body['formality'] = 'prefer_' . $formality;
     $d = tr_post(tr_deepl_base($key) . '/v2/translate', ['Authorization: DeepL-Auth-Key ' . $key], $body, 'DeepL');

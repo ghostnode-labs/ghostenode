@@ -12,11 +12,32 @@
  * Kostenbremse: Zeichen werden VOR dem Aufruf mit einer bedingten UPDATE-Anweisung reserviert (sicher bei gleichzeitigen Anfragen) und nur
  * zurückgebucht, wenn die Anfrage sicher nicht berechnet wurde (TrNotBilled). Tagesgrenze je Person: eigener Server und zentrales DeepL;
  * Monatsgrenze: nur zentrales DeepL; der eigene Schlüssel zählt nicht. Dazu 20 Anfragen je Minute und 2 gleichzeitige je Person. Zwischenspeicher: HMAC der Anfrage → verschlüsseltes Ergebnis, 7 Tage.
+ *
+ * Zweck (GT_ZWECKE): 'privat' (Direktnachrichten, Chats, 18+, Mails) geht NUR an den eigenen Server – nie DeepL, auch nicht auf Wunsch oder
+ * beim Ausweichen. Fehlt der Zweck oder ist er unbekannt, gilt 'privat'. 'lesen' nimmt zuerst den eigenen Server (DeepL, wenn die Sprache
+ * dort fehlt, schwach ist oder der Text lang ist), 'veroeffentlichen' und 'normal' zuerst DeepL. DeepL im Anbieter 'auto' nur, wenn die
+ * Person es erlaubt (gt_auto_deepl). Je Text genau ein Anbieter. Wortliste: ghosttranslate_woerter.php.
+ *
+ * Schnittstelle für andere Seiten (GhostSky …):
+ *   gt_request(current_user(), ['text' =>, 'target' => 'DE', 'zweck' => 'lesen', 'provider' => 'auto'])  → Antwort-Feld (wirft nie)
+ *   gt_translate(...) dieselben Eingaben → ['text', 'detected', 'target', 'provider', 'cached', 'note', 'better'] oder GtError
+ *   Im Browser: assets/js/ghosttranslate-lib.js (GhostTranslate.senden) gegen einen eigenen Endpunkt mit guard_post() oder uebersetzer.php.
+ * 18+-Bereiche müssen immer zweck 'privat' senden.
+ *
  * Keine Texte in Protokollen, kein Verlauf. Test-Haken: $GLOBALS['__tr_http'], $GLOBALS['__gt_env'], $GLOBALS['__gt_now'].
  */
 require_once __DIR__ . '/translate.php';
 require_once __DIR__ . '/../core/auth.php';
 require_once __DIR__ . '/../core/crypto.php';
+require_once __DIR__ . '/ghosttranslate_woerter.php';
+
+const GT_ZWECKE = ['privat', 'lesen', 'veroeffentlichen', 'normal'];
+/** Grundsprachen, bei denen das Modell des eigenen Servers schwach ist */
+const GT_WEAK = ['JA', 'KO', 'ZH', 'TH'];
+/** ab so vielen Zeichen gilt ein Text beim Lesen als lang */
+const GT_LONG = 400;
+/** Wortlisten-Ausweichen bei LibreTranslate: höchstens so viele Einzelaufrufe (LT_BATCH_LIMIT=1) */
+const GT_SEGMENTS = 30;
 
 const GT_ENV_FILE = '/etc/ghostnode/translate.env';
 const GT_MAX_TEXT = 5000;
@@ -187,14 +208,6 @@ function gt_quota(int $uid, string $provider = 'deepl'): array {
     $m = max(0, gt_limit('month') - gt_used('all', gt_period('month')));
     return ['day_left' => $d, 'month_left' => $m, 'left' => $provider === 'own' ? null : ($provider === 'deepl' ? min($d, $m) : $d)];
 }
-/** Reserviert den Tag (Person) und mit $central auch den Monat (alle) → Rückbuch-Funktion; wirft GtError, wenn eine Grenze erreicht ist */
-function gt_reserve(int $uid, int $n, bool $central): callable {
-    $day = gt_period('day'); $month = gt_period('month'); $u = 'u' . $uid;
-    if (!gt_take($u, $day, $n, gt_limit('day'))) throw new GtError('Dein Tageskontingent reicht dafür nicht mehr. Morgen geht es weiter.');
-    if ($central && !gt_take('all', $month, $n, gt_limit('month'))) { gt_give($u, $day, $n); throw new GtError('Das gemeinsame Monatskontingent ist aufgebraucht.'); }
-    return function () use ($u, $day, $month, $n, $central) { gt_give($u, $day, $n); if ($central) gt_give('all', $month, $n); };
-}
-
 /** höchstens GT_PER_MINUTE Anfragen je Person und Minute (gleiche sichere Buchung wie die Zeichen) */
 function gt_rate_ok(int $uid): bool {
     $min = (new DateTimeImmutable('@' . gt_now()))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i');
@@ -246,7 +259,123 @@ function gt_purge(): int {
 function gt_delete_user(int $uid): void {
     site_db()->prepare('DELETE FROM gt_usage WHERE scope = ? OR scope = ?')->execute(['u' . $uid, 'r' . $uid]);
     for ($i = 0; $i < GT_PARALLEL; $i++) @unlink(data_path('cache/gt_slot_' . $uid . '_' . $i . '.lock'));
+    if ($uid > 0) {   // 0 ist die gemeinsame Wortliste
+        site_db()->prepare('DELETE FROM gt_words WHERE user_id = ?')->execute([$uid]);
+        vrc_db()->prepare("DELETE FROM user_prefs WHERE user_id = ? AND k = 'gt_auto_deepl'")->execute([$uid]);
+    }
 }
+/** eigene Wortliste und Zustimmung für den Datenexport (nur die eigenen Einträge) */
+function gt_export_own(int $uid): array {
+    if ($uid <= 0) return [];
+    $words = array_map(fn($e) => ['begriff' => $e['term'], 'uebersetzungen' => $e['trans'], 'gross_klein_egal' => $e['nocase']], gt_words_list($uid));
+    $c = (string)tr_pref_get($uid, 'gt_auto_deepl');
+    return array_filter(['wortliste' => $words, 'deepl_automatisch' => $c === '' ? null : ['erlaubt' => $c[0] === '1', 'seit' => trim(substr($c, 1))]]);
+}
+
+// ---------------------------------------------------------------- Weiche und Zustimmung
+
+/** DeepL, das 'auto' für diese Person nehmen darf: 'own' | 'deepl' | ''. Ohne Eintrag zählt nur ein eigener Schlüssel. */
+function gt_auto_deepl(int $uid): string {
+    $c = (string)tr_pref_get($uid, 'gt_auto_deepl');
+    if (($c[0] ?? '') === '0') return '';
+    if (gt_own_key($uid) !== '') return 'own';
+    return ($c[0] ?? '') === '1' && gt_central_ready() ? 'deepl' : '';
+}
+/** Zustimmung speichern oder widerrufen (mit Datum als Nachweis) */
+function gt_consent_save(int $uid, bool $on): string {
+    tr_pref_set($uid, 'gt_auto_deepl', ($on ? '1 ' : '0 ') . (new DateTimeImmutable('@' . gt_now()))->setTimezone(new DateTimeZone(GT_TZ))->format('Y-m-d'));
+    return $on ? 'DeepL ist für „Automatisch“ erlaubt.' : 'DeepL ist für „Automatisch“ abgeschaltet.';
+}
+/** DeepL für „Besser übersetzen“ (bewusster Klick): eigener Schlüssel vor dem zentralen, '' = keins */
+function gt_deepl_choice(int $uid): string {
+    return gt_own_key($uid) !== '' ? 'own' : (gt_central_ready() ? 'deepl' : '');
+}
+/** sollte beim Lesen DeepL zuerst? (Sprache fehlt auf dem eigenen Server, schwaches Modell, langer Text) */
+function gt_prefers_deepl(string $text, string $source, string $target): bool {
+    if (mb_strlen($text) >= GT_LONG) return true;
+    foreach ([$source, $target] as $code) if ($code !== '' && in_array(explode('-', $code)[0], GT_WEAK, true)) return true;
+    if ($source === '' && preg_match('/[\p{Hiragana}\p{Katakana}\p{Hangul}]/u', $text)) return true;
+    $langs = gt_libre_langs();
+    if ($langs !== null) foreach (array_filter([$source, $target]) as $code) if (!in_array(gt_libre_code($code), $langs, true)) return true;
+    return false;
+}
+/** Reihenfolge der Anbieter für diese Anfrage (nie leer); wirft GtError */
+function gt_plan(int $uid, string $zweck, string $wanted, string $text, string $source, string $target): array {
+    $list = gt_providers($uid);
+    if ($zweck === 'privat') {
+        if ($wanted === 'deepl' || $wanted === 'own') throw new GtError('Private Texte bleiben auf dem GhostNode-Server – DeepL wird dafür nie benutzt.');
+        if ($wanted !== '' && $wanted !== 'auto' && $wanted !== 'libre') throw new GtError('Dieser Anbieter steht gerade nicht zur Verfügung.');
+        if (!isset($list['libre'])) throw new GtError('Private Texte gehen nur über den eigenen GhostNode-Server, und der ist nicht eingerichtet. An DeepL gehen sie nie.');
+        return ['libre'];
+    }
+    if (!$list) throw new GtError('Noch ist kein Übersetzer eingerichtet. Du kannst deinen eigenen DeepL-Schlüssel eintragen.');
+    if ($wanted !== 'auto') {
+        $p = $wanted !== '' ? $wanted : (string)array_key_first($list);
+        if (!isset($list[$p])) throw new GtError('Dieser Anbieter steht gerade nicht zur Verfügung.');
+        return [$p];
+    }
+    $libre = isset($list['libre']) ? 'libre' : '';
+    $deepl = gt_auto_deepl($uid);
+    $plan = $zweck === 'lesen' && !gt_prefers_deepl($text, $source, $target) ? [$libre, $deepl] : [$deepl, $libre];
+    $plan = array_values(array_filter($plan));
+    if (!$plan) throw new GtError('Für „Automatisch“ fehlt ein Übersetzer. Erlaube DeepL für „Automatisch“ oder wähle einen Anbieter.');
+    return $plan;
+}
+
+// ---------------------------------------------------------------- ein Anbieter, mit Wortliste
+
+/** ein Aufruf beim Anbieter → ['text', 'detected']; $xml nur bei DeepL mit Platzhaltern */
+function gt_call(string $provider, int $uid, string $text, string $target, string $source, string $formality, bool $xml = false): array {
+    $env = gt_env();
+    if ($provider === 'libre') return gt_libre($env['libre'], $env['libre_key'], $text, $target, $source);
+    return tr_deepl($provider === 'own' ? gt_own_key($uid) : $env['deepl'], $text, $target, $source, $formality,
+        $xml ? ['tag_handling' => 'xml', 'ignore_tags' => ['x'], 'non_splitting_tags' => ['x'], 'preserve_formatting' => true] : []);
+}
+/** stückweise übersetzen: Links/@/# und Zeilenumbrüche bleiben garantiert stehen (nur, wenn ein Platzhalter beschädigt zurückkam) */
+function gt_segments(string $provider, int $uid, string $text, string $target, string $source, string $formality): array {
+    $parts = preg_split('~(' . GT_KEEP_RE . '|\n)~u', $text, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$text];
+    $out = ''; $detected = ''; $calls = 0;
+    foreach ($parts as $k => $p) {
+        if ($k % 2 || !preg_match('/\p{L}/u', $p)) { $out .= $p; continue; }
+        preg_match('/^(\s*)(.*?)(\s*)$/su', $p, $m);
+        if (++$calls > GT_SEGMENTS) throw new RuntimeException('zu viele Stücke', 0);
+        $r = gt_call($provider, $uid, $m[2], $target, $source, $formality);
+        if ($r['text'] === '') throw new RuntimeException('leere Antwort', 0);
+        $out .= $m[1] . $r['text'] . $m[3]; $detected = $detected ?: $r['detected'];
+    }
+    return ['text' => $out, 'detected' => $detected];
+}
+/**
+ * Übersetzen mit geschützten Begriffen → ['text', 'detected', 'degraded']. Kommt ein Platzhalter beschädigt oder gar nicht zurück, genau
+ * ein zweiter Anlauf ohne Wortliste (Links bleiben stehen). Die Person wird dafür nicht noch einmal belastet; Fehler nach dem ersten
+ * Aufruf gelten als berechnet.
+ */
+function gt_run(string $provider, int $uid, string $text, string $target, string $source, string $formality, array $mask): array {
+    if (!$mask['items']) return gt_call($provider, $uid, $text, $target, $source, $formality) + ['degraded' => false];
+    if (!preg_match('/\p{L}/u', implode(' ', $mask['plain']))) {   // nur geschützte Teile: nichts zu übersetzen
+        $res = '';
+        foreach ($mask['plain'] as $i => $p) $res .= $p . ($mask['items'][$i]['out'] ?? '');
+        return ['text' => $res, 'detected' => '', 'degraded' => false, 'local' => true];
+    }
+    $xml = $provider !== 'libre';
+    $send = gt_masked_text($mask, $xml);
+    $billed = false;
+    try {
+        if ($xml || mb_strlen($send) <= GT_MAX_TEXT) {   // LT_CHAR_LIMIT = GT_MAX_TEXT
+            $r = gt_call($provider, $uid, $send, $target, $source, $formality, $xml);
+            $billed = true;
+            $res = $r['text'] === '' ? null : gt_unmask($r['text'], $mask, $xml);
+            if ($res !== null && substr_count($res, "\n") === substr_count($text, "\n")) return ['text' => $res, 'detected' => $r['detected'], 'degraded' => false];
+        }
+        $keep = array_filter($mask['items'], fn($i) => $i['keep']);
+        $r = $keep ? gt_segments($provider, $uid, $text, $target, $source, $formality) : gt_call($provider, $uid, $text, $target, $source, $formality);
+    } catch (TrNotBilled $e) {
+        if ($billed) throw new RuntimeException($e->getMessage(), (int)$e->getCode());
+        throw $e;
+    }
+    return $r + ['degraded' => (bool)array_filter($mask['items'], fn($i) => !$i['keep'])];
+}
+
 function gt_export_user(int $uid): array {
     $st = site_db()->prepare('SELECT period, chars FROM gt_usage WHERE scope = ? ORDER BY period'); $st->execute(['u' . $uid]);
     return $st->fetchAll(PDO::FETCH_ASSOC);
@@ -255,8 +384,9 @@ function gt_export_user(int $uid): array {
 // ---------------------------------------------------------------- Übersetzen
 
 /**
- * $in: text, source ('' = erkennen), target, formality ('', 'more', 'less'), provider ('' = Vorauswahl)
- * → ['text', 'detected', 'target', 'provider', 'cached']. Wirft GtError mit einer Meldung für die Person (ohne Text und Schlüssel).
+ * $in: text, source ('' = erkennen), target, formality ('', 'more', 'less'), provider ('' = Vorauswahl, 'auto' = Weiche), zweck (GT_ZWECKE)
+ * → ['text', 'detected', 'target', 'provider', 'cached', 'note' (ehrlicher Hinweis oder ''), 'better' ('' | 'own' | 'deepl')].
+ * Wirft GtError mit einer Meldung für die Person (ohne Text und Schlüssel).
  */
 function gt_translate(?array $u, array $in): array {
     if (!gt_may($u)) throw new GtError('Dafür fehlt deinem Konto das Recht „GhostTranslate“.');
@@ -272,36 +402,75 @@ function gt_translate(?array $u, array $in): array {
     if ($source !== '' && !isset(gt_sources()[$source])) throw new GtError('Unbekannte Ausgangssprache.');
     if (!isset(TR_LANGS[$target])) throw new GtError('Bitte eine Zielsprache wählen.');
     if (!in_array($formality, ['', 'more', 'less'], true)) $formality = '';
-    $list = gt_providers($uid);
-    if (!$list) throw new GtError('Noch ist kein Übersetzer eingerichtet. Du kannst deinen eigenen DeepL-Schlüssel eintragen.');
-    $provider = $s('provider') !== '' ? $s('provider') : (string)array_key_first($list);
-    if (!isset($list[$provider])) throw new GtError('Dieser Anbieter steht gerade nicht zur Verfügung.');
-    if ($provider === 'libre') $formality = '';   // LibreTranslate kennt keine Anrede
+    $zweck = in_array($s('zweck'), GT_ZWECKE, true) ? $s('zweck') : 'privat';
+    $plan = gt_plan($uid, $zweck, $s('provider'), $text, $source, $target);
 
     ignore_user_abort(true);
     if (random_int(1, 50) === 1) try { gt_purge(); } catch (Throwable $e) { error_log('ghosttranslate: Aufräumen (' . get_class($e) . ')'); }   // nur nebenbei – die Übersetzung hängt nicht daran
-    $h = gt_cache_on() ? gt_cache_key($uid, $provider, $source, $target, $formality, $text) : '';
-    if ($h !== '' && ($c = gt_cache_get($h))) return ['text' => (string)$c['text'], 'detected' => (string)$c['detected'], 'target' => $target, 'provider' => $provider, 'cached' => true];
+    $mask = gt_mask($text, gt_words_for($uid), $target);
+    $tag = $mask['items'] ? "\0" . json_encode(array_column($mask['items'], 'out'), JSON_UNESCAPED_UNICODE) : '';
+    $key = fn(string $p) => gt_cache_on() ? gt_cache_key($uid, $p, $source, $target, $p === 'libre' ? '' : $formality, $text . $tag) : '';
+    $done = function (string $p, array $r, bool $cached, string $note) use ($uid, $zweck, $target): array {
+        return ['text' => (string)$r['text'], 'detected' => (string)$r['detected'], 'target' => $target, 'provider' => $p, 'cached' => $cached, 'note' => $note,
+                'better' => $p === 'libre' && $zweck !== 'privat' ? gt_deepl_choice($uid) : ''];
+    };
+    $h = $key($plan[0]);
+    if ($h !== '' && ($c = gt_cache_get($h))) return $done($plan[0], $c, true, '');
 
     $slot = gt_slot($uid);
     if (!$slot) throw new GtError('Es laufen schon zwei Übersetzungen von dir – bitte kurz warten.');
+    $day = gt_period('day'); $month = gt_period('month'); $me = 'u' . $uid;
+    $dayTaken = false; $billed = false; $err = null; $why = '';
     try {
-        $refund = $provider === 'own' ? null : gt_reserve($uid, $n, $provider === 'deepl');
-        try {
-            $env = gt_env();
-            $r = $provider === 'libre' ? gt_libre($env['libre'], $env['libre_key'], $text, $target, $source)
-                : tr_deepl($provider === 'own' ? gt_own_key($uid) : $env['deepl'], $text, $target, $source, $formality);
-            if ($r['text'] === '') throw new RuntimeException('leere Antwort', 0);
-        } catch (Throwable $e) {
-            // nur zurückbuchen, wenn sicher nichts berechnet wurde; Zeitüberschreitung nach dem Senden, 5xx und unbrauchbare Antworten bleiben gebucht
-            if ($refund && $e instanceof TrNotBilled) $refund();
-            // nur Anbieter und Status protokollieren – nie Text, Schlüssel oder Antwort
-            error_log('ghosttranslate: ' . $provider . ' Fehler ' . (int)$e->getCode() . ' (' . get_class($e) . ')');
-            throw new GtError(gt_error_text($provider, (int)$e->getCode()));
+        foreach ($plan as $i => $provider) {
+            if ($zweck === 'privat' && $provider !== 'libre') throw new GtError('Private Texte bleiben auf dem GhostNode-Server – DeepL wird dafür nie benutzt.');   // zweite Sicherung
+            $h = $key($provider);
+            if ($i > 0 && $h !== '' && ($c = gt_cache_get($h))) return $done($provider, $c, true, gt_fallback_note($plan[0], $provider, $why));
+            $monthTaken = false;
+            if ($provider !== 'own') {   // eigener Schlüssel zählt nicht; Tag je Anfrage nur einmal buchen
+                if (!$dayTaken && !gt_take($me, $day, $n, gt_limit('day'))) { $err = new GtError('Dein Tageskontingent reicht dafür nicht mehr. Morgen geht es weiter.'); $why = 'limit'; continue; }
+                $dayTaken = true;
+                if ($provider === 'deepl' && !($monthTaken = gt_take('all', $month, $n, gt_limit('month')))) { $err = new GtError('Das gemeinsame Monatskontingent ist aufgebraucht.'); $why = 'limit'; continue; }
+            }
+            try {
+                $r = gt_run($provider, $uid, $text, $target, $source, $provider === 'libre' ? '' : $formality, $mask);
+                if ($r['text'] === '') throw new RuntimeException('leere Antwort', 0);
+            } catch (Throwable $e) {
+                // nur zurückbuchen, wenn sicher nichts berechnet wurde; Zeitüberschreitung nach dem Senden, 5xx und unbrauchbare Antworten bleiben gebucht
+                if ($e instanceof TrNotBilled) { if ($monthTaken) gt_give('all', $month, $n); }
+                elseif ($provider !== 'own') $billed = true;
+                // nur Anbieter und Status protokollieren – nie Text, Schlüssel oder Antwort
+                error_log('ghosttranslate: ' . $provider . ' Fehler ' . (int)$e->getCode() . ' (' . get_class($e) . ')');
+                $err = new GtError(gt_error_text($provider, (int)$e->getCode()));
+                $why = (int)$e->getCode() === 456 ? 'limit' : 'down';
+                continue;
+            }
+            if (!empty($r['local'])) { if ($monthTaken) gt_give('all', $month, $n); }   // nur Links & Co.: kein Aufruf, nichts gebucht
+            elseif ($provider !== 'own') $billed = true;
+            $note = $i > 0 ? gt_fallback_note($plan[0], $provider, $why) : '';
+            if (!empty($r['degraded'])) $note = trim($note . ' Die Wortliste ließ sich bei diesem Text nicht anwenden.');
+            elseif ($h !== '') gt_cache_put($h, $r);
+            return $done($provider, $r, false, $note);
         }
-        if ($h !== '') gt_cache_put($h, $r);
-    } finally { gt_slot_free($slot); }
-    return ['text' => $r['text'], 'detected' => $r['detected'], 'target' => $target, 'provider' => $provider, 'cached' => false];
+        throw $err;
+    } finally {
+        if ($dayTaken && !$billed) gt_give($me, $day, $n);
+        gt_slot_free($slot);
+    }
+}
+/** ehrlicher Hinweis, wenn nicht der erste Anbieter der Weiche übersetzt hat */
+function gt_fallback_note(string $first, string $used, string $why): string {
+    if ($first === $used) return '';
+    if ($used === 'libre') return $why === 'limit' ? 'Das DeepL-Kontingent reicht gerade nicht – übersetzt auf dem GhostNode-Server.' : 'DeepL hat gerade nicht geklappt – übersetzt auf dem GhostNode-Server.';
+    if ($first === 'libre') return $why === 'limit' ? 'Dein Kontingent reicht nicht – übersetzt mit deinem DeepL-Schlüssel.' : 'Der GhostNode-Server hat gerade nicht geklappt – übersetzt mit DeepL.';
+    return '';
+}
+/** für Seiten und den JSON-Weg: wirft nie → ['error'] oder das Ergebnis mit 'by'; 'quota' für Personen mit Recht */
+function gt_request(?array $u, array $in): array {
+    try { $out = gt_translate($u, $in); $out['by'] = gt_by_text($out['provider']); }
+    catch (GtError $e) { $out = ['error' => $e->getMessage()]; }
+    if (gt_may($u)) $out['quota'] = gt_quota((int)$u['id']);
+    return $out;
 }
 
 function gt_error_text(string $provider, int $code): string {
