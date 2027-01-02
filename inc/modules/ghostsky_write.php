@@ -145,31 +145,171 @@ function gsw_image_prepare(string $bytes, int $max = GSW_IMG_BYTES, int $side = 
     }
     throw new AtpcError('Das Bild ließ sich nicht klein genug machen.');
 }
-/** MP4: Ort und andere Angaben entfernen – udta/meta/uuid werden zu leerem „free“ gleicher Größe (Verweise bleiben gültig). null = kein MP4 */
+/**
+ * MP4 vor dem Senden bereinigen (eigene Umsetzung nach ISO/IEC 14496-12, nur nachgelesen) – nach Erlaubt-Liste:
+ * es bleiben nur die Blöcke, die Bild und Ton zum Abspielen brauchen; alles andere (udta, meta, uuid, free, skip, Unbekanntes)
+ * wird zu leerem „free“ gleicher Größe. Aufnahmezeiten und Spurnamen werden genullt. In „mdat“ bleiben nur die Bytes, die zu
+ * einer Bild- oder Tonspur gehören: Datenspuren (z. B. GPS von Action-Kameras) und lose Anhänge werden genullt.
+ * Alle Größen und Verweise bleiben gleich. null = kein MP4 oder nicht sicher zu bereinigen.
+ */
 function gsw_mp4_clean(string $d): ?string {
     $n = strlen($d);
     if ($n < 16 || substr($d, 4, 4) !== 'ftyp') return null;
+    static $allow = [   // Elternblock => erlaubte Kinder
+        '' => ['ftyp', 'moov', 'mdat', 'moof', 'mfra', 'sidx', 'styp'],
+        'moov' => ['mvhd', 'trak', 'mvex'], 'mvex' => ['mehd', 'trex'], 'trak' => ['tkhd', 'tref', 'edts', 'mdia'], 'edts' => ['elst'],
+        'mdia' => ['mdhd', 'hdlr', 'elng', 'minf'], 'minf' => ['vmhd', 'smhd', 'dinf', 'stbl', 'hdlr', 'nmhd', 'gmhd', 'hmhd', 'sthd'],
+        'stbl' => ['stsd', 'stts', 'stss', 'stps', 'ctts', 'cslg', 'stsc', 'stsz', 'stz2', 'stco', 'co64', 'sgpd', 'sbgp', 'sdtp', 'subs', 'saiz', 'saio'],
+        'moof' => ['mfhd', 'traf'], 'traf' => ['tfhd', 'tfdt', 'trun', 'sbgp', 'sgpd', 'sdtp', 'subs', 'saiz', 'saio'], 'mfra' => ['tfra', 'mfro'],
+    ];
+    $u32 = fn(int $p): int => unpack('N', substr($d, $p, 4))[1];
     $boxes = 0;
-    $walk = function (int $pos, int $end, int $depth) use (&$walk, &$d, &$boxes): bool {
+    $tracks = [];   // Kennung => ['hdlr', 'stsc', 'sizes', 'chunks']
+    $trex = [];     // Kennung => Standardgröße
+    $frags = [];    // je moof: [Anfang, [traf …]]
+    $mdat = [];     // [Anfang, Ende] der Nutzdaten
+    $cur = 0;
+    $zero = function (int $p, int $len) use (&$d): void { for ($i = 0; $i < $len; $i++) $d[$p + $i] = "\0"; };
+    $walk = function (int $pos, int $end, string $parent) use (&$walk, &$d, &$boxes, &$tracks, &$trex, &$frags, &$mdat, &$cur, $allow, $u32, $zero): bool {
         while ($pos + 8 <= $end) {
             if (++$boxes > 100000) return false;
-            $size = unpack('N', substr($d, $pos, 4))[1];
+            $size = $u32($pos);
             $type = substr($d, $pos + 4, 4);
             $head = 8;
             if ($size === 1) { if ($pos + 16 > $end) return false; $size = unpack('J', substr($d, $pos + 8, 8))[1]; $head = 16; }
             elseif ($size === 0) $size = $end - $pos;
             if ($size < $head || $size > $end - $pos) return false;
-            if (in_array($type, ['udta', 'meta', 'uuid'], true)) {
+            $b = $pos + $head; $e = $pos + $size; $len = $size - $head;
+            if (!in_array($type, $allow[$parent], true)) {
                 $d = substr_replace($d, 'free', $pos + 4, 4);
-                $d = substr_replace($d, str_repeat("\0", $size - $head), $pos + $head, $size - $head);
-            } elseif ($depth < 8 && in_array($type, ['moov', 'trak', 'mdia', 'minf', 'stbl', 'moof', 'traf'], true)) {
-                if (!$walk($pos + $head, $pos + $size, $depth + 1)) return false;
+                $d = substr_replace($d, str_repeat("\0", $len), $b, $len);
+                $pos = $e; continue;
             }
-            $pos += $size;
+            $v = $len >= 4 ? ord($d[$b]) : 0;
+            if ($type === 'mdat') $mdat[] = [$b, $e];
+            elseif ($type === 'mvhd' || $type === 'mdhd' || $type === 'tkhd') {
+                $w = $v === 1 ? 16 : 8;   // Erstell- und Änderungszeit
+                if ($len < 4 + $w + 4) return false;
+                $zero($b + 4, $w);
+                if ($type === 'tkhd') { $cur = $u32($b + 4 + $w); $tracks[$cur] = ['hdlr' => '', 'stsc' => [], 'sizes' => [], 'chunks' => []]; }
+            } elseif ($type === 'hdlr') {
+                if ($len < 24) return false;
+                if ($parent === 'mdia') { if (!isset($tracks[$cur])) return false; $tracks[$cur]['hdlr'] = substr($d, $b + 8, 4); }
+                $zero($b + 24, $len - 24);   // Name der Spur
+            } elseif ($type === 'trex') {
+                if ($len < 24) return false;
+                $trex[$u32($b + 4)] = $u32($b + 16);
+            } elseif ($type === 'stsc' || $type === 'stco' || $type === 'co64') {
+                $w = $type === 'stsc' ? 12 : ($type === 'stco' ? 4 : 8);
+                if (!isset($tracks[$cur]) || $len < 8 || ($c = $u32($b + 4)) > intdiv($len - 8, $w)) return false;
+                for ($i = 0; $i < $c; $i++) {
+                    $p = $b + 8 + $i * $w;
+                    if ($type === 'stsc') $tracks[$cur]['stsc'][] = [$u32($p), $u32($p + 4)];
+                    else $tracks[$cur]['chunks'][] = $type === 'stco' ? $u32($p) : unpack('J', substr($d, $p, 8))[1];
+                }
+            } elseif ($type === 'stsz') {
+                if (!isset($tracks[$cur]) || $len < 12) return false;
+                $all = $u32($b + 4); $c = $u32($b + 8);
+                if ($c > 2000000 || (!$all && $c > intdiv($len - 12, 4))) return false;
+                $tracks[$cur]['sizes'] = $all ? array_fill(0, $c, $all) : ($c ? array_values(unpack('N' . $c, substr($d, $b + 12, 4 * $c))) : []);
+            } elseif ($type === 'stz2') {
+                if (!isset($tracks[$cur]) || $len < 12) return false;
+                $bits = ord($d[$b + 7]); $c = $u32($b + 8);
+                if (!in_array($bits, [4, 8, 16], true) || $c > 2000000 || intdiv($c * $bits + 7, 8) > $len - 12) return false;
+                for ($i = 0; $i < $c; $i++) $tracks[$cur]['sizes'][] = $bits === 16 ? unpack('n', substr($d, $b + 12 + 2 * $i, 2))[1]
+                    : ($bits === 8 ? ord($d[$b + 12 + $i]) : (ord($d[$b + 12 + ($i >> 1)]) >> ($i & 1 ? 0 : 4)) & 15);
+            } elseif ($type === 'moof') { $frags[] = [$pos, []]; if (!$walk($b, $e, $type)) return false; }
+            elseif ($type === 'traf') { if (!$frags) return false; $frags[count($frags) - 1][1][] = ['tfhd' => null, 'runs' => []]; if (!$walk($b, $e, $type)) return false; }
+            elseif ($type === 'tfhd' || $type === 'trun') {
+                $f = count($frags) - 1;
+                $t = $f >= 0 ? count($frags[$f][1]) - 1 : -1;
+                if ($t < 0 || $len < 8) return false;
+                $flags = $u32($b) & 0xFFFFFF;
+                $p = $b + 4;
+                $read = function (bool $has, int $w = 4) use (&$p, $e, $u32, &$d): ?int {
+                    if (!$has) return null;
+                    if ($p + $w > $e) return -1;
+                    $x = $w === 8 ? unpack('J', substr($d, $p, 8))[1] : $u32($p);
+                    $p += $w;
+                    return $x;
+                };
+                if ($type === 'tfhd') {
+                    $id = $read(true); $base = $read((bool)($flags & 1), 8); $read((bool)($flags & 2)); $read((bool)($flags & 8));
+                    $def = $read((bool)($flags & 0x10));
+                    if ($base === -1 || $def === -1) return false;
+                    $frags[$f][1][$t]['tfhd'] = ['id' => $id, 'base' => $base, 'size' => $def, 'moofbase' => (bool)($flags & 0x20000)];
+                } else {
+                    $c = $read(true); $off = $read((bool)($flags & 1)); $read((bool)($flags & 4));
+                    if ($off === -1 || $c > 2000000) return false;
+                    $w = 4 * count(array_filter([$flags & 0x100, $flags & 0x200, $flags & 0x400, $flags & 0x800]));
+                    if ($c * $w > $e - $p) return false;
+                    $sizes = [];
+                    if ($flags & 0x200) for ($i = 0; $i < $c; $i++) $sizes[] = $u32($p + $i * $w + ($flags & 0x100 ? 4 : 0));
+                    $frags[$f][1][$t]['runs'][] = ['n' => $c, 'off' => $off === null ? null : ($off >= 0x80000000 ? $off - 0x100000000 : $off), 'sizes' => ($flags & 0x200) ? $sizes : null];
+                }
+            } elseif ($type !== 'hdlr' && isset($allow[$type]) && !$walk($b, $e, $type)) return false;
+            $pos = $e;
         }
-        return true;
+        return $pos === $end;
     };
-    return $walk(0, $n, 0) ? $d : null;
+    if (!$walk(0, $n, '')) return null;
+    if (!in_array('vide', array_column($tracks, 'hdlr'), true)) return null;
+    $av = fn(int $id): bool => in_array($tracks[$id]['hdlr'] ?? '', ['vide', 'soun'], true);
+
+    // Bytes, die zu Bild oder Ton gehören
+    $keep = [];
+    foreach ($tracks as $id => $t) {
+        if (!$av($id) || !$t['sizes']) continue;
+        $s = 0; $total = count($t['sizes']);
+        foreach ($t['chunks'] as $c => $off) {
+            $per = 0;
+            foreach ($t['stsc'] as [$first, $count]) if ($first <= $c + 1) $per = $count;
+            if ($per < 1 || $per > $total - $s) return null;
+            $len = 0;
+            for ($i = 0; $i < $per; $i++) $len += $t['sizes'][$s++];
+            if ($off < 0 || $off > $n - $len) return null;
+            $keep[] = [$off, $off + $len];
+        }
+        if ($s !== $total) return null;
+    }
+    foreach ($frags as [$moof, $trafs]) {
+        $prevEnd = $moof;
+        foreach ($trafs as $i => $tr) {
+            $h = $tr['tfhd'];
+            if (!$h || !isset($tracks[$h['id']])) return null;
+            $base = $h['base'] ?? ($h['moofbase'] || $i === 0 ? $moof : $prevEnd);
+            $at = $base;
+            foreach ($tr['runs'] as $r) {
+                if ($r['off'] !== null) $at = $base + $r['off'];
+                $len = $r['sizes'] !== null ? array_sum($r['sizes']) : $r['n'] * ($h['size'] ?? $trex[$h['id']] ?? 0);
+                if ($len > 0) {
+                    if ($at < 0 || $at > $n - $len) return null;
+                    if ($av($h['id'])) $keep[] = [$at, $at + $len];
+                    $at += $len;
+                } elseif ($r['n'] > 0) return null;
+            }
+            $prevEnd = $at;
+        }
+    }
+    if (!$keep) return null;
+    sort($keep);
+
+    // in „mdat“ alles übrige nullen (in einem Durchgang, damit auch viele kleine Lücken schnell gehen)
+    $out = ''; $done = 0; $k = 0; $count = count($keep);
+    foreach ($mdat as [$from, $to]) {
+        $out .= substr($d, $done, $from - $done);
+        $at = $from;
+        while ($at < $to) {
+            while ($k < $count && $keep[$k][1] <= $at) $k++;
+            $s = $k < $count ? max($at, min($to, $keep[$k][0])) : $to;
+            if ($s > $at) { $out .= str_repeat("\0", $s - $at); $at = $s; continue; }
+            $stop = min($to, $keep[$k][1]);
+            $out .= substr($d, $at, $stop - $at);
+            $at = $stop;
+        }
+        $done = $to;
+    }
+    return $out . substr($d, $done);
 }
 /** Blob hochladen → Verweis für den Datensatz */
 function gsw_blob(array $ctx, string $bytes, string $mime): array {
@@ -231,7 +371,7 @@ function gsw_video_upload(array $ctx, string $bytes): array {
     gsw_limit($ctx);
     if (strlen($bytes) > GSW_VIDEO_MAX) throw new AtpcError('Das Video ist zu groß (höchstens 50 MB).');
     $clean = gsw_mp4_clean($bytes);
-    if ($clean === null) throw new AtpcError('Nur MP4-Videos.');
+    if ($clean === null) throw new AtpcError('Dieses Video lässt sich nicht sicher bereinigen (Aufnahmeort, Gerät). Bitte als normales MP4-Video neu speichern.');
     [$code, $lim] = gsw_video_call('GET', '/xrpc/app.bsky.video.getUploadLimits', ['Authorization: Bearer ' . gsw_service_token($ctx, 'did:web:video.bsky.app', 'app.bsky.video.getUploadLimits', 60)]);
     if ($code !== 200) throw new AtpcError('Der Video-Dienst ist gerade nicht erreichbar.');
     if (empty($lim['canUpload'])) throw new AtpcError('Der Video-Dienst nimmt gerade keine Videos von diesem Konto an (Tagesgrenze oder E-Mail nicht bestätigt).');

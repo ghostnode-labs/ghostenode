@@ -244,9 +244,42 @@ t(true, 'Linkkarte: interne Adressen, fremde Ports und Weiterleitungen dorthin w
 
 // ---------------------------------------------------------------- Video
 $box = fn(string $type, string $body) => pack('N', strlen($body) + 8) . $type . $body;
-$mp4 = $box('ftyp', 'isom0000') . $box('moov', $box('mvhd', str_repeat("\0", 20)) . $box('udta', $box("\xA9xyz", '+52.5200+013.4050/')) . $box('trak', $box('meta', 'GEHEIM-ORT'))) . $box('mdat', 'filmdaten');
-$clean = gsw_mp4_clean($mp4);
-t($clean !== null && strlen($clean) === strlen($mp4) && !str_contains($clean, '52.5200') && !str_contains($clean, 'GEHEIM-ORT') && str_contains($clean, 'filmdaten') && gsw_mp4_clean('kein video') === null, 'MP4: Ortsangaben geleert, Länge gleich, Film unverändert');
+$full = fn(string $type, string $body) => $box($type, "\0\0\0\0" . $body);
+$trak = function (int $id, string $kind, int $off, int $len) use ($box, $full): string {
+    return $box('trak', $full('tkhd', pack('NNN', 3800000000, 3800000000, $id) . str_repeat("\0", 68)) . $box('udta', $box("\xA9nam", 'SPURGEHEIM'))
+        . $box('mdia', $full('mdhd', pack('NNNN', 3800000000, 3800000000, 1000, 1000) . "\0\0\0\0") . $full('hdlr', "\0\0\0\0" . $kind . str_repeat("\0", 12) . "KAMERANAME\0")
+        . $box('minf', $box('stbl', $full('stsc', pack('NNNN', 1, 1, 1, 1)) . $full('stsz', pack('NNN', 0, 1, $len)) . $full('stco', pack('NN', 1, $off))))));
+};
+$build = function (bool $video = true) use ($box, $full, $trak): string {
+    $ftyp = $box('ftyp', 'isom0000');
+    $data = 'filmdaten' . 'GPS-SPUR 52.5200/13.4050' . 'tondaten' . 'LOSER-ANHANG 52.5200';
+    $at = strlen($ftyp) + 8;
+    $moov = $box('moov', $full('mvhd', pack('NNNN', 3800000000, 3800000000, 1000, 1000) . str_repeat("\0", 80)) . $box("\xA9xyz", '+52.5200+013.4050/') . $box('udta', $box("\xA9xyz", '+52.5200+013.4050/'))
+        . ($video ? $trak(1, 'vide', $at, 9) : '') . $trak(2, 'meta', $at + 9, 24) . $trak(3, 'soun', $at + 33, 8));
+    return $ftyp . $box('mdat', $data) . $box('free', 'FREI-GEHEIM') . $box('skip', 'SKIP-GEHEIM') . $box('SMSG', 'SAMSUNG 52.5200') . $box('uuid', str_repeat('u', 16) . 'UUID-GEHEIM') . $moov;
+};
+$mp4 = $build();
+$clean = (string)gsw_mp4_clean($mp4);
+$left = array_filter(['52.5200', 'GEHEIM', 'KAMERANAME', 'GPS-SPUR', 'LOSER', 'SAMSUNG', pack('N', 3800000000)], fn($x) => str_contains($clean, $x));
+t(strlen($clean) === strlen($mp4) && $left === [] && str_contains($clean, 'filmdaten') && str_contains($clean, 'tondaten'), 'MP4: Ort, GPS-Spur, Anhänge, Namen und Zeiten weg; Länge, Bild und Ton gleich' . implode(',', $left));
+t(gsw_mp4_clean('kein video') === null && gsw_mp4_clean($build(false)) === null && gsw_mp4_clean(substr($mp4, 0, -7)) === null
+    && gsw_mp4_clean(str_replace(pack('NN', 1, strlen($box('ftyp', 'isom0000')) + 8), pack('NN', 1, 999999), $mp4)) === null, 'MP4 ohne Bildspur, abgeschnitten oder mit falschen Verweisen: abgelehnt');
+if (trim((string)shell_exec('command -v ffmpeg')) !== '') {
+    file_put_contents("$tmp/s.srt", "1\n00:00:00,000 --> 00:00:01,000\nGPSGEHEIM52.5200\n");
+    $bad = [];
+    foreach (['normal' => '', 'vorn' => '-movflags +faststart', 'stueck' => '-movflags frag_keyframe+empty_moov+default_base_moof', 'stueck2' => '-movflags frag_keyframe+empty_moov'] as $name => $flags) {
+        $in = "$tmp/$name.mp4"; $out = "$tmp/$name-rein.mp4";
+        exec('ffmpeg -loglevel error -y -f lavfi -i testsrc=d=1:s=64x64:r=10 -f lavfi -i sine=d=1 -i ' . escapeshellarg("$tmp/s.srt") . ' -map 0:v -map 1:a -map 2:s -c:s mov_text -pix_fmt yuv420p -shortest -metadata location=+52.5200+013.4050/ -metadata title=TITELGEHEIM ' . $flags . ' ' . escapeshellarg($in));
+        $c = (string)gsw_mp4_clean((string)file_get_contents($in));
+        file_put_contents($out, $c);
+        if ($c === '' || preg_match('/GEHEIM|52\.5200/', $c)) { $bad[] = $name . ' nicht sauber'; continue; }
+        foreach (['v', 'a'] as $stream) {
+            $md5 = fn(string $f) => (string)shell_exec('ffmpeg -loglevel error -i ' . escapeshellarg($f) . " -map 0:$stream -f md5 - 2>&1");
+            if ($md5($in) !== $md5($out)) $bad[] = "$name $stream";
+        }
+    }
+    t($bad === [], 'MP4 aus ffmpeg (normal und in Stücken, mit Datenspur): bereinigt, Bild und Ton bitgleich ' . implode(',', $bad));
+}
 $wipe(); $set();
 $v = $act('video', [], ['video' => $file([$mp4])]);
 t($v['ok'] && af_state()['service'] === [['did:web:video.bsky.app', 'app.bsky.video.getUploadLimits'], ['did:web:pds.beispiel.de', 'com.atproto.repo.uploadBlob']] && !str_contains(base64_decode(af_state()['video']), '52.5200') && !str_contains(json_encode($v), 'DIENST'), 'Video über den Video-Dienst, ohne Ort, Dienst-Token bleibt auf dem Server');
