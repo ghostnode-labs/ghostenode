@@ -446,7 +446,7 @@ $run([$pn('reply', $T - 10, 'gesehen1')]);
 t($NTFY['sent'] === [] && $WEB === [], 'schon Gesehenes (eigener Stand) wird nicht gemeldet');
 $clock(301); $run(array_map(fn($k) => $pn('reply', $T - 1, "viel$k"), range(1, 120)));
 t($text()[0] === 'GhostSky: 50 Antworten.', 'Push zählt höchstens 50 (' . $text()[0] . ')');
-$clock(301); $run($gross, $riesig); var_dump($row(), atpc_load($OWN, $id)['state'], $calls('list'), $T);
+$clock(301); $run($gross, $riesig);
 t((int)$row()['fails'] === 1, 'übergroße Antwort: Fehler mit Pause');
 $clock(GSN_PUSH_BACKOFF + 1); $db->exec('UPDATE atpc_session SET pause_until = 0');
 $run([], ['http' => [AF_PDS . '/xrpc/app.bsky.notification.listNotifications' => af_json(['error' => 'RateLimitExceeded'], 429, ['retry-after' => '3000'])]]);
@@ -460,9 +460,19 @@ foreach (['maintenance', 'discord_nsfw_off'] as $schalter) {
     $clock(301); $run([]);
     set_setting($schalter, '1');
     $db->prepare("INSERT INTO gp_web (user_id, sub_id, art, ref, created, not_before, state) SELECT ?, id, 'sky_neu', 'r7', ?, ?, 'neu' FROM push_subs WHERE user_id = ?")->execute([$OWN, $T, $T, $OWN]);
+    // andere Arten warten ebenfalls – sie dürfen beim Verwerfen nie mit verschwinden
+    foreach (['post_neu', 'dienst_aus', 'sky_neu'] as $a) {
+        $db->prepare("INSERT INTO gp_web (user_id, sub_id, art, ref, created, not_before, state) SELECT ?, id, ?, 'x', ?, ?, 'neu' FROM push_subs WHERE user_id = ?")->execute([$OWN, $a, $T, $T + 90000, $OWN]);
+        $db->prepare("INSERT INTO gp_queue (device_id, art, ref, created, not_before, tries, state) SELECT id, ?, 'x', ?, ?, 0, 'neu' FROM gp_devices WHERE user_id = ?")->execute([$a, $T, $T + 90000, $OWN]);
+    }
     $während = [];
     for ($i = 1; $i <= 3; $i++) { $clock(301); $während[] = $pn('reply', $T, "$schalter$i"); $x = $run($während); }
     t($x === 0 && $calls('listNotifications') === 0 && !gsn_push_may($OWN) && $NTFY['sent'] === [] && $WEB === [], "$schalter: weder Abruf noch Meldung");
+    foreach (['gp_web', 'gp_queue'] as $tab) {
+        $rest = $db->query("SELECT DISTINCT art FROM $tab WHERE ref = 'x' ORDER BY art")->fetchAll(PDO::FETCH_COLUMN);
+        t($rest === ['dienst_aus', 'post_neu'], "$schalter: in $tab geht nur GhostSky weg (" . implode(',', $rest) . ')');
+        $db->exec("DELETE FROM $tab WHERE ref = 'x'");
+    }
     set_setting($schalter, '0'); $clock(301);
     gpush_flush(100); $run($während);
     t(count($NTFY['sent']) === 1 && count($WEB) === 1 && $text()[0] === 'GhostSky: 3 Antworten.', "$schalter vorbei: eine Zusammenfassung, kein Nachholstau (" . count($WEB) . ', ' . $text()[0] . ')');

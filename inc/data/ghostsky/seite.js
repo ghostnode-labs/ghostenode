@@ -173,7 +173,7 @@
     window.addEventListener('hashchange', () => { const p = fromHash(); if (p && list) go(p); });
     // Klick auf eine GhostPush-Meldung, während die Seite schon offen ist (sw.js)
     if (navigator.serviceWorker) {
-        navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.gsw === 'mitteilungen' && list) go({ act: 'notifications' }); });
+        navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.hash === '#mitteilungen' && list) go({ act: 'notifications' }); });
         if (navigator.serviceWorker.startMessages) navigator.serviceWorker.startMessages();
     }
     if (list) {

@@ -107,7 +107,7 @@ const bild = h => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="5
             // Klick auf eine Meldung bei schon offener Seite (Nachricht vom Service Worker)
             await page.goto(info.base + '/ghostsky.php');
             await page.waitForSelector('#gswList .gsw-post');
-            await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { gsw: 'mitteilungen' } })));
+            await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { hash: '#mitteilungen' } })));
             await page.waitForSelector('#gswList .gsw-mit');
             t(true, `${w}: offene Seite wechselt auf Zuruf zu den Mitteilungen`);
             // andere Sprache: keine deutschen Reste in den Mitteilungen
