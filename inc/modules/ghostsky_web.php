@@ -407,7 +407,7 @@ function gsw_tabs(array $tabs, string $label): string {
 /** Rahmen: erste Seite als Karte, Folgeseiten nur die Einträge. $next: Angaben für „Mehr laden“ */
 function gsw_result(string $title, string $head, string $items, array $ctx, ?array $next, string $cursor, string $leer = 'Nichts gefunden.'): array {
     if (($n = (int)$ctx['hidden']) > 0) {   // neutral: nur die Zahl, kein Grund
-        $wort = in_array($title, ['Start', 'Beitrag', 'Feed', 'Lesezeichen'], true) ? ($n === 1 ? 'Beitrag ausgeblendet' : 'Beiträge ausgeblendet') : ($n === 1 ? 'Eintrag ausgeblendet' : 'Einträge ausgeblendet');
+        $wort = in_array($title, ['Start', 'Beitrag', 'Feed', 'Lesezeichen'], true) || !empty($ctx['beitraege']) ? ($n === 1 ? 'Beitrag ausgeblendet' : 'Beiträge ausgeblendet') : ($n === 1 ? 'Eintrag ausgeblendet' : 'Einträge ausgeblendet');
         $items .= '<p class="gsw-note gsw-hidden"><b>' . $n . '</b> <span>' . $wort . '</span></p>';
     }
     $more = $next !== null && $cursor !== '' ? $next + ['cursor' => $cursor] : null;
@@ -555,6 +555,7 @@ function gsw_view_search(array $ctx, array $in): array {
     $items = '';
     $limit = GSW_PAGE;
     if ($kind === 'posts') {
+        $ctx['beitraege'] = true;
         $j = gsw_get($ctx, 'app.bsky.feed.searchPosts', ['q' => $q, 'sort' => $sort, 'author' => $from, 'lang' => $lang,
             'since' => $since !== '' ? $since . 'T00:00:00Z' : '', 'until' => $until !== '' ? $until . 'T23:59:59Z' : '', 'limit' => $limit, 'cursor' => $cursor]);
         $items = gsw_posts(gsw_arr($j['posts'] ?? null), $ctx);

@@ -134,7 +134,7 @@ $nav = ['home' => ['Start', 'haus'], 'search' => ['Suche', 'suchen'], 'trends' =
     </main>
     <aside class="hs-side gsw-right" aria-label="Konten und Einstellungen">
         <button type="button" class="hs-side-toggle" data-side="right" aria-expanded="false" aria-controls="gswRight"><b>Konten und Einstellungen</b></button>
-        <div class="hs-tabs gsw-panel" id="gswRight">
+        <div class="gsw-panel" id="gswRight">
 <?php if ($accounts): ?>
             <h2>Konten</h2>
 <?php foreach ($accounts as $a): ?>

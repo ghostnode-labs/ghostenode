@@ -2,11 +2,12 @@
  * GhostSky im Browser: Leiste | Inhalt | Leiste (Grundlage hubside.css). */
 .gsw-page { --hs-a: var(--accent-cyan); --hs-act1: rgba(56, 213, 230, .2); --hs-act2: rgba(243, 194, 98, .16); }
 .gsw-shell.hs-shell { grid-template-columns: var(--hs-side-w) minmax(0, 1fr) 280px; }
-.gsw-panel { gap: 8px; }
+.gsw-panel { display: flex; flex-direction: column; gap: 8px; }
+.gsw-panel .btn { width: 100%; box-sizing: border-box; }
 .gsw-panel h2 { margin: 6px 0 0; font-size: .875rem; }
 .gsw-panel form { margin: 0; }
-.gsw-acc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--border-color); }
-.gsw-acc span { overflow-wrap: anywhere; }
+.gsw-acc { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color); }
+.gsw-acc .btn span { overflow-wrap: anywhere; text-transform: none; letter-spacing: 0; }
 .gsw-panel summary { cursor: pointer; min-height: 28px; font-size: .875rem; }
 .hs-tabs button:disabled { opacity: .5; cursor: default; }
 .gsw-page .btn { min-height: 28px; }
@@ -26,7 +27,8 @@
 .gsw-post, .gsw-row { border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; min-width: 0; overflow-wrap: anywhere; }
 .gsw-main { border-color: var(--accent-cyan); }
 .gsw-neu { border-left: 3px solid var(--accent-cyan); }
-.gsw-post > header, .gsw-quote > header { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; min-width: 0; }
+.gsw-post > header, .gsw-quote > header { display: flex; gap: 10px; align-items: center; margin: 0 0 6px; padding: 0; border: 0; background: none; text-align: left; justify-content: flex-start; min-width: 0; }
+.gsw-post > header::before, .gsw-post > header::after { content: none; }
 .gsw-row, .gsw-phead { display: flex; gap: 10px; align-items: flex-start; }
 .gsw-row > div, .gsw-post > header > div, .gsw-phead > div { min-width: 0; }
 .gsw-row p { margin: 4px 0 0; font-size: .875rem; }
@@ -75,6 +77,7 @@
 @media (max-width: 1100px) and (min-width: 701px) { .gsw-shell.hs-shell { grid-template-columns: var(--hs-side-w) minmax(0, 1fr); } .gsw-right { grid-column: 2; position: static; max-height: none; } .gsw-lb { right: 0; } }
 @media (max-width: 700px) {
     .gsw-shell.hs-shell { grid-template-columns: minmax(0, 1fr); }
+    .gsw-panel { display: none; }
     .gsw-right.side-open .gsw-panel, .gsw-left.side-open .hs-tabs { display: flex; }
     .gsw-q { grid-column: 1 / -1; }
     .gsw-page .btn, .gsw-who, .gsw-panel summary, .gsw-f :is(input, select) { min-height: 44px; }
