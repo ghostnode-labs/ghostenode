@@ -59,8 +59,8 @@ function nsfw_x_tag(string $s): string {
  * Steht ein Hashtag auf einer Sperrliste (feste + eigene Blacklist + X-Sperrwörter)? Hashtags kleben Wörter zusammen („#lolifox“) –
  * darum gelten die festen Begriffe gegen Minderjährige (ab 4 Zeichen) hier auch als Teil des Hashtags (im Zweifel gesperrt).
  */
-function nsfw_x_tag_blocked(string $t, array $block): bool {
-    if (nsfw_social_blocked([], [$t], $block) || nsfw_social_minor([], [], [$t])) return true;
+function nsfw_x_tag_blocked(string $t, array $block, ?array $list = null): bool {
+    if (nsfw_social_blocked([], [$t], $block, $list) || nsfw_social_minor([], [], [$t])) return true;
     foreach (NSFW_FORCED_BLACKLIST as $b) {
         $b = str_replace('_', '', $b);
         if (strlen($b) >= 4 && strpos($b, '(') === false && mb_strpos($t, $b) !== false) return true;
