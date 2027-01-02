@@ -36,8 +36,9 @@ self.addEventListener('notificationclick', e => {
     const url = ownUrl(e.notification.data && e.notification.data.url);
     e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
         for (const c of list) if (c.url.split('#')[0] === url.split('#')[0] && 'focus' in c) {
-            // GhostSky ist schon offen: die Seite selbst zu den Mitteilungen wechseln lassen (die Adresse allein ändert sich beim Nach-vorn-Holen nicht)
-            if (/\/ghostsky\.php#mitteilungen$/.test(url) && c.postMessage) c.postMessage({ gsw: 'mitteilungen' });
+            // Ziel mit Sprungmarke: der offenen Seite sagen, wohin (die Adresse allein ändert sich beim Nach-vorn-Holen nicht)
+            const hash = new URL(url).hash;
+            if (hash && c.postMessage) c.postMessage({ hash });
             return c.focus();
         }
         return self.clients.openWindow(url);

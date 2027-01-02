@@ -371,7 +371,9 @@ function gsn_push_count(array $list, array $row, ?array $mutes = null): array {
         $current[$key] = true;
         if (isset($seen[$key])) continue;
         $art = GSN_PUSH_REASON[gsw_str($n['reason'] ?? '')] ?? '';
-        if (in_array($art, $arts, true) && gsn_unread($n, $local) && gsn_visible($n, $ctx)) $counts[$art] = ($counts[$art] ?? 0) + 1;
+        // eine Zeit aus der Zukunft zählt hier als neu – doppelt melden verhindert die Prüfsumme
+        $unread = empty($n['isRead']) && ($local <= 0 || gsn_ts(gsw_str($n['indexedAt'] ?? '')) > $local);
+        if (in_array($art, $arts, true) && $unread && gsn_visible($n, $ctx)) $counts[$art] = ($counts[$art] ?? 0) + 1;
     }
     // was noch in der Liste steht, wird nie vergessen – gekürzt werden nur ältere
     $older = array_values(array_filter($done, fn($k) => !isset($current[$k])));
@@ -383,7 +385,7 @@ function gsn_push_run(float $budget = GSN_PUSH_BUDGET): int {
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return 0;   // nie zwei Läufe zugleich
     $asked = 0;
     try {
-        if (gsw_write_blocked()) {   // Not-Aus bzw. Wartung: nichts abrufen, Wartendes verwerfen (danach höchstens eine Zusammenfassung)
+        if (gsw_write_blocked()) {   // Not-Aus bzw. Wartung: nichts abrufen, Wartendes verwerfen (kommt nicht wieder, bleibt aber ungelesen; danach eine Zusammenfassung des Neuen)
             foreach (atpc_q('SELECT DISTINCT user_id FROM atpc_notify WHERE push = 1')->fetchAll(PDO::FETCH_COLUMN) as $u) gsn_push_drop((int)$u);
             return 0;
         }

@@ -460,9 +460,19 @@ foreach (['maintenance', 'discord_nsfw_off'] as $schalter) {
     $clock(301); $run([]);
     set_setting($schalter, '1');
     $db->prepare("INSERT INTO gp_web (user_id, sub_id, art, ref, created, not_before, state) SELECT ?, id, 'sky_neu', 'r7', ?, ?, 'neu' FROM push_subs WHERE user_id = ?")->execute([$OWN, $T, $T, $OWN]);
+    // andere Arten warten ebenfalls – sie dürfen beim Verwerfen nie mit verschwinden
+    foreach (['post_neu', 'dienst_aus', 'sky_neu'] as $a) {
+        $db->prepare("INSERT INTO gp_web (user_id, sub_id, art, ref, created, not_before, state) SELECT ?, id, ?, 'x', ?, ?, 'neu' FROM push_subs WHERE user_id = ?")->execute([$OWN, $a, $T, $T + 90000, $OWN]);
+        $db->prepare("INSERT INTO gp_queue (device_id, art, ref, created, not_before, tries, state) SELECT id, ?, 'x', ?, ?, 0, 'neu' FROM gp_devices WHERE user_id = ?")->execute([$a, $T, $T + 90000, $OWN]);
+    }
     $während = [];
     for ($i = 1; $i <= 3; $i++) { $clock(301); $während[] = $pn('reply', $T, "$schalter$i"); $x = $run($während); }
     t($x === 0 && $calls('listNotifications') === 0 && !gsn_push_may($OWN) && $NTFY['sent'] === [] && $WEB === [], "$schalter: weder Abruf noch Meldung");
+    foreach (['gp_web', 'gp_queue'] as $tab) {
+        $rest = $db->query("SELECT DISTINCT art FROM $tab WHERE ref = 'x' ORDER BY art")->fetchAll(PDO::FETCH_COLUMN);
+        t($rest === ['dienst_aus', 'post_neu'], "$schalter: in $tab geht nur GhostSky weg (" . implode(',', $rest) . ')');
+        $db->exec("DELETE FROM $tab WHERE ref = 'x'");
+    }
     set_setting($schalter, '0'); $clock(301);
     gpush_flush(100); $run($während);
     t(count($NTFY['sent']) === 1 && count($WEB) === 1 && $text()[0] === 'GhostSky: 3 Antworten.', "$schalter vorbei: eine Zusammenfassung, kein Nachholstau (" . count($WEB) . ', ' . $text()[0] . ')');
