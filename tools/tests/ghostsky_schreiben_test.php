@@ -145,15 +145,14 @@ t(count($gate) === 1 && array_column($gate[0]['allow'], '$type') === ['app.bsky.
 // ---------------------------------------------------------------- Sende-Ablauf (Prüfung M1)
 $later = function () { $GLOBALS['__atpc_now'] = time() + 1000; };          // Zugriffs-Token abgelaufen
 $fresh = function () { unset($GLOBALS['__atpc_now'], $GLOBALS['__af_any'], $GLOBALS['__af_hook']); };
-$wipe(); $db->exec('DELETE FROM atpc_pub'); $set(['fail_at' => 1]);
+$wipe(); $db->exec('DELETE FROM atpc_pub'); $set();
 $once = bin2hex(random_bytes(16));
-$a = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'erster Stand']])]);
 $later(); $set(['http' => [ATP_PLC . '/' . AF_DID => ['code' => 500, 'headers' => [], 'body' => '']]]);
-$b = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'erster Stand']])]);
+$a = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'erster Stand']])]);
 $fresh(); $set();
 $c = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'geänderter Stand']])]);
 $texts = array_column(array_values(array_filter(af_state()['records'] ?? [], fn($k) => str_starts_with($k, 'app.bsky.feed.post/'), ARRAY_FILTER_USE_KEY)), 'text');
-t(empty($a['ok']) && empty($b['ok']) && $b['resume'] === false && $c['ok'] && $texts === ['geänderter Stand'], 'Namensverzeichnis weg bei abgelaufenem Token: nichts gesendet, der geänderte Text gilt');
+t(empty($a['ok']) && $a['resume'] === false && $c['ok'] && $texts === ['geänderter Stand'], 'Namensverzeichnis weg bei abgelaufenem Token: nichts gesendet, der geänderte Text gilt');
 // jede Fehlerantwort nennt den Stand
 $set(['fail_at' => 2]); $wipe(); $once = bin2hex(random_bytes(16)); $in = ['einmal' => $once, 'parts' => json_encode([['text' => 'A1'], ['text' => 'A2']])];
 $act('publish', $in);
@@ -252,10 +251,12 @@ t(true, 'Linkkarte: interne Adressen, fremde Ports und Weiterleitungen dorthin w
 $box = fn(string $type, string $body) => pack('N', strlen($body) + 8) . $type . $body;
 $full = fn(string $type, string $body) => $box($type, "\0\0\0\0" . $body);
 // Beschreibung einer Spur (stsd): Bild mit Kompressor-Name und fremdem Kindblock, Ton mit fremdem Kindblock
-$stsd = function (string $kind, string $codec = '') use ($box, $full): string {
+$audio = null; $audioVersion = 0;   // eigene Ton-Beschreibung für einzelne Prüfungen
+$stsd = function (string $kind, string $codec = '') use ($box, $full, &$audio, &$audioVersion): string {
     $head = str_repeat("\0", 6) . pack('n', 1);
     $e = $kind === 'vide' ? $box($codec ?: 'avc1', $head . str_repeat("\0", 4) . 'HERSTELLERGEHEIM' . str_repeat("\0", 14 - 0) . chr(12) . str_pad('GERAETGEHEIM', 31, "\0") . str_repeat("\0", 4) . $box('avcC', 'einstellungen') . $box('xtra', 'KIND-GEHEIM'))
         : $box('mp4a', $head . str_repeat("\0", 20) . $box('esds', 'toneinstellung') . $box('name', 'KIND-GEHEIM'));
+    if ($kind === 'soun' && $audio !== null) return $box('stsd', chr($audioVersion) . "\0\0\0" . pack('N', 1) . $box('mp4a', $audio));
     return $full('stsd', pack('N', 1) . $e);
 };
 $dref = $box('dinf', $full('dref', pack('N', 1) . $box('alis', "\0\0\0\1" . 'Macintosh HD:Users:PFADGEHEIM')));
@@ -276,6 +277,16 @@ $mp4 = $build();
 $clean = (string)gsw_mp4_clean($mp4);
 $left = array_filter(['52.5200', 'GEHEIM', 'KAMERANAME', 'GPS-SPUR', 'LOSER', 'SAMSUNG', 'TITELBILD', 'jpeg', pack('N', 3800000000)], fn($x) => str_contains($clean, $x));
 t(strlen($clean) === strlen($mp4) && $left === [] && str_contains($clean, 'filmdaten') && str_contains($clean, 'tondaten'), 'MP4: Ort, GPS-Spur, Anhänge, Namen und Zeiten weg; Länge, Bild und Ton gleich' . implode(',', $left));
+$v1 = function (int $stsdVersion, string $rest = '') use ($box, $build, &$audio, &$audioVersion) {   // Ton „Version 1“; $rest = unlesbarer Anhang
+    $audioVersion = $stsdVersion;
+    $audio = str_repeat("\0", 6) . pack('n', 1) . pack('n', 1) . str_repeat("\0", 18) . ($stsdVersion === 0 ? str_repeat("\0", 16) : '') . $box('esds', 'toneinstellung') . $box('name', 'KIND-GEHEIM') . $rest;
+    $m = $build();
+    $audio = null;
+    return $m;
+};
+$c1 = (string)gsw_mp4_clean($v1(1)); $c0 = (string)gsw_mp4_clean($v1(0));
+t(str_contains($c1, 'toneinstellung') && str_contains($c0, 'toneinstellung') && !str_contains($c1 . $c0, 'KIND-GEHEIM'), 'MP4: Ton-Beschreibung Version 1 bleibt heil (QuickTime und ISO)');
+t(gsw_mp4_clean($v1(1, 'KAPUTT')) === null, 'MP4: unlesbarer Rest in der Beschreibung → abgelehnt statt geraten');
 t(str_contains($clean, 'einstellungen') && str_contains($clean, 'toneinstellung') && gsw_mp4_clean($build(true, 'mjpg')) === null, 'MP4: Codec-Angaben bleiben; Bildspur nur H.264/H.265/AV1/VP9 (Titelbild zählt nicht)');
 t(gsw_mp4_clean('kein video') === null && gsw_mp4_clean($build(false)) === null && gsw_mp4_clean(substr($mp4, 0, -7)) === null
     && gsw_mp4_clean(str_replace(pack('NN', 1, strlen($box('ftyp', 'isom0000')) + 8), pack('NN', 1, 999999), $mp4)) === null, 'MP4 ohne Bildspur, abgeschnitten oder mit falschen Verweisen: abgelehnt');
@@ -365,6 +376,47 @@ $act('publish', ['einmal' => $once, 'labels' => 'porn', 'parts' => json_encode([
 acc18_set_nsfw($me, false); $set();
 $r = $act('publish', ['einmal' => $once, 'weiter' => '1', 'labels' => '', 'parts' => json_encode([$one('anders')])]);
 t(empty($r['ok']) && !str_contains(json_encode($r), 'HEIKEL') && $postsNow() === [] && $r['resume'] === true, '18+-Tor zu: der gespeicherte Stand wird weder gezeigt noch gesendet');
+$fresh_();
+
+// ---------------------------------------------------------------- Schlussprüfung: bestätigter Stand mit Bild übersteht vorübergehende Fehler
+$stuck = function () use ($act, $file, $one, $fresh_, $set): array {   // Bild-Beitrag bleibt stecken, aus dem Entwurf: Stand bestätigen
+    $fresh_(); $set(['drop_at' => 1]); $once = bin2hex(random_bytes(16));
+    $act('publish', ['einmal' => $once, 'parts' => json_encode([$one('Fest')])], ['img0' => $file([af_cfg_png()])]);
+    $set(); $in = ['einmal' => $once, 'weiter' => '1', 'parts' => json_encode([$one('Fest')])];
+    return $in + ['stand' => $act('publish', $in)['stand'] ?? ''];
+};
+$dir = ['http' => [ATP_PLC . '/' . AF_DID => ['code' => 500, 'headers' => [], 'body' => '']]];
+foreach (['429' => ['rate' => true], 'Namensverzeichnis weg' => $dir] as $name => $cfg) {
+    $in = $stuck(); $GLOBALS['__atpc_now'] = time() + ($name === 'Namensverzeichnis weg' ? 200000 : 100000); $set($cfg);
+    $a = $act('publish', $in);
+    $db->exec('UPDATE atpc_session SET pause_until = 0'); $fresh(); $set();
+    $b = $act('publish', $in);
+    t(empty($a['ok']) && $a['resume'] === true && !empty($b['ok']) && count($postsNow()) === 1 && count($postsNow()[0]['embed']['images'] ?? []) === 1, 'bestätigt, dann ' . $name . ': Stand bleibt, danach genau ein Beitrag mit Bild');
+}
+$in = $stuck(); $set(['deny_at' => (int)(af_state()['creates'] ?? 0) + 1]);
+$a = $act('publish', $in);
+t(empty($a['ok']) && $a['resume'] === false && ($a['zusatz'] ?? '') === 'Bilder und Video bitte neu auswählen.' && $postsNow() === [], 'Server lehnt den Stand ab: verworfen, mit Hinweis auf Bilder und Video');
+// reiner Bild-Beitrag: der Entwurf (ohne Text) bleibt, solange es einen Stand gibt
+$fresh_(); $set(['drop_at' => 1]); $once = bin2hex(random_bytes(16)); $d = json_encode(['parts' => [['text' => '']], 'einmal' => $once]);
+$x = $act('draft_save', ['data' => $d]);
+$act('publish', ['einmal' => $once, 'parts' => json_encode([$one('')])], ['img0' => $file([af_cfg_png()])]);
+$y = $act('draft_save', ['data' => $d]);
+t($x['id'] === 0 && $y['id'] > 0 && count(gsw_draft_rows($OWN)) === 1, 'reiner Bild-Beitrag: Entwurf mit Sende-Stand wird nicht als leer verworfen');
+// dasselbe Konto getrennt und neu verbunden: halber Thread bleibt fortsetzbar; anderes Konto nie
+$fresh_(); $set(['fail_at' => 2]); $once = bin2hex(random_bytes(16)); $in = ['einmal' => $once, 'parts' => json_encode([$one('N1'), $one('N2')])];
+$act('publish', $in); $old = $id;
+atpc_disconnect($OWN, $id); $id = $connect(true);
+$r = $act('publish', $in + ['weiter' => '1']);
+t($id !== $old && !empty($r['ok']) && array_column($postsNow(), 'text') === ['N1', 'N2'], 'gleiches Konto neu verbunden: Thread wird zu Ende gesendet');
+$fresh_(); $set(['fail_at' => 2]); $once = bin2hex(random_bytes(16)); $in = ['einmal' => $once, 'parts' => json_encode([$one('N1'), $one('N2')])];
+$act('publish', $in);
+$st = atpc_decrypt('atproto_draft', (string)$db->query("SELECT data FROM atpc_pub WHERE einmal = '$once'")->fetchColumn());
+$st['did'] = AF_DID2;
+$db->prepare('UPDATE atpc_pub SET data = ?, session_id = ? WHERE einmal = ?')->execute([crypto_encrypt('atproto_draft', $st), $id + 50, $once]);
+$a = $act('publish', $in + ['weiter' => '1']);
+unset($st['did']); $db->prepare('UPDATE atpc_pub SET data = ? WHERE einmal = ?')->execute([crypto_encrypt('atproto_draft', $st), $once]);
+$b = $act('publish', $in + ['weiter' => '1']);
+t(($a['why'] ?? '') === 'konto' && ($b['why'] ?? '') === 'konto' && count($postsNow()) === 1, 'anderes Konto bzw. alter Stand ohne DID: weiter abgelehnt');
 $fresh_();
 
 // ---------------------------------------------------------------- Schutz, 18+, eigener Server

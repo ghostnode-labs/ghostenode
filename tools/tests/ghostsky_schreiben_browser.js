@@ -129,6 +129,38 @@ const PNG = (() => {
             await nav('drafts');
             t(!(await page.locator('#gswList').textContent()).includes('Antwort verloren'), `${w}: Entwurf danach weg`);
             await nav('home');
+            // Beitrag mit Bild bleibt stecken → aus dem Entwurf bestätigen → Server bremst (429) → nochmal: ein Beitrag mit Bild
+            let kopf = '';   // Testkopf für das nächste Absenden
+            await page.route('**/ghostsky.php', r => {
+                if (!kopf || !/name="act"\r\n\r\npublish/.test(r.request().postData() || '')) return r.continue();
+                const k = kopf; kopf = '';
+                return r.continue({ headers: { ...r.request().headers(), [k]: '1' } });
+            });
+            const mitKopf = async name => { kopf = name; };
+            const meldung = re => page.waitForFunction(x => new RegExp(x).test(document.getElementById('gswMsg2').textContent), re);
+            await openNew();
+            await page.locator('.gsw-part .gsw-text').first().fill('Steckt fest ' + w);
+            await page.locator('.gsw-in-img').first().setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: PNG });
+            await page.locator('.gsw-prev textarea').first().fill('Ein Punkt');
+            await mitKopf('x-test-verloren');
+            await page.locator('#gswSend').click();
+            await meldung('Keine Antwort');
+            await page.locator('#gswClose').click();
+            await nav('drafts');
+            await page.locator('.gsw-row', { hasText: 'Steckt fest' }).locator('.gsw-draft-open').first().click();
+            await page.waitForSelector('#gswCompose:not([hidden])');
+            await page.locator('#gswSend').click();
+            await page.waitForSelector('.gsw-stored');
+            await mitKopf('x-test-bremse');
+            await page.locator('#gswSend').click();
+            await meldung('bremst');
+            t(await page.locator('#gswSend').textContent() === 'Fortsetzen' && /gespeicherten Stand\D*1/.test(await page.locator('.gsw-stored').textContent()), `${w}: 429 nach dem Bestätigen: Stand bleibt, „Fortsetzen“`);
+            const antwort = page.waitForResponse(r => /name="act"\r\n\r\npublish/.test(r.request().postData() || ''));
+            await page.locator('#gswSend').click();
+            t((await (await antwort).json()).ok === true, `${w}: danach gesendet`);
+            await page.waitForSelector('#gswCompose', { state: 'hidden' });
+            await page.unroute('**/ghostsky.php');
+            await nav('home');
             // Übernahme aus GhostMedia: abgelaufener Beleg → ehrliche Meldung
             await page.evaluate(() => sessionStorage.setItem('gswMedien', JSON.stringify({ tokens: ['kaputt'], nsfw: '' })));
             await page.goto(info.base + '/ghostsky.php?neu=medien');
