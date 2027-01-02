@@ -158,6 +158,8 @@ function gsw_image_prepare(string $bytes, int $max = GSW_IMG_BYTES, int $side = 
  * es bleiben nur die Blöcke, die Bild und Ton zum Abspielen brauchen; alles andere (udta, meta, uuid, free, skip, Unbekanntes)
  * wird zu leerem „free“ gleicher Größe. Aufnahmezeiten und Spurnamen werden genullt. In „mdat“ bleiben nur die Bytes, die zu
  * einer Bild- oder Tonspur gehören: Datenspuren (z. B. GPS von Action-Kameras) und lose Anhänge werden genullt.
+ * Als Bildspur bleiben nur H.264, H.265, AV1 und VP9; andere Spuren (auch Titelbilder) werden samt Beschreibung geleert.
+ * Nicht angefasst wird, was im Bild- oder Tonstrom selbst steckt (z. B. SEI-Angaben mancher Kameras).
  * Alle Größen und Verweise bleiben gleich. null = kein MP4 oder nicht sicher zu bereinigen.
  */
 function gsw_mp4_clean(string $d): ?string {
@@ -166,19 +168,24 @@ function gsw_mp4_clean(string $d): ?string {
     static $allow = [   // Elternblock => erlaubte Kinder
         '' => ['ftyp', 'moov', 'mdat', 'moof', 'mfra', 'sidx', 'styp'],
         'moov' => ['mvhd', 'trak', 'mvex'], 'mvex' => ['mehd', 'trex'], 'trak' => ['tkhd', 'tref', 'edts', 'mdia'], 'edts' => ['elst'],
-        'mdia' => ['mdhd', 'hdlr', 'elng', 'minf'], 'minf' => ['vmhd', 'smhd', 'dinf', 'stbl', 'hdlr', 'nmhd', 'gmhd', 'hmhd', 'sthd'],
+        'mdia' => ['mdhd', 'hdlr', 'elng', 'minf'], 'minf' => ['vmhd', 'smhd', 'dinf', 'stbl', 'hdlr', 'nmhd', 'gmhd', 'hmhd', 'sthd'], 'dinf' => ['dref'],
         'stbl' => ['stsd', 'stts', 'stss', 'stps', 'ctts', 'cslg', 'stsc', 'stsz', 'stz2', 'stco', 'co64', 'sgpd', 'sbgp', 'sdtp', 'subs', 'saiz', 'saio'],
         'moof' => ['mfhd', 'traf'], 'traf' => ['tfhd', 'tfdt', 'trun', 'sbgp', 'sgpd', 'sdtp', 'subs', 'saiz', 'saio'], 'mfra' => ['tfra', 'mfro'],
     ];
-    $u32 = fn(int $p): int => unpack('N', substr($d, $p, 4))[1];
+    $u32 = function (int $p) use (&$d): int { return unpack('N', substr($d, $p, 4))[1]; };
     $boxes = 0;
     $tracks = [];   // Kennung => ['hdlr', 'stsc', 'sizes', 'chunks']
     $trex = [];     // Kennung => Standardgröße
     $frags = [];    // je moof: [Anfang, [traf …]]
     $mdat = [];     // [Anfang, Ende] der Nutzdaten
     $cur = 0;
+    // immer an Ort und Stelle: die ganze Datei je Block zu kopieren, würde bei vielen Blöcken dauern
     $zero = function (int $p, int $len) use (&$d): void { for ($i = 0; $i < $len; $i++) $d[$p + $i] = "\0"; };
-    $walk = function (int $pos, int $end, string $parent) use (&$walk, &$d, &$boxes, &$tracks, &$trex, &$frags, &$mdat, &$cur, $allow, $u32, $zero): bool {
+    $blank = function (int $pos, int $head, int $size) use (&$d, $zero): void {   // Block → leeres „free“ gleicher Größe
+        foreach (['f', 'r', 'e', 'e'] as $i => $c) $d[$pos + 4 + $i] = $c;
+        $zero($pos + $head, $size - $head);
+    };
+    $walk = function (int $pos, int $end, string $parent) use (&$walk, &$d, &$boxes, &$tracks, &$trex, &$frags, &$mdat, &$cur, $allow, $u32, $zero, $blank): bool {
         while ($pos + 8 <= $end) {
             if (++$boxes > 100000) return false;
             $size = $u32($pos);
@@ -188,22 +195,28 @@ function gsw_mp4_clean(string $d): ?string {
             elseif ($size === 0) $size = $end - $pos;
             if ($size < $head || $size > $end - $pos) return false;
             $b = $pos + $head; $e = $pos + $size; $len = $size - $head;
-            if (!in_array($type, $allow[$parent], true)) {
-                $d = substr_replace($d, 'free', $pos + 4, 4);
-                $d = substr_replace($d, str_repeat("\0", $len), $b, $len);
-                $pos = $e; continue;
-            }
+            if (!in_array($type, $allow[$parent], true)) { $blank($pos, $head, $size); $pos = $e; continue; }
             $v = $len >= 4 ? ord($d[$b]) : 0;
             if ($type === 'mdat') $mdat[] = [$b, $e];
             elseif ($type === 'mvhd' || $type === 'mdhd' || $type === 'tkhd') {
                 $w = $v === 1 ? 16 : 8;   // Erstell- und Änderungszeit
                 if ($len < 4 + $w + 4) return false;
                 $zero($b + 4, $w);
-                if ($type === 'tkhd') { $cur = $u32($b + 4 + $w); $tracks[$cur] = ['hdlr' => '', 'stsc' => [], 'sizes' => [], 'chunks' => []]; }
+                if ($type === 'tkhd') { $cur = $u32($b + 4 + $w); if (isset($tracks[$cur])) return false; $tracks[$cur] = ['hdlr' => '', 'stsc' => [], 'sizes' => [], 'chunks' => [], 'stsd' => null, 'trak' => null]; }
             } elseif ($type === 'hdlr') {
                 if ($len < 24) return false;
                 if ($parent === 'mdia') { if (!isset($tracks[$cur])) return false; $tracks[$cur]['hdlr'] = substr($d, $b + 8, 4); }
                 $zero($b + 24, $len - 24);   // Name der Spur
+            } elseif ($type === 'stsd') {
+                if (!isset($tracks[$cur]) || $len < 8) return false;
+                $tracks[$cur]['stsd'] = [$b, $e];
+            } elseif ($type === 'dref') {
+                if ($len < 8) return false;
+                for ($p = $b + 8, $i = 0, $c = $u32($b + 4); $i < $c; $i++, $p += $es) {
+                    // nur „liegt in dieser Datei“; Pfade und Namen (z. B. alte Mac-„alis“) leeren
+                    if ($p + 12 > $e || ($es = $u32($p)) < 12 || $es > $e - $p || !($u32($p + 8) & 1)) return false;
+                    $zero($p + 12, $es - 12);
+                }
             } elseif ($type === 'trex') {
                 if ($len < 24) return false;
                 $trex[$u32($b + 4)] = $u32($b + 16);
@@ -255,23 +268,81 @@ function gsw_mp4_clean(string $d): ?string {
                     if ($flags & 0x200) for ($i = 0; $i < $c; $i++) $sizes[] = $u32($p + $i * $w + ($flags & 0x100 ? 4 : 0));
                     $frags[$f][1][$t]['runs'][] = ['n' => $c, 'off' => $off === null ? null : ($off >= 0x80000000 ? $off - 0x100000000 : $off), 'sizes' => ($flags & 0x200) ? $sizes : null];
                 }
-            } elseif ($type !== 'hdlr' && isset($allow[$type]) && !$walk($b, $e, $type)) return false;
+            } elseif ($type === 'trak') {
+                $before = array_keys($tracks);
+                if (!$walk($b, $e, $type)) return false;
+                $new = array_values(array_diff(array_keys($tracks), $before));
+                if (count($new) !== 1) return false;
+                $tracks[$new[0]]['trak'] = [$pos, $head, $size];
+            } elseif (isset($allow[$type]) && !$walk($b, $e, $type)) return false;
             $pos = $e;
         }
         return $pos === $end;
     };
     if (!$walk(0, $n, '')) return null;
-    if (!in_array('vide', array_column($tracks, 'hdlr'), true)) return null;
-    $av = fn(int $id): bool => in_array($tracks[$id]['hdlr'] ?? '', ['vide', 'soun'], true);
+
+    // Beschreibung der Spuren (stsd): bleibt nur, was Bild und Ton brauchen
+    $kept = []; $video = false;
+    foreach ($tracks as $id => $t) {
+        $kind = $t['hdlr'];
+        $entries = [];
+        if (($kind === 'vide' || $kind === 'soun') && $t['stsd']) {
+            [$b, $e] = $t['stsd'];
+            for ($p = $b + 8, $i = 0, $c = $u32($b + 4); $i < $c; $i++, $p += $es) {
+                if ($p + 16 > $e || ($es = $u32($p)) < 16 || $es > $e - $p) return null;
+                $entries[] = [$p, $es, substr($d, $p + 4, 4)];
+            }
+        }
+        $ok = (bool)$entries;
+        if ($kind === 'vide') foreach ($entries as $x) $ok = $ok && in_array($x[2], ['avc1', 'avc3', 'hvc1', 'hev1', 'av01', 'vp09'], true);
+        if (!$ok) {   // Datenspur, Titelbild o. Ä.: die Spur verschwindet, ihre Daten werden unten genullt
+            if ($t['trak']) $blank(...$t['trak']);
+            continue;
+        }
+        $kept[$id] = true;
+        $video = $video || $kind === 'vide';
+        foreach ($entries as [$p, $es]) {
+            $end = $p + $es;
+            if ($kind === 'vide') {
+                if ($es < 86) return null;
+                $zero($p + 16, 16);   // Herstellerfelder
+                $zero($p + 50, 32);   // Name des Kompressors (oft Gerät oder Programm)
+                $at = $p + 86;
+                $known = ['avcC', 'hvcC', 'lhvC', 'av1C', 'vpcC', 'btrt', 'pasp', 'colr', 'clap', 'fiel', 'mdcv', 'clli', 'SmDm', 'CoLL', 'dvcC', 'dvvC'];
+            } else {
+                if ($es < 36) return null;
+                $ver = unpack('n', substr($d, $p + 16, 2))[1];
+                $zero($p + 20, 4);    // Hersteller
+                $at = $p + 36 + ($ver === 1 ? 16 : ($ver === 2 ? 36 : 0));
+                if ($at > $end) return null;
+                $known = ['esds', 'btrt', 'dOps', 'dfLa', 'alac', 'dac3', 'dec3', 'dmlp', 'chnl', 'chan', 'srat', 'pcmC', 'wave'];
+            }
+            while ($at + 8 <= $end) {
+                $s = $u32($at); $type = substr($d, $at + 4, 4);
+                if ($s < 8 || $s > $end - $at) break;
+                if (!in_array($type, $known, true)) $blank($at, 8, $s);
+                elseif ($type === 'wave') for ($q = $at + 8; $q + 8 <= $at + $s; $q += $w) {
+                    if (($w = $u32($q)) < 8 || $w > $at + $s - $q) { $zero($q, $at + $s - $q); break; }
+                    if (!in_array(substr($d, $q + 4, 4), ['frma', 'mp4a', 'esds', 'enda', "\0\0\0\0"], true)) $blank($q, 8, $w);
+                }
+                $at += $s;
+            }
+            if ($at < $end) $zero($at, $end - $at);   // Rest ohne lesbaren Block
+        }
+    }
+    if (!$video) return null;
+    $av = fn(int $id): bool => isset($kept[$id]);
 
     // Bytes, die zu Bild oder Ton gehören
     $keep = [];
     foreach ($tracks as $id => $t) {
         if (!$av($id) || !$t['sizes']) continue;
         $s = 0; $total = count($t['sizes']);
+        $j = -1; $runs = count($t['stsc']);   // stsc ist aufsteigend: ein mitlaufender Zeiger genügt
+        for ($i = 1; $i < $runs; $i++) if ($t['stsc'][$i][0] <= $t['stsc'][$i - 1][0]) return null;
         foreach ($t['chunks'] as $c => $off) {
-            $per = 0;
-            foreach ($t['stsc'] as [$first, $count]) if ($first <= $c + 1) $per = $count;
+            while ($j + 1 < $runs && $t['stsc'][$j + 1][0] <= $c + 1) $j++;
+            $per = $j < 0 ? 0 : $t['stsc'][$j][1];
             if ($per < 1 || $per > $total - $s) return null;
             $len = 0;
             for ($i = 0; $i < $per; $i++) $len += $t['sizes'][$s++];

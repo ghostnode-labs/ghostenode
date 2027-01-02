@@ -251,23 +251,32 @@ t(true, 'Linkkarte: interne Adressen, fremde Ports und Weiterleitungen dorthin w
 // ---------------------------------------------------------------- Video
 $box = fn(string $type, string $body) => pack('N', strlen($body) + 8) . $type . $body;
 $full = fn(string $type, string $body) => $box($type, "\0\0\0\0" . $body);
-$trak = function (int $id, string $kind, int $off, int $len) use ($box, $full): string {
+// Beschreibung einer Spur (stsd): Bild mit Kompressor-Name und fremdem Kindblock, Ton mit fremdem Kindblock
+$stsd = function (string $kind, string $codec = '') use ($box, $full): string {
+    $head = str_repeat("\0", 6) . pack('n', 1);
+    $e = $kind === 'vide' ? $box($codec ?: 'avc1', $head . str_repeat("\0", 4) . 'HERSTELLERGEHEIM' . str_repeat("\0", 14 - 0) . chr(12) . str_pad('GERAETGEHEIM', 31, "\0") . str_repeat("\0", 4) . $box('avcC', 'einstellungen') . $box('xtra', 'KIND-GEHEIM'))
+        : $box('mp4a', $head . str_repeat("\0", 20) . $box('esds', 'toneinstellung') . $box('name', 'KIND-GEHEIM'));
+    return $full('stsd', pack('N', 1) . $e);
+};
+$dref = $box('dinf', $full('dref', pack('N', 1) . $box('alis', "\0\0\0\1" . 'Macintosh HD:Users:PFADGEHEIM')));
+$trak = function (int $id, string $kind, int $off, int $len, string $codec = '') use ($box, $full, $stsd, $dref): string {
     return $box('trak', $full('tkhd', pack('NNN', 3800000000, 3800000000, $id) . str_repeat("\0", 68)) . $box('udta', $box("\xA9nam", 'SPURGEHEIM'))
         . $box('mdia', $full('mdhd', pack('NNNN', 3800000000, 3800000000, 1000, 1000) . "\0\0\0\0") . $full('hdlr', "\0\0\0\0" . $kind . str_repeat("\0", 12) . "KAMERANAME\0")
-        . $box('minf', $box('stbl', $full('stsc', pack('NNNN', 1, 1, 1, 1)) . $full('stsz', pack('NNN', 0, 1, $len)) . $full('stco', pack('NN', 1, $off))))));
+        . $box('minf', $dref . $box('stbl', $stsd($kind, $codec) . $full('stsc', pack('NNNN', 1, 1, 1, 1)) . $full('stsz', pack('NNN', 0, 1, $len)) . $full('stco', pack('NN', 1, $off))))));
 };
-$build = function (bool $video = true) use ($box, $full, $trak): string {
+$build = function (bool $video = true, string $codec = '') use ($box, $full, $trak): string {
     $ftyp = $box('ftyp', 'isom0000');
-    $data = 'filmdaten' . 'GPS-SPUR 52.5200/13.4050' . 'tondaten' . 'LOSER-ANHANG 52.5200';
+    $data = 'filmdaten' . 'GPS-SPUR 52.5200/13.4050' . 'tondaten' . 'LOSER-ANHANG 52.5200' . 'TITELBILD-EXIF';
     $at = strlen($ftyp) + 8;
     $moov = $box('moov', $full('mvhd', pack('NNNN', 3800000000, 3800000000, 1000, 1000) . str_repeat("\0", 80)) . $box("\xA9xyz", '+52.5200+013.4050/') . $box('udta', $box("\xA9xyz", '+52.5200+013.4050/'))
-        . ($video ? $trak(1, 'vide', $at, 9) : '') . $trak(2, 'meta', $at + 9, 24) . $trak(3, 'soun', $at + 33, 8));
+        . ($video ? $trak(1, 'vide', $at, 9, $codec) : '') . $trak(2, 'meta', $at + 9, 24) . $trak(3, 'soun', $at + 33, 8) . $trak(4, 'vide', $at + 61, 14, 'jpeg'));
     return $ftyp . $box('mdat', $data) . $box('free', 'FREI-GEHEIM') . $box('skip', 'SKIP-GEHEIM') . $box('SMSG', 'SAMSUNG 52.5200') . $box('uuid', str_repeat('u', 16) . 'UUID-GEHEIM') . $moov;
 };
 $mp4 = $build();
 $clean = (string)gsw_mp4_clean($mp4);
-$left = array_filter(['52.5200', 'GEHEIM', 'KAMERANAME', 'GPS-SPUR', 'LOSER', 'SAMSUNG', pack('N', 3800000000)], fn($x) => str_contains($clean, $x));
+$left = array_filter(['52.5200', 'GEHEIM', 'KAMERANAME', 'GPS-SPUR', 'LOSER', 'SAMSUNG', 'TITELBILD', 'jpeg', pack('N', 3800000000)], fn($x) => str_contains($clean, $x));
 t(strlen($clean) === strlen($mp4) && $left === [] && str_contains($clean, 'filmdaten') && str_contains($clean, 'tondaten'), 'MP4: Ort, GPS-Spur, Anhänge, Namen und Zeiten weg; Länge, Bild und Ton gleich' . implode(',', $left));
+t(str_contains($clean, 'einstellungen') && str_contains($clean, 'toneinstellung') && gsw_mp4_clean($build(true, 'mjpg')) === null, 'MP4: Codec-Angaben bleiben; Bildspur nur H.264/H.265/AV1/VP9 (Titelbild zählt nicht)');
 t(gsw_mp4_clean('kein video') === null && gsw_mp4_clean($build(false)) === null && gsw_mp4_clean(substr($mp4, 0, -7)) === null
     && gsw_mp4_clean(str_replace(pack('NN', 1, strlen($box('ftyp', 'isom0000')) + 8), pack('NN', 1, 999999), $mp4)) === null, 'MP4 ohne Bildspur, abgeschnitten oder mit falschen Verweisen: abgelehnt');
 if (trim((string)shell_exec('command -v ffmpeg')) !== '') {
