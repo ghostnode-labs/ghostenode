@@ -446,7 +446,7 @@ $run([$pn('reply', $T - 10, 'gesehen1')]);
 t($NTFY['sent'] === [] && $WEB === [], 'schon Gesehenes (eigener Stand) wird nicht gemeldet');
 $clock(301); $run(array_map(fn($k) => $pn('reply', $T - 1, "viel$k"), range(1, 120)));
 t($text()[0] === 'GhostSky: 50 Antworten.', 'Push zählt höchstens 50 (' . $text()[0] . ')');
-$clock(301); $run($gross, $riesig); var_dump($row(), atpc_load($OWN, $id)['state'], $calls('list'), $T);
+$clock(301); $run($gross, $riesig);
 t((int)$row()['fails'] === 1, 'übergroße Antwort: Fehler mit Pause');
 $clock(GSN_PUSH_BACKOFF + 1); $db->exec('UPDATE atpc_session SET pause_until = 0');
 $run([], ['http' => [AF_PDS . '/xrpc/app.bsky.notification.listNotifications' => af_json(['error' => 'RateLimitExceeded'], 429, ['retry-after' => '3000'])]]);
