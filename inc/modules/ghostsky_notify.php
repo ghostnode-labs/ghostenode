@@ -417,7 +417,9 @@ function gsn_push_run(float $budget = GSN_PUSH_BUDGET): int {
                 // stumme Wörter nur holen, wenn überhaupt etwas zu melden wäre
                 if ($counts) {
                     $m = ['uid' => $uid, 'acc' => $id, 'labeler' => ''];
-                    [$counts] = gsn_push_count(gsn_cut($j, GSN_PUSH_PAGE), $row, gsp_mutes($m));
+                    // nicht abrufbar (auch abgelaufen): lieber einmal ohne stumme Wörter melden als den Lauf abbrechen
+                    try { [$counts] = gsn_push_count(gsn_cut($j, GSN_PUSH_PAGE), $row, gsp_mutes($m)); }
+                    catch (AtpError $e) {}
                 }
                 foreach ($counts as $k => $n) $sum[$k] = ($sum[$k] ?? 0) + $n;
                 // Merker VOR der Meldung: lieber eine verlieren als dieselbe zweimal

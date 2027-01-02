@@ -501,6 +501,14 @@ t($bad === [] && $st('puts') === null && $st('putraw') === null && $st('reports'
     'Gast, Mitglied, RootAdmin, Vorschau, ohne CSRF, fremde Herkunft: ' . count($actions) . ' Aktionen abgelehnt, nichts geschrieben ' . implode(', ', array_slice($bad, 0, 4)));
 [$c, $b] = $get('/ghostsky.php', ['jar' => 'own', 'post' => ['act' => 'muteactor', 'konto' => $id, 'actor' => AF_DID2, 'on' => '1'], 'headers' => $csrf]);
 t($c === 200 && (json_decode($b, true)['ok'] ?? false) === true && count($writes('app.bsky.graph.muteActor')) === 1, 'Gegenprobe: mit CSRF geht es');
+// ohne Stufe über HTTP: der mitgelieferte Knopf trägt das Formular-Token dieser Sitzung
+atpc_disconnect($OWN, $id); $id = $connect(true, false);
+[, $page] = $get('/ghostsky.php', ['jar' => 'own']);
+[$c, $b] = $get('/ghostsky.php', ['jar' => 'own', 'post' => ['act' => 'muteactor', 'konto' => $id, 'actor' => AF_DID2, 'on' => '1'], 'headers' => $csrf]);
+$allow = (string)(json_decode($b, true)['allow'] ?? '');
+t($c === 200 && ($m[1] ?? '') !== '' && str_contains($allow, 'name="_csrf" value="' . $m[1] . '"') && str_contains($allow, 'name="ord" value="1"'), 'ohne Stufe: Knopf mit gültigem Formular-Token');
+[$c] = $get('/ghostsky.php', ['jar' => 'own', 'post' => ['act' => 'connect', 'handle' => AF_HANDLE, 'mode' => 'schreiben', 'ord' => '1', '_csrf' => $m[1] ?? ''], 'headers' => ['Origin: http://site-test.de']]);
+t($c === 303 && str_contains((string)(af_state()['par']['scope'] ?? ''), 'putPreferences'), '„Profil und Ordnung erlauben“ fragt genau diese Stufe an');
 foreach (['' => 404, 'mem' => 404, 'own' => 200] as $jar => $want) { [$c] = $get('/ghostsky.php?datei=ordnung', $jar !== '' ? ['jar' => $jar] : []); if ($c !== $want) $bad[] = "datei $jar"; }
 t($bad === [], 'Skript „ordnung“ nur mit Zugang');
 proc_terminate($proc); proc_close($proc);
