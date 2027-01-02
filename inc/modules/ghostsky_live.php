@@ -31,8 +31,8 @@ function gsv_of(array $actor, array $ctx): ?array {
     $uri = gsw_str($x['uri'] ?? '');
     if (!gsw_url_ok($uri)) return null;
     $labels = array_merge(gsw_arr($s['labels'] ?? null), gsw_arr($x['labels'] ?? null));
-    if (gsw_verdict(gsw_labels($labels, gsw_arr($actor['labels'] ?? null)), [gsw_str($x['title'] ?? ''), gsw_str($x['description'] ?? ''), $uri], [], [], $ctx) !== 'ok') return null;
-    if (gsa_rule($ctx, gsw_str($actor['did'] ?? ''), $labels) === 'hide') return null;
+    if (gsw_verdict(gsla_labels($ctx, gsw_str($actor['did'] ?? ''), $labels, gsw_arr($actor['labels'] ?? null)), [gsw_str($x['title'] ?? ''), gsw_str($x['description'] ?? ''), $uri], [], [], $ctx) !== 'ok') return null;
+    if (gsla_rule($ctx, gsw_str($actor['did'] ?? ''), $labels, gsw_arr($actor['labels'] ?? null)) === 'hide') return null;
     return ['uri' => $uri, 'title' => gsw_str($x['title'] ?? ''), 'end' => $end];
 }
 /** kleines Kennzeichen am Namen (Verweis zum Stream); die Person selbst hat der Aufrufer schon geprüft */
@@ -57,21 +57,41 @@ function gsv_default(array $ctx): array {
         if (glive_phase($s) !== 'offen' || $s['uid'] !== $ctx['uid']) return ['', ''];
         $p = page_get('live.php');
         // Seite ausgeblendet oder nicht für alle: nichts vorschlagen
-        if ($p !== null && (!empty($p['hidden']) || ($p['access'] ?? 'public') !== 'public')) return ['', ''];
+        if ($p !== null && (!empty($p['hidden']) || ($p['access'] ?? 'public') !== 'public' || (!page_always_public($p) && page_cat_closed((int)($p['category_id'] ?? 0))))) return ['', ''];
         return [atpc_site() . '/live.php', $s['titel']];
     } catch (Throwable $e) { error_log('ghostsky (live): ' . get_class($e)); return ['', '']; }
 }
-/** eingegebene Adresse prüfen: https, von der eigenen Seite nur live.php, nichts, das nach Schlüssel aussieht */
-function gsv_url(string $url): string {
+/** alle eigenen Domains (auch zusätzliche aus der Zentrale), ohne „www.“ */
+function gsv_own_hosts(): array {
+    require_once __DIR__ . '/domains.php';
+    $c = dom_cfg();
+    $all = [(string)parse_url(atpc_site(), PHP_URL_HOST), $c['main']];
+    foreach ($c['domains'] as $k => $d) $all[] = is_array($d) ? (string)($d['host'] ?? '') : (is_string($k) ? $k : (string)$d);
+    $o = [];
+    foreach ($all as $h) if (($h = preg_replace('/^www\./', '', rtrim(strtolower(trim($h)), '.'))) !== '') $o[$h] = $h;
+    return array_values($o);
+}
+/** so lange dekodieren, bis sich nichts mehr ändert */
+function gsv_decoded(string $s): string {
+    for ($i = 0; $i < 6 && ($d = rawurldecode($s)) !== $s; $i++) $s = $d;
+    return html_entity_decode($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+}
+/**
+ * Adresse und Titel prüfen: https, öffentlicher Rechnername (keine IP in irgendeiner Schreibweise, keine internen Endungen), von den
+ * eigenen Domains nur die öffentliche live.php, nichts, das nach Schlüssel oder Zugangsdaten aussieht – auch verschlüsselt geschrieben.
+ */
+function gsv_url(string $url, string $title): string {
     $url = trim($url);
     if (!gsw_url_ok($url) || !str_starts_with(strtolower($url), 'https://')) throw new AtpcError('Bitte eine vollständige Adresse mit https angeben.');
-    $u = parse_url($url);
-    $host = rtrim(strtolower((string)$u['host']), '.');
-    $site = preg_replace('/^www\./', '', (string)parse_url(atpc_site(), PHP_URL_HOST));
     $no = 'Diese Adresse wird nicht veröffentlicht: Von dieser Seite ist nur die öffentliche Live-Seite erlaubt, und nichts mit Schlüssel oder Zugangsdaten.';
-    if ($site !== '' && ($host === $site || str_ends_with($host, '.' . $site)) && $url !== atpc_site() . '/live.php') throw new AtpcError($no);
-    if (filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) || !str_contains($host, '.') || preg_match('/\.(local|localhost|internal|lan|home|onion)$/D', $host)) throw new AtpcError($no);
-    if (preg_match('/(^|[&;])[^=&]*(key|token|secret|pass|auth|sig)[^=&]*=/i', (string)($u['query'] ?? '')) || preg_match('/live_[0-9a-z]{2,}_[0-9a-z]{8,}/i', $url)) throw new AtpcError($no);
+    $host = rtrim(strtolower((string)(parse_url($url)['host'] ?? '')), '.');
+    if (!preg_match('/^(?:[a-z0-9-]+\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/D', $host)
+        || preg_match('/(?:^|\.)(?:local|localhost|internal|intranet|lan|home|corp|arpa|box|onion|test|invalid)$/D', $host)) throw new AtpcError($no);
+    // alles, was veröffentlicht wird, vollständig dekodiert; erlaubt ist nur genau die öffentliche Live-Seite
+    $public = atpc_site() . '/live.php';
+    $text = gsv_decoded(($url === $public ? '' : $url) . "\n" . str_replace($public, '', $title));
+    foreach (gsv_own_hosts() as $own) if (preg_match('/(?<![a-z0-9-])' . preg_quote($own, '/') . '(?![a-z0-9-]|\.[a-z0-9])/i', $text)) throw new AtpcError($no);
+    if (preg_match('/(?:^|[?&#;\/\s])[^=&#\/\s?]*(?:key|token|secret|pass|auth|sig)[^=&#\/\s?]*=/i', $text) || preg_match('/live_[0-9a-z]{2,}_[0-9a-z]{8,}/i', $text)) throw new AtpcError($no);
     return $url;
 }
 /** eigener Datensatz → [Felder, cid] oder null */
@@ -104,10 +124,10 @@ function gsv_view(array $ctx): array {
     return ['ok' => true, 'title' => 'Live-Status', 'head' => $head, 'items' => $items, 'next' => null];
 }
 function gsv_set(array $ctx, array $in): array {
-    $url = gsv_url(gsw_str($in['url'] ?? ''));
     $title = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', mb_scrub(gsw_str($in['title'] ?? ''), 'UTF-8')));
     if (gsw_graphemes($title) > 140) throw new AtpcError('Titel: zu lang.');
     $title = $title !== '' ? $title : 'Live';
+    $url = gsv_url(gsw_str($in['url'] ?? ''), $title);
     $minutes = (int)($in['minutes'] ?? 0);
     if (!isset(GSV_MINUTES[$minutes])) throw new AtpcError('Bitte eine Dauer wählen.');
     gsw_guard_content($ctx, [$title, $url], [], []);

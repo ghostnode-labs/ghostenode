@@ -32,7 +32,7 @@ const GSP_REASONS = [
 /** Knopf „Profil und Ordnung erlauben“ (gewöhnliches Formular an ghostsky.php, behält Lesen bzw. Schreiben bei) */
 function gsp_allow_form(array $ctx): string {
     $who = $ctx['handle'] !== '' ? $ctx['handle'] : $ctx['me'];
-    return '<div class="gsw-allow"><p class="gsw-note">Für Profil, Stummschalten, Blockieren, stumme Wörter, Feeds und Melden braucht die Verbindung zusätzliche Rechte. Bluesky fragt dich danach; alles wird nur auf deinen Klick benutzt.</p>'
+    return '<div class="gsw-allow"><p class="gsw-note">Für Profil, Stummschalten, Blockieren, stumme Wörter, Feeds, Listen, Sperrlisten, Starterpakete, Label-Dienste, Live-Status und Melden braucht die Verbindung zusätzliche Rechte. Bluesky fragt dich danach; alles wird nur auf deinen Klick benutzt.</p>'
         . '<form method="post" action="ghostsky.php">' . csrf_field() . '<input type="hidden" name="act" value="connect">'
         . '<input type="hidden" name="handle" value="' . e($who) . '"><input type="hidden" name="mode" value="' . ($ctx['write'] ? 'schreiben' : 'lesen') . '"><input type="hidden" name="ord" value="1">'
         . '<button type="submit" class="btn btn-sm">' . gn_ui('schild') . ' <span>Profil und Ordnung erlauben</span></button></form></div>';
@@ -76,7 +76,7 @@ function gsp_block_list(array $viewer): ?array {
 /** Hinweis „über eine Liste“, mit Name nur, wenn er durch die Filter kommt */
 function gsp_via_list(string $text, array $list, array $ctx): string {
     $name = gsw_str($list['name'] ?? '');
-    if ($name !== '' && gsw_verdict(gsw_labels(gsw_arr($list['labels'] ?? null)), [$name], [], [], $ctx) !== 'ok') $name = '';
+    if ($name !== '' && gsw_verdict(gsla_labels($ctx, gsw_str(gsw_arr($list['creator'] ?? null)['did'] ?? ''), gsw_arr($list['labels'] ?? null)), [$name], [], [], $ctx) !== 'ok') $name = '';
     return '<p class="gsw-note gsw-vialist"><span>' . $text . '</span>' . ($name === '' ? '' : ': <b data-no-i18n>' . e($name) . '</b>') . '</p>';
 }
 function gsp_actor_menu(array $a, array $ctx): string { $i = gsp_actor_items($a, $ctx); return $i === '' ? '' : gsp_menu($i); }
@@ -183,7 +183,7 @@ function gsp_view_order(array $ctx, array $in): array {
     $t = [];
     foreach ($tabs as $k => $name) $t[] = [$name, 'order', ' data-tab="' . $k . '"', $k === $tab, false];
     $head = $cursor === '' ? '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert') : '';
-    if ($tab === 'labels') return gsa_view($ctx, '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert'));
+    if ($tab === 'labels') return gsla_view($ctx, '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert'));
     if ($tab === 'words') return gsp_view_words($ctx, '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert'), $in);
     if ($tab === 'hidden') return gsp_view_hidden($ctx, '<h2>Stumm & blockiert</h2>' . gsw_tabs($t, 'Stumm & blockiert'), $in);
     if (!$ctx['ord']) return ['ok' => true, 'title' => 'Stumm & blockiert', 'head' => $head, 'items' => gsp_allow_form($ctx), 'next' => null];
@@ -231,7 +231,7 @@ function gsp_profile_write(array $ctx, array $map, ?string $swap): void {
 function gsp_view_edit(array $ctx): array {
     gsw_need_write($ctx);
     if (!$ctx['ord']) return ['ok' => true, 'title' => 'Profil bearbeiten', 'head' => '<h2>Profil bearbeiten</h2>', 'items' => gsp_allow_form($ctx), 'next' => null];
-    $p = atpc_xrpc($ctx['uid'], $ctx['acc'], 'app.bsky.actor.getProfile', ['actor' => $ctx['me']], $ctx['accept'], true);
+    $p = atpc_xrpc($ctx['uid'], $ctx['acc'], 'app.bsky.actor.getProfile', ['actor' => $ctx['me']], gsla_accept($ctx), true);
     $plain = $p; unset($plain['viewer']);
     // dieselben Filter wie beim Ansehen des Profils – auch für die eigenen Bilder
     if (gsw_actor_verdict($plain, $ctx) !== 'ok') return gsw_result('Profil bearbeiten', gsw_note('Dieses Profil ist ausgeblendet.'), '', $ctx, null, '', '');

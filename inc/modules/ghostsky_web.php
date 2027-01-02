@@ -96,11 +96,14 @@ function gsw_ctx(array $u, int $acc): array {
     $translate = false;
     try { require_once __DIR__ . '/ghosttranslate.php'; $translate = gt_may($u) && gt_enabled(); } catch (Throwable $e) { error_log('ghostsky (übersetzen): ' . get_class($e)); }
     $row = atpc_load($uid, $acc);
+    unset($GLOBALS['__gsla'][$uid . '_' . $acc]);   // Stand der Label-Dienste je Anfrage neu
     $mode = $row['state'] === 'ok' ? atpc_mode($uid, $acc) : ['write' => false, 'generic' => false];
     return ['user' => $u, 'write' => $mode['write'], 'generic' => $mode['generic'], 'mit' => $row['state'] === 'ok' && atpc_mit($uid, $acc), 'ord' => $row['state'] === 'ok' && atpc_ord($uid, $acc), 'handle' => (string)$row['handle'], 'uid' => $uid, 'acc' => $acc, 'me' => (string)$row['did'], 'adult' => $adult, 'block' => $block,
-        'badges' => $badges, 'labeler' => $labeler, 'accept' => $labeler, 'rules' => [], 'translate' => $translate, 'hidden' => 0];
+        'badges' => $badges, 'labeler' => $labeler, 'translate' => $translate, 'hidden' => 0];
 }
-function gsw_get(array $ctx, string $nsid, array $p = []): array { return atpc_xrpc($ctx['uid'], $ctx['acc'], $nsid, $p, $ctx['accept']); }
+function gsw_get(array $ctx, string $nsid, array $p = []): array {
+    return atpc_xrpc($ctx['uid'], $ctx['acc'], $nsid, $p, $nsid === 'app.bsky.actor.getPreferences' || $nsid === 'app.bsky.labeler.getServices' ? $ctx['labeler'] : gsla_accept($ctx));
+}
 
 // ---------------------------------------------------------------- Prüfen
 /** aktive Label-Werte aus Label-Listen (abgelaufene und zurückgenommene nicht) */
@@ -134,8 +137,8 @@ function gsw_verdict(array $labels, array $texts, array $names, array $tags, arr
 /** Konto (ProfileView*) */
 function gsw_actor_verdict(array $a, array $ctx): string {
     if (gsw_viewer_hidden($a)) return 'hide';
-    $v = gsw_verdict(gsw_labels(gsw_arr($a['labels'] ?? null)), [gsw_str($a['displayName'] ?? ''), gsw_str($a['description'] ?? '')], [gsw_str($a['handle'] ?? '')], [], $ctx);
-    return $v === 'ok' && gsa_rule($ctx, gsw_str($a['did'] ?? ''), gsw_arr($a['labels'] ?? null)) === 'hide' ? 'hide' : $v;
+    $v = gsw_verdict(gsla_labels($ctx, gsw_str($a['did'] ?? ''), gsw_arr($a['labels'] ?? null)), [gsw_str($a['displayName'] ?? ''), gsw_str($a['description'] ?? '')], [gsw_str($a['handle'] ?? '')], [], $ctx);
+    return $v === 'ok' && gsla_rule($ctx, gsw_str($a['did'] ?? ''), gsw_arr($a['labels'] ?? null)) === 'hide' ? 'hide' : $v;
 }
 /** Texte der Anhänge eines Beitrags (ohne das Zitat – das prüft sich selbst) */
 function gsw_embed_texts(array $e): array {
@@ -152,11 +155,15 @@ function gsw_record_tags(array $rec): array {
     foreach (gsw_arr($rec['facets'] ?? null) as $f) foreach (gsw_arr(gsw_arr($f)['features'] ?? null) as $x) if (is_string(gsw_arr($x)['tag'] ?? null)) $t[] = $x['tag'];
     return $t;
 }
-/** alle Labels eines Beitrags: am Beitrag, am Konto, selbst gesetzt */
-function gsw_post_labels(array $p): array {
+/** alle Labels eines Beitrags: am Beitrag, am Konto, selbst gesetzt; 18+-Labels der Dienste zählen als „porn“ */
+function gsw_post_labels(array $p, array $ctx): array {
     $rec = gsw_arr($p['record'] ?? $p['value'] ?? null);
-    return gsw_labels(gsw_arr($p['labels'] ?? null), gsw_arr(gsw_arr($p['author'] ?? null)['labels'] ?? null), gsw_arr(gsw_arr($rec['labels'] ?? null)['values'] ?? null));
+    $a = gsw_arr($p['author'] ?? null);
+    $o = gsla_labels($ctx, gsw_str($a['did'] ?? ''), gsw_arr($p['labels'] ?? null), gsw_arr($a['labels'] ?? null));
+    return array_merge($o, gsw_labels(gsw_arr(gsw_arr($rec['labels'] ?? null)['values'] ?? null)));
 }
+/** Labels für gsw_warn_wrap(): dazu „Warnen“ aus den Label-Diensten */
+function gsw_post_warn(array $p, array $ctx): array { return array_merge(gsw_post_labels($p, $ctx), gsw_post_rule($p, $ctx) === 'warn' ? ['!warn'] : []); }
 function gsw_warn_wrap(string $html, array $labels): string {
     return array_intersect($labels, GSW_WARN) ? '<details class="gsw-warn"><summary>Mit Warnhinweis – anzeigen</summary>' . $html . '</details>' : $html;
 }
@@ -165,7 +172,7 @@ function gsw_post_verdict(array $p, array $ctx): string {
     $a = gsw_arr($p['author'] ?? null);
     if (gsw_viewer_hidden($a)) return 'hide';
     $rec = gsw_arr($p['record'] ?? $p['value'] ?? null);
-    $labels = gsw_post_labels($p);
+    $labels = gsw_post_labels($p, $ctx);
     $embeds = gsw_arr($p['embed'] ?? null) ? [gsw_arr($p['embed'])] : array_filter(gsw_arr($p['embeds'] ?? null), 'is_array');
     $texts = [gsw_str($rec['text'] ?? ''), gsw_str($a['displayName'] ?? '')];
     foreach ($embeds as $e) $texts = array_merge($texts, gsw_embed_texts($e));
@@ -175,7 +182,7 @@ function gsw_post_verdict(array $p, array $ctx): string {
 /** Regel der abonnierten Label-Dienste zu einem Beitrag (Beitrag und Konto) */
 function gsw_post_rule(array $p, array $ctx): string {
     $a = gsw_arr($p['author'] ?? null);
-    return gsa_rule($ctx, gsw_str($a['did'] ?? ''), gsw_arr($p['labels'] ?? null), gsw_arr($a['labels'] ?? null));
+    return gsla_rule($ctx, gsw_str($a['did'] ?? ''), gsw_arr($p['labels'] ?? null), gsw_arr($a['labels'] ?? null));
 }
 
 // ---------------------------------------------------------------- Kennungen
@@ -334,8 +341,7 @@ function gsw_quote(array $r, array &$ctx): string {
     if (str_ends_with($type, '#listView')) return gsw_list_row($r, $ctx);
     if (str_ends_with($type, '#starterPackViewBasic')) {
         $rec = gsw_arr($r['record'] ?? null); $c = gsw_arr($r['creator'] ?? null);
-        if (gsw_viewer_hidden($c) || gsw_verdict(gsw_labels(gsw_arr($r['labels'] ?? null), gsw_arr($c['labels'] ?? null)),
-                [gsw_str($rec['name'] ?? ''), gsw_str($rec['description'] ?? ''), gsw_str($c['displayName'] ?? '')], [gsw_str($c['handle'] ?? '')], [], $ctx) !== 'ok') {
+        if (!gsl_pack_ok($r, $ctx)) {
             $ctx['hidden']++; return '<div class="gsw-quote">' . gsw_note('Starterpaket ausgeblendet.') . '</div>';
         }
         return '<div class="gsw-quote"><span>Starterpaket</span> <b data-no-i18n>' . e(gsw_str($rec['name'] ?? '')) . '</b></div>';
@@ -353,7 +359,7 @@ function gsw_quote(array $r, array &$ctx): string {
         $media .= gsw_embed($e, $ctx);
     }
     return '<div class="gsw-quote"><header>' . gsw_avatar($a, $ctx, 24) . gsw_who($a) . '</header>' . gsw_warn_wrap('<div class="gsw-text" data-no-i18n>' . gsw_text(gsw_str($v['text'] ?? ''), gsw_arr($v['facets'] ?? null)) . '</div>' . $media,
-            array_merge(gsw_post_labels($r), gsw_post_rule($r, $ctx) === 'warn' ? ['!warn'] : []))
+            gsw_post_warn($r, $ctx))
         . gsw_go('thread', gsw_ref(gsw_str($r['uri'] ?? '')), 'Zitierten Beitrag öffnen') . '</div>';
 }
 function gsw_embed(array $e, array &$ctx): string {
@@ -400,7 +406,7 @@ function gsw_post(array $p, array &$ctx, array $o = []): string {
     }
     $text = '<div class="gsw-text" data-no-i18n>' . gsw_text(gsw_str($rec['text'] ?? ''), gsw_arr($rec['facets'] ?? null)) . '</div>';
     $body = $text . (is_array($p['embed'] ?? null) ? gsw_embed($p['embed'], $ctx) : '');
-    $body = gsw_warn_wrap($body, array_merge(gsw_post_labels($p), gsw_post_rule($p, $ctx) === 'warn' ? ['!warn'] : []));
+    $body = gsw_warn_wrap($body, gsw_post_warn($p, $ctx));
     $ref = gsw_ref($uri);
     $count = fn(string $icon, string $name, int $n) => '<span class="gsw-count" title="' . e($name) . '">' . gn_ui($icon) . ' ' . $n . '<span class="gsw-sr">' . e($name) . '</span></span>';
     $text = fn(string $icon, string $name) => gn_ui($icon) . ' <span class="gsw-lbl">' . e($name) . '</span>';
@@ -465,14 +471,19 @@ function gsw_actor_row(array $a, array &$ctx, string $extra = ''): string {
     if (gsw_actor_verdict($a, $ctx) !== 'ok') { $ctx['hidden']++; return ''; }
     $d = gsw_str($a['description'] ?? '');
     return '<article class="gsw-row">' . gsw_avatar($a, $ctx) . '<div>' . gsw_who($a) . gsw_badges($ctx, gsw_arr($a['labels'] ?? null)) . ($extra !== '' ? ' <span>' . e($extra) . '</span>' : '')
-        . ($d !== '' ? '<p data-no-i18n>' . e(mb_substr($d, 0, 200)) . '</p>' : '') . '</div></article>';
+        . ($d !== '' ? gsw_actor_warn('<p data-no-i18n>' . e(mb_substr($d, 0, 200)) . '</p>', $a, $ctx) : '') . '</div></article>';
+}
+/** „Warnen“ auf Kontoebene: Text eingeklappt */
+function gsw_actor_warn(string $html, array $a, array $ctx): string {
+    $l = gsw_arr($a['labels'] ?? null);
+    return gsw_warn_wrap($html, array_merge(gsw_labels($l), gsla_rule($ctx, gsw_str($a['did'] ?? ''), $l) === 'warn' ? ['!warn'] : []));
 }
 /** Feed-Generator bzw. Liste: Labels des Eintrags und des Erstellers */
 function gsw_thing_ok(array $x, array &$ctx): bool {
     $c = gsw_arr($x['creator'] ?? null);
-    $ok = !gsw_viewer_hidden($c) && gsw_verdict(gsw_labels(gsw_arr($x['labels'] ?? null), gsw_arr($c['labels'] ?? null)),
+    $ok = !gsw_viewer_hidden($c) && gsw_verdict(gsla_labels($ctx, gsw_str($c['did'] ?? ''), gsw_arr($x['labels'] ?? null), gsw_arr($c['labels'] ?? null)),
         [gsw_str($x['displayName'] ?? $x['name'] ?? ''), gsw_str($x['description'] ?? '')], [gsw_str($c['handle'] ?? '')], [], $ctx) === 'ok'
-        && gsa_rule($ctx, gsw_str($c['did'] ?? ''), gsw_arr($x['labels'] ?? null), gsw_arr($c['labels'] ?? null)) !== 'hide';
+        && gsla_rule($ctx, gsw_str($c['did'] ?? ''), gsw_arr($x['labels'] ?? null), gsw_arr($c['labels'] ?? null)) !== 'hide';
     if (!$ok) $ctx['hidden']++;
     return $ok;
 }
@@ -501,6 +512,7 @@ function gsw_result(string $title, string $head, string $items, array $ctx, ?arr
     }
     $more = $next !== null && $cursor !== '' ? $next + ['cursor' => $cursor] : null;
     if ($items === '' && $more === null && $leer !== '') $items = gsw_note($leer);
+    if (($hint = gsla_note($ctx)) !== '') $head .= gsw_note($hint);
     if (!empty($ctx['mutes']['failed'])) $head .= gsw_note('Stumme Wörter und ausgeblendete Beiträge sind gerade nicht abrufbar – sie werden hier nicht angewendet.');
     return ['ok' => true, 'title' => $title, 'head' => $head, 'items' => $items, 'next' => $more];
 }
@@ -519,7 +531,7 @@ function gsw_pinned(array $ctx): array {
     $names = [];
     $c = $ctx;
     if ($feeds) {
-        $views = atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getFeedGenerators', 'feeds', $feeds, 'feeds', $ctx['labeler']);
+        $views = atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getFeedGenerators', 'feeds', $feeds, 'feeds', gsla_accept($ctx));
         foreach ($views as $v) if (is_array($v) && gsw_thing_ok($v, $c) && gsw_parts(gsw_str($v['uri'] ?? ''))) $names[gsw_str($v['uri'])] = gsw_str($v['displayName'] ?? '');
     }
     foreach ($lists as $uri) {
@@ -608,7 +620,7 @@ function gsw_view_profile(array $ctx, array $in): array {
             . '<div class="gsw-phead">' . gsw_avatar($p, $ctx, 80) . '<div><h2 data-no-i18n>' . e(gsw_str($p['displayName'] ?? '') ?: gsw_str($p['handle'] ?? '')) . '</h2><p class="gsw-handle" data-no-i18n>@' . e(gsw_str($p['handle'] ?? '')) . '</p>'
             . gsw_badges($ctx, gsw_arr($p['labels'] ?? null)) . (!empty($v['following']) ? '<span class="gsw-tag">Du folgst</span>' : '') . (!empty($v['followedBy']) ? '<span class="gsw-tag">Folgt dir</span>' : '')
             . (!empty($v['muted']) || !empty($v['mutedByList']) ? '<span class="gsw-tag">Stummgeschaltet</span>' : '') . '</div></div>'
-            . (gsw_str($p['description'] ?? '') !== '' ? '<p class="gsw-bio" data-no-i18n>' . gsw_plain($p['description']) . '</p>' : '')
+            . (gsw_str($p['description'] ?? '') !== '' ? gsw_actor_warn('<p class="gsw-bio" data-no-i18n>' . gsw_plain($p['description']) . '</p>', $p, $ctx) : '')
             . '<p class="gsw-stats"><span><b>' . (int)($p['followersCount'] ?? 0) . '</b> <span>Follower</span></span><span><b>' . (int)($p['followsCount'] ?? 0) . '</b> <span>folgt</span></span><span><b>' . (int)($p['postsCount'] ?? 0) . '</b> <span>Beiträge</span></span>'
             . ($ctx['write'] && !$own ? '<button type="button" class="btn btn-sm gsw-do gsw-follow" data-do="follow" data-actor="' . e($did) . '" data-rec="' . e(gsw_parts(gsw_str($v['following'] ?? ''))[2] ?? '') . '" aria-pressed="' . (!empty($v['following']) ? 'true' : 'false') . '"><span class="gsw-f-off">Folgen</span><span class="gsw-f-on">Entfolgen</span></button>' : '')
             . ($ctx['write'] && $own ? gsw_go('edit', '', gn_ui('bearbeiten') . ' <span>Profil bearbeiten</span>', 'btn btn-sm') . gsw_go('live', '', gn_ui('video') . ' <span>Live-Status</span>', 'btn btn-sm') : '')
@@ -725,7 +737,7 @@ function gsw_translate(array $u, array $ctx, array $in): array {
 function gsw_klar_sfw(array $p, array $ctx): bool {
     $rec = gsw_arr($p['record'] ?? null);
     $text = gsw_str($rec['text'] ?? '') . ' ' . implode(' ', gsw_record_tags($rec));
-    return gsw_post_verdict($p, ['adult' => false] + $ctx) === 'ok' && !array_diff(gsw_post_labels($p), ['!no-unauthenticated'])
+    return gsw_post_verdict($p, ['adult' => false] + $ctx) === 'ok' && !array_diff(gsw_post_labels($p, $ctx), ['!no-unauthenticated'])
         && !gsw_adult_words($text);
 }
 /** eindeutige 18+-Wörter bzw. Zeichen im Text */
@@ -751,8 +763,6 @@ function gsw_api(array $u, string $act, array $in): array {
         if (!$acc) return ['ok' => false, 'error' => 'Noch kein Konto verbunden.'];
         $ctx = gsw_ctx($u, $acc);
         require_once __DIR__ . '/ghostsky_notify.php';
-        // abonnierte Label-Dienste gelten für alle Anzeigen
-        if (in_array($act, ['home', 'thread', 'profile', 'me', 'search', 'feed', 'list', 'lists', 'pack', 'bookmarks', 'notifications', 'uebersetzen'], true)) $ctx = gsa_apply($ctx);
         return match ($act) {
             'home' => gsw_view_home($ctx, $in), 'thread' => gsw_view_thread($ctx, $in), 'profile' => gsw_view_profile($ctx, $in),
             'me' => gsw_view_profile($ctx, ['actor' => $ctx['me']] + $in),
@@ -834,7 +844,7 @@ function gsw_dict_html(): string {
 function gsw_datenschutz(): array {
     return ['GhostSky im Browser (ghostsky.php)',
         'Handle und Kennung (DID) der verbundenen Konten, Adresse ihres Servers, Zugriffs- und Erneuerungs-Token samt Schlüssel (verschlüsselt); abgerufene Beiträge nur kurz verschlüsselt zwischengespeichert; beim Laden von Bildern und Videos deine IP-Adresse und Browser-Kennung',
-        'dein Bluesky- bzw. AT-Konto in GhostNode lesen; schreiben nur, wenn du es je Konto erlaubst: Beiträge (samt Bildern, Videos, Linkkarten), Antworten, Gefällt-mir, Teilen, Lesezeichen, Folgen, Stummschalten, Löschen eigener Beiträge; erlaubst du zusätzlich „Profil und Ordnung“: Profil (Name, Beschreibung, Pronomen, Webseite, Profil- und Titelbild, angehefteter Beitrag), Stummschalten und Blockieren von Konten (Blockieren ist im Netzwerk öffentlich), stumme Wörter, ausgeblendete Beiträge, angeheftete Feeds und abonnierte Label-Dienste samt deiner Wahl je Label (in den Einstellungen deines Kontos), Listen, Sperrlisten und Starterpakete samt Mitgliedern (bei Bluesky öffentlich), abonnierte Sperrlisten (Blockieren ist öffentlich), „Allen folgen“ nach Bestätigung (bei uns liegt dafür bis zu 2 Tage verschlüsselt, wem schon gefolgt wurde), den Live-Status (Adresse, Titel, Dauer; öffentlich) sowie Meldungen an die Bluesky-Moderation (Grund, dein Text, der gemeldete Beitrag bzw. das Konto; bei uns bleibt nur eine Prüfsumme gegen doppeltes Senden); keine Direktnachrichten. Die Einstellungen deines Kontos werden dafür gelesen und vollständig zurückgeschrieben; ein dort hinterlegtes Geburtsdatum speichern, zeigen oder protokollieren wir nicht. Entwürfe liegen verschlüsselt nur auf unserem Server. Bilder werden vor dem Senden neu kodiert (ohne Aufnahme- und Ortsangaben); bei Videos entfernt unser Server vorher die üblichen Begleitangaben in der Datei (Ort, Gerät, Aufnahmezeit, Namen) und Zusatzspuren (z. B. GPS-Aufzeichnungen). Bild und Ton selbst bleiben unverändert: Angaben, die manche Kameras in das Bild selbst schreiben (auch unsichtbar im Videostrom), bleiben erhalten – eine vollständige Entfernung ist nicht zugesichert. Mitteilungen: je Verbindung merken wir uns, bis wann du sie gesehen hast; nur wenn du „Mitteilungen erlaubst“, ändern wir auf deinen Klick den Gelesen-Stand, die Mitteilungs-Einstellungen und Beitrags-Abos bei deinem Konto. Schaltest du GhostPush für GhostSky ein (Standard aus), ruft unser Server deine Mitteilungen im Hintergrund höchstens alle 5 Minuten ab. Gespeichert werden dafür der Zeitpunkt des Einschaltens, die gewählten Arten und kurze Prüfsummen der bereits geprüften Einträge (höchstens 300); die Meldung nennt nur Art und Anzahl, nie Namen oder Inhalte',
+        'dein Bluesky- bzw. AT-Konto in GhostNode lesen; schreiben nur, wenn du es je Konto erlaubst: Beiträge (samt Bildern, Videos, Linkkarten), Antworten, Gefällt-mir, Teilen, Lesezeichen, Folgen, Stummschalten, Löschen eigener Beiträge; erlaubst du zusätzlich „Profil und Ordnung“: Profil (Name, Beschreibung, Pronomen, Webseite, Profil- und Titelbild, angehefteter Beitrag), Stummschalten und Blockieren von Konten (Blockieren ist im Netzwerk öffentlich), stumme Wörter, ausgeblendete Beiträge, angeheftete Feeds und abonnierte Label-Dienste samt deiner Wahl je Label (in den Einstellungen deines Kontos), Listen, Sperrlisten und Starterpakete samt Mitgliedern (bei Bluesky öffentlich), abonnierte Sperrlisten (Blockieren ist öffentlich), zu deinem Schutz die zuletzt bekannten abonnierten Label-Dienste samt deiner Wahl je Label (bei uns, bis du trennst), „Allen folgen“ nach Bestätigung (bei uns liegt dafür bis zu 2 Tage verschlüsselt, wem schon gefolgt wurde), den Live-Status (Adresse, Titel, Dauer; öffentlich) sowie Meldungen an die Bluesky-Moderation (Grund, dein Text, der gemeldete Beitrag bzw. das Konto; bei uns bleibt nur eine Prüfsumme gegen doppeltes Senden); keine Direktnachrichten. Die Einstellungen deines Kontos werden dafür gelesen und vollständig zurückgeschrieben; ein dort hinterlegtes Geburtsdatum speichern, zeigen oder protokollieren wir nicht. Entwürfe liegen verschlüsselt nur auf unserem Server. Bilder werden vor dem Senden neu kodiert (ohne Aufnahme- und Ortsangaben); bei Videos entfernt unser Server vorher die üblichen Begleitangaben in der Datei (Ort, Gerät, Aufnahmezeit, Namen) und Zusatzspuren (z. B. GPS-Aufzeichnungen). Bild und Ton selbst bleiben unverändert: Angaben, die manche Kameras in das Bild selbst schreiben (auch unsichtbar im Videostrom), bleiben erhalten – eine vollständige Entfernung ist nicht zugesichert. Mitteilungen: je Verbindung merken wir uns, bis wann du sie gesehen hast; nur wenn du „Mitteilungen erlaubst“, ändern wir auf deinen Klick den Gelesen-Stand, die Mitteilungs-Einstellungen und Beitrags-Abos bei deinem Konto. Schaltest du GhostPush für GhostSky ein (Standard aus), ruft unser Server deine Mitteilungen im Hintergrund höchstens alle 5 Minuten ab. Gespeichert werden dafür der Zeitpunkt des Einschaltens, die gewählten Arten und kurze Prüfsummen der bereits geprüften Einträge (höchstens 300); die Meldung nennt nur Art und Anzahl, nie Namen oder Inhalte',
         'eigener Server; dein PDS und die App-Ansicht von Bluesky (Bluesky Social, PBC, USA); Videos gehen zum Verarbeiten an den Video-Dienst video.bsky.app (USA); veröffentlichte Beiträge sind öffentlich und werden im Netzwerk verteilt; für Linkkarten ruft unser Server die genannte Seite ab; Bilder und Videos lädt dein Browser direkt von cdn.bsky.app und video.bsky.app (USA); „Übersetzen“ nur auf Klick über GhostTranslate',
         'Art. 6 Abs. 1 lit. b DSGVO (Verbinden auf eigenen Wunsch); Übermittlung in die USA: Art. 49 Abs. 1 lit. b DSGVO',
         'bis du die Verbindung trennst oder dein Konto löschst (dann wird sie widerrufen und gelöscht); Zwischenspeicher bei laufendem Aufgabenplaner höchstens 15 Minuten; Sende-Stände 2 Tage (danach nur noch die Einmal-Kennung ohne Inhalt, bis dein Konto gelöscht wird); Entwürfe bis du sie sendest oder löschst bzw. dein Konto löschst; Veröffentlichtes bleibt beim Server deines Kontos und im Netzwerk, bis du es löschst (Kopien anderer Stellen können bleiben)'];

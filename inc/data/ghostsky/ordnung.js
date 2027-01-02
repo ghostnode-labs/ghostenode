@@ -61,7 +61,7 @@
         const ref = { did: b.dataset.did, rkey: b.dataset.rkey };
         let j = await call(Object.assign({ act: 'followplan' }, ref));
         if (j.ok && window.confirm(tx('Diesen Personen jetzt folgen? Folgen ist öffentlich.') + '\n' + tx('Anzahl jetzt:') + ' ' + j.batch + (j.n > j.batch ? '\n' + tx('Insgesamt offen:') + ' ' + j.n + (j.partial ? '+' : '') : ''))) {
-            j = await call(Object.assign({ act: 'followall', ok: '1', n: j.batch }, ref));
+            j = await call(Object.assign({ act: 'followall', ok: '1', n: j.batch, sum: j.sum }, ref));
             if (j.ok) { await page.reload(); page.say(j.followed + ' ' + tx('Personen gefolgt.') + (j.left ? ' ' + tx('Noch offen:') + ' ' + j.left : '')); }
         } else if (j.ok) j = { ok: true };
         busy = false; b.disabled = false;
@@ -106,7 +106,6 @@
         if (!j.ok) { fail(j); return; }
         // Löschen in Portionen: Knopf bleibt und macht beim nächsten Klick weiter
         if (j.done === false) {
-            b.dataset.cursor = j.cursor || '';
             page.say((j.hint ? tx(j.hint) + ' ' : '') + tx('Einträge entfernt:') + ' ' + j.removed + ' · ' + tx('noch übrig, etwa:') + ' ' + j.left + ' – ' + tx('bitte noch einmal auf „Löschen“ klicken.'));
             return;
         }

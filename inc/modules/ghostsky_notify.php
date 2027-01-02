@@ -106,7 +106,7 @@ function gsn_names(array $actors): string {
 function gsn_posts(array $ctx, array $uris, ?bool &$partial = null): array {
     $o = [];
     try {
-        foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getPosts', 'uris', $uris, 'posts', $ctx['accept'], $partial) as $p) if (is_array($p)) $o[gsw_str($p['uri'] ?? '')] = $p;
+        foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getPosts', 'uris', $uris, 'posts', gsla_accept($ctx), $partial) as $p) if (is_array($p)) $o[gsw_str($p['uri'] ?? '')] = $p;
     } catch (AtpError $e) {   // alles ausgefallen: die Mitteilungen selbst bleiben trotzdem sichtbar
         if ($e instanceof AtpcError && $e->why === 'expired') throw $e;
         $partial = true;
@@ -167,7 +167,7 @@ function gsn_view(array $ctx, array $in): array {
             if (($p = $posts[gsw_str($n['uri'] ?? '')] ?? null) !== null && ($body = gsw_post($p, $ctx)) === '') continue;   // gsw_post zählt selbst
         } elseif (($s = $posts[gsw_str($n['reasonSubject'] ?? '')] ?? null) !== null && gsw_post_verdict($s, $ctx) === 'ok') {
             $text = mb_substr(gsw_str(gsw_arr($s['record'] ?? null)['text'] ?? ''), 0, 200);
-            $body = gsw_warn_wrap(($text !== '' ? '<p class="gsw-mit-text" data-no-i18n>' . e($text) . '</p>' : '') . gsw_go('thread', gsw_ref(gsw_str($s['uri'] ?? '')), 'Öffnen', 'btn btn-sm'), gsw_post_labels($s));
+            $body = gsw_warn_wrap(($text !== '' ? '<p class="gsw-mit-text" data-no-i18n>' . e($text) . '</p>' : '') . gsw_go('thread', gsw_ref(gsw_str($s['uri'] ?? '')), 'Öffnen', 'btn btn-sm'), gsw_post_warn($s, $ctx));
         }
         $when = gsw_str($n['indexedAt'] ?? '');
         if (gsn_ts($when) > gsn_ts($newest)) $newest = $when;
@@ -418,7 +418,7 @@ function gsn_push_run(float $budget = GSN_PUSH_BUDGET): int {
                 [$counts, $done] = gsn_push_count(gsn_cut($j, GSN_PUSH_PAGE), $row);
                 // stumme Wörter nur holen, wenn überhaupt etwas zu melden wäre
                 if ($counts) {
-                    $m = ['uid' => $uid, 'acc' => $id, 'labeler' => '', 'accept' => ''];
+                    $m = ['uid' => $uid, 'acc' => $id, 'labeler' => ''];
                     // nicht abrufbar (auch abgelaufen): lieber einmal ohne stumme Wörter melden als den Lauf abbrechen
                     try { [$counts] = gsn_push_count(gsn_cut($j, GSN_PUSH_PAGE), $row, gsp_mutes($m)); }
                     catch (AtpError $e) {}

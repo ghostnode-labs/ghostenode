@@ -270,6 +270,8 @@ $GLOBALS['DB']['lists'][$FPLIST] = ['uri' => $FPLIST, 'cid' => 'x', 'creator' =>
 $GLOBALS['DB']['starter'][$FPACK] = ['uri' => $FPACK, 'cid' => 'x', 'record' => ['name' => 'Fremdes Paket', 'list' => $FPLIST], 'creator' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'list' => ['uri' => $FPLIST, 'listItemCount' => 76], 'labels' => []];
 $fp = ['did' => AF_DID2, 'rkey' => 'paket'];
 $follows = fn() => array_column($records('app.bsky.graph.follow'), 'subject');
+/** wie die Seite: erst zählen, dann genau diese Auswahl bestätigen */
+$fa = function (int $count, array $cfg = [], ?array $in = null) use ($act, $fp): array { $in ??= $fp; $p = $act('followplan', $in); return $act('followall', $in + ['ok' => '1', 'n' => (string)$count, 'sum' => (string)($p['sum'] ?? '')], $cfg); };
 $r = $read('open', ['kind' => 'pack', 'adresse' => 'https://bsky.app/starter-pack/' . AF_HANDLE2 . '/paket']);
 t(!empty($r['ok']) && $r['go']['act'] === 'pack', 'fremdes Paket per Adresse');
 $h = $html($read('pack', $fp));
@@ -277,34 +279,34 @@ t(!str_contains($h, 'SCHUTZ-KONTO') && !str_contains($h, 'ERWACHSEN-KONTO') && !
 $st('writes', null);
 $r = $act('followplan', $fp);
 t(!empty($r['ok']) && $r['n'] === 70 && $r['batch'] === 50 && $st('writes') === null, 'Zählen: ohne Gefolgte, Blockierte, Stumme, 18+, Schutz und mich selbst; höchstens 50');
-t(empty($act('followall', $fp + ['n' => '50'])['ok']) && empty($act('followall', $fp + ['ok' => '1', 'n' => '70'])['ok']) && $st('writes') === null, 'ohne Bestätigung bzw. über 50: nichts');
-$r = $act('followall', $fp + ['ok' => '1', 'n' => '20']);
+t(empty($act('followall', $fp + ['n' => '50'])['ok']) && empty($fa(70)['ok']) && $st('writes') === null, 'ohne Bestätigung bzw. über 50: nichts');
+$r = $fa(20);
 t(empty($r['ok']) && $r['why'] === 'count' && $r['batch'] === 50 && $follows() === [], 'andere Zahl bestätigt: nichts, neue Zahl genannt');
 $GLOBALS['DB']['lag'] = true;   // die App-Ansicht hinkt nach
-$r = $act('followall', $fp + ['ok' => '1', 'n' => '50']);
+$r = $fa(50);
 t(!empty($r['ok']) && $r['followed'] === 50 && $r['left'] === 20 && count($follows()) === 50 && count($writes('com.atproto.repo.applyWrites')) === 1, '50 gefolgt, 20 offen – ein Aufruf');
-$r = $act('followall', $fp + ['ok' => '1', 'n' => '20']);
+$r = $fa(20);
 t(!empty($r['ok']) && $r['left'] === 0 && count($follows()) === 70 && count(array_unique($follows())) === 70, 'fortgesetzt, auch bei nachhinkender Ansicht nichts doppelt');
-$r = $act('followall', $fp + ['ok' => '1', 'n' => '1']);
+$r = $fa(1);
 t(empty($r['ok']) && count($follows()) === 70, 'niemand mehr: kein Erfolg');
 $wipe(); $GLOBALS['DB']['lag'] = true;
-$r = $act('followall', $fp + ['ok' => '1', 'n' => '50'], ['apply_lose' => 1]);
+$r = $fa(50, ['apply_lose' => 1]);
 t(empty($r['ok']) && $r['why'] === 'unknown' && count($follows()) === 50, 'Antwort verloren: unklar gemeldet');
-$r = $act('followall', $fp + ['ok' => '1', 'n' => '20']);
+$r = $fa(20);
 t(!empty($r['ok']) && count($follows()) === 70 && count(array_unique($follows())) === 70, 'nachgesehen: nichts doppelt');
 $wipe(); $GLOBALS['DB']['lag'] = true;
-$r = $act('followall', $fp + ['ok' => '1', 'n' => '50'], ['apply_drop' => 1]);
+$r = $fa(50, ['apply_drop' => 1]);
 t(empty($r['ok']) && $follows() === [], 'nicht angekommen und keine Antwort: unklar');
-$r = $act('followall', $fp + ['ok' => '1', 'n' => '50']);
+$r = $fa(50);
 t(!empty($r['ok']) && count($follows()) === 50, '… nachgesehen und dieselben erneut');
 $wipe(); $GLOBALS['DB']['lag'] = true;
-$act('followall', $fp + ['ok' => '1', 'n' => '50'], ['apply_lose' => 1]);
-$r = $act('followall', $fp + ['ok' => '1', 'n' => '20'], ['record_code' => 500]);
+$fa(50, ['apply_lose' => 1]);
+$r = $act('followall', $fp + ['ok' => '1', 'n' => '20', 'sum' => 'x'], ['record_code' => 500]);
 t(empty($r['ok']) && count($follows()) === 50, 'Nachsehen geht nicht: nichts senden');
 $wipe();
-$r = $act('followall', $fp + ['ok' => '1', 'n' => '50'], ['apply_deny' => 1]);
+$r = $fa(50, ['apply_deny' => 1]);
 t(empty($r['ok']) && $follows() === [], 'abgelehnt: kein Erfolg');
-$r = $act('followall', $fp + ['ok' => '1', 'n' => '50'], ['rate' => true]);
+$r = $fa(50, ['rate' => true]);
 t(empty($r['ok']) && $r['why'] === 'rate' && $follows() === [], 'Bremse des Servers wird beachtet');
 atpc_q('UPDATE atpc_session SET pause_until = 0', []);
 
@@ -318,7 +320,7 @@ $GLOBALS['DB']['services'][$LAB] = ['uri' => 'at://' . $LAB . '/app.bsky.labeler
 $FREMD = '[{"$type":"app.bsky.actor.defs#adultContentPref","enabled":false},{"$type":"app.bsky.actor.defs#contentLabelPref","label":"porn","visibility":"hide"},{"$type":"com.beispiel.fremd#x","leer":{},"f":1.0}]';
 $st('prefs', '{"preferences":' . $FREMD . '}');
 t(empty($act('labeler_set', ['actor' => AF_DID2, 'on' => '1'])['ok']) && $st('puts') === null, 'kein Label-Dienst: nichts geschrieben');
-t(empty($act('labeler_set', ['actor' => GSA_BSKY, 'on' => ''])['ok']) && empty($act('labeler_set', ['actor' => GSA_BSKY, 'on' => '1'])['ok']) && $st('puts') === null, 'Moderationsdienst von Bluesky: nicht änderbar');
+t(empty($act('labeler_set', ['actor' => GSLA_BSKY, 'on' => ''])['ok']) && empty($act('labeler_set', ['actor' => GSLA_BSKY, 'on' => '1'])['ok']) && $st('puts') === null, 'Moderationsdienst von Bluesky: nicht änderbar');
 $r = $act('labeler_set', ['actor' => 'labels.beispiel.de', 'on' => '1']);
 $b = (string)end($st('puts'));
 t(!empty($r['ok']) && str_contains($b, '{"$type":"app.bsky.actor.defs#labelersPref","labelers":[{"did":"' . $LAB . '"}]}') && str_contains($b, substr($FREMD, 1, -1)), 'abonniert, Fremdes bleibt Zeichen für Zeichen');
@@ -327,7 +329,7 @@ $h = $html($read('order', ['tab' => 'labels']));
 t(str_contains($h, 'Prüfdienst') && str_contains($h, 'Spoiler') && str_contains($h, 'data-label="spoiler"') && !str_contains($h, 'GEHEIMLABEL') && !str_contains($h, 'Verboten') && !str_contains($h, 'nur18') && !str_contains($h, 'data-label="porn"')
     && str_contains($h, 'immer dabei') && str_contains($h, 'Vorgabe des Dienstes'), 'Labels zum Einstellen; 18+ bei geschlossenem Tor und Schutz-Begriffe nicht genannt');
 t(str_contains($h, 'GhostLabels') && str_contains($h, 'href="labels.php"') && str_contains($h, 'data-actor="' . $GHOST . '" data-on="1"'), 'Karte GhostLabels');
-t(preg_match('/data-actor="' . GSA_BSKY . '" data-on/', $h) === 0, 'Bluesky-Moderation ohne Abbestellen');
+t(preg_match('/data-actor="' . GSLA_BSKY . '" data-on/', $h) === 0, 'Bluesky-Moderation ohne Abbestellen');
 $r = $act('label_set', ['actor' => $LAB, 'val' => 'spoiler', 'vis' => 'hide']);
 $b = (string)end($st('puts'));
 t(!empty($r['ok']) && str_contains($b, '"labelerDid":"' . $LAB . '","label":"spoiler","visibility":"hide"') && str_contains($b, substr($FREMD, 1, -1)) && str_contains($b, 'labelersPref'), 'Wahl gespeichert, allgemeine 18+-Einstellungen unberührt');
@@ -366,7 +368,7 @@ t(str_contains($html($read('order', ['tab' => 'labels'])), '18+-Label – wird h
 set_setting('gsw_adult_' . $OWN, '0');
 $GLOBALS['__af_data'] = $inner;
 $many20 = implode(',', array_map(fn($a) => $a['did'], $many(30)));
-t(count(atpc_accept($many20)) === ATPC_MAX_LABELERS && atpc_accept($many20)[0] === GSA_BSKY . ';redact' && atpc_accept('') === [] && count(atpc_accept(GSA_BSKY . ',' . $LAB . ',' . $LAB . ',kaputt')) === 2, 'Kopf: Obergrenze, keine Doppelten');
+t(count(atpc_accept($many20)) === ATPC_MAX_LABELERS && atpc_accept($many20)[0] === GSLA_BSKY . ';redact' && atpc_accept('') === [] && count(atpc_accept(GSLA_BSKY . ',' . $LAB . ',' . $LAB . ',kaputt')) === 2, 'Kopf: Obergrenze, keine Doppelten');
 t(!empty($act('labeler_set', ['actor' => $GHOST, 'on' => '1'])['ok']) && str_contains((string)end($st('puts')), $GHOST), 'GhostLabels abonnieren');
 t(!empty($act('labeler_set', ['actor' => $LAB, 'on' => ''])['ok']) && !str_contains((string)end($st('puts')), '{"did":"' . $LAB) && str_contains((string)end($st('puts')), '"label":"spoiler"') && empty($act('labeler_set', ['actor' => $LAB, 'on' => ''])['ok']), 'abbestellen, Wahl bleibt, nicht zweimal');
 $st('puts', null); $r = $act('labeler_set', ['actor' => $LAB, 'on' => '1'], ['prefs_code' => 500]);
@@ -407,6 +409,224 @@ $GLOBALS['__af_data'] = function (string $n, array $q) use ($inner, &$posts) { r
 t(str_contains($html($read('home')), 'class="gsw-live"'), 'Kennzeichen am Beitrag');
 $GLOBALS['__af_data'] = $inner;
 
+
+
+// ================================================================ Nachprüfung
+$OPEN = fn() => set_setting('gsw_adult_' . $OWN, '1');
+$CLOSE = fn() => set_setting('gsw_adult_' . $OWN, '0');
+$forget = function () { foreach (site_db()->query("SELECT key FROM settings WHERE key LIKE 'gsw_lab%'")->fetchAll(PDO::FETCH_COLUMN) as $k) set_setting($k, ''); };
+$baseData = $GLOBALS['__af_data'];
+$OVER = [];
+$GLOBALS['__af_data'] = function (string $n, array $q) use ($baseData, &$OVER) { return isset($OVER[$n]) ? $OVER[$n]($q) : $baseData($n, $q); };
+$LABDEF = ['uri' => 'at://' . $LAB . '/app.bsky.labeler.service/self', 'creator' => af_actor($LAB, 'labels.beispiel.de', 'Prüfdienst'), 'labels' => [],
+    'policies' => ['labelValues' => ['nur18', 'harmlos', 'weg', 'leise'], 'labelValueDefinitions' => [$def('nur18', 'Nur18', 'ignore', true), $def('harmlos', 'Harmlos', 'ignore'), $def('weg', 'Weg', 'hide'), $def('nurweg', 'NurWeg', 'hide', true), $def('leise', 'Leise', 'warn')]]];
+$PREFS = '{"preferences":[{"$type":"app.bsky.actor.defs#labelersPref","labelers":[{"did":"' . $LAB . '"}]}]}';
+$labels = function (array $services = null) use ($st, $wipe, $forget, &$OVER, $LABDEF, $LAB, $PREFS) {
+    $wipe(); $forget(); $OVER = [];
+    $st('prefs', $PREFS);
+    $GLOBALS['DB']['services'] = $services ?? [$LAB => $LABDEF];
+};
+$vis = fn(string $h) => str_contains($h, 'MARKE');
+$who = fn(array $x = []) => $x + $P['dora'];
+$W = 'MARKE schoolgirl cub';
+require_once $root . '/inc/modules/nsfwbluesky.php';
+t(!sb_blocked($W) && nsfw_bsky_blocked([$W], [], [], []), 'Prüfwort: nur der strengere 18+-Schutzfilter greift');
+/** jede Stelle: $l = Labels, $text = Text mit Marke → HTML der Ansicht */
+$sites = [
+    'Beitrag' => function (array $l, string $text) use (&$OVER, $who, $read, $html) { $p = af_post('y1', $who(), $text, ['labels' => $l]); $OVER['app.bsky.feed.getTimeline'] = fn() => ['feed' => [['post' => $p]]]; return $html($read('home')); },
+    'Konto' => function (array $l, string $text) use (&$OVER, $who, $read, $html, $baseData) { $a = $who(['description' => $text, 'labels' => $l]); $OVER['app.bsky.actor.getProfile'] = fn($q) => ($q['actor'] ?? '') === $a['did'] ? $a : $baseData('app.bsky.actor.getProfile', $q); return $html($read('profile', ['actor' => $a['did']])); },
+    'Personenzeile' => function (array $l, string $text) use (&$OVER, $who, $read, $html) { $a = $who(['description' => $text, 'labels' => $l]); $OVER['app.bsky.actor.searchActors'] = fn() => ['actors' => [$a]]; return $html($read('search', ['kind' => 'people', 'q' => 'x'])); },
+    'Liste' => function (array $l, string $text) use (&$OVER, $read, $html) { $x = ['uri' => 'at://' . AF_DID2 . '/app.bsky.graph.list/y', 'creator' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'name' => $text, 'purpose' => 'app.bsky.graph.defs#curatelist', 'labels' => $l]; $OVER['app.bsky.graph.getList'] = fn() => ['list' => $x, 'items' => []]; $OVER['app.bsky.feed.getListFeed'] = fn() => ['feed' => []]; return $html($read('list', ['did' => AF_DID2, 'rkey' => 'y'])); },
+    'Feed' => function (array $l, string $text) use (&$OVER, $read, $html) { $g = ['uri' => 'at://' . AF_DID2 . '/app.bsky.feed.generator/y', 'displayName' => $text, 'creator' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'labels' => $l]; $OVER['app.bsky.feed.getFeedGenerators'] = fn() => ['feeds' => [$g]]; $OVER['app.bsky.feed.getFeed'] = fn() => ['feed' => []]; return $html($read('feed', ['did' => AF_DID2, 'rkey' => 'y'])); },
+    'Starterpaket' => function (array $l, string $text) use (&$OVER, $read, $html, $FPACK, $FPLIST) { $s = ['uri' => $FPACK, 'record' => ['name' => $text, 'list' => $FPLIST], 'creator' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'list' => ['uri' => $FPLIST], 'labels' => $l]; $OVER['app.bsky.graph.getStarterPack'] = fn() => ['starterPack' => $s]; $OVER['app.bsky.graph.getList'] = fn() => ['list' => ['uri' => $FPLIST], 'items' => []]; return $html($read('pack', ['did' => AF_DID2, 'rkey' => 'paket'])); },
+    'Zitat' => function (array $l, string $text) use (&$OVER, $who, $read, $html) { $p = af_post('y2', af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'aussen', ['embed' => ['$type' => 'app.bsky.embed.record#view', 'record' => ['$type' => 'app.bsky.embed.record#viewRecord', 'uri' => 'at://' . AF_DID2 . '/app.bsky.feed.post/q', 'author' => $who(), 'value' => ['text' => $text], 'labels' => $l, 'embeds' => []]]]); $OVER['app.bsky.feed.getTimeline'] = fn() => ['feed' => [['post' => $p]]]; return $html($read('home')); },
+    'zitiertes Starterpaket' => function (array $l, string $text) use (&$OVER, $read, $html) { $p = af_post('y3', af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'aussen', ['embed' => ['$type' => 'app.bsky.embed.record#view', 'record' => ['$type' => 'app.bsky.graph.defs#starterPackViewBasic', 'uri' => 'at://' . AF_DID2 . '/app.bsky.graph.starterpack/y', 'record' => ['name' => $text], 'creator' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'labels' => $l]]]); $OVER['app.bsky.feed.getTimeline'] = fn() => ['feed' => [['post' => $p]]]; return $html($read('home')); },
+    'Mitteilung' => function (array $l, string $text) use (&$OVER, $who, $read, $html) { $a = $who(['displayName' => $text, 'labels' => $l]); $OVER['app.bsky.notification.listNotifications'] = fn() => ['notifications' => [['uri' => 'at://' . $a['did'] . '/app.bsky.graph.follow/y', 'author' => $a, 'reason' => 'follow', 'record' => [], 'isRead' => false, 'indexedAt' => '2027-01-01T12:00:00Z']]]; return $html($read('notifications')); },
+    'Live' => function (array $l, string $text) use (&$OVER, $who, $read, $html, $baseData, $status) { $x = $status(['labels' => $l], $text); $a = $who($x); $OVER['app.bsky.actor.getProfile'] = fn($q) => ($q['actor'] ?? '') === $a['did'] ? $a : $baseData('app.bsky.actor.getProfile', $q); return $html($read('profile', ['actor' => $a['did']])); },
+];
+$labels();
+foreach ($sites as $name => $f) {
+    $OPEN();
+    $control = $vis($f([$src('harmlos')], 'MARKE ganz normal')) && $vis($f([$src('nur18')], 'MARKE ganz normal'));
+    $hard = !$vis($f([af_label('porn')], $W)); $soft = !$vis($f([$src('nur18')], $W));
+    $CLOSE();
+    $closed = !$vis($f([$src('nur18')], 'MARKE ganz normal')) && $vis($f([$src('harmlos')], 'MARKE ganz normal'));
+    t($control && $hard && $soft && $closed, "18+-Label eines Dienstes wie „porn“: $name (offen $hard/$soft, Kontrolle $control, zu $closed)");
+    $OVER = [];
+}
+// Dienst-Regel „ausblenden“ an Konten, Listen, Feeds und den übrigen Stellen; „warnen“ auf Kontoebene
+foreach ($sites as $name => $f) { t($vis($f([$src('harmlos')], 'MARKE x')) && !$vis($f([$src('weg')], 'MARKE x')), "„ausblenden“ des Dienstes wirkt: $name"); $OVER = []; }
+foreach (['Personenzeile', 'Konto'] as $name) { $h = $sites[$name]([$src('leise')], 'MARKE x'); t(preg_match('/<summary>Mit Warnhinweis[^<]*<\/summary><p[^>]*>MARKE/', $h) === 1, "„warnen“ am Konto: $name"); $OVER = []; }
+
+// fehlende Angaben: nie lockerer
+$cases = ['getServices 500' => fn() => ['http' => [AF_PDS . '/xrpc/app.bsky.labeler.getServices' => af_json(['error' => 'x'], 500)]], 'leer' => fn() => [], 'kaputt' => fn() => [], 'ohne Stufe' => fn() => []];
+foreach ($cases as $case => $cfg) {
+    $labels($case === 'leer' ? [] : ($case === 'kaputt' ? [$LAB => ['creator' => af_actor($LAB, 'labels.beispiel.de', 'Prüfdienst'), 'policies' => 'kaputt']] : null));
+    if ($case === 'ohne Stufe') { atpc_disconnect($OWN, $id); $id = $connect(true, false); $st('prefs', $PREFS); }
+    $p = fn(string $t, string $val) => af_post('u' . $val, $who(), $t, ['labels' => [$src($val)]]);
+    $OVER['app.bsky.feed.getTimeline'] = fn() => ['feed' => [['post' => $p('ERSTTEXT', 'harmlos')], ['post' => $p('ZWEITTEXT', 'spam')], ['post' => af_post('frei', $who(), 'FREITEXT')]]];
+    $CLOSE(); $r = $read('home', [], $cfg()); $h = $html($r);
+    $closed = str_contains($h, 'FREITEXT') && !str_contains($h, 'ERSTTEXT') && !str_contains($h, 'ZWEITTEXT') && str_contains($h, 'abonnierten Label-Diensten');
+    $OVER['app.bsky.feed.getTimeline'] = fn() => ['feed' => [['post' => $p('MARKE schoolgirl cub', 'harmlos')], ['post' => $p('ERSTTEXT', 'leise')]]];
+    $OPEN(); $h = $html($read('home', [], $cfg())); $CLOSE();
+    t($closed && !str_contains($h, 'MARKE') && str_contains($h, 'ERSTTEXT'), "ohne Angaben ($case): zu = alles Gekennzeichnete weg samt Hinweis, offen = Schutzfilter ($closed)");
+    if ($case === 'ohne Stufe') { atpc_disconnect($OWN, $id); $id = $connect(true, true); }
+    $OVER = [];
+}
+// zuletzt bekannte Angaben und Einstellungen
+$labels();
+$p = fn(string $t, string $val) => af_post('v' . $val . strlen($t), $who(), $t, ['labels' => [$src($val)]]);
+$OVER['app.bsky.feed.getTimeline'] = fn() => ['feed' => [['post' => $p('ERSTTEXT', 'harmlos')], ['post' => $p('NURTEXT', 'nur18')], ['post' => $p('NEUTEXT', 'unbekannt')], ['post' => $p('WEGTEXT', 'weg')]]];
+$read('home');
+$down = ['http' => [AF_PDS . '/xrpc/app.bsky.labeler.getServices' => af_json(['error' => 'x'], 500)]];
+$h = $html($read('home', [], $down));
+t(str_contains($h, 'ERSTTEXT') && !str_contains($h, 'NURTEXT') && !str_contains($h, 'NEUTEXT') && !str_contains($h, 'WEGTEXT'), 'gemerkte Angaben: Bekanntes wie zuvor, Unbekanntes und 18+ zurückgehalten');
+$posts = $OVER['app.bsky.feed.getTimeline']; $TLH = '';
+$OVER['app.bsky.feed.getTimeline'] = function () use ($posts, &$TLH) { $TLH = af_head($GLOBALS['FAKE_LAST'], 'atproto-accept-labelers'); return $posts([]); };
+$h = $html($read('home', [], ['prefs_code' => 500]));
+t(!str_contains($h, 'NURTEXT') && !str_contains($h, 'WEGTEXT') && str_contains($h, 'zuletzt bekannte Stand') && str_contains($TLH, $LAB), 'Einstellungen nicht lesbar: zuletzt bekannte Dienste und Wahl gelten');
+atpc_disconnect($OWN, $id);
+t(setting('gsw_lab_' . $OWN . '_' . $id, '') === '', 'Trennen vergisst die gemerkte Wahl');
+$id = $connect(true, true);
+// 18+ und eigene Wahl/Vorgabe getrennt: das Strengere gilt auch bei offenem Tor
+$labels(); $OPEN();
+$OVER['app.bsky.feed.getTimeline'] = fn() => ['feed' => [['post' => $p('VORGABETEXT', 'nurweg')], ['post' => $p('WAHLTEXT', 'nur18')], ['post' => $p('ERSTTEXT', 'harmlos')]]];
+$st('prefs', str_replace('{"preferences":[', '{"preferences":[{"$type":"app.bsky.actor.defs#contentLabelPref","labelerDid":"' . $LAB . '","label":"nur18","visibility":"hide"},', $PREFS));
+$h = $html($read('home'));
+t(!str_contains($h, 'VORGABETEXT') && !str_contains($h, 'WAHLTEXT') && str_contains($h, 'ERSTTEXT'), 'offenes Tor: „ausblenden“ als Vorgabe oder Wahl zu einem 18+-Label gilt weiter');
+$h = $html($read('order', ['tab' => 'labels']));
+t(str_contains($h, 'data-label="harmlos"') && !str_contains($h, '<b>0</b> <span>ausgeblendet'), 'nichts übersprungen: keine Zahl');
+$CLOSE();
+$h = $html($read('order', ['tab' => 'labels']));
+t(!str_contains($h, 'Nur18') && preg_match('/<b>2<\/b> <span>ausgeblendet<\/span>/', $h) === 1, 'übersprungene Label-Namen werden gezählt');
+// Vorgabe des Bluesky-Dienstes
+$labels([$LAB => $LABDEF, GSLA_BSKY => ['creator' => af_actor(GSLA_BSKY, 'moderation.bsky.app', 'Moderation'), 'labels' => [], 'policies' => ['labelValues' => ['intern', 'porn'], 'labelValueDefinitions' => [$def('intern', 'Intern', 'hide'), $def('porn', 'Porn', 'hide')]]]]);
+$OVER['app.bsky.feed.getTimeline'] = fn() => ['feed' => [['post' => af_post('b1', $who(), 'INTERNTEXT', ['labels' => [af_label('intern')]])], ['post' => af_post('b2', $who(), 'PORNTEXT', ['labels' => [af_label('porn')]])]]];
+$OPEN(); $h = $html($read('home')); $CLOSE();
+t(!str_contains($h, 'INTERNTEXT') && str_contains($h, 'PORNTEXT') && $calls('dids=' . rawurlencode(GSLA_BSKY)) > 0, 'Vorgabe des Bluesky-Dienstes gilt; die festen 18+-Werte regelt allein unser Tor');
+$OVER = []; $forget();
+
+// ---------------------------------------------------------------- „Allen folgen“: eine Sperre, ein Merker je Konto, dieselbe Auswahl
+$wipe(); $extra = $many(70); $GLOBALS['DB']['extra'] = $extra; $GLOBALS['DB']['lag'] = true;
+$FPACK2 = 'at://' . AF_DID2 . '/app.bsky.graph.starterpack/zwei'; $FPLIST2 = 'at://' . AF_DID2 . '/app.bsky.graph.list/zwei';
+$mk = fn(string $u, string $l) => ['uri' => $u, 'record' => ['name' => 'Paket', 'list' => $l], 'creator' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'list' => ['uri' => $l], 'labels' => []];
+$ml = fn(string $l) => ['uri' => $l, 'creator' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'name' => 'p', 'purpose' => 'app.bsky.graph.defs#referencelist', 'labels' => []];
+$GLOBALS['DB']['starter'] = [$FPACK => $mk($FPACK, $FPLIST), $FPACK2 => $mk($FPACK2, $FPLIST2)];
+$GLOBALS['DB']['lists'] = [$FPLIST => $ml($FPLIST), $FPLIST2 => $ml($FPLIST2)];
+$GLOBALS['DB']['items'] = [$FPLIST => array_slice($extra, 0, 10), $FPLIST2 => array_slice($extra, 5, 10)];
+$two = ['did' => AF_DID2, 'rkey' => 'zwei'];
+$plan = $act('followplan', $fp);
+$GLOBALS['DB']['items'][$FPLIST] = array_slice($extra, 1, 10);
+$r = $act('followall', $fp + ['ok' => '1', 'n' => '10', 'sum' => $plan['sum']]);
+t(empty($r['ok']) && $r['why'] === 'count' && $r['batch'] === 10 && $follows() === [], 'gleiche Zahl, andere Personen: neu bestätigen');
+$GLOBALS['DB']['items'][$FPLIST] = array_slice($extra, 0, 10);
+// zweiter Tab: solange einer folgt, geht nichts anderes
+$lock = fopen(data_path('cache/gsw-follow-' . substr(hash('sha256', AF_DID), 0, 32) . '.lock'), 'c'); flock($lock, LOCK_EX);
+$a1 = $act('followplan', $fp); $a2 = $act('followall', $two + ['ok' => '1', 'n' => '10', 'sum' => 'x']); $a3 = $act('follow', ['actor' => $extra[0]['did'], 'on' => '1']);
+t(($a1['why'] ?? '') === 'busy' && ($a2['why'] ?? '') === 'busy' && ($a3['why'] ?? '') === 'busy' && $follows() === [], 'Sperre je Konto: Zählen, Allen folgen und einzelnes Folgen warten');
+flock($lock, LOCK_UN); fclose($lock);
+$r = $fa(10, ['apply_lose' => 1]);
+t(($r['why'] ?? '') === 'unknown' && count($follows()) === 10, 'Antwort verloren');
+$r = $fa(5, [], $two);
+t(!empty($r['ok']) && count($follows()) === 15 && count(array_unique($follows())) === 15, 'zweites Paket danach: die unklare Portion zählt mit, je Person genau ein Eintrag');
+$rec0 = (string)array_search($extra[0]['did'], array_column($records('app.bsky.graph.follow'), 'subject', null), true);
+$st('writes', null);
+$r = $act('follow', ['actor' => $extra[0]['did'], 'on' => '1']);
+t(!empty($r['ok']) && $r['rec'] !== '' && $writes('com.atproto.repo.createRecord') === [] && count($follows()) === 15, 'einzelnes Folgen bei nachhinkender Ansicht: kein zweiter Eintrag');
+$r2 = $act('follow', ['actor' => $extra[0]['did'], 'on' => '', 'rec' => $r['rec']]);
+$r3 = $act('follow', ['actor' => $extra[0]['did'], 'on' => '1']);
+t(!empty($r2['ok']) && !empty($r3['ok']) && count($follows()) === 15 && count(array_unique($follows())) === 15, 'entfolgen und wieder folgen geht weiter');
+
+// ---------------------------------------------------------------- Löschen: erst nach einem sauberen Durchlauf
+$seed = function (int $count) use ($st, $wipe, $P) {
+    $wipe();
+    $o = ['app.bsky.graph.list/gross' => ['$type' => 'app.bsky.graph.list', 'purpose' => 'app.bsky.graph.defs#curatelist', 'name' => 'Groß']];
+    for ($i = 0; $i < $count; $i++) $o['app.bsky.graph.listitem/m' . str_pad((string)$i, 4, '0', STR_PAD_LEFT)] = ['list' => 'at://' . AF_DID . '/app.bsky.graph.list/gross', 'subject' => $P['carl']['did']];
+    $st('records', $o);
+};
+$GR = ['did' => AF_DID, 'rkey' => 'gross', 'ok' => '1'];
+$left = fn() => count($records('app.bsky.graph.listitem'));
+$there = fn() => isset($records('app.bsky.graph.list')['app.bsky.graph.list/gross']);
+$seed(5);
+$r = $act('list_delete', $GR + ['cursor' => '0']);
+t(!empty($r['done']) && $left() === 0 && !$there(), 'falscher Cursor vom Browser: wird nicht beachtet');
+$seed(150);
+$r = $act('list_delete', $GR, ['list_page' => 2]);
+t(empty($r['done']) && !empty($r['ok']) && $left() > 0 && $there(), 'zu viel für einen Klick: Liste bleibt');
+// dazwischen kommt ein Mitglied hinzu (neuer rkey = vorn, vom laufenden Durchlauf schon passiert)
+$st('records', $st('records') + ['app.bsky.graph.listitem/z9999' => ['list' => 'at://' . AF_DID . '/app.bsky.graph.list/gross', 'subject' => $P['dora']['did']]]);
+for ($i = 0; $i < 8 && empty($r['done']); $i++) $r = $act('list_delete', $GR + ['cursor' => 'a'], ['list_page' => 2]);
+t(!empty($r['done']) && $left() === 0 && !$there(), 'zwischen zwei Portionen Hinzugekommenes wird mitgelöscht, nichts verwaist');
+// sauberer, aber über Klicks verteilter Durchlauf: das vorn Hinzugekommene wird trotzdem gefunden
+$seed(0);
+$o = $st('records');
+for ($i = 0; $i < 130; $i++) $o['app.bsky.graph.listitem/k' . str_pad((string)$i, 4, '0', STR_PAD_LEFT)] = ['list' => 'at://' . AF_DID . '/app.bsky.graph.list/andere', 'subject' => $P['carl']['did']];
+$st('records', $o);
+$r = $act('list_delete', $GR, ['list_page' => 2]);
+t(empty($r['done']) && $there(), 'erster Klick: noch nicht ganz durchsucht');
+$st('records', $st('records') + ['app.bsky.graph.listitem/z9999' => ['list' => 'at://' . AF_DID . '/app.bsky.graph.list/gross', 'subject' => $P['dora']['did']]]);
+for ($i = 0; $i < 6 && empty($r['done']); $i++) $r = $act('list_delete', $GR, ['list_page' => 2]);
+t(!empty($r['done']) && !isset($records('app.bsky.graph.listitem')['app.bsky.graph.listitem/z9999']) && !$there(), 'vorn Hinzugekommenes nach sauberem Rest gefunden');
+$seed(0);
+$st('records', ['app.bsky.graph.list/pl' => ['purpose' => 'app.bsky.graph.defs#referencelist', 'name' => 'p'], 'app.bsky.graph.starterpack/sp' => ['name' => 'p', 'list' => 'at://' . AF_DID . '/app.bsky.graph.list/pl'],
+    'app.bsky.graph.listitem/a1' => ['list' => 'at://' . AF_DID . '/app.bsky.graph.list/pl', 'subject' => $P['carl']['did']]]);
+$r = $act('pack_delete', ['did' => AF_DID, 'rkey' => 'sp', 'ok' => '1', 'cursor' => '0']);
+t(!empty($r['done']) && $left() === 0 && $records('app.bsky.graph.starterpack') === [], 'Starterpaket ebenso');
+
+// ---------------------------------------------------------------- Live-Adresse: nichts Internes, keine eigenen Domains, kein Schlüssel
+$wipe();
+set_setting('domains_cfg', (string)json_encode(['main' => 'site-test.de', 'domains' => [['host' => 'zweit-test.de', 'mode' => 'serve']]]));
+$bad = [];
+foreach (['https://0x7f.0.0.1/a', 'https://2130706433/a', 'https://127.1/a', 'https://0x7f000001/a', 'https://[::1]/a', 'https://[::ffff:7f00:1]/a', 'https://127.0.0.1./a', 'https://fritz.box/a', 'https://nas.fritz.box/a', 'https://router.home.arpa/a', 'https://x.internal/a', 'https://x.lan/a', 'https://x.LOCAL/a', 'https://localhost/a', 'https://a.localhost/a',
+    'https://zweit-test.de/a', 'https://sub.zweit-test.de/a', 'https://www.site-test.de/dashboard.php', 'https://a.beispiel.de/w?next=https%3A%2F%2Fsite-test.de%2Fdashboard.php', 'https://a.beispiel.de/w?n=https%253A%252F%252Fzweit-test.de%252Fx', 'https://a.beispiel.de/#site-test.de/admin.php',
+    'https://a.beispiel.de/w?%74oken=abc', 'https://a.beispiel.de/w#access_token=abc', 'https://a.beispiel.de/w?a=1%26key%3Dabc', 'https://a.beispiel.de/l%69ve_123456_abcdefghijk', 'https://site-test.de/live.php#x'] as $u) {
+    $r = $act('live_set', ['url' => $u, 'title' => 'x', 'minutes' => '60']); if (!empty($r['ok'])) $bad[] = $u;
+}
+foreach (['live_123456_abcdefghijk', 'siehe site-test.de/admin.php', 'zweit-test.de', 'Schlüssel: ?stream_key=abc', 'live%5F123456%5Fabcdefghijk'] as $title) { $r = $act('live_set', ['url' => 'https://a.beispiel.de/w', 'title' => $title, 'minutes' => '60']); if (!empty($r['ok'])) $bad[] = $title; }
+t($bad === [] && $records('app.bsky.actor.status') === [], 'alle Schreibweisen abgelehnt ' . implode(' ', $bad));
+$ok = [];
+foreach (['https://twitch.beispiel.de/alice', 'https://xn--bcher-kva.beispiel.de/w?v=1', 'https://site-test.de/live.php', 'https://notsite-test.de/w'] as $u) { $st('records', null); $r = $act('live_set', ['url' => $u, 'title' => 'Ich streame auf site-test.de/live.php', 'minutes' => '60']); $st('records', null); $r = $act('live_set', ['url' => $u, 'title' => 'Bauen', 'minutes' => '60']); if (empty($r['ok'])) $ok[] = $u . ' ' . ($r['error'] ?? ''); }
+t($ok === [], 'gewöhnliche Adressen gehen ' . implode(' ', $ok));
+set_setting('domains_cfg', '');
+
+// ---------------------------------------------------------------- GhostLive als Vorgabe: nur das eigene, offene Fenster
+$live = $tmp . '/live'; mkdir($live . '/web', 0700, true);
+file_put_contents($live . '/env', "GLIVE_URL='https://live.site-test.de'\nGLIVE_LOCAL='http://127.0.0.1:8080'\nGLIVE_ADMIN_PASSWORD='geheim-geheim'\n"); file_put_contents($live . '/bin', 'x');
+foreach (['GN_LIVE_ENV' => $live . '/env', 'GN_LIVE_BIN' => $live . '/bin', 'GN_LIVE_RUN' => $live, 'GN_LIVE_AUS' => $live . '/aus'] as $k => $v) putenv("$k=$v");
+$win = function (int $uid, string $phase, int $bis = 3600) use ($live) {
+    set_setting(GLIVE_STATE_KEY, (string)json_encode(['id' => 'abcdef0123456789', 'uid' => $uid, 'ver' => 1, 'titel' => 'Mein Stream', 'name' => 'A', 'auf' => time() - 10, 'bis' => time() + $bis, 'ub' => 0]));
+    foreach (['web-id', 'web-ergebnis', 'offen'] as $f) @unlink("$live/$f");
+    if ($phase === 'offen') { file_put_contents("$live/web-id", 'abcdef0123456789'); file_put_contents("$live/web-ergebnis", 'abcdef0123456789 offen'); file_put_contents("$live/offen", (string)(time() + $bis)); }
+};
+require_once $root . '/inc/modules/ghostlive.php';
+require_once $root . '/inc/core/pages.php';
+pages_sync();
+$dflt = fn() => gsv_default(['uid' => $OWN]);
+$wipe();
+$win($OWN, 'offen');
+t(glive_installed() && glive_phase(glive_state()) === 'offen' && $dflt() === ['https://site-test.de/live.php', 'Mein Stream'], 'eigenes offenes Fenster: Vorgabe');
+$h = $html($read('live'));
+t(str_contains($h, 'value="https://site-test.de/live.php"') && str_contains($h, 'value="Mein Stream"') && !str_contains($h, 'geheim') && !str_contains($h, 'live.site-test.de'), 'im Formular nur die öffentliche Seite');
+$win($OWN + 7, 'offen'); $a = $dflt();
+$win($OWN, 'wartet'); $b = [glive_phase(glive_state()), $dflt()];
+$win($OWN, 'offen', -5); $c = $dflt();
+t($a === ['', ''] && $b === ['wartet', ['', '']] && $c === ['', ''], 'fremdes, wartendes, abgelaufenes Fenster: keine Vorgabe');
+$win($OWN, 'offen');
+atpc_q("UPDATE pages SET access = 'users' WHERE slug = 'live.php'", []); $a = $dflt();
+atpc_q("UPDATE pages SET access = 'public' WHERE slug = 'live.php'", []);
+page_cat_schema(); $cat = (int)atpc_row("SELECT category_id FROM pages WHERE slug = 'live.php'")['category_id'];
+atpc_q('UPDATE page_categories SET members_only = 1 WHERE id = ?', [$cat]); page_cat_closed($cat, true); $b = $dflt();
+atpc_q('UPDATE page_categories SET members_only = 0 WHERE id = ?', [$cat]); page_cat_closed($cat, true);
+t($a === ['', ''] && $b === ['', ''] && $dflt()[0] !== '', 'Seite nur für Angemeldete (Seite oder Kategorie): keine Vorgabe');
+putenv('GN_LIVE_RUN=/nirgends'); putenv('GN_LIVE_ENV=/nirgends');
+
+// ---------------------------------------------------------------- Zustimmungstext
+$tsv = (string)file_get_contents($root . '/inc/data/ghostsky_web.tsv');
+$form = gsp_allow_form(['handle' => 'a', 'me' => AF_DID, 'write' => true]);
+preg_match('/<p class="gsw-note">([^<]+)<\/p>/', $form, $m);
+$row = array_values(array_filter(explode("\n", $tsv), fn($l) => str_starts_with($l, ($m[1] ?? 'x') . "\t")));
+t(str_contains($m[1] ?? '', 'Listen, Sperrlisten, Starterpakete, Label-Dienste, Live-Status') && count($row) === 1 && count(explode("\t", $row[0])) === 4, 'Zustimmungstext nennt die neuen Bereiche, in allen Sprachen');
+$GLOBALS['__af_data'] = $baseData;
 
 // ---------------------------------------------------------------- über HTTP: Gast, andere Konten, Vorschau, ohne CSRF – jede Aktion
 $reads = [['lists', ['tab' => 'mod']], ['list', $ref], ['listedit', $ref], ['pack', $ref], ['packedit', $ref], ['lists_for', ['actor' => AF_DID2]], ['open', ['kind' => 'list', 'adresse' => 'x']], ['live', []], ['order', ['tab' => 'labels']]];

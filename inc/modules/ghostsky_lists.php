@@ -22,6 +22,7 @@ const GSL_AVATAR_BYTES = 950000;   // Lexicon: höchstens 1000000
 const GSL_DEL_BATCH = 100;         // Einträge je applyWrites
 const GSL_DEL_MAX = 800;           // Einträge je Klick
 const GSL_DEL_PAGES = 60;          // Seiten (je 100) je Klick durchsuchen
+const GSL_LOCK_BUSY = 'Gerade wird schon gefolgt – bitte kurz warten.';
 const GSL_SECONDS = 15;            // Gesamtzeit je Aufruf
 const GSL_FOLLOW_MAX = 50;         // „Allen folgen“: je Klick
 const GSL_FOLLOW_PAGES = 5;        // Mitglieder-Seiten (je 100)
@@ -56,9 +57,9 @@ function gsl_pack(array $ctx, string $uri, bool $fresh = false): array {
 }
 function gsl_pack_ok(array $s, array $ctx): bool {
     $c = gsw_arr($s['creator'] ?? null); $r = gsw_arr($s['record'] ?? null);
-    return !gsw_viewer_hidden($c) && gsw_verdict(gsw_labels(gsw_arr($s['labels'] ?? null), gsw_arr($c['labels'] ?? null)),
+    return !gsw_viewer_hidden($c) && gsw_verdict(gsla_labels($ctx, gsw_str($c['did'] ?? ''), gsw_arr($s['labels'] ?? null), gsw_arr($c['labels'] ?? null)),
         [gsw_str($r['name'] ?? ''), gsw_str($r['description'] ?? ''), gsw_str($c['displayName'] ?? '')], [gsw_str($c['handle'] ?? '')], [], $ctx) === 'ok'
-        && gsa_rule($ctx, gsw_str($c['did'] ?? ''), gsw_arr($s['labels'] ?? null), gsw_arr($c['labels'] ?? null)) !== 'hide';
+        && gsla_rule($ctx, gsw_str($c['did'] ?? ''), gsw_arr($s['labels'] ?? null), gsw_arr($c['labels'] ?? null)) !== 'hide';
 }
 /** eigener Datensatz als [Felder, cid]; wirft, wenn es ihn nicht gibt */
 function gsl_record(array $ctx, string $uri): array {
@@ -426,51 +427,91 @@ function gsl_list_save(array $ctx, array $in, array $files): array {
     atpc_cache_drop($ctx['acc']);
     return ['ok' => true, 'message' => 'Liste angelegt.', 'go' => ['act' => 'list', 'did' => $ctx['me'], 'rkey' => $rkey]];
 }
+/** Stand eines Lösch-Durchlaufs (nur bei uns – der Browser kann ihn nicht vorgeben) */
+function gsl_state_key(array $ctx, string $prefix, string $what): string { return $prefix . substr(hash('sha256', $ctx['me'] . "\n" . $what), 0, 38); }
+function gsl_state_load(array $ctx, string $key): array {
+    $row = atpc_row('SELECT data FROM atpc_pub WHERE user_id = ? AND einmal = ?', [$ctx['uid'], $key]);
+    $m = $row ? atpc_decrypt('atproto_draft', (string)$row['data']) : null;
+    return is_array($m) ? $m : [];
+}
+function gsl_state_save(array $ctx, string $key, array $m): void {
+    atpc_q('INSERT OR IGNORE INTO atpc_pub (user_id, einmal, session_id, data, updated) VALUES (?, ?, ?, ?, ?)', [$ctx['uid'], $key, $ctx['acc'], '', atpc_now()]);
+    atpc_q('UPDATE atpc_pub SET data = ?, updated = ? WHERE user_id = ? AND einmal = ?', [crypto_encrypt('atproto_draft', $m), atpc_now(), $ctx['uid'], $key]);
+}
+/** rkeys der Einträge dieser Liste auf einer Seite */
+function gsl_page_hits(array $ctx, array $records, string $list): array {
+    $o = [];
+    foreach ($records as $r) {
+        $p = gsw_parts(gsw_str(gsw_arr($r)['uri'] ?? ''));
+        if ($p && $p[0] === $ctx['me'] && (gsw_arr($r['value'] ?? null)['list'] ?? '') === $list) $o[] = $p[2];
+    }
+    return $o;
+}
 /**
- * Einträge einer eigenen Liste in Portionen löschen (listRecords am eigenen Server ist der verlässliche Bestand). Seite für Seite, damit
- * ab $cursor fortgesetzt werden kann. → [fertig, entfernt, cursor, Hinweis bei unklarer Antwort]
+ * Einträge einer eigenen Liste in Portionen löschen (listRecords am eigenen Server ist der verlässliche Bestand). „Fertig“ erst nach einem
+ * vollständigen Durchlauf ab Anfang ohne Treffer; ging er über mehrere Klicks, wird zusätzlich das seither Hinzugekommene (vorn)
+ * nachgesehen. → [fertig, entfernt, Hinweis bei unklarer Antwort]
  */
-function gsl_delete_items(array $ctx, string $list, string $cursor): array {
+function gsl_delete_items(array $ctx, string $list): array {
     $pds = (string)atpc_load($ctx['uid'], $ctx['acc'])['pds'];
+    $key = gsl_state_key($ctx, 'vd', $list);
+    $st = gsl_state_load($ctx, $key) + ['c' => '', 'clean' => true, 'top' => ''];
+    $resumed = $st['c'] !== '';
     $removed = 0; $until = microtime(true) + GSL_SECONDS;
     for ($page = 0; $page < GSL_DEL_PAGES && $removed < GSL_DEL_MAX && microtime(true) < $until; $page++) {
-        $j = atpc_list_records($pds, $ctx['me'], 'app.bsky.graph.listitem', $cursor);
-        $del = [];
-        foreach ($j['records'] as $r) {
-            $p = gsw_parts(gsw_str(gsw_arr($r)['uri'] ?? ''));
-            if ($p && $p[0] === $ctx['me'] && (gsw_arr($r['value'] ?? null)['list'] ?? '') === $list)
-                $del[] = ['$type' => 'com.atproto.repo.applyWrites#delete', 'collection' => 'app.bsky.graph.listitem', 'rkey' => $p[2]];
-        }
-        foreach (array_chunk($del, GSL_DEL_BATCH) as $batch) {
-            try { atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.applyWrites', ['writes' => $batch]); }
+        $j = atpc_list_records($pds, $ctx['me'], 'app.bsky.graph.listitem', $st['c']);
+        if ($st['c'] === '') $st['top'] = (string)(gsw_parts(gsw_str(gsw_arr($j['records'][0] ?? null)['uri'] ?? ''))[2] ?? '');
+        $hits = gsl_page_hits($ctx, $j['records'], $list);
+        if ($hits) $st['clean'] = false;
+        foreach (array_chunk($hits, GSL_DEL_BATCH) as $batch) {
+            $writes = array_map(fn($rkey) => ['$type' => 'com.atproto.repo.applyWrites#delete', 'collection' => 'app.bsky.graph.listitem', 'rkey' => $rkey], $batch);
+            try { atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.applyWrites', ['writes' => $writes]); }
             catch (AtpError $e) {
                 if ($e instanceof AtpcError && ($e->why === 'expired' || $e->why === 'right')) throw $e;
-                return [false, $removed, $cursor, $e instanceof AtpcError && $e->why === 'unknown' ? 'Keine Antwort – ein Teil kann schon entfernt sein.' : $e->getMessage()];
+                gsl_state_save($ctx, $key, ['clean' => false] + $st);
+                return [false, $removed, $e instanceof AtpcError && $e->why === 'unknown' ? 'Keine Antwort – ein Teil kann schon entfernt sein.' : $e->getMessage()];
             }
             $removed += count($batch);
         }
-        $cursor = $j['cursor'];
-        if ($cursor === '') return [true, $removed, '', ''];
+        $st['c'] = $j['cursor'];
+        if ($st['c'] !== '') continue;
+        if ($st['clean']) {
+            $head = $resumed ? gsl_added_since($ctx, $pds, $list, $st['top'], $until) : false;
+            if ($head === false) { atpc_q('DELETE FROM atpc_pub WHERE user_id = ? AND einmal = ?', [$ctx['uid'], $key]); return [true, $removed, '']; }
+        }
+        // noch nicht bestätigt: neuer Durchlauf ab Anfang
+        $st = ['c' => '', 'clean' => true, 'top' => '']; $resumed = false;
     }
-    return [false, $removed, $cursor, ''];
+    gsl_state_save($ctx, $key, $st);
+    return [false, $removed, ''];
+}
+/** liegt vorn (neuer als $top) noch bzw. wieder ein Eintrag dieser Liste? Nicht zu klären → ja */
+function gsl_added_since(array $ctx, string $pds, string $list, string $top, float $until): bool {
+    $cursor = '';
+    for ($i = 0; $i < GSL_DEL_PAGES && microtime(true) < $until; $i++) {
+        $j = atpc_list_records($pds, $ctx['me'], 'app.bsky.graph.listitem', $cursor);
+        $new = array_filter($j['records'], fn($r) => strcmp((string)(gsw_parts(gsw_str(gsw_arr($r)['uri'] ?? ''))[2] ?? ''), $top) > 0);
+        if (gsl_page_hits($ctx, $new, $list)) return true;
+        if (($cursor = $j['cursor']) === '' || count($new) < count($j['records'])) return false;
+    }
+    return true;
 }
 /** Antwort, solange noch Einträge übrig sind */
-function gsl_delete_rest(int $removed, int $total, string $cursor, string $hint): array {
-    return ['ok' => true, 'done' => false, 'cursor' => $cursor, 'removed' => $removed, 'left' => max(0, $total - $removed), 'hint' => $hint,
+function gsl_delete_rest(int $removed, int $total, string $hint): array {
+    return ['ok' => true, 'done' => false, 'removed' => $removed, 'left' => max(0, $total - $removed), 'hint' => $hint,
         'message' => ($hint !== '' ? $hint . ' ' : '') . $removed . ' Einträge entfernt, noch etwa ' . max(0, $total - $removed) . ' übrig – bitte noch einmal auf „Löschen“ klicken.'];
 }
 function gsl_list_delete(array $ctx, array $in): array {
     $uri = gsl_ref($in, 'app.bsky.graph.list');
     gsl_mine($ctx, $uri);
     if (($in['ok'] ?? '') !== '1') throw new AtpcError('Bitte das Löschen bestätigen.');
-    $cursor = gsw_cursor($in);
     gsw_limit($ctx);
     [$map] = gsl_record($ctx, $uri);
     $total = 0;
     try { $total = (int)(gsl_list($ctx, $uri, true)['listItemCount'] ?? 0); } catch (AtpcError $e) { if ($e->why !== 'gone') throw $e; }
-    [$done, $removed, $cursor, $hint] = gsl_delete_items($ctx, $uri, $cursor);
+    [$done, $removed, $hint] = gsl_delete_items($ctx, $uri);
     atpc_cache_drop($ctx['acc']);
-    if (!$done) return gsl_delete_rest($removed, $total, $cursor, $hint);
+    if (!$done) return gsl_delete_rest($removed, $total, $hint);
     // angeheftet? aus den Feeds nehmen (nur wenn es geht – die Liste wird so oder so gelöscht)
     try { foreach (gsp_saved_feeds($ctx) as $i) if (($i['value'] ?? '') === $uri && is_string($i['id'] ?? null)) gsp_feed_change($ctx, 'feed_remove', ['id' => $i['id']]); }
     catch (AtpError $e) { if ($e instanceof AtpcError && $e->why === 'expired') throw $e; }
@@ -615,7 +656,6 @@ function gsl_pack_delete(array $ctx, array $in): array {
     $uri = gsl_ref($in, 'app.bsky.graph.starterpack');
     gsl_mine($ctx, $uri);
     if (($in['ok'] ?? '') !== '1') throw new AtpcError('Bitte das Löschen bestätigen.');
-    $cursor = gsw_cursor($in);
     gsw_limit($ctx);
     [$map] = gsl_record($ctx, $uri);
     $list = gsw_str(gsp_get_field($map, 'list'));
@@ -626,9 +666,9 @@ function gsl_pack_delete(array $ctx, array $in): array {
         if ($cur !== null && (json_decode($cur['value'], true)['purpose'] ?? '') === 'app.bsky.graph.defs#referencelist') {
             $total = 0;
             try { $total = (int)(gsl_list($ctx, $list, true)['listItemCount'] ?? 0); } catch (AtpcError $e) { if ($e->why !== 'gone') throw $e; }
-            [$done, $removed, $cursor, $hint] = gsl_delete_items($ctx, $list, $cursor);
+            [$done, $removed, $hint] = gsl_delete_items($ctx, $list);
             atpc_cache_drop($ctx['acc']);
-            if (!$done) return gsl_delete_rest($removed, $total, $cursor, $hint);
+            if (!$done) return gsl_delete_rest($removed, $total, $hint);
             atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.deleteRecord', ['collection' => 'app.bsky.graph.list', 'rkey' => $p[2]]);
         }
     }
@@ -638,28 +678,50 @@ function gsl_pack_delete(array $ctx, array $in): array {
 }
 
 // ---------------------------------------------------------------- „Allen folgen“
-/** Merker je Starterpaket (kurz, verschlüsselt; atpc_purge räumt ihn nach 2 Tagen weg): schon Gefolgte und eine unklare Portion */
-function gsl_memo_key(array $ctx, string $uri): string { return 'vf' . substr(hash('sha256', $ctx['me'] . "\n" . $uri), 0, 38); }
-function gsl_memo(array $ctx, string $uri): array {
-    $row = atpc_row('SELECT data FROM atpc_pub WHERE user_id = ? AND einmal = ?', [$ctx['uid'], gsl_memo_key($ctx, $uri)]);
-    $m = $row ? atpc_decrypt('atproto_draft', (string)$row['data']) : null;
-    return (is_array($m) ? $m : []) + ['done' => [], 'pending' => []];
-}
-function gsl_memo_save(array $ctx, string $uri, array $m): void {
-    $key = gsl_memo_key($ctx, $uri);
-    atpc_q('INSERT OR IGNORE INTO atpc_pub (user_id, einmal, session_id, data, updated) VALUES (?, ?, ?, ?, ?)', [$ctx['uid'], $key, $ctx['acc'], '', atpc_now()]);
-    atpc_q('UPDATE atpc_pub SET data = ?, updated = ? WHERE user_id = ? AND einmal = ?', [crypto_encrypt('atproto_draft', $m), atpc_now(), $ctx['uid'], $key]);
+/**
+ * Merker je KONTO (kurz, verschlüsselt; atpc_purge räumt ihn nach 2 Tagen weg): done DID → rkey der eben angelegten Folge-Einträge,
+ * pending rkey → DID einer Portion mit unklarer Antwort
+ */
+function gsl_memo_key(array $ctx): string { return gsl_state_key($ctx, 'vf', 'folgen'); }
+function gsl_memo(array $ctx): array { return gsl_state_load($ctx, gsl_memo_key($ctx)) + ['done' => [], 'pending' => []]; }
+function gsl_memo_save(array $ctx, array $m): void { gsl_state_save($ctx, gsl_memo_key($ctx), $m); }
+/** eine Sperre je Konto für alles, was folgt */
+function gsl_follow_locked(array $ctx, callable $f): mixed {
+    $lock = fopen(data_path('cache/gsw-follow-' . substr(hash('sha256', $ctx['me']), 0, 32) . '.lock'), 'c');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new AtpcError(GSL_LOCK_BUSY, 'busy');
+    try { return $f(); }
+    finally { flock($lock, LOCK_UN); fclose($lock); }
 }
 /** unklare Portion nachsehen (applyWrites gilt ganz oder gar nicht). Nachsehen geht nicht → wirft, dann wird nichts gesendet */
-function gsl_memo_settle(array $ctx, string $uri): array {
-    $m = gsl_memo($ctx, $uri);
+function gsl_memo_settle(array $ctx): array {
+    $m = gsl_memo($ctx);
     if (!$m['pending']) return $m;
     $first = (string)array_key_first($m['pending']);
-    if (gsw_record_seen((string)atpc_load($ctx['uid'], $ctx['acc'])['pds'], $ctx['me'], 'app.bsky.graph.follow', $first) !== '') foreach ($m['pending'] as $did) $m['done'][$did] = 1;
+    if (gsw_record_seen((string)atpc_load($ctx['uid'], $ctx['acc'])['pds'], $ctx['me'], 'app.bsky.graph.follow', $first) !== '') foreach ($m['pending'] as $rkey => $did) $m['done'][$did] = (string)$rkey;
     $m['pending'] = [];
-    gsl_memo_save($ctx, $uri, $m);
+    gsl_memo_save($ctx, $m);
     return $m;
 }
+/** einzelnes Folgen/Entfolgen: unter derselben Sperre; eben schon angelegt (die App-Ansicht hinkt nach) → nicht noch einmal */
+function gsl_follow_one(array $ctx, string $did, bool $on, callable $toggle): array {
+    return gsl_follow_locked($ctx, function () use ($ctx, $did, $on, $toggle) {
+        $m = gsl_memo_settle($ctx);
+        $have = (string)($m['done'][$did] ?? '');
+        if ($on && $have !== '' && gsw_record_seen((string)atpc_load($ctx['uid'], $ctx['acc'])['pds'], $ctx['me'], 'app.bsky.graph.follow', $have) !== '') return ['ok' => true, 'rec' => $have];
+        $r = $toggle();
+        if ($on && ($r['rec'] ?? '') !== '') $m['done'][$did] = (string)$r['rec']; else unset($m['done'][$did]);
+        gsl_memo_save($ctx, $m);
+        return $r;
+    });
+}
+/** nach dem Entfolgen per rkey: den Merker dazu vergessen */
+function gsl_follow_forget(array $ctx, string $rkey): void {
+    $m = gsl_memo($ctx);
+    $left = array_filter($m['done'], fn($r) => $r !== $rkey);
+    if (count($left) !== count($m['done'])) gsl_memo_save($ctx, ['done' => $left] + $m);
+}
+/** Prüfsumme der Auswahl: bestätigt wird genau diese */
+function gsl_sum(array $batch): string { sort($batch, SORT_STRING); return substr(hash('sha256', implode("\n", $batch)), 0, 32); }
 /** wem noch gefolgt werden kann → [DIDs, Liste nicht vollständig durchsucht] */
 function gsl_follow_plan(array $ctx, string $uri, array $memo): array {
     $s = gsl_pack($ctx, $uri, true);
@@ -683,24 +745,27 @@ function gsl_follow_plan(array $ctx, string $uri, array $memo): array {
 function gsl_followplan(array $ctx, array $in): array {
     $uri = gsl_ref($in, 'app.bsky.graph.starterpack');
     gsw_limit($ctx);
-    [$dids, $partial] = gsl_follow_plan($ctx, $uri, gsl_memo_settle($ctx, $uri));
-    if (!$dids) return ['ok' => false, 'error' => 'Hier ist niemand mehr, dem du folgen kannst.'];
-    return ['ok' => true, 'n' => count($dids), 'batch' => min(count($dids), GSL_FOLLOW_MAX), 'partial' => $partial];
+    return gsl_follow_locked($ctx, function () use ($ctx, $uri) {
+        [$dids, $partial] = gsl_follow_plan($ctx, $uri, gsl_memo_settle($ctx));
+        if (!$dids) return ['ok' => false, 'error' => 'Hier ist niemand mehr, dem du folgen kannst.'];
+        $batch = array_slice($dids, 0, GSL_FOLLOW_MAX);
+        return ['ok' => true, 'n' => count($dids), 'batch' => count($batch), 'sum' => gsl_sum($batch), 'partial' => $partial];
+    });
 }
-/** n = die eben bestätigte Zahl; höchstens 50 je Klick */
+/** n und sum = die eben bestätigte Auswahl; höchstens 50 je Klick */
 function gsl_followall(array $ctx, array $in): array {
     $uri = gsl_ref($in, 'app.bsky.graph.starterpack');
     $confirmed = (int)($in['n'] ?? 0);
+    $sum = gsw_str($in['sum'] ?? '');
     if (($in['ok'] ?? '') !== '1' || $confirmed < 1 || $confirmed > GSL_FOLLOW_MAX) throw new AtpcError('Bitte die Anzahl bestätigen.');
     gsw_limit($ctx);
-    $lock = fopen(data_path('cache/gsw-follow-' . substr(hash('sha256', $ctx['me']), 0, 32) . '.lock'), 'c');
-    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new AtpcError(GSW_BUSY, 'busy');
-    try {
-        $memo = gsl_memo_settle($ctx, $uri);
+    return gsl_follow_locked($ctx, function () use ($ctx, $uri, $confirmed, $sum) {
+        $memo = gsl_memo_settle($ctx);
         [$dids] = gsl_follow_plan($ctx, $uri, $memo);
         $batch = array_slice($dids, 0, GSL_FOLLOW_MAX);
         if (!$batch) return ['ok' => false, 'error' => 'Hier ist niemand mehr, dem du folgen kannst.'];
-        if (count($batch) !== $confirmed) return ['ok' => false, 'why' => 'count', 'n' => count($dids), 'batch' => count($batch), 'error' => 'Die Zahl hat sich geändert – bitte noch einmal bestätigen.'];
+        if (count($batch) !== $confirmed || !hash_equals(gsl_sum($batch), $sum))
+            return ['ok' => false, 'why' => 'count', 'n' => count($dids), 'batch' => count($batch), 'error' => 'Die Auswahl hat sich geändert – bitte noch einmal bestätigen.'];
         $writes = []; $pending = [];
         $now = gsw_now_iso();
         foreach ($batch as $did) {
@@ -709,20 +774,17 @@ function gsl_followall(array $ctx, array $in): array {
             $writes[] = ['$type' => 'com.atproto.repo.applyWrites#create', 'collection' => 'app.bsky.graph.follow', 'rkey' => $rkey, 'value' => ['$type' => 'app.bsky.graph.follow', 'subject' => $did, 'createdAt' => $now]];
         }
         // erst merken, dann senden: bricht etwas ab, wird beim nächsten Klick nachgesehen
-        gsl_memo_save($ctx, $uri, ['pending' => $pending] + $memo);
+        gsl_memo_save($ctx, ['pending' => $pending] + $memo);
         try { atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.applyWrites', ['writes' => $writes]); }
         catch (AtpError $e) {
             if ($e instanceof AtpcError && $e->why === 'unknown') throw new AtpcError('Keine Antwort – ob gefolgt wurde, wird beim nächsten Klick zuerst nachgesehen.', 'unknown');
-            gsl_memo_save($ctx, $uri, ['pending' => []] + $memo);
+            gsl_memo_save($ctx, ['pending' => []] + $memo);
             throw $e;
         } finally { atpc_cache_drop($ctx['acc']); }
-        foreach ($batch as $did) $memo['done'][$did] = 1;
-        gsl_memo_save($ctx, $uri, ['pending' => []] + $memo);
+        foreach ($pending as $rkey => $did) $memo['done'][$did] = (string)$rkey;
+        gsl_memo_save($ctx, ['pending' => []] + $memo);
         $left = count($dids) - count($batch);
         return ['ok' => true, 'followed' => count($batch), 'left' => $left,
             'message' => count($batch) . ' Personen gefolgt' . ($left > 0 ? ', noch ' . $left . ' offen – „Allen folgen“ setzt fort.' : '.')];
-    } finally {
-        flock($lock, LOCK_UN);
-        fclose($lock);
-    }
+    });
 }

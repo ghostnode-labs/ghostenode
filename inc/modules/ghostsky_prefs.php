@@ -447,7 +447,7 @@ function gsp_view_feeds(array $ctx): array {
     $uris = [];
     foreach ($items as $i) if (($i['type'] ?? '') === 'feed' && gsw_parts(gsw_str($i['value'] ?? ''))) $uris[] = $i['value'];
     $views = [];
-    if ($uris) foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getFeedGenerators', 'feeds', $uris, 'feeds', $ctx['accept'], $partial) as $v)
+    if ($uris) foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getFeedGenerators', 'feeds', $uris, 'feeds', gsla_accept($ctx), $partial) as $v)
         if (is_array($v)) $views[gsw_str($v['uri'] ?? '')] = $v;
     $can = $ctx['write'] && !gsw_write_blocked();
     $groups = [true => [], false => []];
@@ -553,7 +553,7 @@ function gsp_view_hidden(array $ctx, string $head, array $in): array {
     } else $head = '';
     $page = array_slice($uris, $from, GSP_PAGE_HIDDEN);
     $posts = [];
-    if ($page) foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getPosts', 'uris', $page, 'posts', $ctx['accept'], $partial) as $p) if (is_array($p)) $posts[gsw_str($p['uri'] ?? '')] = $p;
+    if ($page) foreach (atpc_xrpc_list($ctx['uid'], $ctx['acc'], 'app.bsky.feed.getPosts', 'uris', $page, 'posts', gsla_accept($ctx), $partial) as $p) if (is_array($p)) $posts[gsw_str($p['uri'] ?? '')] = $p;
     $items = '';
     foreach ($page as $u) {
         $p = $posts[$u] ?? null;
@@ -561,7 +561,7 @@ function gsp_view_hidden(array $ctx, string $head, array $in): array {
         if ($p !== null && gsw_post_verdict($p, $ctx) !== 'ok') { $ctx['hidden']++; continue; }
         $a = gsw_arr($p['author'] ?? null);
         $items .= '<article class="gsw-row"><div>' . ($p === null ? '<p class="gsw-note">Dieser Beitrag wurde gelöscht oder ist nicht abrufbar.</p>'
-            : gsw_who($a) . gsw_warn_wrap('<p data-no-i18n>' . e(mb_substr(gsw_str(gsw_arr($p['record'] ?? null)['text'] ?? ''), 0, 200)) . '</p>', gsw_post_labels($p)))
+            : gsw_who($a) . gsw_warn_wrap('<p data-no-i18n>' . e(mb_substr(gsw_str(gsw_arr($p['record'] ?? null)['text'] ?? ''), 0, 200)) . '</p>', gsw_post_warn($p, $ctx)))
             . ($can ? '<button type="button" class="gsw-act" data-ord="hidepost" data-on=""' . gsw_ref($u) . '>' . gn_ui('auge') . ' <span>Wieder einblenden</span></button>' : '') . '</div></article>';
     }
     return gsw_result('Stumm & blockiert', $head, $items, $ctx, ['act' => 'order', 'tab' => 'hidden'], count($uris) > $from + GSP_PAGE_HIDDEN ? (string)($from + GSP_PAGE_HIDDEN) : '', 'Keine ausgeblendeten Beiträge.');

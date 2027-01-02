@@ -493,7 +493,7 @@ function gsw_target_post(array $ctx, string $uri): array {
     if (!$p || gsw_str($p['uri'] ?? '') === '' || gsw_str($p['cid'] ?? '') === '' || gsw_post_verdict($p, $ctx) !== 'ok') throw new AtpcError('Nicht gefunden – vielleicht gelöscht oder nicht erreichbar.', 'gone');
     return $p;
 }
-function gsw_get_fresh(array $ctx, string $nsid, array $p): array { return atpc_xrpc($ctx['uid'], $ctx['acc'], $nsid, $p, $ctx['accept'], true); }
+function gsw_get_fresh(array $ctx, string $nsid, array $p): array { return atpc_xrpc($ctx['uid'], $ctx['acc'], $nsid, $p, gsla_accept($ctx), true); }
 function gsw_strong(array $p): array { return ['uri' => gsw_str($p['uri'] ?? ''), 'cid' => gsw_str($p['cid'] ?? '')]; }
 function gsw_now_iso(): string { return gmdate('Y-m-d\TH:i:s.', atpc_now()) . '000Z'; }
 /** 'did|rkey' → Beitrags-URI oder '' */
@@ -528,6 +528,7 @@ function gsw_react(array $ctx, string $act, array $in): array {
     $coll = ['follow' => 'app.bsky.graph.follow', 'like' => 'app.bsky.feed.like', 'repost' => 'app.bsky.feed.repost'][$act] ?? '';
     if ($coll !== '' && !$on && $rec !== '' && atpc_rkey_ok($rec)) {
         $r = gsw_toggle_record($ctx, $coll, false, '', [], $rec);
+        if ($act === 'follow') gsl_follow_forget($ctx, $rec);
         atpc_cache_drop($ctx['acc']);
         return $r;
     }
@@ -536,7 +537,7 @@ function gsw_react(array $ctx, string $act, array $in): array {
         $did = gsw_str($p['did'] ?? '');
         if (!atp_valid_did($did) || $did === $ctx['me']) throw new AtpcError('Unbekannte Aktion.');
         if ($on && gsw_actor_verdict($p, $ctx) !== 'ok') throw new AtpcError('Nicht gefunden – vielleicht gelöscht oder nicht erreichbar.', 'gone');
-        $r = gsw_toggle_record($ctx, 'app.bsky.graph.follow', $on, gsw_str(gsw_arr($p['viewer'] ?? null)['following'] ?? ''), ['subject' => $did], $rec);
+        $r = gsl_follow_one($ctx, $did, $on, fn() => gsw_toggle_record($ctx, 'app.bsky.graph.follow', $on, gsw_str(gsw_arr($p['viewer'] ?? null)['following'] ?? ''), ['subject' => $did], $rec));
         atpc_cache_drop($ctx['acc'], ['getProfile', 'getTimeline']);
         return $r;
     }
@@ -680,7 +681,7 @@ function gsw_plan(array $ctx, array $in, array $files): array {
     if ($quoteUri !== '') {
         $p = gsw_target_post($ctx, $quoteUri);
         if (!empty(gsw_arr($p['viewer'] ?? null)['embeddingDisabled'])) throw new AtpcError('Dieser Beitrag darf nicht zitiert werden.');
-        if (array_intersect(gsw_post_labels($p), GSW_ADULT) && gsw_own_server($ctx)) throw new AtpcError('Auf deinem eigenen GhostSky-Server sind 18+-Inhalte nicht erlaubt.', 'blocked');
+        if (array_intersect(gsw_post_labels($p, $ctx), GSW_ADULT) && gsw_own_server($ctx)) throw new AtpcError('Auf deinem eigenen GhostSky-Server sind 18+-Inhalte nicht erlaubt.', 'blocked');
         $quote = gsw_strong($p);
         $ref($p);
     }
@@ -957,7 +958,7 @@ function gsw_suggest(array $ctx, array $in): array {
         catch (AtpError $e) { $p = []; }
         if (!$p) { $priv = true; continue; }   // Bezug unbekannt: vorsichtshalber nur eigener Server
         $rec = gsw_arr($p['record'] ?? null);
-        $priv = $priv || array_intersect(gsw_post_labels($p), GSW_ADULT);
+        $priv = $priv || array_intersect(gsw_post_labels($p, $ctx), GSW_ADULT);
         array_push($texts, gsw_str($rec['text'] ?? ''), ...gsw_embed_texts(gsw_arr($p['embed'] ?? null)));
         array_push($tags, ...gsw_record_tags($rec));
     }
@@ -1071,8 +1072,8 @@ function gsw_write_run(array $u, string $act, array $in, array $files): array {
             'feed_pin', 'feed_move', 'feed_remove', 'feed_add' => gsp_feed_change($ctx, $act, $in),
             'list_save' => gsl_list_save($ctx, $in, $files), 'list_delete' => gsl_list_delete($ctx, $in), 'member' => gsl_member($ctx, $in),
             'list_mute' => gsl_list_mute($ctx, $in), 'list_block' => gsl_list_block($ctx, $in), 'pack_save' => gsl_pack_save($ctx, $in), 'pack_delete' => gsl_pack_delete($ctx, $in),
-            'followplan' => gsl_followplan(gsa_apply($ctx), $in), 'followall' => gsl_followall(gsa_apply($ctx), $in),
-            'labeler_set' => gsa_labeler_set($ctx, $in), 'label_set' => gsa_label_set($ctx, $in), 'live_set' => gsv_set($ctx, $in), 'live_end' => gsv_end_live($ctx),
+            'followplan' => gsl_followplan($ctx, $in), 'followall' => gsl_followall($ctx, $in),
+            'labeler_set' => gsla_labeler_set($ctx, $in), 'label_set' => gsla_label_set($ctx, $in), 'live_set' => gsv_set($ctx, $in), 'live_end' => gsv_end_live($ctx),
             'seen' => gsn_seen($ctx, $in),
             'notify_prefs' => gsn_prefs_save($ctx, $in),
             'bell' => gsn_bell($ctx, $in),

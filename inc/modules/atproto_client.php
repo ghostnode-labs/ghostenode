@@ -504,6 +504,8 @@ function atpc_disconnect(int $uid, int $id): bool {
     } catch (Throwable $e) { error_log('atproto: Widerruf fehlgeschlagen (' . get_class($e) . ')'); }
     atpc_q('DELETE FROM atpc_session WHERE id = ? AND user_id = ?', [$id, $uid]);
     atpc_q('DELETE FROM atpc_notify WHERE session_id = ? AND user_id = ?', [$id, $uid]);   // Merker und GhostPush-Einstellung
+    atpc_q('DELETE FROM settings WHERE key = ?', ['gsw_lab_' . $uid . '_' . $id]);          // gemerkte Label-Dienste und Wahl
+    if (function_exists('setting_cache')) { $cache = &setting_cache(); unset($cache['gsw_lab_' . $uid . '_' . $id]); unset($cache); }
     atpc_cache_drop($id);
     return $ok;
 }
