@@ -72,7 +72,7 @@ class TrNotBilled extends RuntimeException {}
  */
 function tr_http(string $url, array $headers, ?string $body, array $curl): array {
     if (isset($GLOBALS['__tr_http'])) {
-        $r = $GLOBALS['__tr_http']($url, $headers, (string)$body);
+        $r = $GLOBALS['__tr_http']($url, $headers, (string)$body, $curl);
         $raw = is_string($r[1]) && strlen($r[1]) <= TR_MAX_RESPONSE ? $r[1] : false;
         return [(int)$r[0], $raw, (string)($r[2] ?? ''), (bool)($r[3] ?? true), (int)($r[4] ?? 0)];
     }
@@ -94,9 +94,9 @@ function tr_fail(string $msg, int $code, bool $sent): RuntimeException {
 }
 
 /** HTTP-Fehler mit Status als Code (z. B. 456 = DeepL-Kontingent leer) – inc/modules/ghosttranslate.php wertet ihn aus */
-function tr_post(string $url, array $headers, array $body, string $who): array {
+function tr_post(string $url, array $headers, array $body, string $who, int $timeout = 15): array {
     $headers = array_merge(['Content-Type: application/json', 'Accept: application/json'], $headers);
-    [$code, $raw, $err, $sent] = tr_http($url, $headers, (string)json_encode($body, JSON_UNESCAPED_UNICODE), [CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 6,
+    [$code, $raw, $err, $sent] = tr_http($url, $headers, (string)json_encode($body, JSON_UNESCAPED_UNICODE), [CURLOPT_TIMEOUT => max(1, $timeout), CURLOPT_CONNECTTIMEOUT => 6,
         CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | (getenv('NEXUS_TR_TEST') ? CURLPROTO_HTTP : 0)]);
     if ($raw === false) throw tr_fail($who . ' ist nicht erreichbar (' . $err . ').', $code, $sent);
     $d = json_decode((string)$raw, true);
@@ -120,11 +120,11 @@ function tr_deepl_base(string $key): string {
  * (ghosttranslate.php). $source '' = erkennen; $formality '' | 'more' | 'less' geht als prefer_* (Sprachen ohne Anrede-Stufen
  * antworten dann normal statt mit Fehler). → ['text', 'detected']
  */
-function tr_deepl(string $key, string $text, string $target, string $source = '', string $formality = ''): array {
-    $body = ['text' => [$text], 'target_lang' => $target];
+function tr_deepl(string $key, string $text, string $target, string $source = '', string $formality = '', array $extra = [], int $timeout = 15): array {
+    $body = ['text' => [$text], 'target_lang' => $target] + $extra;
     if ($source !== '') $body['source_lang'] = $source;
     if ($formality === 'more' || $formality === 'less') $body['formality'] = 'prefer_' . $formality;
-    $d = tr_post(tr_deepl_base($key) . '/v2/translate', ['Authorization: DeepL-Auth-Key ' . $key], $body, 'DeepL');
+    $d = tr_post(tr_deepl_base($key) . '/v2/translate', ['Authorization: DeepL-Auth-Key ' . $key], $body, 'DeepL', $timeout);
     $t = is_array($d['translations'] ?? null) && is_array($d['translations'][0] ?? null) ? $d['translations'][0] : [];
     return ['text' => is_string($t['text'] ?? null) ? $t['text'] : '', 'detected' => is_string($t['detected_source_language'] ?? null) ? $t['detected_source_language'] : ''];
 }

@@ -32,4 +32,22 @@ body.gt { padding: 0; display: block; }
 .gt-dl { display: grid; grid-template-columns: auto auto; gap: 4px 16px; justify-content: start; margin: 0; font-size: .9rem; }
 .gt-dl dt { color: var(--text-muted); }
 .gt-dl dd { margin: 0; }
-@media (pointer: coarse) { .gt .btn, .gt-f select { min-height: 44px; } }
+/* Wortliste, Zustimmung, Herkunft */
+.gt-check { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: .9rem; }
+.gt-check input { width: 18px; height: 18px; flex: none; margin: 0; }
+.gt-private { flex: 1 1 100%; }
+.gt-card form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.gt-better { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gt-hint { color: var(--accent-gold); }
+.gt-words { max-height: 360px; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px; }
+.gt-words form { align-items: flex-end; }
+.gt-words:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+.gt-words table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.gt-words th, .gt-words td { text-align: left; vertical-align: middle; padding: 6px 8px; border-bottom: 1px solid var(--border-color); overflow-wrap: anywhere; }
+.gt-words th { color: var(--text-muted); font-weight: 600; font-size: .85rem; }
+.gt-addrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.gt-addrow .gt-f span { font-size: .85rem; color: var(--text-muted); }
+.gt-f input[type=text] { width: 100%; box-sizing: border-box; min-height: 36px; margin: 0; padding: 6px 10px; }
+.gt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 600px) { .gt-words th, .gt-words td { padding: 6px 4px; font-size: .8125rem; } .gt-words .btn { padding-left: 8px; padding-right: 8px; } }
+@media (pointer: coarse) { .gt .btn, .gt-f select, .gt-f input[type=text], .gt-check { min-height: 44px; } .gt-check input { width: 22px; height: 22px; } }

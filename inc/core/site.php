@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 50;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto, 43: Kontolöschung in den Diensten, Sperrfrist für Namen, 44: GhostMedia-Webhooks, 45: GhostBuild-Setups, 46: zweite Mail-Adresse je Konto, 47: GhostLabels, 48: Seiten-Zugriff „members“ speicherbar, 50: AT-Protokoll-Verbindungen (49 liegt in einem anderen Zweig)
+const SITE_SCHEMA_VERSION = 50;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto, 43: Kontolöschung in den Diensten, Sperrfrist für Namen, 44: GhostMedia-Webhooks, 45: GhostBuild-Setups, 46: zweite Mail-Adresse je Konto, 47: GhostLabels, 48: Seiten-Zugriff „members“ speicherbar, 49: GhostTranslate-Wortliste, 50: AT-Protokoll-Verbindungen (49 liegt in einem anderen Zweig)
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -1772,6 +1772,21 @@ function site_migrate(PDO $db): void {
         ");
     }
     if ($version < 48) site_pages_access_members($db);   // Zugriff „members“ (für Gäste unsichtbar) in der CHECK-Regel von pages.access
+    if ($version < 49) {   // 🌍 GhostTranslate: Wortliste (user_id 0 = gemeinsam) – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS gt_words (
+                id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL DEFAULT 0,
+                term    TEXT NOT NULL,
+                term_key VARCHAR(64) NOT NULL DEFAULT '',
+                trans   TEXT NOT NULL DEFAULT '{}',
+                nocase  INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_gt_words_term ON gt_words(user_id, term_key);
+        ");
+        require_once __DIR__ . '/../modules/ghosttranslate_woerter.php';
+        gt_words_seed($db, __DIR__ . '/../data/ghosttranslate-woerter.tsv');
+    }
     if ($version < 50) {   // AT-Protokoll-Verbindungen (inc/modules/atproto_client.php): Token und DPoP-Schlüssel nur verschlüsselt, Anmelde-Zwischenstand – rein additiv
         $db->exec("
             CREATE TABLE IF NOT EXISTS atpc_session (

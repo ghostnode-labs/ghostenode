@@ -121,6 +121,7 @@ const KL_REGELN = [
     'site.strip_optin' => [['u', 'user_id', null]], 'site.t18_unlock' => [['u', 'user_id', null]],
     'site.team_tickets' => [['u', 'user_id', null], ['u', 'decided_by', ['decided_by' => 0]]],
     'site.tg_links' => [['u', 'user_id', null]],
+    'site.gt_words' => [['u', 'user_id', null]],   // GhostTranslate: eigene Wortliste (user_id 0 = gemeinsam)
     'site.tu_feedback' => [['v', 'voter', null]], 'site.tu_seen' => [['v', 'voter', null]],
     'site.tu_tutorials' => [['u', 'author_id', null], ['u', 'reviewer_id', ['reviewer_id' => 0]]],
     'site.upload_bans' => [['u', 'user_id', null], ['u', 'by_id', ['by_id' => 0]]],

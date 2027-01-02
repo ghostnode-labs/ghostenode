@@ -6,7 +6,7 @@
  * Attrappen (kein Netz).   php tools/tests/ghosttranslate_test.php   ·   php tools/ci/my.php tools/tests/ghosttranslate_test.php
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-$worker = ($argv[1] ?? '') === 'worker';
+$worker = in_array($argv[1] ?? '', ['worker', 'words'], true);
 $tmp = $worker ? $argv[2] : sys_get_temp_dir() . '/gngt-' . bin2hex(random_bytes(4));
 if (!$worker) mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
@@ -16,11 +16,17 @@ $root = realpath(__DIR__ . '/../..');
 require $root . '/inc/core/pages.php';
 require $root . '/inc/modules/ghosttranslate.php';
 
-if ($worker) {   // eigener Prozess: versucht oft, je 100 Zeichen aus demselben Topf zu buchen
+if (($argv[1] ?? '') === 'worker') {   // eigener Prozess: versucht oft, je 100 Zeichen aus demselben Topf zu buchen
     while (microtime(true) < (float)$argv[3]) usleep(1000);
     $ok = 0;
     for ($i = 0; $i < 25; $i++) if (gt_take('all', 'rennen', 100, 3000)) $ok++;
     echo $ok;
+    exit;
+}
+
+if (($argv[1] ?? '') === 'words') {   // eigener Prozess: speichert gleichzeitig Begriffe
+    while (microtime(true) < (float)$argv[3]) usleep(1000);
+    for ($i = 0; $i < 10; $i++) try { gt_word_save((int)$argv[4], ['term' => 'neu' . getmypid() . 'x' . $i, 'mode' => 'nie']); } catch (GtError $e) {}
     exit;
 }
 
@@ -36,15 +42,25 @@ function rmrf(string $d): void { foreach (scandir($d) ?: [] as $f) { if ($f === 
 function err(callable $f): string { try { $f(); return ''; } catch (Throwable $e) { return $e->getMessage() ?: 'Fehler'; } }
 
 // ---- Attrappe für beide Anbieter
-$NET = ['log' => [], 'code' => 200, 'down' => false, 'timeout' => false, 'raw' => null];
+$NET = ['log' => [], 'code' => 200, 'down' => false, 'timeout' => false, 'raw' => null, 'only' => '', 'mangle' => null];
 $GLOBALS['__tr_http'] = function (string $url, array $headers, string $body) use (&$NET): array {
     $NET['log'][] = [$url, $headers, $body];
+    $who = str_contains($url, '127.0.0.1') ? 'libre' : 'deepl';
+    if ($NET['only'] !== '' && $NET['only'] !== $who) {   // Störung nur bei einem Anbieter
+        $j = json_decode($body, true) ?: [];
+        return $who === 'libre' ? [200, json_encode(['translatedText' => $NET['mangle'] ? $NET['mangle']($j['q']) : 'LT(' . $j['q'] . ')'])]
+            : [200, json_encode(['translations' => [['text' => $NET['mangle'] ? $NET['mangle']($j['text'][0]) : 'DL(' . $j['text'][0] . ')', 'detected_source_language' => 'DE']]])];
+    }
     if ($NET['down']) return [0, false, 'Verbindung abgelehnt', false];
     if ($NET['timeout']) return [0, false, 'keine Antwort', true, $NET['timeout'] === 'reset' ? 56 : 28];
     if ($NET['raw'] !== null) return [200, $NET['raw']];
     if ($NET['code'] !== 200) return [$NET['code'], json_encode(['message' => 'nein', 'error' => 'nein'])];
     $j = json_decode($body, true) ?: [];
     if (str_ends_with($url, '/v2/usage')) return [200, '{"character_count":123,"character_limit":500000}'];
+    if ($NET['mangle'] && !str_ends_with($url, '/v2/usage')) {
+        $out = $NET['mangle']($j['q'] ?? $j['text'][0]);
+        return [200, json_encode(isset($j['q']) ? ['translatedText' => $out] : ['translations' => [['text' => $out]]])];
+    }
     if (str_ends_with($url, '/v2/translate')) return [200, json_encode(['translations' => [['text' => 'DL(' . $j['text'][0] . ')', 'detected_source_language' => 'DE']]])];
     return [200, json_encode(['translatedText' => 'LT(' . $j['q'] . ')', 'detectedLanguage' => ['language' => 'de', 'confidence' => 90]])];
 };
@@ -70,7 +86,7 @@ $M2 = $mk('Mzw', ['ghosttranslate.use']);
 $N = $mk('Non', ['media.browse']);
 $A = $mk('Adm', ['admin.access', 'ghosttranslate.manage']);
 $u = fn(int $id) => user_load($id);
-$tr = function (int $id, array $in) use ($u, $db) { $db->exec("DELETE FROM gt_usage WHERE scope LIKE 'r%'"); return gt_translate($u($id), $in + ['target' => 'EN-US']); };   // Minuten-Bremse wird eigens geprüft
+$tr = function (int $id, array $in) use ($u, $db) { $db->exec("DELETE FROM gt_usage WHERE scope LIKE 'r%'"); return gt_translate($u($id), $in + ['target' => 'EN-US', 'zweck' => 'normal']); };   // Minuten-Bremse wird eigens geprüft
 
 // ---- Server-Umgebung
 foreach (['http://evil.test:5000', 'https://127.0.0.1:5000', 'http://127.0.0.1', 'http://127.0.0.1:5000/pfad', 'http://localhost:5000', 'http://127.0.0.1:5000@evil.test', 'http://127.0.0.1:99999', "http://127.0.0.1:5000\nx"] as $bad) {
@@ -209,10 +225,10 @@ t((int)$db->query('SELECT COUNT(*) FROM gt_cache')->fetchColumn() === 0, 'Fehler
 // ---- Minuten-Bremse und gleichzeitige Anfragen
 $db->exec('DELETE FROM gt_usage');
 $me = $u($M2); $GLOBALS['__gt_now'] = 1900000000;
-for ($i = 0, $ok = 0; $i < 20; $i++) if (err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE'])) === '') $ok++;
-t($ok === 20 && str_contains(err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE'])), 'eine Minute warten'), 'höchstens 20 Anfragen je Minute (auch Treffer im Zwischenspeicher)');
+for ($i = 0, $ok = 0; $i < 20; $i++) if (err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE', 'zweck' => 'normal'])) === '') $ok++;
+t($ok === 20 && str_contains(err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE', 'zweck' => 'normal'])), 'eine Minute warten'), 'höchstens 20 Anfragen je Minute (auch Treffer im Zwischenspeicher)');
 $GLOBALS['__gt_now'] += 60;
-t(err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE'])) === '', 'nach einer Minute geht es weiter');
+t(err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE', 'zweck' => 'normal'])) === '', 'nach einer Minute geht es weiter');
 unset($GLOBALS['__gt_now']);
 $s1 = gt_slot($M); $s2 = gt_slot($M); $calls = count($NET['log']);
 t($s1 && $s2 && gt_slot($M) === null && str_contains(err(fn() => $tr($M, ['text' => 'dritte'])), 'schon zwei') && count($NET['log']) === $calls && gt_used('u' . $M, gt_period('day')) === 0, 'höchstens 2 gleichzeitige je Person, nichts gebucht');
@@ -287,6 +303,9 @@ tasks_cleanup();
 t($db->query('SELECT h FROM gt_cache')->fetchAll(PDO::FETCH_COLUMN) === [str_repeat('b', 64)], 'Aufgabenplaner: Ergebnis nach 7 Tagen wirklich gelöscht');
 t($db->query('SELECT period FROM gt_usage')->fetchAll(PDO::FETCH_COLUMN) === [$day(39)], 'Aufgabenplaner: Tageszähler nach 40 Tagen wirklich gelöscht');
 set_setting('ghosttranslate_on', '1');
+
+// ---------------------------------------------------------------- Weiche, Zustimmung, Ausweichen, Wortliste
+require __DIR__ . '/_gt_weiche.php';
 
 // ---- Zwischenspeicher kaputt: die Übersetzung kommt trotzdem
 $db->exec('DROP TABLE gt_cache');
