@@ -12,11 +12,17 @@ const GT_WORDS_COMMON = 500;
 const GT_WORDS_OWN = 200;
 const GT_WORD_LEN = 80;
 
-/** Links, Mail-Adressen, @Namen, #Hashtags */
+/**
+ * Links, Mail-Adressen, @Namen, #Hashtags – mit Umlauten und anderen Schriften. Ein @Name bleibt in seiner Schrift („@taroと“ endet vor と).
+ * Links ohne http(s):// oder www. werden nicht erkannt (steht so in Hilfe und Datenschutz).
+ */
 const GT_KEEP_RE = '(?:https?://|www\.)[^\s<>"「」『』、。，）]*[^\s<>"「」『』、。，）.,;:!?\]\}\'()…]'
-    . '|[A-Za-z0-9._+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+'
-    . '|(?<![\p{L}\p{N}_])@[A-Za-z0-9_](?:[A-Za-z0-9_.\-]*[A-Za-z0-9_])?(?:@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+)?'
+    . '|[\p{L}\p{M}\p{N}._+\-]+@[\p{L}\p{M}\p{N}\-]+(?:\.[\p{L}\p{M}\p{N}\-]+)+'
+    . '|(?<![\p{L}\p{N}_])@(?:[\p{Latin}\p{Greek}\p{Cyrillic}\p{M}0-9_](?:[\p{Latin}\p{Greek}\p{Cyrillic}\p{M}0-9_.\-]*[\p{Latin}\p{Greek}\p{Cyrillic}\p{M}0-9_])?'
+    . '|[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}ー\p{M}0-9_]+|[\p{L}\p{M}\p{N}_]+)(?:@[\p{L}\p{M}\p{N}\-]+(?:\.[\p{L}\p{M}\p{N}\-]+)+)?'
     . '|(?<![\p{L}\p{N}_&])#[\p{L}\p{M}\p{N}_ー]+';
+/** vorhandene Zeichenfolgen, die wie ein Platzhalter aussehen */
+const GT_TOKEN_RE = '[Vv][0-9]+[Zz]';
 
 /** Rand eines Worts: je nach Schrift des ersten/letzten Zeichens darf daneben kein Zeichen derselben Art stehen (Japanisch/Chinesisch hat keine Wortgrenzen) */
 function gt_word_edge(string $char, bool $before): string {
@@ -40,10 +46,17 @@ function gt_words_list(int $owner): array {
     }
     return $out;
 }
-/** gemeinsame und eigene Liste; die eigene geht bei gleichem Begriff vor */
-function gt_words_for(int $uid): array {
+/**
+ * Gemeinsame und eigene Liste. Die eigene Regel geht vor – außer sie legt nur Übersetzungen für andere Sprachen fest als $target,
+ * dann gilt weiter die gemeinsame.
+ */
+function gt_words_for(int $uid, string $target = ''): array {
     $out = [];
-    foreach (array_merge(gt_words_list(0), $uid > 0 ? gt_words_list($uid) : []) as $e) $out[mb_strtolower($e['term'])] = $e;
+    foreach (array_merge(gt_words_list(0), $uid > 0 ? gt_words_list($uid) : []) as $e) {
+        $k = mb_strtolower($e['term']);
+        if (isset($out[$k]) && $target !== '' && $e['trans'] && gt_word_target($e['trans'], $target) === null) continue;
+        $out[$k] = $e;
+    }
     return array_values($out);
 }
 /** feste Übersetzung für die Zielsprache (EN-GB findet auch EN-US) oder null */
@@ -63,6 +76,10 @@ function gt_word_save(int $owner, array $in): string {
     $lang = $s('lang'); $to = $s('translation');
     if ($fixed && !isset(TR_LANGS[$lang])) throw new GtError('Bitte eine Zielsprache wählen.');
     if ($fixed && $bad($to)) throw new GtError('Übersetzung: 1 bis ' . GT_WORD_LEN . ' Zeichen in einer Zeile.');
+    // Sperre je Liste: gleichzeitige Anfragen dürfen die Höchstzahl nicht überschreiten (zusätzlich eindeutiger Index je Begriff)
+    $lock = @fopen(data_path('cache/gt_words_' . $owner . '.lock'), 'c');
+    if (!$lock || !flock($lock, LOCK_EX)) throw new GtError('Die Wortliste ist gerade nicht beschreibbar – bitte noch einmal versuchen.');
+    try {
     $old = null; $list = gt_words_list($owner);
     foreach ($list as $e) if (mb_strtolower($e['term']) === mb_strtolower($term)) { $old = $e; break; }
     $max = $owner === 0 ? GT_WORDS_COMMON : GT_WORDS_OWN;
@@ -70,9 +87,12 @@ function gt_word_save(int $owner, array $in): string {
     $trans = $fixed ? array_merge($old['trans'] ?? [], [$lang => $to]) : [];
     $row = [$term, (string)json_encode((object)$trans, JSON_UNESCAPED_UNICODE), empty($in['nocase']) ? 0 : 1];
     if ($old) site_db()->prepare('UPDATE gt_words SET term = ?, trans = ?, nocase = ? WHERE id = ? AND user_id = ?')->execute(array_merge($row, [$old['id'], $owner]));
-    else site_db()->prepare('INSERT INTO gt_words (term, trans, nocase, user_id) VALUES (?, ?, ?, ?)')->execute(array_merge($row, [$owner]));
+    else site_db()->prepare('INSERT INTO gt_words (term, trans, nocase, user_id, term_key) VALUES (?, ?, ?, ?, ?)')->execute(array_merge($row, [$owner, gt_word_key($term)]));
     return 'Begriff gespeichert.';
+    } finally { flock($lock, LOCK_UN); fclose($lock); }
 }
+/** Prüfsumme des kleingeschriebenen Begriffs für den eindeutigen Index (unabhängig von der Sortierung der Datenbank) */
+function gt_word_key(string $term): string { return hash('sha256', mb_strtolower($term)); }
 function gt_word_delete(int $owner, int $id): string {
     $st = site_db()->prepare('DELETE FROM gt_words WHERE id = ? AND user_id = ?'); $st->execute([$id, $owner]);
     if ($st->rowCount() < 1) throw new GtError('Diesen Begriff gibt es nicht.');
@@ -84,35 +104,42 @@ function gt_words_seed(PDO|Db $db, string $file): void {
     $have = $db->query('SELECT COUNT(*) FROM gt_words WHERE user_id = 0');
     $n = (int)$have->fetchColumn(); $have->closeCursor();
     if ($n > 0) return;
-    $ins = $db->prepare('INSERT INTO gt_words (user_id, term, trans, nocase) VALUES (0, ?, ?, ?)');
+    $ins = $db->prepare('INSERT INTO gt_words (user_id, term, term_key, trans, nocase) VALUES (0, ?, ?, ?, ?)');
     foreach (@file($file, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
         if ($line === '' || $line[0] === '#') continue;
         [$term, $nocase, $pairs] = array_pad(explode("\t", $line), 3, '');
         $trans = [];
         foreach (array_filter(explode(';', $pairs)) as $p) { [$k, $v] = array_pad(explode('=', $p, 2), 2, ''); if ($v !== '') $trans[$k] = $v; }
-        $ins->execute([$term, (string)json_encode((object)$trans, JSON_UNESCAPED_UNICODE), (int)$nocase]);
+        $ins->execute([$term, gt_word_key($term), (string)json_encode((object)$trans, JSON_UNESCAPED_UNICODE), (int)$nocase]);
     }
 }
 
 // ---------------------------------------------------------------- Schützen und wieder einsetzen
 
 /**
- * Text zerlegen → ['plain' => [Text, …], 'items' => [['out' => Wort, 'keep' => bool], …]] mit count(plain) = count(items) + 1.
- * 'keep' = Link/@Name/#Hashtag (oder ein vorhandenes „V0Z“), sonst ein Begriff der Wortliste.
+ * Text zerlegen → ['plain' => [Text, …], 'items' => [['out' => Wort, 'keep' => bool], …], 'degraded' => bool] mit count(plain) = count(items) + 1.
+ * 'keep' = Link/@Name/#Hashtag (oder ein vorhandenes „V0Z“), sonst ein Begriff der Wortliste. Nie ungeschützt: klappt die Wortliste nicht,
+ * bleiben wenigstens Links und Namen geschützt ('degraded'); klappt auch das nicht, wird nichts gesendet (GtError).
  */
 function gt_mask(string $text, array $words, string $target): array {
     $exact = []; $lower = []; $alts = [];
     usort($words, fn($a, $b) => mb_strlen($b['term']) <=> mb_strlen($a['term']) ?: strcmp($a['term'], $b['term']));
+    $lc = mb_strtolower($text);
     foreach ($words as $e) {
+        if (!str_contains($lc, mb_strtolower($e['term']))) continue;   // nur was vorkommt – sonst wird der Ausdruck für PCRE zu groß
         $out = null;
         if ($e['trans'] && ($out = gt_word_target($e['trans'], $target)) === null) continue;   // feste Übersetzung nur in anderen Sprachen: normal übersetzen
         if ($e['nocase']) $lower[mb_strtolower($e['term'])] = [$out]; else $exact[$e['term']] = [$out];
         $q = preg_quote($e['term'], '~');
         $alts[] = gt_word_edge(mb_substr($e['term'], 0, 1), true) . ($e['nocase'] ? '(?i:' . $q . ')' : $q) . gt_word_edge(mb_substr($e['term'], -1), false);
     }
-    $re = '~(?<keep>' . GT_KEEP_RE . '|[Vv]\d+[Zz])' . ($alts ? '|(?:' . implode('|', $alts) . ')' : '') . '~u';
-    $plain = []; $items = []; $pos = 0;
-    if (@preg_match_all($re, $text, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) === false) { error_log('ghosttranslate: Wortliste nicht anwendbar'); $m = []; }
+    $keepRe = '(?<keep>' . GT_KEEP_RE . '|' . GT_TOKEN_RE . ')';
+    $plain = []; $items = []; $pos = 0; $degraded = false;
+    $ok = @preg_match_all('~' . $keepRe . ($alts ? '|(?:' . implode('|', $alts) . ')' : '') . '~u', $text, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+    if ($ok === false) {
+        error_log('ghosttranslate: Wortliste nicht anwendbar'); $degraded = true;
+        if (@preg_match_all('~' . $keepRe . '~u', $text, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) === false) throw new GtError('Dieser Text lässt sich nicht sicher übersetzen. Bitte kürze oder teile ihn.');
+    }
     foreach ($m as $hit) {
         [$found, $at] = $hit[0];
         $keep = isset($hit['keep']) && $hit['keep'][1] >= 0 && $hit['keep'][0] !== '';
@@ -123,7 +150,71 @@ function gt_mask(string $text, array $words, string $target): array {
         $pos = $at + strlen($found);
     }
     $plain[] = substr($text, $pos);
-    return ['plain' => $plain, 'items' => $items];
+    return ['plain' => $plain, 'items' => $items, 'degraded' => $degraded];
+}
+
+/**
+ * Was gar nicht erst zum Übersetzer muss (gemessen mit den Modellen des eigenen Servers: Platzhalter allein oder hinter dem Satzende gehen
+ * verloren): Zeilen nur aus geschützten Teilen; am Zeilenende Links/@/# bzw. alles Geschützte hinter einem Satzzeichen; am Zeilenanfang
+ * Anrede mit @/# bzw. Geschütztes vor einem Satzzeichen oder Doppelpunkt. Wörter mitten im Satz bleiben (Satzbau).
+ * → ['send' => Maske ohne diese Teile, 'lines' => [[davor, mitsenden?, danach], …]]
+ */
+function gt_frame(array $mask): array {
+    $lines = [[]];   // je Zeile: Liste aus Text (string) und Platzhaltern (int = Nummer)
+    foreach ($mask['plain'] as $i => $p) {
+        foreach (explode("\n", $p) as $k => $part) { if ($k) $lines[] = []; if ($part !== '') $lines[count($lines) - 1][] = $part; }
+        if (isset($mask['items'][$i])) $lines[count($lines) - 1][] = $i;
+    }
+    $plain = ['']; $items = []; $out = []; $sent = 0;
+    $join = function (array $toks) use ($mask): string { $s = ''; foreach ($toks as $t) $s .= is_int($t) ? $mask['items'][$t]['out'] : $t; return $s; };
+    foreach ($lines as $toks) {
+        $has = (bool)array_filter($toks, 'is_int');
+        $letters = (bool)array_filter($toks, fn($t) => is_string($t) && preg_match('/\p{L}/u', $t));
+        if ($has && !$letters) { $out[] = [$join($toks), false, '']; continue; }
+        $head = ''; $tail = '';
+        if ($has) {
+            // Anfang: alles bis zum ersten Buchstaben
+            $a = 0; while ($a < count($toks) && (is_int($toks[$a]) || !preg_match('/\p{L}/u', $toks[$a]))) $a++;
+            $first = is_string($toks[$a] ?? null) && preg_match('/^[^\p{L}\p{N}]+/u', $toks[$a], $mm) ? $mm[0] : '';
+            $run = array_slice($toks, 0, $a); $runItems = array_filter($run, 'is_int');
+            if ($runItems) {
+                $hail = !array_filter($runItems, fn($i) => !$mask['items'][$i]['keep'] || !preg_match('/^[@#]/', $mask['items'][$i]['out']));
+                if ($hail || preg_match('/[.!?:。！？：…]/u', $first)) {
+                    $head = $join($run) . $first;
+                    $toks = array_slice($toks, $a); $toks[0] = substr($toks[0], strlen($first));
+                }
+            }
+            // Ende: alles nach dem letzten Buchstaben
+            $b = count($toks) - 1; while ($b >= 0 && (is_int($toks[$b]) || !preg_match('/\p{L}/u', $toks[$b]))) $b--;
+            $run = array_slice($toks, $b + 1); $runItems = array_filter($run, 'is_int');
+            if ($runItems && $b >= 0) {
+                $last = preg_match('/[^\p{L}\p{N}]*$/u', (string)$toks[$b], $mm) ? $mm[0] : '';
+                $allKeep = !array_filter($runItems, fn($i) => !$mask['items'][$i]['keep'] || preg_match('/^' . GT_TOKEN_RE . '$/', $mask['items'][$i]['out']));
+                $stop = (bool)preg_match('/[.!?。！？…]/u', $last);
+                if ($allKeep || $stop) {
+                    preg_match('/\s*$/u', (string)$toks[$b], $ws);
+                    $cut = substr($toks[$b], 0, strlen($toks[$b]) - strlen($ws[0]));
+                    $tail = $ws[0] . $join($run);
+                    $toks = array_slice($toks, 0, $b + 1); $toks[$b] = $cut;
+                }
+            }
+        }
+        if ($sent++) $plain[count($plain) - 1] .= "\n";
+        foreach ($toks as $t) {
+            if (is_int($t)) { $items[] = $mask['items'][$t]; $plain[] = ''; }
+            else $plain[count($plain) - 1] .= $t;
+        }
+        $out[] = [$head, true, $tail];
+    }
+    return ['send' => ['plain' => $plain, 'items' => $items], 'lines' => $out];
+}
+/** Übersetzung der gesendeten Zeilen wieder einfügen; null = Zeilenzahl passt nicht */
+function gt_unframe(array $frame, string $res): ?string {
+    $cores = explode("\n", $res);
+    if (count($cores) !== count(array_filter(array_column($frame['lines'], 1)))) return null;
+    $out = [];
+    foreach ($frame['lines'] as [$head, $send, $tail]) $out[] = $head . ($send ? array_shift($cores) : '') . $tail;
+    return implode("\n", $out);
 }
 /** Text für den Anbieter: DeepL XML (<x>n</x>), LibreTranslate „VnZ“ */
 function gt_masked_text(array $m, bool $xml): string {
@@ -136,7 +227,8 @@ function gt_masked_text(array $m, bool $xml): string {
 }
 /** Antwort wieder zusammensetzen; null = ein Platzhalter fehlt, ist doppelt oder beschädigt (dann wird nichts davon gezeigt) */
 function gt_unmask(string $out, array $m, bool $xml): ?string {
-    $parts = preg_split($xml ? '~<x>\s*(\d+)\s*</x>~' : '~V(\d+)Z~i', $out, -1, PREG_SPLIT_DELIM_CAPTURE);
+    // klein zurückgegebene Platzhalter („v0z“) zählen: eigene „V0Z“ des Textes sind selbst maskiert, verwechseln ist nicht möglich
+    $parts = preg_split($xml ? '~<x>\s*([0-9]+)\s*</x>~' : '~V([0-9]+)Z~i', $out, -1, PREG_SPLIT_DELIM_CAPTURE);
     if ($parts === false) return null;
     $seen = []; $res = '';
     foreach ($parts as $k => $p) {
@@ -146,7 +238,7 @@ function gt_unmask(string $out, array $m, bool $xml): ?string {
             $seen[$i] = true; $res .= $m['items'][$i]['out'];
         } else {
             if ($xml && strpbrk($p, '<>') !== false) return null;
-            if (!$xml && preg_match('~V\s*\d+\s*Z~i', $p)) return null;
+            if (!$xml && preg_match('~V\s*[0-9]+\s*Z~i', $p)) return null;
             $res .= $xml ? html_entity_decode($p, ENT_QUOTES | ENT_XML1, 'UTF-8') : $p;
         }
     }

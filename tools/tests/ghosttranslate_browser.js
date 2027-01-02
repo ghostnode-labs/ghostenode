@@ -61,6 +61,7 @@ const contrast = () => {
                 // Zustimmung zurücksetzen (gilt je Konto, nicht je Durchlauf)
                 if (await page.isChecked('#gt-consent input[type=checkbox]')) { await page.uncheck('#gt-consent input[type=checkbox]'); await page.click('#gt-consent .btn'); }
                 t((await page.inputValue('#gt-provider')) === 'auto', tag + ' „Automatisch“ ist Standard');
+                t(!(await page.isChecked('#gt-consent input[type=checkbox]')), tag + ' Häkchen nie vorausgefüllt');
                 await check('start');
                 clear();
                 await page.fill('#gt-text', 'Hallo Welt');

@@ -21,7 +21,7 @@ Mit GhostTranslate übersetzt du Texte direkt auf GhostNode. Du brauchst dafür 
 Am besten lässt du **Automatisch (empfohlen)** stehen. Je Text übersetzt genau einer:
 
 - **GhostNode-Server:** Dein Text bleibt auf unserem Server. Die Auswahl an Sprachen ist kleiner.
-- **DeepL:** Dein Text geht an die DeepL SE in Köln. Das passiert bei „Automatisch“ nur, wenn du das Häkchen unter „Automatisch und DeepL“ gesetzt oder deinen eigenen DeepL-Schlüssel eingetragen hast. Den Schlüssel trägst du in VRC Nexus im Web ein.
+- **DeepL:** Dein Text geht an die DeepL SE in Köln. Das passiert bei „Automatisch“ nur, wenn du das Häkchen unter „Automatisch und DeepL“ gesetzt hast, auch mit eigenem Schlüssel. Beim kostenlosen DeepL-Tarif darf DeepL deine Texte dauerhaft speichern, gib dort nichts Persönliches ein. Den Schlüssel trägst du in VRC Nexus im Web ein.
 
 Unter dem Ergebnis steht, wer übersetzt hat. Hat unser Server übersetzt, kannst du auf **Besser übersetzen** klicken. Dann geht der Text an DeepL.
 
@@ -31,7 +31,7 @@ Setze bei Nachrichten, Chats und Mails das Häkchen **Privater Text**. Dann blei
 
 ## Wortliste
 
-Unter **Meine Wortliste** trägst du Begriffe ein, die nie übersetzt werden sollen, oder eine feste Übersetzung je Sprache. Deine Liste geht der gemeinsamen von GhostNode vor. Links, @Namen und #Hashtags werden nie übersetzt.
+Unter **Meine Wortliste** trägst du Begriffe ein, die nie übersetzt werden sollen, oder eine feste Übersetzung je Sprache. Deine Liste geht der gemeinsamen von GhostNode vor. Links (mit http, https oder www), Mail-Adressen, @Namen und #Hashtags werden nie übersetzt.
 
 ## Was wird gespeichert?
 

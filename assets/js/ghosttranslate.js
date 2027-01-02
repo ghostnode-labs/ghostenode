@@ -27,7 +27,7 @@
         var secret = !!(priv && priv.checked);
         if (provider) {
             Array.prototype.forEach.call(provider.options, function (o) { o.disabled = secret && (o.value === 'deepl' || o.value === 'own'); });
-            if (provider.options[provider.selectedIndex].disabled) provider.value = 'libre';
+            if (secret && (!provider.options[provider.selectedIndex] || provider.options[provider.selectedIndex].disabled)) provider.value = 'libre';
         }
         var sel = provider && provider.options[provider.selectedIndex];
         var libre = !!sel && (sel.value === 'libre' || secret || sel.dataset.libreonly === '1');

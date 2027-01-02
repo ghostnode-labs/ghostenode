@@ -6,7 +6,7 @@
  * Attrappen (kein Netz).   php tools/tests/ghosttranslate_test.php   ·   php tools/ci/my.php tools/tests/ghosttranslate_test.php
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-$worker = ($argv[1] ?? '') === 'worker';
+$worker = in_array($argv[1] ?? '', ['worker', 'words'], true);
 $tmp = $worker ? $argv[2] : sys_get_temp_dir() . '/gngt-' . bin2hex(random_bytes(4));
 if (!$worker) mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
@@ -16,11 +16,17 @@ $root = realpath(__DIR__ . '/../..');
 require $root . '/inc/core/pages.php';
 require $root . '/inc/modules/ghosttranslate.php';
 
-if ($worker) {   // eigener Prozess: versucht oft, je 100 Zeichen aus demselben Topf zu buchen
+if (($argv[1] ?? '') === 'worker') {   // eigener Prozess: versucht oft, je 100 Zeichen aus demselben Topf zu buchen
     while (microtime(true) < (float)$argv[3]) usleep(1000);
     $ok = 0;
     for ($i = 0; $i < 25; $i++) if (gt_take('all', 'rennen', 100, 3000)) $ok++;
     echo $ok;
+    exit;
+}
+
+if (($argv[1] ?? '') === 'words') {   // eigener Prozess: speichert gleichzeitig Begriffe
+    while (microtime(true) < (float)$argv[3]) usleep(1000);
+    for ($i = 0; $i < 10; $i++) try { gt_word_save((int)$argv[4], ['term' => 'neu' . getmypid() . 'x' . $i, 'mode' => 'nie']); } catch (GtError $e) {}
     exit;
 }
 

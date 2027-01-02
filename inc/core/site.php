@@ -1778,10 +1778,11 @@ function site_migrate(PDO $db): void {
                 id      INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL DEFAULT 0,
                 term    TEXT NOT NULL,
+                term_key VARCHAR(64) NOT NULL DEFAULT '',
                 trans   TEXT NOT NULL DEFAULT '{}',
                 nocase  INTEGER NOT NULL DEFAULT 1
             );
-            CREATE INDEX IF NOT EXISTS idx_gt_words_user ON gt_words(user_id);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_gt_words_term ON gt_words(user_id, term_key);
         ");
         require_once __DIR__ . '/../modules/ghosttranslate_woerter.php';
         gt_words_seed($db, __DIR__ . '/../data/ghosttranslate-woerter.tsv');

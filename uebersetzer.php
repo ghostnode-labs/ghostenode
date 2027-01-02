@@ -54,7 +54,10 @@ header('Cache-Control: no-store');
 $providers = $may ? gt_providers($uid) : [];
 $autoDeepl = $may ? gt_auto_deepl($uid) : '';
 $hasAuto = isset($providers['libre']) || $autoDeepl !== '';
-$provider = isset($providers[$field('provider')]) ? $field('provider') : ($hasAuto ? 'auto' : (string)array_key_first($providers));
+// ohne „Automatisch“ und ohne eigenen Server wird DeepL nie vorausgewählt
+$provider = isset($providers[$field('provider')]) ? $field('provider') : ($hasAuto ? 'auto' : '');
+$ownFree = $may && gt_free_tier('own', $uid);
+$consent = $may && gt_consent($uid);
 $private = !empty($_POST['privat']);
 $quota = $may ? gt_quota($uid, $provider === 'auto' ? (!isset($providers['libre']) ? $autoDeepl : 'libre') : $provider) : null;
 $source = $field('source');
@@ -104,7 +107,8 @@ $libreOnly = $provider === 'libre' || ($provider === 'auto' && $autoDeepl === ''
             <div class="gt-f" id="gt-formality-f"><label for="gt-formality">Anrede</label><select id="gt-formality" name="formality">
                 <?php foreach (['' => 'Standard', 'more' => 'Förmlich (Sie)', 'less' => 'Locker (du)'] as $v => $l): ?><option value="<?php echo $v; ?>"<?php echo $formality === $v ? ' selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?>
             </select></div>
-            <?php if ($providers): ?><div class="gt-f"><label for="gt-provider">Übersetzer</label><select id="gt-provider" name="provider">
+            <?php if ($providers): ?><div class="gt-f"><label for="gt-provider">Übersetzer</label><select id="gt-provider" name="provider" required>
+                <?php if (!$hasAuto): ?><option value="">Bitte wählen</option><?php endif; ?>
                 <?php if ($hasAuto): ?><option value="auto" data-free="<?php echo $autoDeepl !== '' && gt_free_tier($autoDeepl, $uid) ? '1' : '0'; ?>" data-libreonly="<?php echo $autoDeepl === '' ? '1' : '0'; ?>"<?php echo $provider === 'auto' ? ' selected' : ''; ?>>Automatisch (empfohlen)</option><?php endif; ?>
                 <?php foreach ($providers as $k => $name): ?><option value="<?php echo $h($k); ?>" data-free="<?php echo gt_free_tier($k, $uid) ? '1' : '0'; ?>"<?php echo $provider === $k ? ' selected' : ''; ?>><?php echo $h($name); ?></option><?php endforeach; ?>
             </select></div><?php endif; ?>
@@ -131,6 +135,7 @@ $libreOnly = $provider === 'libre' || ($provider === 'auto' && $autoDeepl === ''
             <div class="gt-better" id="gt-better-row"<?php echo $better === '' ? ' hidden' : ''; ?>>
                 <button type="submit" class="btn" id="gt-better" name="besser" value="<?php echo $h($better); ?>">Besser übersetzen</button>
                 <span class="gt-note">Mit DeepL – der Text geht dann an die DeepL SE in Köln.</span>
+                <?php if ($may && gt_deepl_choice($uid) === 'own' && $ownFree): ?><span class="gt-warntext">Kostenloser Tarif: DeepL darf Texte dauerhaft speichern, keine personenbezogenen Daten.</span><?php endif; ?>
             </div>
             <div class="gt-row">
                 <span class="gt-note" id="gt-status" role="status"><?php echo !empty($result['cached']) ? 'Aus dem Zwischenspeicher – ohne Zeichenverbrauch.' : ''; ?></span>
@@ -142,13 +147,14 @@ $libreOnly = $provider === 'libre' || ($provider === 'auto' && $autoDeepl === ''
     <?php $form = fn(string $act) => '<form method="post" action="uebersetzer.php#' . ($act === 'consent' ? 'gt-consent' : 'gt-list') . '"><input type="hidden" name="act" value="' . $h($act) . '">';
     $note = fn(bool $mine) => !$mine ? '' : ($msg !== '' ? '<p class="gt-hint" role="status">' . $h($msg) . '</p>' : ($listError !== '' ? '<p class="gt-error" role="alert">' . $h($listError) . '</p>' : '')); ?>
     <div class="gt-grid gt-info">
-        <?php if (gt_deepl_choice($uid) !== ''): ?>
+        <?php if (gt_deepl_choice($uid) !== '' || str_starts_with((string)tr_pref_get($uid, 'gt_auto_deepl'), '1')): ?>
         <div class="gt-card sz-xl" id="gt-consent">
             <h2>Automatisch und DeepL</h2>
             <?php echo $note($field('act') === 'consent'); ?>
             <?php echo $form('consent'); ?>
-                <label class="gt-check"><input type="checkbox" name="deepl_auto" value="1"<?php echo $autoDeepl !== '' ? ' checked' : ''; ?>> <span>„Automatisch“ darf DeepL benutzen</span></label>
-                <p class="gt-note">Dann geht dein Text, wenn es passt, an die DeepL SE in Köln. Private Texte gehen nie dorthin. Du kannst das jederzeit wieder abschalten.</p>
+                <label class="gt-check"><input type="checkbox" name="deepl_auto" value="1"<?php echo $consent ? ' checked' : ''; ?>> <span>„Automatisch“ darf DeepL benutzen</span></label>
+                <p class="gt-note">Dann geht dein Text, wenn es passt, an die DeepL SE in Köln. DeepL nutzt auch Rechenzentren von Amazon Web Services; die Verarbeitung kann außerhalb der EU stattfinden. Private Texte gehen nie dorthin. Du kannst das jederzeit wieder abschalten.</p>
+                <?php if ($ownFree): ?><p class="gt-warntext">Dein Schlüssel ist aus dem kostenlosen Tarif: DeepL darf Texte dauerhaft speichern, keine personenbezogenen Daten.</p><?php endif; ?>
                 <p><button class="btn" type="submit">Speichern</button></p>
             </form>
         </div>
@@ -163,7 +169,7 @@ $libreOnly = $provider === 'libre' || ($provider === 'auto' && $autoDeepl === ''
                 <li>Auf unserem Server bleibt höchstens <?php echo GT_CACHE_DAYS + 1; ?> Tage das verschlüsselte Ergebnis im Zwischenspeicher<?php echo gt_cache_on() ? '' : ' (zurzeit ausgeschaltet)'; ?>. Dein Text wird weder gespeichert noch protokolliert.</li>
                 <li>Gib keine Passwörter oder vertraulichen Daten ein. <a href="datenschutz.php#ghosttranslate">Datenschutz</a></li>
             </ul>
-            <?php $free = $provider !== '' && gt_free_tier($provider, $uid); ?>
+            <?php $free = $provider !== '' && gt_free_tier($provider === 'auto' ? $autoDeepl : $provider, $uid); ?>
             <p class="gt-warntext" id="gt-free"<?php echo $free ? '' : ' hidden'; ?>>Dieser Übersetzer nutzt den kostenlosen DeepL-Tarif: DeepL darf die Texte dauerhaft speichern. Gib keine personenbezogenen Daten ein.</p>
         </div>
         <div class="gt-card sz-m">

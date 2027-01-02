@@ -19,8 +19,12 @@ $lang = str_repeat('Das ist ein langer Satz. ', 20);   // 500 Zeichen
 
 // ---- Zustimmung
 $reset();
-t(gt_auto_deepl($P) === '' && gt_auto_deepl($Q) === 'own', 'ohne Zustimmung nur der eigene Schlüssel');
-$go($P, ['text' => 'Hallo']);
+t(gt_auto_deepl($P) === '' && gt_auto_deepl($Q) === '', 'ohne Zustimmung nie DeepL, auch nicht mit eigenem Schlüssel');
+$reset(); $go($Q, ['text' => 'Hallo']);
+t($who() === ['L'], 'eigener Schlüssel ohne Zustimmung: auto bleibt auf dem eigenen Server');
+gt_consent_save($Q, true);
+t(gt_auto_deepl($Q) === 'own', 'mit Zustimmung der eigene Schlüssel');
+$reset(); $go($P, ['text' => 'Hallo']);
 t($who() === ['L'], 'auto ohne Zustimmung: eigener Server, auch bei „normal“');
 gt_consent_save($P, true);
 t(gt_auto_deepl($P) === 'deepl' && preg_match('/^1 \d{4}-\d\d-\d\d$/', (string)tr_pref_get($P, 'gt_auto_deepl')), 'Zustimmung mit Datum gespeichert');
@@ -30,7 +34,7 @@ set_setting('ghosttranslate_deepl', '1');
 gt_consent_save($Q, false);
 $reset(); $go($Q, ['text' => 'Hallo']);
 t(gt_auto_deepl($Q) === '' && $who() === ['L'], 'widerrufen: auto nimmt auch den eigenen Schlüssel nicht');
-tr_pref_set($Q, 'gt_auto_deepl', '');
+gt_consent_save($Q, true);
 
 // ---- Weiche je Zweck
 $case = function (int $id, array $in) use ($reset, $go, $who): string { $reset(); $go($id, $in); return implode('', $who()); };
@@ -122,7 +126,7 @@ gt_word_save(0, ['term' => 'Ghost Node', 'mode' => 'nie', 'nocase' => '1']);
 gt_word_save(0, ['term' => 'Welt', 'mode' => 'fest', 'lang' => 'EN-US', 'translation' => 'World<&>', 'nocase' => '1']);
 gt_word_save(0, ['term' => 'OSC', 'mode' => 'nie']);
 gt_word_save(0, ['term' => 'アバター', 'mode' => 'fest', 'lang' => 'EN-US', 'translation' => 'avatar', 'nocase' => '1']);
-$mask = fn(string $s, string $to = 'EN-US', int $uid = 0) => gt_mask($s, gt_words_for($uid), $to);
+$mask = fn(string $s, string $to = 'EN-US', int $uid = 0) => gt_mask($s, gt_words_for($uid, $to), $to);
 $outs = fn(string $s, string $to = 'EN-US', int $uid = 0) => array_column($mask($s, $to, $uid)['items'], 'out');
 t($outs('ghost node, Welt und Weltraum, Umwelt; osc OSC') === ['ghost node', 'World<&>', 'OSC'], 'nur ganze Wörter, Groß/klein je Eintrag, feste Übersetzung');
 t($outs('Welt', 'EN-GB') === ['World<&>'] && $outs('Welt', 'FR') === [], 'feste Übersetzung nur für ihre Sprache (EN-GB wie EN-US)');
@@ -141,7 +145,7 @@ foreach (['libre', 'deepl'] as $p) {
     t(!preg_match('~example\.org|@max|#fun|Ghost Node|Welt~', $sent) && substr_count($sent, "\n") === 2
       && ($p === 'libre' ? $b['format'] === 'text' && str_starts_with($sent, 'V0Z <b>"V1Z"</b> & 😀') : $b['tag_handling'] === 'xml' && $b['ignore_tags'] === ['x'] && str_starts_with($sent, '<x>0</x> &lt;b&gt;"<x>1</x>"&lt;/b&gt; &amp; 😀')),
       $p . ': Begriffe und Links als Platzhalter, übriger Text korrekt escaped');
-    t($r['text'] === ($p === 'libre' ? 'LT(' : 'DL(') . "Ghost Node <b>\"World<&>\"</b> & 😀\n\n@max schau https://example.org/x?a=1&b=2 #fun)" && count($NET['log']) === 1, $p . ': alles exakt wieder eingesetzt');
+    t($r['text'] === ($p === 'libre' ? 'LT(' : 'DL(') . "Ghost Node <b>\"World<&>\"</b> & 😀\n\n@max schau) https://example.org/x?a=1&b=2 #fun" && count($NET['log']) === 1, $p . ': alles exakt wieder eingesetzt');
 }
 $reset(); $r = $tr($P, ['text' => 'https://example.org @a #b', 'provider' => 'deepl']);
 t($r['text'] === 'https://example.org @a #b' && !$NET['log'] && $day($P) === 0 && $mon() === 0, 'nur Links: kein Aufruf, nichts gebucht');
@@ -154,7 +158,7 @@ foreach (['libre', 'deepl'] as $p) foreach ($mangles as $name => $fn) {
     $reset(); $src = "Die Welt\nist groß";
     $NET['mangle'] = fn(string $s) => preg_match('~<x>|V\d+Z~', $s) ? $fn($s) : 'ohne(' . $s . ')';
     $r = $tr($P, ['text' => $src, 'provider' => $p]);
-    t($r['text'] === "ohne($src)" && count($NET['log']) === 2 && str_contains($r['note'], 'Wortliste') && $day($P) === mb_strlen($src) && $mon() === ($p === 'deepl' ? mb_strlen($src) : 0),
+    t($r['text'] === "ohne($src)" && count($NET['log']) === 2 && str_contains($r['note'], 'Wortliste') && $day($P) === mb_strlen($src) && $mon() === ($p === 'deepl' ? 2 * mb_strlen($src) : 0),
       $p . ', Platzhalter ' . $name . ': einmal ohne Wortliste, keine Reste, einmal gebucht');
 }
 foreach (['libre', 'deepl'] as $p) {
@@ -165,16 +169,16 @@ foreach (['libre', 'deepl'] as $p) {
 }
 $reset(); $NET['mangle'] = function (string $s) use (&$NET, $strip) { $NET['down'] = true; return $strip($s); };
 $m = err(fn() => $tr($P, ['text' => 'Die Welt', 'provider' => 'deepl']));
-t($m !== '' && $day($P) === 8 && $mon() === 8, 'zweiter Anlauf scheitert: erster Aufruf bleibt gebucht');
+t($m !== '' && $day($P) === 8 && $mon() === 8, 'zweiter Anlauf sicher nicht berechnet: nur er wird zurückgebucht');
 $reset(); $long = 'und ' . str_repeat('OSC ', 1200); $long = mb_substr($long, 0, GT_MAX_TEXT);
 $r = $tr($P, ['text' => $long, 'provider' => 'libre']);
 t(count($NET['log']) === 1 && mb_strlen(json_decode($NET['log'][0][2], true)['q']) <= GT_MAX_TEXT, 'Platzhalter sprengen die Zeichengrenze des eigenen Servers nicht');
 
 // ---- Wortliste im Zwischenspeicher-Schlüssel
 set_setting('ghosttranslate_cache', '1'); $db->exec('DELETE FROM gt_cache'); $reset();
-$a = $tr($P, ['text' => 'Welt', 'provider' => 'libre']); $b = $tr($P, ['text' => 'Welt', 'provider' => 'libre']);
+$a = $tr($P, ['text' => 'Die Welt ist schön', 'provider' => 'libre']); $b = $tr($P, ['text' => 'Die Welt ist schön', 'provider' => 'libre']);
 gt_word_save($P, ['term' => 'Welt', 'mode' => 'fest', 'lang' => 'EN-US', 'translation' => 'globe']);
-$c = $tr($P, ['text' => 'Welt', 'provider' => 'libre']);
+$c = $tr($P, ['text' => 'Die Welt ist schön', 'provider' => 'libre']);
 t($b['cached'] && !$c['cached'] && $c['text'] !== $a['text'], 'geänderte Wortliste: neuer Zwischenspeicher-Eintrag');
 
 // ---- Grenzen, Eingaben, Rechte
@@ -184,8 +188,8 @@ t($no(['term' => '']) && $no(['term' => str_repeat('a', 81)]) && $no(['term' => 
   && $no(['term' => 'ab', 'mode' => 'fest', 'lang' => 'FR', 'translation' => str_repeat('a', 81)]) && $no(['term' => ['x']]) && !$no(['term' => str_repeat('ä', 80)]), 'Eingaben der Wortliste geprüft');
 $db->exec('DELETE FROM gt_words');
 foreach ([[$P, GT_WORDS_OWN], [0, GT_WORDS_COMMON]] as [$owner, $max]) {
-    $ins = $db->prepare('INSERT INTO gt_words (user_id, term) VALUES (?, ?)');
-    for ($i = 0; $i < $max - 1; $i++) $ins->execute([$owner, 'wort' . $i . 'x']);
+    $ins = $db->prepare('INSERT INTO gt_words (user_id, term, term_key) VALUES (?, ?, ?)');
+    for ($i = 0; $i < $max - 1; $i++) $ins->execute([$owner, 'wort' . $i . 'x', gt_word_key('wort' . $i . 'x')]);
     gt_word_save($owner, ['term' => 'letzter', 'mode' => 'nie']);
     t(err(fn() => gt_word_save($owner, ['term' => 'zuviel', 'mode' => 'nie'])) !== '' && err(fn() => gt_word_save($owner, ['term' => 'Letzter', 'mode' => 'fest', 'lang' => 'FR', 'translation' => 'dernier'])) === '', 'höchstens ' . $max . ' Begriffe, Ändern geht weiter');
 }
@@ -212,5 +216,6 @@ $x = me_export($u($P))['ghosttranslate_einstellungen'] ?? [];
 t(array_column($x['wortliste'] ?? [], 'begriff') === ['Geheimwort'] && ($x['deepl_automatisch']['erlaubt'] ?? null) === true && !str_contains(json_encode(me_export($u($Q))), 'Geheimwort'), 'Datenexport: eigene Wortliste und Zustimmung, nur die eigene');
 gt_delete_user($P); gt_delete_user(0);
 t(!gt_words_list($P) && tr_pref_get($P, 'gt_auto_deepl') === null && count(gt_words_list(0)) === 2, 'Löschung: eigene Wortliste und Zustimmung weg, gemeinsame bleibt');
+require __DIR__ . '/_gt_pruefung.php';
 set_setting('ghosttranslate_day', '10000'); $db->exec('DELETE FROM gt_cache'); $db->exec('DELETE FROM gt_usage');
 $reset(); $db->exec('DELETE FROM gt_words');
