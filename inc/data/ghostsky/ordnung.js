@@ -85,6 +85,15 @@
         page.say(done ? done[d.on === '1' ? 1 : 0] : '');
     }
 
+    // Menü nie über den Fensterrand hinaus
+    document.addEventListener('toggle', e => {
+        const d = e.target;
+        if (!d.classList || !d.classList.contains('gsw-menu') || !d.open) return;
+        const box = d.querySelector('.gsw-menu-box');
+        box.style.left = '0px';
+        const r = box.getBoundingClientRect(), over = r.right - (document.documentElement.clientWidth - 8);
+        if (over > 0) box.style.left = -Math.min(over, r.left - 8) + 'px';
+    }, true);
     document.addEventListener('click', e => {
         const menu = e.target.closest('details.gsw-menu');
         closeMenus(menu);

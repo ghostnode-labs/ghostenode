@@ -19,8 +19,8 @@ require __DIR__ . '/lib/atpc_fake.php';
 set_setting('site_url', 'https://site-test.de');
 $uid = auth_owner_id() ?: auth_create('betrieb', 'Test-Passwort-123!', 1, 'Test');
 $mode = $argv[1] ?? '';
-$write = $mode === 'schreiben' || $mode === 'mitteilungen';
-atpc_start($uid, AF_HANDLE, 's', $write, false, $mode === 'mitteilungen');
+$write = in_array($mode, ['schreiben', 'mitteilungen', 'ordnung'], true);
+atpc_start($uid, AF_HANDLE, 's', $write, false, $mode === 'mitteilungen', $mode === 'ordnung');
 atpc_finish($uid, ['state' => af_state()['par']['state'], 'iss' => AF_AS, 'code' => 'CODE-OK'], 's');
 if ($mode === 'mitteilungen') {   // ausgedachte Mitteilungen zum Gruppieren
     require_once __DIR__ . '/lib/atpc_daten.php';
@@ -37,6 +37,16 @@ if ($mode === 'mitteilungen') {   // ausgedachte Mitteilungen zum Gruppieren
     $notes[] = $n('follow', $who('l', 'Lea'), 7);
     $notes[] = ['uri' => $mention['uri'], 'record' => $mention['record']] + $n('mention', $mention['author'], 8);
     af_state(['cfg' => ['notes' => $notes, 'extra' => [$reply, $mention]]] + af_state());
+}
+if ($mode === 'ordnung') {   // ausgedachte Einstellungen, Profil und Übersichten
+    require_once __DIR__ . '/lib/atpc_daten.php';
+    $feed = fn(string $r) => 'at://' . AF_DID2 . '/app.bsky.feed.generator/' . $r;
+    $prefs = ['preferences' => [['$type' => 'app.bsky.actor.defs#savedFeedsPrefV2', 'items' => [['id' => '1', 'type' => 'timeline', 'value' => 'following', 'pinned' => true], ['id' => '2', 'type' => 'feed', 'value' => $feed('fuchs'), 'pinned' => true],
+        ['id' => '3', 'type' => 'list', 'value' => 'at://' . AF_DID . '/app.bsky.graph.list/freunde', 'pinned' => true], ['id' => '4', 'type' => 'feed', 'value' => $feed('fuchs'), 'pinned' => false]]],
+        ['$type' => 'app.bsky.actor.defs#mutedWordsPref', 'items' => [['id' => 'w1', 'value' => 'Spoiler', 'targets' => ['content', 'tag'], 'actorTarget' => 'exclude-following', 'expiresAt' => '2099-01-01T00:00:00.000Z']]]]];
+    $p = fn(string $d, string $h, string $n) => af_actor($d, $h, $n, ['description' => 'Malt Füchse und sammelt Pilze.', 'viewer' => ['muted' => true]]);
+    af_state(['prefs' => json_encode($prefs), 'profile' => ['cid' => 'cid-profil-1', 'value' => '{"$type":"app.bsky.actor.profile","displayName":"Alice Beispiel","description":"Füchsin\nZweite Zeile","createdAt":"2024-01-02T03:04:05.000Z"}'],
+        'cfg' => ['mutes' => [$p(AF_DID2, AF_HANDLE2, 'Bert'), $p('did:plc:' . str_repeat('c', 24), 'cora.beispiel.de', 'Cora mit einem ziemlich langen Anzeigenamen')], 'blocks' => [$p(AF_DID2, AF_HANDLE2, 'Bert')]]] + af_state());
 }
 // GhostMedia-Auswahl: eine Bilder-Quelle (e926) als Attrappe über der Bluesky-Attrappe
 file_put_contents($tmp . '/medien.php', <<<'MOCK'

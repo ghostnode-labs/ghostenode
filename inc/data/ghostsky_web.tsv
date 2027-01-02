@@ -290,3 +290,129 @@ Abbestellen	Unsubscribe	Se désabonner	購読解除
 Du hast niemanden abonniert. Die Glocke findest du im Profil einer Person.	You have not subscribed to anyone. You find the bell on a person’s profile.	Vous n’êtes abonné à personne. La cloche se trouve sur le profil d’une personne.	まだ誰も購読していません。ベルは相手のプロフィールにあります。
 Alles	All	Tout	すべて
 Einige Beiträge sind gerade nicht abrufbar.	Some posts cannot be loaded right now.	Certains posts ne peuvent pas être chargés pour le moment.	一部の投稿は現在読み込めません。
+Stumm & blockiert	Muted & blocked	Masqués et bloqués	ミュートとブロック
+Profil bearbeiten	Edit profile	Modifier le profil	プロフィールを編集
+Profil und Ordnung erlauben	Allow profile and moderation	Autoriser le profil et la modération	プロフィールと整理を許可
+Für Profil, Stummschalten, Blockieren, stumme Wörter, Feeds und Melden braucht die Verbindung zusätzliche Rechte. Bluesky fragt dich danach; alles wird nur auf deinen Klick benutzt.	For profile, muting, blocking, muted words, feeds and reporting the connection needs extra permissions. Bluesky will ask you; everything is only used when you click.	Pour le profil, le masquage, le blocage, les mots masqués, les fils et les signalements, la connexion a besoin de droits supplémentaires. Bluesky te les demandera ; tout n’est utilisé que sur ton clic.	プロフィール、ミュート、ブロック、ミュートワード、フィード、通報には追加の権限が必要です。Blueskyが確認します。すべてクリックしたときだけ使われます。
+Rechte erlauben	Allow permissions	Autoriser les droits	権限を許可
+Dafür fehlt die Berechtigung „Profil und Ordnung“ dieser Verbindung.	This connection lacks the “profile and moderation” permission.	Il manque à cette connexion le droit « profil et modération ».	この接続には「プロフィールと整理」の権限がありません。
+Bluesky hat die Rechte für Profil und Ordnung nicht erteilt.	Bluesky did not grant the profile and moderation permissions.	Bluesky n’a pas accordé les droits de profil et de modération.	Blueskyはプロフィールと整理の権限を許可しませんでした。
+Mehr	More	Plus	その他
+Am Profil anheften	Pin to profile	Épingler au profil	プロフィールに固定
+Vom Profil lösen	Unpin from profile	Détacher du profil	プロフィールの固定を解除
+Beitrag ausblenden	Hide post	Masquer la publication	投稿を非表示
+Beitrag melden	Report post	Signaler la publication	投稿を通報
+Konto melden	Report account	Signaler le compte	アカウントを通報
+Stummschalten	Mute	Masquer	ミュート
+Stummschaltung aufheben	Unmute	Ne plus masquer	ミュートを解除
+Blockieren	Block	Bloquer	ブロック
+Blockierung aufheben	Unblock	Débloquer	ブロックを解除
+Stummschaltung aufgehoben.	Unmuted.	Compte de nouveau visible.	ミュートを解除しました。
+Stummgeschaltet.	Muted.	Masqué.	ミュートしました。
+Blockierung aufgehoben.	Unblocked.	Débloqué.	ブロックを解除しました。
+Blockiert.	Blocked.	Bloqué.	ブロックしました。
+Wieder eingeblendet.	Shown again.	De nouveau affiché.	再表示しました。
+Beitrag ausgeblendet.	Post hidden.	Publication masquée.	投稿を非表示にしました。
+Vom Profil gelöst.	Unpinned from profile.	Détaché du profil.	固定を解除しました。
+Am Profil angeheftet.	Pinned to profile.	Épinglé au profil.	プロフィールに固定しました。
+Feed gelöst.	Feed unpinned.	Fil détaché.	フィードの固定を解除しました。
+Feed angeheftet.	Feed pinned.	Fil épinglé.	フィードを固定しました。
+Rückgängig	Undo	Annuler	元に戻す
+Dieses Konto blockieren? Blockieren ist bei Bluesky öffentlich sichtbar (Stummschalten nicht).	Block this account? Blocks are publicly visible on Bluesky (mutes are not).	Bloquer ce compte ? Sur Bluesky, les blocages sont publics (pas les masquages).	このアカウントをブロックしますか？ Blueskyではブロックは公開されます（ミュートは非公開です）。
+Diesen Feed entfernen?	Remove this feed?	Retirer ce fil ?	このフィードを削除しますか？
+Dieses stumme Wort löschen?	Delete this muted word?	Supprimer ce mot masqué ?	このミュートワードを削除しますか？
+Meldung jetzt an die Bluesky-Moderation senden?	Send the report to Bluesky moderation now?	Envoyer maintenant le signalement à la modération de Bluesky ?	今すぐBlueskyのモデレーションに通報を送りますか？
+Wird gespeichert …	Saving …	Enregistrement …	保存中…
+Profil gespeichert.	Profile saved.	Profil enregistré.	プロフィールを保存しました。
+Nichts geändert.	Nothing changed.	Rien n’a changé.	変更はありません。
+Melden	Report	Signaler	通報
+Betrifft	About	Concerne	対象
+Die Meldung geht an die Bluesky-Moderation (moderation.bsky.app), nicht an GhostNode. Sie enthält den gemeldeten Beitrag bzw. das Konto, deinen Grund, deinen Text und dein Konto als Absender.	The report goes to Bluesky moderation (moderation.bsky.app), not to GhostNode. It contains the reported post or account, your reason, your text and your account as sender.	Le signalement part à la modération de Bluesky (moderation.bsky.app), pas à GhostNode. Il contient la publication ou le compte signalé, ton motif, ton texte et ton compte comme expéditeur.	通報はGhostNodeではなくBlueskyのモデレーション（moderation.bsky.app）に送られます。通報対象の投稿またはアカウント、理由、本文、送信者としてのあなたのアカウントが含まれます。
+Grund	Reason	Motif	理由
+Erklärung (freiwillig)	Explanation (optional)	Explication (facultative)	説明（任意）
+Meldung senden	Send report	Envoyer le signalement	通報を送る
+Abbrechen	Cancel	Annuler	キャンセル
+Meldung gesendet.	Report sent.	Signalement envoyé.	通報を送りました。
+Spam	Spam	Spam	スパム
+Verstoß gegen Regeln oder Gesetze	Breaks rules or laws	Enfreint des règles ou la loi	規則や法律の違反
+Irreführung oder falsche Identität	Misleading or impersonation	Tromperie ou fausse identité	誤解を招く内容やなりすまし
+Sexueller Inhalt ohne Kennzeichnung	Unlabelled sexual content	Contenu sexuel non signalé	ラベルのない性的コンテンツ
+Belästigung oder Beleidigung	Harassment or insult	Harcèlement ou insulte	嫌がらせや侮辱
+Gefährdung von Minderjährigen	Child safety	Mise en danger de mineurs	未成年者の安全
+Etwas anderes	Something else	Autre chose	その他
+Diese Meldung wurde schon gesendet – sie geht nicht noch einmal raus.	This report was already sent – it will not be sent again.	Ce signalement a déjà été envoyé – il ne repartira pas.	この通報は送信済みです。再送しません。
+Keine Antwort – die Meldung kann angekommen sein und wird nicht noch einmal gesendet.	No reply – the report may have arrived and will not be sent again.	Pas de réponse – le signalement est peut-être arrivé et ne sera pas renvoyé.	応答がありません。届いている可能性があるため再送しません。
+Bitte einen Grund wählen.	Please choose a reason.	Choisis un motif.	理由を選んでください。
+Der Text ist zu lang (höchstens 2000 Zeichen).	The text is too long (2000 characters at most).	Le texte est trop long (2000 caractères au maximum).	本文が長すぎます（最大2000文字）。
+Blockiert	Blocked	Bloqués	ブロック中
+Stumme Wörter	Muted words	Mots masqués	ミュートワード
+Ausgeblendet	Hidden	Masquées	非表示
+Blockieren ist bei Bluesky öffentlich sichtbar.	Blocks are publicly visible on Bluesky.	Sur Bluesky, les blocages sont publics.	Blueskyではブロックは公開されます。
+Stummschalten sieht niemand außer dir.	Only you can see your mutes.	Toi seul vois les masquages.	ミュートは自分にしか見えません。
+Du hast niemanden blockiert.	You have not blocked anyone.	Tu n’as bloqué personne.	誰もブロックしていません。
+Du hast niemanden stummgeschaltet.	You have not muted anyone.	Tu n’as masqué personne.	誰もミュートしていません。
+Wort oder Hashtag	Word or hashtag	Mot ou hashtag	単語またはハッシュタグ
+Gilt für	Applies to	S’applique à	対象
+Text und Tags	Text and tags	Texte et tags	本文とタグ
+Nur Tags	Tags only	Tags seulement	タグのみ
+Ablauf	Expires	Expiration	期限
+Unverändert	Unchanged	Inchangé	変更しない
+Immer	Forever	Toujours	無期限
+24 Stunden	24 hours	24 heures	24時間
+7 Tage	7 days	7 jours	7日間
+30 Tage	30 days	30 jours	30日間
+Nicht bei Personen, denen ich folge	Not for people I follow	Pas pour les comptes que je suis	フォロー中の人には適用しない
+nicht bei Personen, denen ich folge	not for people I follow	pas pour les comptes suivis	フォロー中の人は除く
+bis	until	jusqu’au	期限：
+Hinzufügen	Add	Ajouter	追加
+Ändern	Change	Modifier	変更
+Gesperrter Begriff	Blocked term	Terme interdit	禁止されている語
+Noch keine stummen Wörter.	No muted words yet.	Aucun mot masqué pour l’instant.	ミュートワードはまだありません。
+Bitte ein Wort angeben.	Please enter a word.	Indique un mot.	単語を入力してください。
+Wieder einblenden	Show again	Réafficher	再表示
+Keine ausgeblendeten Beiträge.	No hidden posts.	Aucune publication masquée.	非表示の投稿はありません。
+Gezeigt werden die 25 zuletzt ausgeblendeten.	Showing the 25 most recently hidden.	Les 25 dernières publications masquées sont affichées.	最近非表示にした25件を表示しています。
+Stumme Wörter und ausgeblendete Beiträge sind gerade nicht abrufbar – sie werden hier nicht angewendet.	Muted words and hidden posts cannot be loaded right now – they are not applied here.	Les mots masqués et les publications masquées sont indisponibles – ils ne sont pas appliqués ici.	ミュートワードと非表示の投稿を読み込めないため、ここには適用されていません。
+Feed anheften	Pin feed	Épingler le fil	フィードを固定
+Feed lösen	Unpin feed	Détacher le fil	固定を解除
+Gespeichert	Saved	Enregistrés	保存済み
+Nach oben	Move up	Monter	上へ
+Nach unten	Move down	Descendre	下へ
+Anheften	Pin	Épingler	固定
+Lösen	Unpin	Détacher	固定解除
+Feed hinzufügen (Adresse)	Add feed (address)	Ajouter un fil (adresse)	フィードを追加（アドレス）
+Noch keine gespeicherten Feeds.	No saved feeds yet.	Aucun fil enregistré pour l’instant.	保存したフィードはまだありません。
+Anzeigename	Display name	Nom affiché	表示名
+Beschreibung	Description	Description	説明
+Pronomen	Pronouns	Pronoms	代名詞
+Webseite	Website	Site web	ウェブサイト
+Profilbild	Avatar	Photo de profil	プロフィール画像
+Titelbild	Banner	Bannière	ヘッダー画像
+Neues Bild	New picture	Nouvelle image	新しい画像
+Profilbild entfernen	Remove avatar	Retirer la photo	プロフィール画像を削除
+Titelbild entfernen	Remove banner	Retirer la bannière	ヘッダー画像を削除
+Bilder werden vor dem Senden neu kodiert (ohne Aufnahme- und Ortsangaben). Dein Profil ist öffentlich.	Pictures are re-encoded before sending (without capture and location data). Your profile is public.	Les images sont réencodées avant l’envoi (sans données de prise de vue ni de lieu). Ton profil est public.	画像は送信前に再エンコードされます（撮影情報と位置情報は含まれません）。プロフィールは公開されます。
+Dein Profil wurde inzwischen anderswo geändert – nichts überschrieben. Der aktuelle Stand ist neu geladen.	Your profile was changed elsewhere in the meantime – nothing was overwritten. The current version has been reloaded.	Ton profil a été modifié ailleurs entre-temps – rien n’a été écrasé. La version actuelle a été rechargée.	その間に別の場所でプロフィールが変更されたため、上書きしていません。最新の内容を再読み込みしました。
+Dein Profil wurde gerade anderswo geändert – bitte noch einmal versuchen.	Your profile was just changed elsewhere – please try again.	Ton profil vient d’être modifié ailleurs – réessaie.	プロフィールが別の場所で変更されました。もう一度お試しください。
+Die Einstellungen ließen sich nicht sicher lesen – nichts wurde geändert.	The settings could not be read safely – nothing was changed.	Les réglages n’ont pas pu être lus de façon sûre – rien n’a été modifié.	設定を安全に読み込めなかったため、何も変更していません。
+Die Einstellungen sind leer – nichts wurde geändert. Bitte zuerst einmal in der Bluesky-App etwas einstellen.	The settings are empty – nothing was changed. Please set something in the Bluesky app first.	Les réglages sont vides – rien n’a été modifié. Règle d’abord quelque chose dans l’application Bluesky.	設定が空のため変更していません。先にBlueskyアプリで何か設定してください。
+Deine Einstellungen werden gerade geändert – bitte noch einmal versuchen.	Your settings are being changed right now – please try again.	Tes réglages sont en cours de modification – réessaie.	設定を変更中です。もう一度お試しください。
+Keine Antwort vom Server – bitte neu laden und prüfen, ob die Änderung gespeichert ist.	No reply from the server – please reload and check whether the change was saved.	Pas de réponse du serveur – recharge et vérifie que la modification est enregistrée.	サーバーから応答がありません。再読み込みして保存されたか確認してください。
+Gespeichert, aber beim Nachlesen sieht es anders aus – bitte prüfe deine Einstellungen.	Saved, but reading back shows something different – please check your settings.	Enregistré, mais la relecture diffère – vérifie tes réglages.	保存しましたが、読み直すと内容が異なります。設定を確認してください。
+Der Eintrag ist nicht mehr da – bitte neu laden.	The entry is gone – please reload.	L’entrée n’existe plus – recharge la page.	項目が見つかりません。再読み込みしてください。
+Deine Feeds liegen noch in der alten Form – bitte öffne einmal die Feeds in der Bluesky-App.	Your feeds are still in the old format – please open the feeds once in the Bluesky app.	Tes fils sont encore à l’ancien format – ouvre-les une fois dans l’application Bluesky.	フィードが古い形式のままです。Blueskyアプリで一度フィードを開いてください。
+„Folge ich“ lässt sich nicht lösen oder entfernen.	“Following” cannot be unpinned or removed.	« Abonnements » ne peut pas être détaché ni retiré.	「フォロー中」は固定解除も削除もできません。
+Bitte die Adresse eines Feeds angeben (https://bsky.app/profile/…/feed/…).	Please enter a feed address (https://bsky.app/profile/…/feed/…).	Indique l’adresse d’un fil (https://bsky.app/profile/…/feed/…).	フィードのアドレスを入力してください（https://bsky.app/profile/…/feed/…）。
+Inzwischen anderswo geändert – nichts überschrieben.	Changed elsewhere in the meantime – nothing was overwritten.	Modifié ailleurs entre-temps – rien n’a été écrasé.	別の場所で変更されたため、上書きしていません。
+Anzeigename: zu lang.	Display name: too long.	Nom affiché : trop long.	表示名が長すぎます。
+Beschreibung: zu lang.	Description: too long.	Description : trop longue.	説明が長すぎます。
+Pronomen: zu lang.	Pronouns: too long.	Pronoms : trop longs.	代名詞が長すぎます。
+Webseite: zu lang.	Website: too long.	Site web : trop long.	ウェブサイトが長すぎます。
+Zu viele stumme Wörter – bitte alte löschen.	Too many muted words – please delete old ones.	Trop de mots masqués – supprime les anciens.	ミュートワードが多すぎます。古いものを削除してください。
+Der Eintrag ist zu lang.	The entry is too long.	L’entrée est trop longue.	項目が長すぎます。
+Zu viele Feeds – bitte alte entfernen.	Too many feeds – please remove old ones.	Trop de fils – retire les anciens.	フィードが多すぎます。古いものを削除してください。
+Nur eigene Beiträge lassen sich anheften.	Only your own posts can be pinned.	Seules tes propres publications peuvent être épinglées.	固定できるのは自分の投稿だけです。
+Eigene Beiträge lassen sich nicht ausblenden.	You cannot hide your own posts.	Impossible de masquer tes propres publications.	自分の投稿は非表示にできません。
+Bitte das Blockieren bestätigen.	Please confirm the block.	Confirme le blocage.	ブロックを確認してください。
+Bitte die Meldung bestätigen.	Please confirm the report.	Confirme le signalement.	通報を確認してください。
+Die Einstellungen sind zu umfangreich – nichts wurde geändert.	The settings are too large – nothing was changed.	Les réglages sont trop volumineux – rien n’a été modifié.	設定が大きすぎるため変更していません。
