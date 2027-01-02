@@ -83,7 +83,7 @@
             return;
         }
         const p = { act: name };
-        ['actor', 'did', 'rkey', 'on', 'rec', 'id', 'vor', 'key', 'kind', 'cursor'].forEach(k => { if (d[k] !== undefined) p[k] = d[k]; });
+        ['actor', 'did', 'rkey', 'on', 'rec', 'id', 'vor', 'key', 'kind', 'cursor', 'n'].forEach(k => { if (d[k] !== undefined) p[k] = d[k]; });
         if (d.ask) {
             if (!window.confirm(tx(d.ask) + (d.n !== undefined ? '\n' + tx('Mitglieder:') + ' ' + d.n : ''))) return;
             p.ok = '1';

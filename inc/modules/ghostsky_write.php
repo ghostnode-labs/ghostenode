@@ -1067,7 +1067,7 @@ function gsw_write_run(array $u, string $act, array $in, array $files): array {
         if (in_array($act, $ordActs, true) && !$ctx['ord']) return ['ok' => false, 'why' => 'ord', 'error' => 'Dafür fehlt die Berechtigung „Profil und Ordnung“ dieser Verbindung.', 'allow' => gsp_allow_form($ctx)];
         $r = match ($act) {
             'muteactor' => gsp_mute_actor($ctx, $in), 'blockactor' => gsp_block_actor($ctx, $in), 'hidepost' => gsp_hide_post($ctx, $in), 'report' => gsp_report($ctx, $in),
-            'hidden_trim' => gsp_hidden_trim($ctx), 'word_save' => gsp_word_save($ctx, $in), 'word_delete' => gsp_word_delete($ctx, $in), 'profile_save' => gsp_profile_save($ctx, $in, $files), 'pinpost' => gsp_pin_post($ctx, $in),
+            'hidden_trim' => gsp_hidden_trim($ctx, $in), 'word_save' => gsp_word_save($ctx, $in), 'word_delete' => gsp_word_delete($ctx, $in), 'profile_save' => gsp_profile_save($ctx, $in, $files), 'pinpost' => gsp_pin_post($ctx, $in),
             'feed_pin', 'feed_move', 'feed_remove', 'feed_add' => gsp_feed_change($ctx, $act, $in),
             'list_save' => gsl_list_save($ctx, $in, $files), 'list_delete' => gsl_list_delete($ctx, $in), 'member' => gsl_member($ctx, $in),
             'list_mute' => gsl_list_mute($ctx, $in), 'list_block' => gsl_list_block($ctx, $in), 'pack_save' => gsl_pack_save($ctx, $in), 'pack_delete' => gsl_pack_delete($ctx, $in),
