@@ -358,9 +358,10 @@ function gt_pieces(string $text): array {
     return [$parts, $todo, $chars];
 }
 /** stückweise übersetzen: Links/@/# und Zeilenumbrüche bleiben garantiert stehen. $done zählt die schon übersetzten Zeichen */
-function gt_segments(string $provider, int $uid, array $pieces, string $target, string $source, string $formality, float $deadline, int &$done): array {
+function gt_segments(string $provider, int $uid, array $pieces, string $target, string $source, string $formality, float $deadline, int &$done, ?callable $erlaubt = null): array {
     [$parts, $todo] = $pieces; $detected = '';
     foreach ($todo as $k) {
+        if ($erlaubt && !$erlaubt()) throw new TrNotBilled('Zustimmung widerrufen', 0);   // ein Widerruf stoppt auch die restlichen Stücke
         preg_match('/^(\s*)(.*?)(\s*)$/su', $parts[$k], $m);
         $r = gt_call($provider, $uid, $m[2], $target, $source, $formality, $deadline);
         $done += mb_strlen($m[2]);
@@ -375,7 +376,7 @@ function gt_segments(string $provider, int $uid, array $pieces, string $target, 
  * Server den ganzen Text, DeepL bekommt keinen zweiten Anlauf). $reserve(Zeichen) bucht den zweiten Anlauf → Rückbuch-Funktion oder null.
  * Die Person wird dafür nicht noch einmal belastet; Fehler nach dem ersten Aufruf gelten als berechnet.
  */
-function gt_run(string $provider, int $uid, string $text, string $target, string $source, string $formality, array $mask, array $frame, callable $reserve, float $deadline): array {
+function gt_run(string $provider, int $uid, string $text, string $target, string $source, string $formality, array $mask, array $frame, callable $reserve, float $deadline, ?callable $erlaubt = null): array {
     if (!$mask['items']) return gt_call($provider, $uid, $text, $target, $source, $formality, $deadline) + ['degraded' => $mask['degraded']];
     $xml = $provider !== 'libre' && $frame['send']['items'];
     $send = gt_masked_text($frame['send'], $xml);
@@ -398,7 +399,7 @@ function gt_run(string $provider, int $uid, string $text, string $target, string
         $back = $reserve($chars);
         if (!$back) throw new RuntimeException('Kontingent für den zweiten Anlauf', 456);
         $done = 0;
-        try { $r = $pieces ? gt_segments($provider, $uid, $pieces, $target, $source, $formality, $deadline, $done) : gt_call($provider, $uid, $text, $target, $source, $formality, $deadline); }
+        try { $r = $pieces ? gt_segments($provider, $uid, $pieces, $target, $source, $formality, $deadline, $done, $erlaubt) : gt_call($provider, $uid, $text, $target, $source, $formality, $deadline); }
         catch (TrNotBilled $e) { $back($chars - $done); if ($done) $billed = true; throw $e; }
     } catch (TrNotBilled $e) {
         if ($billed) throw new RuntimeException($e->getMessage(), (int)$e->getCode());
@@ -477,7 +478,8 @@ function gt_translate(?array $u, array $in): array {
                 return gt_take('all', $month, $chars, gt_limit('month')) ? function (int $c) use ($month): void { if ($c > 0) gt_give('all', $month, $c); } : null;
             };
             try {
-                $r = gt_run($provider, $uid, $text, $target, $source, $provider === 'libre' ? '' : $formality, $mask, $frame, $reserve, $deadline);
+                $r = gt_run($provider, $uid, $text, $target, $source, $provider === 'libre' ? '' : $formality, $mask, $frame, $reserve, $deadline,
+                    $auto && $provider !== 'libre' ? fn() => gt_auto_deepl($uid) === $provider : null);
                 if ($r['text'] === '') throw new RuntimeException('leere Antwort', 0);
             } catch (Throwable $e) {
                 // nur zurückbuchen, wenn sicher nichts berechnet wurde; Zeitüberschreitung nach dem Senden, 5xx und unbrauchbare Antworten bleiben gebucht

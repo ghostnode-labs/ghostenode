@@ -167,6 +167,13 @@ foreach (['libre', 'deepl'] as $p) {
     $r = $tr($P, ['text' => $src, 'provider' => $p]);
     t($r['text'] === "T(Welt:) https://example.org/x T(bitte)\nT(und) @max T(auch)" && $day($P) === mb_strlen($src), $p . ': mit Links stückweise, Links und Zeilen exakt');
 }
+// Widerruf mitten im stückweisen zweiten Anlauf: kein weiteres Stück an DeepL
+gt_consent_save($P, true); $reset(); $calls = 0;
+$NET['mangle'] = function (string $s) use (&$calls, $strip, $P) { if (preg_match('~<x>|V\d+Z~', $s)) return $strip($s); if (++$calls === 2) gt_consent_save($P, false); return 'T(' . $s . ')'; };
+$r = $go($P, ['text' => implode("\n", array_map(fn($i) => "Zeile $i für @max$i bitte", range(1, 8)))]);
+t($dl() === 3 && $r['provider'] === 'libre' && str_contains($r['text'], '@max8'), 'Widerruf zwischen zwei Stücken: DeepL bekommt nichts mehr, der eigene Server macht fertig (' . $dl() . ')');
+$n3 = $mon(); t($n3 > 0 && $n3 < 2 * mb_strlen($lang), 'nicht gesendete Stücke zurückgebucht');
+gt_consent_save($P, true);
 $reset(); $NET['mangle'] = function (string $s) use (&$NET, $strip) { $NET['down'] = true; return $strip($s); };
 $m = err(fn() => $tr($P, ['text' => 'Die Welt', 'provider' => 'deepl']));
 t($m !== '' && $day($P) === 8 && $mon() === 8, 'zweiter Anlauf sicher nicht berechnet: nur er wird zurückgebucht');
