@@ -111,5 +111,7 @@
     });
     // Nachladen, sobald der Knopf in Sicht kommt
     if (more && 'IntersectionObserver' in window) new IntersectionObserver(all => { if (all[0].isIntersecting && next && !loading) load(next, true); }, { rootMargin: '400px' }).observe(more);
+    // für das Schreib-Skript (nur mit Schreibrecht geladen)
+    window.gswPage = { say, reload: () => { if (last) load(last, false); }, current: () => last && last.act };
     if (list) { last = { act: 'home', src: 'following' }; history.replaceState({ p: last }, ''); load(last, false); }
 })();

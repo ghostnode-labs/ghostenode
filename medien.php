@@ -388,6 +388,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 <?php if ($ma !== '') echo ma_assets_html($G, $uid); ?>
 <?php if ($vd !== '') echo vd_assets_html($me); ?>
 <?php if ($wh) echo mwh_assets_html($me, false); ?>
+<?php if ($wh) { require_once __DIR__ . '/inc/modules/ghostsky_medien.php'; echo gsw_medien_html($me, false); } ?>
 <script src="assets/js/bild-auswahl.js"></script>
 <script src="assets/js/medien-player.js"></script>
 <script src="assets/js/medien-art.js"></script>

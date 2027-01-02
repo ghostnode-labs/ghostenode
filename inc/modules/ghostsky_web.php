@@ -22,7 +22,8 @@ const GSW_ADULT = ['porn', 'sexual', 'nudity', 'graphic-media', 'sexual-figurati
 /** Label-Werte, die eingeklappt erscheinen */
 const GSW_WARN = ['!warn', 'self-harm', 'sensitive', 'threat', 'intolerant', 'rude', 'extremist', 'violence', 'harassment', 'animal-cruelty'];
 /** Stil und Skript: liegen in inc/ (vom Webserver gesperrt) und kommen nur über ghostsky.php?datei=… */
-const GSW_DATEIEN = ['stil' => ['seite.css', 'text/css; charset=utf-8'], 'skript' => ['seite.js', 'text/javascript; charset=utf-8']];
+const GSW_DATEIEN = ['stil' => ['seite.css', 'text/css; charset=utf-8'], 'skript' => ['seite.js', 'text/javascript; charset=utf-8'],
+    'schreiben' => ['schreiben.js', 'text/javascript; charset=utf-8'], 'medien' => ['medien.js', 'text/javascript; charset=utf-8']];
 const GSW_CDN = ['cdn.bsky.app', 'video.bsky.app'];
 const GSW_PAGE = 30;
 const GSW_NOTE = ['like' => 'gefällt dein Beitrag', 'repost' => 'hat deinen Beitrag geteilt', 'follow' => 'folgt dir', 'mention' => 'hat dich erwähnt',
@@ -87,7 +88,8 @@ function gsw_ctx(array $u, int $acc): array {
     $translate = false;
     try { require_once __DIR__ . '/ghosttranslate.php'; $translate = gt_may($u) && gt_enabled(); } catch (Throwable $e) { error_log('ghostsky (übersetzen): ' . get_class($e)); }
     $row = atpc_load($uid, $acc);
-    return ['uid' => $uid, 'acc' => $acc, 'me' => (string)$row['did'], 'adult' => $adult, 'block' => $block,
+    $mode = $row['state'] === 'ok' ? atpc_mode($uid, $acc) : ['write' => false, 'generic' => false];
+    return ['user' => $u, 'write' => $mode['write'], 'generic' => $mode['generic'], 'uid' => $uid, 'acc' => $acc, 'me' => (string)$row['did'], 'adult' => $adult, 'block' => $block,
         'badges' => $badges, 'labeler' => $labeler, 'translate' => $translate, 'hidden' => 0];
 }
 function gsw_get(array $ctx, string $nsid, array $p = []): array { return atpc_xrpc($ctx['uid'], $ctx['acc'], $nsid, $p, $ctx['labeler']); }
@@ -350,6 +352,13 @@ function gsw_embed(array $e, array &$ctx): string {
 }
 
 // ---------------------------------------------------------------- Beitrag
+/** Schalt-Knopf (gefällt mir …): $existing = eigener Datensatz bzw. 'ja'; $n = Zähler oder null */
+function gsw_toggle(string $do, string $icon, string $name, string $ref, string $existing, ?int $n = null): string {
+    $on = $existing !== '';
+    $p = gsw_parts($existing);
+    return '<button type="button" class="gsw-count gsw-do" data-do="' . e($do) . '"' . $ref . ' data-rec="' . e($p ? $p[2] : '') . '" aria-pressed="' . ($on ? 'true' : 'false') . '" aria-label="' . e($name) . '" title="' . e($name) . '">'
+        . gn_ui($icon) . ($n !== null ? ' <span class="gsw-n">' . $n . '</span>' : '') . '</button>';
+}
 /** PostView → HTML; '' = weggelassen (gezählt). $o: reason (geteilt von), parent (Bezug), main */
 function gsw_post(array $p, array &$ctx, array $o = []): string {
     $type = gsw_str($p['$type'] ?? '');
@@ -379,9 +388,21 @@ function gsw_post(array $p, array &$ctx, array $o = []): string {
     $ref = gsw_ref($uri);
     $count = fn(string $icon, string $name, int $n) => '<span class="gsw-count" title="' . e($name) . '">' . gn_ui($icon) . ' ' . $n . '<span class="gsw-sr">' . e($name) . '</span></span>';
     $text = fn(string $icon, string $name) => gn_ui($icon) . ' <span class="gsw-lbl">' . e($name) . '</span>';
-    $foot = $count('chat', 'Antworten', (int)($p['replyCount'] ?? 0)) . $count('neu-laden', 'Geteilt', (int)($p['repostCount'] ?? 0) + (int)($p['quoteCount'] ?? 0))
-        . $count('herz', 'Gefällt mir', (int)($p['likeCount'] ?? 0)) . (!empty(gsw_arr($p['viewer'] ?? null)['bookmarked']) ? '<span class="gsw-count" title="Lesezeichen">' . gn_ui('lesezeichen') . '<span class="gsw-sr">Lesezeichen</span></span>' : '')
-        . '<span class="gsw-acts">' . gsw_go('thread', $ref, $text('weiter', 'Öffnen'), 'gsw-act', 'Öffnen')
+    $viewer = gsw_arr($p['viewer'] ?? null);
+    $replies = (int)($p['replyCount'] ?? 0); $shares = (int)($p['repostCount'] ?? 0) + (int)($p['quoteCount'] ?? 0); $likes = (int)($p['likeCount'] ?? 0);
+    if (!$ctx['write']) $foot = $count('chat', 'Antworten', $replies) . $count('neu-laden', 'Geteilt', $shares) . $count('herz', 'Gefällt mir', $likes)
+        . (!empty($viewer['bookmarked']) ? '<span class="gsw-count" title="Lesezeichen">' . gn_ui('lesezeichen') . '<span class="gsw-sr">Lesezeichen</span></span>' : '');
+    else {
+        $who = ' data-who="@' . e(gsw_str($a['handle'] ?? '')) . '" data-ref="' . e($parts[0] . '|' . $parts[2]) . '"';
+        $foot = '<button type="button" class="gsw-count gsw-compose" data-kind="reply"' . $who . ' aria-label="Antworten" title="Antworten"' . (!empty($viewer['replyDisabled']) ? ' disabled' : '') . '>' . gn_ui('chat') . ' <span>' . $replies . '</span></button>'
+            . gsw_toggle('repost', 'neu-laden', 'Teilen', $ref, gsw_str($viewer['repost'] ?? ''), $shares)
+            . '<button type="button" class="gsw-count gsw-compose" data-kind="quote"' . $who . ' aria-label="Zitieren" title="Zitieren"' . (!empty($viewer['embeddingDisabled']) ? ' disabled' : '') . '>' . gn_ui('bearbeiten') . '</button>'
+            . gsw_toggle('like', 'herz', 'Gefällt mir', $ref, gsw_str($viewer['like'] ?? ''), $likes)
+            . gsw_toggle('bookmark', 'lesezeichen', 'Lesezeichen', $ref, !empty($viewer['bookmarked']) ? 'ja' : '')
+            . (!empty($o['main']) ? gsw_toggle('mute', 'glocke-aus', 'Gespräch stummschalten', $ref, !empty($viewer['threadMuted']) ? 'ja' : '') : '')
+            . ($parts[0] === $ctx['me'] ? '<button type="button" class="gsw-count gsw-del"' . $ref . ' aria-label="Beitrag löschen" title="Beitrag löschen">' . gn_ui('loeschen') . '</button>' : '');
+    }
+    $foot .= '<span class="gsw-acts">' . gsw_go('thread', $ref, $text('weiter', 'Öffnen'), 'gsw-act', 'Öffnen')
         . ($ctx['translate'] && trim(gsw_str($rec['text'] ?? '')) !== '' ? '<button type="button" class="gsw-act gsw-tr" aria-label="Übersetzen"' . $ref . '>' . $text('welt', 'Übersetzen') . '</button>' : '')
         . '<a class="gsw-act" aria-label="Bluesky" href="' . e('https://bsky.app/profile/' . rawurlencode($parts[0]) . '/post/' . rawurlencode($parts[2])) . '" target="_blank" rel="noopener noreferrer">' . $text('extern', 'Bluesky') . '</a></span>';
     $main = !empty($o['main']);
@@ -566,6 +587,7 @@ function gsw_view_profile(array $ctx, array $in): array {
             . (!empty($v['muted']) || !empty($v['mutedByList']) ? '<span class="gsw-tag">Stummgeschaltet</span>' : '') . '</div></div>'
             . (gsw_str($p['description'] ?? '') !== '' ? '<p class="gsw-bio" data-no-i18n>' . gsw_plain($p['description']) . '</p>' : '')
             . '<p class="gsw-stats"><span><b>' . (int)($p['followersCount'] ?? 0) . '</b> <span>Follower</span></span><span><b>' . (int)($p['followsCount'] ?? 0) . '</b> <span>folgt</span></span><span><b>' . (int)($p['postsCount'] ?? 0) . '</b> <span>Beiträge</span></span>'
+            . ($ctx['write'] && !$own ? '<button type="button" class="btn btn-sm gsw-do gsw-follow" data-do="follow" data-actor="' . e($did) . '" data-rec="' . e(gsw_parts(gsw_str($v['following'] ?? ''))[2] ?? '') . '" aria-pressed="' . (!empty($v['following']) ? 'true' : 'false') . '"><span class="gsw-f-off">Folgen</span><span class="gsw-f-on">Entfolgen</span></button>' : '')
             . gsw_link('https://bsky.app/profile/' . rawurlencode($did), gn_ui('extern') . ' <span>Bluesky</span>', 'btn btn-sm') . '</p></div>';
         $t = [];
         foreach ($tabs as $k => $name) $t[] = [$name, 'profile', ' data-actor="' . e($did) . '" data-tab="' . $k . '"', $k === $tab, false];
@@ -734,8 +756,10 @@ function gsw_klar_sfw(array $p, array $ctx): bool {
     $rec = gsw_arr($p['record'] ?? null);
     $text = gsw_str($rec['text'] ?? '') . ' ' . implode(' ', gsw_record_tags($rec));
     return gsw_post_verdict($p, ['adult' => false] + $ctx) === 'ok' && !array_diff(gsw_post_labels($p), ['!no-unauthenticated'])
-        && preg_match('/🔞|18\s*\+|\+\s*18|nsfw|porn|sex|nude|nudes|nackt|kink|fetish|fetisch|yiff|murr/iu', $text) === 0;
+        && !gsw_adult_words($text);
 }
+/** eindeutige 18+-Wörter bzw. Zeichen im Text */
+function gsw_adult_words(string $text): bool { return preg_match('/🔞|18\s*\+|\+\s*18|nsfw|porn|sex|nude|nudes|nackt|kink|fetish|fetisch|yiff|murr/iu', $text) !== 0; }
 /**
  * Anbieter und Zweck für GhostTranslate. Alles, was nicht klar jugendfrei ist: „privat“, nur eigener Server (nie DeepL). Sonst „lesen“ mit der
  * Weiche „auto“ – die gibt es erst mit gt_plan(); ohne sie geht auch hier nur der eigene Server.
@@ -774,6 +798,40 @@ function gsw_api(array $u, string $act, array $in): array {
     }
 }
 
+/** Fenster „Neuer Beitrag“ (zwischen den Seitenleisten) – nur mit Schreib-Zustimmung */
+function gsw_composer_html(array $ctx): string {
+    $lists = '';
+    try {
+        foreach (gsw_arr(gsw_get($ctx, 'app.bsky.graph.getLists', ['actor' => $ctx['me'], 'limit' => 20])['lists'] ?? null) as $l) {
+            $p = gsw_parts(gsw_str(gsw_arr($l)['uri'] ?? ''));
+            $c = $ctx;
+            if ($p && gsw_thing_ok(gsw_arr($l), $c)) $lists .= '<option value="list:' . e($p[0] . '|' . $p[2]) . '" data-no-i18n>' . e(gsw_str($l['name'] ?? '')) . '</option>';
+        }
+    } catch (AtpError $e) { /* Listen-Regel dann nicht wählbar */ }
+    $labels = '';
+    if (!gsw_write_own_server($ctx)) foreach (['sexual' => 'Anzüglich', 'nudity' => 'Nacktheit', 'porn' => 'Pornografie', 'graphic-media' => 'Drastische Bilder'] as $k => $n)
+        $labels .= '<label class="gsw-check"><input type="checkbox" name="label" value="' . $k . '"> <span>' . $n . '</span></label>';
+    $act = fn(string $cls, string $icon, string $text) => '<button type="button" class="gsw-act ' . $cls . '">' . gn_ui($icon) . ' <span>' . $text . '</span></button>';
+    return '<div class="gsw-dlg" id="gswCompose" hidden role="dialog" aria-modal="true" aria-labelledby="gswCT"><form class="gsw-box" id="gswForm" novalidate>'
+        . '<h2 id="gswCT">Neuer Beitrag</h2><p class="gsw-note" id="gswReplyLine" hidden><span>Antwort an</span> <b data-no-i18n></b></p><p class="gsw-note" id="gswQuoteLine" hidden><span>Zitat von</span> <b data-no-i18n></b></p>'
+        . '<div id="gswParts"></div><template id="gswPartT"><fieldset class="gsw-part"><legend class="gsw-sr">Beitrag</legend>'
+        . '<textarea rows="4" aria-label="Text" placeholder="Was gibt es Neues?"></textarea><p class="gsw-cnt" aria-live="polite">0 / 300</p>'
+        . '<div class="gsw-tools"><label class="gsw-act">' . gn_ui('bild') . ' <span>Bilder</span><input type="file" class="gsw-in-img" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label>'
+        . '<label class="gsw-act">' . gn_ui('video') . ' <span>Video</span><input type="file" class="gsw-in-vid" accept="video/mp4"></label>' . $act('gsw-cardbtn', 'link', 'Linkkarte')
+        . ($ctx['translate'] ? $act('gsw-suggest', 'welt', 'Übersetzen') : '') . $act('gsw-partdel', 'kreuz', 'Teil entfernen') . '</div>'
+        . '<div class="gsw-cardrow" hidden><label class="gsw-f"><span>Adresse für die Linkkarte</span><input type="url" class="gsw-cardurl" maxlength="2000" placeholder="https://"></label><p class="gsw-cardinfo gsw-note" data-no-i18n></p></div>'
+        . '<div class="gsw-prev"></div><div class="gsw-sugg" hidden><p class="gsw-note">Vorschlag – der Text oben bleibt, bis du ihn übernimmst.</p><p class="gsw-suggtext" data-no-i18n></p>' . $act('gsw-use', 'ok', 'Übernehmen') . '</div></fieldset></template>'
+        . $act('', 'plus', 'Weiteren Teil anfügen" id="gswAddPart')
+        . '<div class="gsw-opts"><label class="gsw-f"><span>Sprache (z. B. de)</span><input type="text" id="gswLang" maxlength="3" value="de" autocomplete="off"></label>'
+        . '<label class="gsw-f"><span>Wer darf antworten?</span><select id="gswGate"><option value="all">Alle</option><option value="none">Niemand</option><option value="following">Wem ich folge</option><option value="follower">Meine Follower</option><option value="mention">Erwähnte</option>' . $lists . '</select></label>'
+        . ($ctx['translate'] ? '<label class="gsw-f"><span>Übersetzen nach</span><select id="gswTarget"><option value="en">Englisch</option><option value="de">Deutsch</option><option value="fr">Französisch</option><option value="ja">Japanisch</option></select></label>' : '')
+        . '</div><label class="gsw-check"><input type="checkbox" id="gswQuotes" checked> <span>Zitate erlauben</span></label>'
+        . ($labels !== '' ? '<fieldset class="gsw-labels"><legend>Kennzeichnung (18+)</legend>' . $labels . '</fieldset>' : '')
+        . '<p class="gsw-note" id="gswMsg2" role="status" aria-live="polite"></p>'
+        . '<div class="gsw-send"><button type="submit" class="btn btn-gold" id="gswSend">Senden</button><button type="button" class="btn" id="gswClose">Schließen</button></div></form></div>';
+}
+function gsw_write_own_server(array $ctx): bool { require_once __DIR__ . '/ghostsky_write.php'; return gsw_own_server($ctx); }
+
 /** Übersetzungen nur hier (inc/data/ghostsky_web.tsv), nicht im öffentlichen Wörterbuch */
 function gsw_dict_html(): string {
     $out = ['en' => [], 'fr' => [], 'ja' => []];
@@ -790,12 +848,15 @@ function gsw_dict_html(): string {
 function gsw_datenschutz(): array {
     return ['GhostSky im Browser (ghostsky.php)',
         'Handle und Kennung (DID) der verbundenen Konten, Adresse ihres Servers, Zugriffs- und Erneuerungs-Token samt Schlüssel (verschlüsselt); abgerufene Beiträge nur kurz verschlüsselt zwischengespeichert; beim Laden von Bildern und Videos deine IP-Adresse und Browser-Kennung',
-        'dein Bluesky- bzw. AT-Konto in GhostNode lesen (keine Schreibrechte, keine Direktnachrichten)',
-        'eigener Server; dein PDS und die App-Ansicht von Bluesky (Bluesky Social, PBC, USA); Bilder und Videos lädt dein Browser direkt von cdn.bsky.app und video.bsky.app (USA); „Übersetzen“ nur auf Klick über GhostTranslate',
+        'dein Bluesky- bzw. AT-Konto in GhostNode lesen; schreiben nur, wenn du es je Konto erlaubst: Beiträge (samt Bildern, Videos, Linkkarten), Antworten, Gefällt-mir, Teilen, Lesezeichen, Folgen, Stummschalten, Löschen eigener Beiträge; keine Direktnachrichten. Entwürfe liegen verschlüsselt nur auf unserem Server. Bilder werden vor dem Senden neu kodiert (ohne Aufnahme- und Ortsangaben)',
+        'eigener Server; dein PDS und die App-Ansicht von Bluesky (Bluesky Social, PBC, USA); Videos gehen zum Verarbeiten an den Video-Dienst video.bsky.app (USA); veröffentlichte Beiträge sind öffentlich und werden im Netzwerk verteilt; für Linkkarten ruft unser Server die genannte Seite ab; Bilder und Videos lädt dein Browser direkt von cdn.bsky.app und video.bsky.app (USA); „Übersetzen“ nur auf Klick über GhostTranslate',
         'Art. 6 Abs. 1 lit. b DSGVO (Verbinden auf eigenen Wunsch); Übermittlung in die USA: Art. 49 Abs. 1 lit. b DSGVO',
-        'bis du die Verbindung trennst oder dein Konto löschst (dann wird sie widerrufen und gelöscht); Zwischenspeicher bei laufendem Aufgabenplaner höchstens 15 Minuten'];
+        'bis du die Verbindung trennst oder dein Konto löschst (dann wird sie widerrufen und gelöscht); Zwischenspeicher bei laufendem Aufgabenplaner höchstens 15 Minuten; Sende-Stände 2 Tage; Entwürfe bis du sie sendest oder löschst bzw. dein Konto löschst; Veröffentlichtes bleibt beim Server deines Kontos und im Netzwerk, bis du es löschst (Kopien anderer Stellen können bleiben)'];
 }
 /** Datenexport (Mein Bereich): nur Handle, Kennung und Datum */
 function gsw_export(int $uid): array {
-    return array_map(fn($a) => ['handle' => $a['handle'], 'did' => $a['did'], 'verbunden' => date('c', $a['created'])], atpc_accounts($uid));
+    require_once __DIR__ . '/ghostsky_write.php';
+    $o = array_map(fn($a) => ['handle' => $a['handle'], 'did' => $a['did'], 'verbunden' => date('c', $a['created'])], atpc_accounts($uid));
+    if ($d = gsw_draft_export($uid)) $o['entwuerfe'] = $d;
+    return $o;
 }

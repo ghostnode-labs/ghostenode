@@ -133,6 +133,7 @@ const KL_REGELN = [
     'site.user_permissions' => [['u', 'user_id', null], ['u', 'granted_by', ['granted_by' => 0]]],
     // GhostLabels: verknüpfte Bluesky-Konten räumt lbl_delete_user (Abzeichen aus); hier nur das Netz darunter
     'site.atpc_session' => [['u', 'user_id', null]], 'site.atpc_flow' => [['u', 'user_id', null]],
+    'site.atpc_draft' => [['u', 'user_id', null]], 'site.atpc_pub' => [['u', 'user_id', null]],
     'site.lbl_person' => [['u', 'user_id', ['user_id' => null]]], 'site.lbl_badge' => [['u', 'granted_by', ['granted_by' => 0]]],
     'site.lbl_block' => [['u', 'by_user', ['by_user' => 0]]], 'site.lbl_log' => [['v', 'actor', ['actor' => '@']]],
     'site.gl_links' => [['u', 'user_id', null]], 'site.gl_quota' => [['u', 'user_id', null]], 'site.gl_reports' => [['u', 'handled_by', ['handled_by' => 0]]],
@@ -317,7 +318,7 @@ const KL_BLEIBT = [
 
 /** Persönliche Einträge in „settings“: Schlüssel = Vorsilbe + Konto-Nummer ('vrc_last_' räumt gid_forget_user auf) */
 const KL_EINSTELLUNGEN = ['vrc_cal_refresh_', 'vrc_ics_', 'push_prefs_', 'push_ev_', 'push_last_', 'push_cle_', 'push_batt_', 'nsfw_x_', 'nsfw_favs_',
-    'nsfw_saved_', 'nsfw_sfav_', 'nsfw_reddit_', 'nsfw_bsky_', 'gsw_acc_', 'gsw_adult_', 'nsfw_age_', 'media_mode_', 'media_owner_filter_', 'yt_prefs_', 'inbox_push_', 'gp_prefs_', 'totp_last_', 'rec_unsaved_', 'widget_state_', 'widgets_layout_u', 'widgets_mine_u', 'az18_'];
+    'nsfw_saved_', 'nsfw_sfav_', 'nsfw_reddit_', 'nsfw_bsky_', 'gsw_acc_', 'gsw_adult_', 'gsw_day_', 'nsfw_age_', 'media_mode_', 'media_owner_filter_', 'yt_prefs_', 'inbox_push_', 'gp_prefs_', 'totp_last_', 'rec_unsaved_', 'widget_state_', 'widgets_layout_u', 'widgets_mine_u', 'az18_'];
 
 /** Schritte, die ihre Dateien/Nebenwirkungen über Tabellen finden: scheitert einer, lässt der Durchlauf diese Tabellen bis zum Nachholen stehen */
 const KL_WEGWEISER = ['alben' => 'vrchat.album_', 'discord' => 'site.dcs_', 'creator' => 'site.creator_', 'avatarbasen' => 'site.ab_', 'rueckmeldungen' => 'site.feedback_',

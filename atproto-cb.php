@@ -22,6 +22,9 @@ try {
     gsw_log($me);
     $_SESSION['gsw_flash'] = ['ok', 'Konto verbunden.'];
     unset($_SESSION['gsw_bind']);   // nur nach Erfolg – ein untergeschobener Link bricht keine laufende Anmeldung ab
-} catch (AtpError $e) { $_SESSION['gsw_flash'] = ['fehler', $e->getMessage()]; }
+} catch (AtpError $e) {
+    $_SESSION['gsw_flash'] = ['fehler', $e->getMessage()];
+    if ($e instanceof AtpcError && $e->why === 'fine' && !empty($_SESSION['gsw_try'])) $_SESSION['gsw_offer'] = $_SESSION['gsw_try'];
+}
 catch (Throwable $e) { error_log('atproto-cb: ' . get_class($e)); $_SESSION['gsw_flash'] = ['fehler', 'Die Anmeldung ist fehlgeschlagen.']; }
 header('Location: ghostsky.php', true, 303);

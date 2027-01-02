@@ -500,6 +500,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <?php if ($ma || $wh) echo medien_auswahl_assets(); ?>
 <?php if ($ma) echo ma_assets_html($G, $uid); ?>
 <?php if ($wh) echo mwh_assets_html($me, true); ?>
+<?php if ($wh) { require_once __DIR__ . '/ghostsky_medien.php'; echo gsw_medien_html($me, true); } ?>
 <script src="assets/js/bild-auswahl.js"></script>
 <?php if ($bs !== null || $boxOwner) echo mbx_assets_html($G, current_user()); /* vor nsfw.js: fängt Ladefehler der eigenen Bilder zuerst */ ?>
 <script src="assets/js/medien-player.js"></script>
