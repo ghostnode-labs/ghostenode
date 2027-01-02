@@ -20,5 +20,13 @@ Zuerst nur für die Besitzerin; Freigabe für andere entscheidet sie später. Gr
 5. Direktnachrichten: Chats, Anfragen, Gruppen, Reaktionen (eigene Berechtigung; nicht Ende-zu-Ende-verschlüsselt, deutlicher Hinweis).
 6. Extras wie in VRC Nexus: Spalten-Ansicht, Beiträge planen, Statistik/Verlauf (wer folgt neu/nicht mehr), eigene Feeds.
 
+## Unser eigenes System wird mit besser (Besitzerin 2027-01-02)
+- **Eigener GhostSky-Server:** die Seite arbeitet mit jedem AT-Konto, also gleich gut mit Konten auf unserem Server wie mit denen bei Bluesky (Etappe 1). Später Konten für Mitglieder per GhostID auf Antrag.
+- **Gemeinsamer Kern:** ein Modul für Anmeldung, Token, Abrufe und Bremse; Social-Bot, GhostLabels und Sicherung stellen nach und nach darauf um statt je eigener Abrufe (ab Etappe 2, nur ohne Verhaltensänderung).
+- **GhostPush:** Mitteilungen von Bluesky (Etappe 3). **GhostLabels:** Abzeichen in Profilen und Beiträgen sichtbar (Etappe 1), selbst vergeben/abwählen (Etappe 4).
+- **GhostTranslate:** „Übersetzen“ an jedem Beitrag über unseren eigenen Dienst (Etappe 1). **GhostMedia:** Bilder aus der Auswahl direkt in einen Beitrag übernehmen, SFW/18+ getrennt (Etappe 2).
+- **GhostCommunity/GhostSocials:** was sich bewährt, dort nachziehen, soweit es dort noch fehlt: Entwürfe, geplante Beiträge, Antwort-Regeln, Starterpakete, gruppierte Mitteilungen, Spalten-Ansicht (Etappe 6, vorher Abgleich, was es schon gibt).
+- **GhostLive:** Live-Status und Beitrag beim Streamstart (Etappe 4, zusammen mit den GhostLive-Extras).
+
 ## Nicht dabei
 Telefonbuch-Abgleich (`app.bsky.contact.*`), Moderations-Schnittstellen nur für Bluesky-Mitarbeitende, Altersprüfung von Bluesky (bleibt bei Bluesky), unfertige `unspecced`-Aufrufe außer Trends.
