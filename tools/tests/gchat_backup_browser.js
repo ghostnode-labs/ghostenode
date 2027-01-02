@@ -81,7 +81,9 @@ const rnd = () => nc.randomBytes(8).toString('hex');
         const o = opts || {}, context = o.context || await browsers[engine].newContext();
         if (!o.context) own.push(context);
         const p = await context.newPage();
-        p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') noisy.push(engine + ': ' + m.text()); });
+        // WebKit meldet eine beim Neuladen abgebrochene Anfrage derselben Herkunft als „access control checks“ (wie in gchat_ui_browser.js)
+        const abbruch = t => engine === 'webkit' && /^Fetch API cannot load http:\/? ?\/?localhost:\d+\/\S* due to access control checks\.$/.test(t);
+        p.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !abbruch(m.text())) noisy.push(engine + ': ' + m.text()); });
         p.on('pageerror', e => noisy.push(engine + ': ' + String(e)));
         await p.goto(base);
         p.reopen = async () => p.evaluate(([a, b, c]) => T.open(a, b, c), [uid, w, !!o.wrap]);
