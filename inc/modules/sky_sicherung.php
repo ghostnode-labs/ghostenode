@@ -602,6 +602,7 @@ function skys_shrink(array &$st, array $meta): void {
     }
     if (($n > 0 && (int)$meta['n'] * 2 < $n) || ($bytes > 0 && (int)$meta['bytes'] * 2 < $bytes)) {
         if (!$st['geschrumpft']) $st['geschrumpft_zeit'] = skys_now();
+        if ($st['ref_n'] === null) $st['ref_zeit'] = (string)$meta['zeit'];   // Maßstab neu ermittelt: ein älterer Stand darf ihn später nicht senken
         $st['geschrumpft'] = true; $st['ref_n'] = $n; $st['ref_bytes'] = $bytes;
     } else {
         $st['geschrumpft'] = false;
