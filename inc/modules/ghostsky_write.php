@@ -63,13 +63,21 @@ function gsw_guard_content(array $ctx, array $texts, array $tags, array $labels)
     $all = array_merge($texts, $tags);
     foreach (array_merge($all, count($all) > 1 ? [implode("\n", $all), implode(' ', $all)] : []) as $s) if (sb_blocked((string)$s)) throw new AtpcError(GSW_NOT_SENT, 'blocked');
     $adult = (bool)array_intersect($labels, GSW_ADULT);
-    if (!$adult && !gsw_adult_words(implode(' ', $all))) return;
+    if (!$adult && !gsw_adult_stems(implode(' ', $all))) return;
     if (gsw_own_server($ctx)) throw new AtpcError('Auf deinem eigenen GhostSky-Server sind 18+-Inhalte nicht erlaubt.', 'blocked');
     if (!$adult) return;
     if (!gsw_adult_open($ctx['user'])) throw new AtpcError('Für 18+-Kennzeichnungen muss dein 18+-Tor offen sein.', 'blocked');
     require_once __DIR__ . '/nsfw.php';
     require_once __DIR__ . '/nsfwbluesky.php';
     if (nsfw_bsky_blocked($texts, [], $tags, nsfw_bsky_cfg($ctx['uid'])['block'])) throw new AtpcError(GSW_NOT_SENT, 'blocked');
+}
+
+/**
+ * Sperre auf dem eigenen Server: nur ganze Wortanfänge („Sussex“, „murren“ bleiben frei). Für „darf das zu DeepL?“ gilt
+ * weiter das weitere gsw_adult_words() – dort ist zu vorsichtig richtig.
+ */
+function gsw_adult_stems(string $text): bool {
+    return preg_match('/🔞|18\s*\+(?!\d)|(?<!\d)\+\s*18(?!\d)|(?<![\p{L}])(?:(?:gruppen|cyber|hardcore|furry)?(?:sex(?!t|ta)|porn)|nsfw|nudes?(?![\p{L}])|nackt|kinky?(?![\p{L}])|fetisch|fetish|yiff|murr(?![\p{L}])|murrsuit)/iu', $text) !== 0;
 }
 
 // ---------------------------------------------------------------- Text
@@ -575,6 +583,28 @@ function gsw_plan(array $ctx, array $in, array $files): array {
     }
     // Aus der 18+-Auswahl ist eine 18+-Kennzeichnung Pflicht
     if ($adultMedia && !array_intersect($labels, ['porn', 'sexual', 'nudity', 'graphic-media'])) $labels[] = 'porn';
+    // Antwort- und Zitat-Ziel zuerst holen: eigener Text und Bezug werden GEMEINSAM geprüft („… for trade“ zu einem Kinderbild)
+    $reply = null; $quote = null; $refTexts = []; $refTags = [];
+    $ref = function (array $p) use (&$refTexts, &$refTags): void {
+        $rec = gsw_arr($p['record'] ?? null);
+        $refTexts[] = gsw_str($rec['text'] ?? '');
+        array_push($refTexts, ...gsw_embed_texts(gsw_arr($p['embed'] ?? null)));
+        array_push($refTags, ...gsw_record_tags($rec));
+    };
+    if ($replyUri !== '') {
+        $p = gsw_target_post($ctx, $replyUri);
+        if (!empty(gsw_arr($p['viewer'] ?? null)['replyDisabled'])) throw new AtpcError('Auf diesen Beitrag darfst du nicht antworten.');
+        $root = gsw_arr(gsw_arr(gsw_arr($p['record'] ?? null)['reply'] ?? null)['root'] ?? null);
+        $reply = ['root' => gsw_parts(gsw_str($root['uri'] ?? '')) && gsw_str($root['cid'] ?? '') !== '' ? ['uri' => $root['uri'], 'cid' => $root['cid']] : gsw_strong($p), 'parent' => gsw_strong($p)];
+        $ref($p);
+    }
+    if ($quoteUri !== '') {
+        $p = gsw_target_post($ctx, $quoteUri);
+        if (!empty(gsw_arr($p['viewer'] ?? null)['embeddingDisabled'])) throw new AtpcError('Dieser Beitrag darf nicht zitiert werden.');
+        if (array_intersect(gsw_post_labels($p), GSW_ADULT) && gsw_own_server($ctx)) throw new AtpcError('Auf deinem eigenen GhostSky-Server sind 18+-Inhalte nicht erlaubt.', 'blocked');
+        $quote = gsw_strong($p);
+        $ref($p);
+    }
     $texts = []; $tags = [];
     foreach ($work as $w) {
         $texts[] = $w['text'];
@@ -583,20 +613,7 @@ function gsw_plan(array $ctx, array $in, array $files): array {
         preg_match_all('/[#＃]([\p{L}\p{M}\p{N}_]+)/u', $w['text'], $m);
         $tags = array_merge($tags, $m[1]);
     }
-    gsw_guard_content($ctx, $texts, array_values(array_unique($tags)), $labels);
-
-    $reply = null; $quote = null;
-    if ($replyUri !== '') {
-        $p = gsw_target_post($ctx, $replyUri);
-        if (!empty(gsw_arr($p['viewer'] ?? null)['replyDisabled'])) throw new AtpcError('Auf diesen Beitrag darfst du nicht antworten.');
-        $root = gsw_arr(gsw_arr(gsw_arr($p['record'] ?? null)['reply'] ?? null)['root'] ?? null);
-        $reply = ['root' => gsw_parts(gsw_str($root['uri'] ?? '')) && gsw_str($root['cid'] ?? '') !== '' ? ['uri' => $root['uri'], 'cid' => $root['cid']] : gsw_strong($p), 'parent' => gsw_strong($p)];
-    }
-    if ($quoteUri !== '') {
-        $p = gsw_target_post($ctx, $quoteUri);
-        if (!empty(gsw_arr($p['viewer'] ?? null)['embeddingDisabled'])) throw new AtpcError('Dieser Beitrag darf nicht zitiert werden.');
-        $quote = gsw_strong($p);
-    }
+    gsw_guard_content($ctx, array_merge($texts, $refTexts), array_values(array_unique(array_merge($tags, $refTags))), $labels);
     $gate = gsw_gate_in($ctx, gsw_str($in['gate'] ?? 'all'));
     gsw_limit($ctx, $posts);
 

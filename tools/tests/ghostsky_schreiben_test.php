@@ -306,6 +306,29 @@ file_put_contents($tmp . '/sky.public', "SKY_URL='https://pds.beispiel.de'\nSKY_
 $wipe(); $set();
 t(str_contains($new([['text' => 'Foto']], ['labels' => 'porn'])['error'] ?? '', 'eigenen GhostSky-Server') && str_contains($new([['text' => 'nsfw Bild']])['error'] ?? '', 'eigenen GhostSky-Server') && $writes() === [] && $new([['text' => 'harmlos']])['ok'], 'Konto auf dem eigenen Server: keine 18+-Labels oder -Inhalte');
 @unlink($tmp . '/sky.public');
+// eigener Text + Bezug gemeinsam (Prüfung M4)
+require_once __DIR__ . '/lib/atpc_daten.php';
+$ref = AF_DID2 . '|p2';
+$kind = af_post('p2', af_actor(AF_DID2, AF_HANDLE2, 'Bert'), '14 year old girl');
+$bad = [];
+foreach (['reply', 'quote'] as $k) {
+    $wipe(); $set(['posts' => $kind]);
+    $r = $new([['text' => 'nudes for trade']], [$k => $ref]);
+    if (($r['error'] ?? '') !== GSW_NOT_SENT || $writes() !== []) $bad[] = $k . ':' . ($r['error'] ?? 'gesendet');
+    $set(['posts' => $kind]);
+    if (empty($new([['text' => 'schöner Garten']], [$k => $ref])['ok'])) $bad[] = $k . ' Gegenprobe';
+}
+t($bad === [], 'Antwort und Zitat: eigener Text und Bezugsbeitrag werden gemeinsam geprüft ' . implode(',', $bad));
+file_put_contents($tmp . '/sky.public', "SKY_URL='https://pds.beispiel.de'\nSKY_APPVIEW='https://api.bsky.app'\nSKY_RELAY=''\nSKY_PLC='https://plc.directory'\n");
+$porn = af_post('p2', af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'Bild') ;
+$porn['labels'] = [['val' => 'porn', 'src' => AF_DID2, 'uri' => $porn['uri'], 'cts' => '2027-01-01T00:00:00Z']];
+set_setting('gsw_adult_' . $OWN, '1');   // 18+ in der Ansicht an
+$wipe(); $set(['posts' => $porn]);
+$r = $new([['text' => 'schau mal']], ['quote' => $ref]);
+set_setting('gsw_adult_' . $OWN, '0');
+t(empty($r['ok']) && str_contains($r['error'], 'eigenen GhostSky-Server') && $writes() === [], 'eigener Server: Zitat eines 18+-Beitrags nein');
+@unlink($tmp . '/sky.public');
+t(!array_filter(['Urlaub in Sussex', 'nicht murren', 'Essex und Middlesex', 'Sextant', 'Kinkerlitzchen'], 'gsw_adult_stems') && array_filter(['Sex', 'Pornos', 'Aktbild nackt', '#nsfw', 'nur 18+', 'Gruppensex', 'yiffy'], 'gsw_adult_stems') === ['Sex', 'Pornos', 'Aktbild nackt', '#nsfw', 'nur 18+', 'Gruppensex', 'yiffy'], 'eigener Server: Wortanfänge statt Wortteile („Sussex“ frei)');
 
 // ---------------------------------------------------------------- Not-Aus, Bremse
 set_setting('maintenance', '1'); set_setting('maintenance_until', (string)(time() + 600));
