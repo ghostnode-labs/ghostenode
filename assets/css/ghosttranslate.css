@@ -40,6 +40,7 @@ body.gt { padding: 0; display: block; }
 .gt-better { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .gt-hint { color: var(--accent-gold); }
 .gt-words { max-height: 360px; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px; }
+.gt-words form { align-items: flex-end; }
 .gt-words:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 .gt-words table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .gt-words th, .gt-words td { text-align: left; vertical-align: middle; padding: 6px 8px; border-bottom: 1px solid var(--border-color); overflow-wrap: anywhere; }

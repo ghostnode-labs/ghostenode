@@ -17,7 +17,7 @@ $uid = (int)($me['id'] ?? 0);
 $may = gt_may($me);
 $h = fn($v) => e((string)$v);
 $field = fn(string $k, string $def = '') => is_string($_POST[$k] ?? null) ? $_POST[$k] : $def;
-$result = null; $error = ''; $msg = '';
+$result = null; $error = ''; $msg = ''; $listError = '';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $json = stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false;
@@ -31,7 +31,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             elseif ($act === 'word_del') $msg = gt_word_delete($uid, (int)$field('id'));
             elseif ($act === 'consent') $msg = gt_consent_save($uid, !empty($_POST['deepl_auto']));
             else throw new GtError('Unbekannte Aktion.');
-        } catch (GtError $e) { $error = $e->getMessage(); }
+        } catch (GtError $e) { $listError = $e->getMessage(); }
     } else {
         session_write_close();   // der Aufruf beim Übersetzer kann dauern: andere Seiten derselben Sitzung nicht blockieren
         $in = $_POST;
@@ -139,12 +139,13 @@ $libreOnly = $provider === 'libre' || ($provider === 'auto' && $autoDeepl === ''
         </div>
     </form>
 
-    <?php if ($msg !== ''): ?><div class="gt-grid"><div class="gt-card sz-xl" role="status"><p><?php echo $h($msg); ?></p></div></div><?php endif; ?>
-    <?php $form = fn(string $act) => '<form method="post" action="uebersetzer.php#gt-list"><input type="hidden" name="act" value="' . $h($act) . '">'; ?>
+    <?php $form = fn(string $act) => '<form method="post" action="uebersetzer.php#' . ($act === 'consent' ? 'gt-consent' : 'gt-list') . '"><input type="hidden" name="act" value="' . $h($act) . '">';
+    $note = fn(bool $mine) => !$mine ? '' : ($msg !== '' ? '<p class="gt-hint" role="status">' . $h($msg) . '</p>' : ($listError !== '' ? '<p class="gt-error" role="alert">' . $h($listError) . '</p>' : '')); ?>
     <div class="gt-grid gt-info">
         <?php if (gt_deepl_choice($uid) !== ''): ?>
         <div class="gt-card sz-xl" id="gt-consent">
             <h2>Automatisch und DeepL</h2>
+            <?php echo $note($field('act') === 'consent'); ?>
             <?php echo $form('consent'); ?>
                 <label class="gt-check"><input type="checkbox" name="deepl_auto" value="1"<?php echo $autoDeepl !== '' ? ' checked' : ''; ?>> <span>„Automatisch“ darf DeepL benutzen</span></label>
                 <p class="gt-note">Dann geht dein Text, wenn es passt, an die DeepL SE in Köln. Private Texte gehen nie dorthin. Du kannst das jederzeit wieder abschalten.</p>
@@ -179,6 +180,7 @@ $libreOnly = $provider === 'libre' || ($provider === 'auto' && $autoDeepl === ''
         </div>
         <div class="gt-card sz-xl" id="gt-list">
             <h2>Meine Wortliste</h2>
+            <?php echo $note(str_starts_with($field('act'), 'word_')); ?>
             <p>Begriffe, die nie oder immer gleich übersetzt werden sollen. Deine Liste geht der gemeinsamen von GhostNode vor; nur du siehst sie.</p>
             <?php echo gt_words_panel(gt_words_list($uid), $form, 'word_add', 'word_del', GT_WORDS_OWN); ?>
         </div>

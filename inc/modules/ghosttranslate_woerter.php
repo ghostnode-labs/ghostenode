@@ -49,8 +49,7 @@ function gt_words_for(int $uid): array {
 /** feste Übersetzung für die Zielsprache (EN-GB findet auch EN-US) oder null */
 function gt_word_target(array $trans, string $target): ?string {
     if (isset($trans[$target])) return $trans[$target];
-    foreach (['EN-' => ['EN-US', 'EN-GB'], 'ZH' => []] as $prefix => $codes)
-        if (str_starts_with($target, $prefix)) foreach ($codes as $c) if (isset($trans[$c])) return $trans[$c];
+    if (str_starts_with($target, 'EN-')) return $trans['EN-US'] ?? $trans['EN-GB'] ?? null;
     return null;
 }
 /** $in: term, mode ('nie' | 'fest'), lang, translation, nocase. Gleicher Begriff (ohne Groß/Klein): ergänzen. → Meldung; GtError */
