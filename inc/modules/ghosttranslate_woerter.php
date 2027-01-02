@@ -13,7 +13,7 @@ const GT_WORDS_OWN = 200;
 const GT_WORD_LEN = 80;
 
 /** Links, Mail-Adressen, @Namen, #Hashtags */
-const GT_KEEP_RE = '(?:https?://|www\.)[^\s<>"「」『』、。，）]*[^\s<>"「」『』、。，）.,;:!?\]\}\'(…]'
+const GT_KEEP_RE = '(?:https?://|www\.)[^\s<>"「」『』、。，）]*[^\s<>"「」『』、。，）.,;:!?\]\}\'()…]'
     . '|[A-Za-z0-9._+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+'
     . '|(?<![\p{L}\p{N}_])@[A-Za-z0-9_](?:[A-Za-z0-9_.\-]*[A-Za-z0-9_])?(?:@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+)?'
     . '|(?<![\p{L}\p{N}_&])#[\p{L}\p{M}\p{N}_ー]+';

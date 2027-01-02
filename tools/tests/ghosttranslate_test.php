@@ -36,15 +36,25 @@ function rmrf(string $d): void { foreach (scandir($d) ?: [] as $f) { if ($f === 
 function err(callable $f): string { try { $f(); return ''; } catch (Throwable $e) { return $e->getMessage() ?: 'Fehler'; } }
 
 // ---- Attrappe für beide Anbieter
-$NET = ['log' => [], 'code' => 200, 'down' => false, 'timeout' => false, 'raw' => null];
+$NET = ['log' => [], 'code' => 200, 'down' => false, 'timeout' => false, 'raw' => null, 'only' => '', 'mangle' => null];
 $GLOBALS['__tr_http'] = function (string $url, array $headers, string $body) use (&$NET): array {
     $NET['log'][] = [$url, $headers, $body];
+    $who = str_contains($url, '127.0.0.1') ? 'libre' : 'deepl';
+    if ($NET['only'] !== '' && $NET['only'] !== $who) {   // Störung nur bei einem Anbieter
+        $j = json_decode($body, true) ?: [];
+        return $who === 'libre' ? [200, json_encode(['translatedText' => $NET['mangle'] ? $NET['mangle']($j['q']) : 'LT(' . $j['q'] . ')'])]
+            : [200, json_encode(['translations' => [['text' => $NET['mangle'] ? $NET['mangle']($j['text'][0]) : 'DL(' . $j['text'][0] . ')', 'detected_source_language' => 'DE']]])];
+    }
     if ($NET['down']) return [0, false, 'Verbindung abgelehnt', false];
     if ($NET['timeout']) return [0, false, 'keine Antwort', true, $NET['timeout'] === 'reset' ? 56 : 28];
     if ($NET['raw'] !== null) return [200, $NET['raw']];
     if ($NET['code'] !== 200) return [$NET['code'], json_encode(['message' => 'nein', 'error' => 'nein'])];
     $j = json_decode($body, true) ?: [];
     if (str_ends_with($url, '/v2/usage')) return [200, '{"character_count":123,"character_limit":500000}'];
+    if ($NET['mangle'] && !str_ends_with($url, '/v2/usage')) {
+        $out = $NET['mangle']($j['q'] ?? $j['text'][0]);
+        return [200, json_encode(isset($j['q']) ? ['translatedText' => $out] : ['translations' => [['text' => $out]]])];
+    }
     if (str_ends_with($url, '/v2/translate')) return [200, json_encode(['translations' => [['text' => 'DL(' . $j['text'][0] . ')', 'detected_source_language' => 'DE']]])];
     return [200, json_encode(['translatedText' => 'LT(' . $j['q'] . ')', 'detectedLanguage' => ['language' => 'de', 'confidence' => 90]])];
 };
@@ -287,6 +297,9 @@ tasks_cleanup();
 t($db->query('SELECT h FROM gt_cache')->fetchAll(PDO::FETCH_COLUMN) === [str_repeat('b', 64)], 'Aufgabenplaner: Ergebnis nach 7 Tagen wirklich gelöscht');
 t($db->query('SELECT period FROM gt_usage')->fetchAll(PDO::FETCH_COLUMN) === [$day(39)], 'Aufgabenplaner: Tageszähler nach 40 Tagen wirklich gelöscht');
 set_setting('ghosttranslate_on', '1');
+
+// ---------------------------------------------------------------- Weiche, Zustimmung, Ausweichen, Wortliste
+require __DIR__ . '/_gt_weiche.php';
 
 // ---- Zwischenspeicher kaputt: die Übersetzung kommt trotzdem
 $db->exec('DROP TABLE gt_cache');
