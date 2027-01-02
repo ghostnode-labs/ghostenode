@@ -387,14 +387,20 @@ t(empty($act('label_set', ['actor' => $LAB, 'val' => 'nur18', 'vis' => 'ignore']
 $src = fn(string $val) => af_label($val, $LAB);
 $dora = $P['dora'];
 $posts = [af_post('z1', $dora, 'NORMALTEXT'), af_post('z2', $dora, 'SPOILERTEXT', ['labels' => [$src('spoiler')]]), af_post('z3', $dora, 'LEISETEXT', ['labels' => [$src('leise')]]),
-    af_post('z4', $dora, 'NUR18TEXT', ['labels' => [$src('nur18')]]), af_post('z5', $dora, 'SCHUTZTEXT loli', ['labels' => [$src('spoiler')]]), af_post('z6', $dora, 'PORNTEXT', ['labels' => [$src('porn')]])];
+    af_post('z4', $dora, 'NUR18TEXT', ['labels' => [$src('nur18')]]), af_post('z5', $dora, 'SCHUTZTEXT loli', ['labels' => [$src('spoiler')]]), af_post('z6', $dora, 'PORNTEXT', ['labels' => [$src('porn')]]),
+    af_post('z7', $dora, 'SCHUTZWARN loli', ['labels' => [$src('leise')]])];
 $inner = $GLOBALS['__af_data'];
 $GLOBALS['__af_data'] = function (string $n, array $q) use ($inner, &$posts) { return $n === 'app.bsky.feed.getTimeline' ? ['feed' => array_map(fn($p) => ['post' => $p], $posts)] : $inner($n, $q); };
 $home = fn() => $html($read('home'));
 $h = $home();
 t(str_contains($h, 'NORMALTEXT') && preg_match('/Mit Warnhinweis.*?LEISETEXT/s', $h) && str_contains($h, 'SPOILERTEXT') && !preg_match('/<summary>Mit Warnhinweis[^<]*<\/summary><div class="gsw-text" data-no-i18n>SPOILERTEXT/', $h), '„warnen“ eingeklappt, „aus“ offen');
-t(!str_contains($h, 'NUR18TEXT') && !str_contains($h, 'SCHUTZTEXT') && !str_contains($h, 'PORNTEXT'), 'Label „aus“ bzw. Vorgabe „aus“: 18+ und Schutz Minderjähriger bleiben zu');
+t(!str_contains($h, 'NUR18TEXT') && !str_contains($h, 'SCHUTZTEXT') && !str_contains($h, 'SCHUTZWARN') && !str_contains($h, 'PORNTEXT'), 'Label „aus“ bzw. Vorgabe „aus“: 18+ und Schutz Minderjähriger bleiben zu');
 t(str_contains((string)af_head($GLOBALS['FAKE_LAST'], 'atproto-accept-labelers'), 'did:plc:ar7c4by46qjdydhdevvrndac;redact, ' . $GHOST . ', ' . $LAB), 'Kopf mit Bluesky-Moderation, GhostLabels und Abonnierten');
+// eine in der Bluesky-App gesetzte Wahl zu einem 18+-Label hebt unser Tor nie auf
+$keep = $st('prefs');
+$st('prefs', str_replace('{"preferences":[', '{"preferences":[{"$type":"app.bsky.actor.defs#contentLabelPref","labelerDid":"' . $LAB . '","label":"nur18","visibility":"warn"},', $keep));
+t(!str_contains($home(), 'NUR18TEXT'), '18+-Label bleibt trotz eigener Wahl hinter dem Tor');
+$st('prefs', $keep);
 $act('label_set', ['actor' => $LAB, 'val' => 'spoiler', 'vis' => 'hide']);
 t(!str_contains($home(), 'SPOILERTEXT'), '„ausblenden“ wirkt');
 set_setting('gsw_adult_' . $OWN, '1');
