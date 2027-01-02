@@ -104,7 +104,7 @@
     function data() {
         return {
             parts: parts().map(p => ({ text: q('textarea', p).value, card: q('.gsw-cardrow', p).hidden ? '' : q('.gsw-cardurl', p).value.trim(), media: p._media.map(m => m.token) })),
-            labels: labels(), lang: $('gswLang').value.trim(), gate: $('gswGate').value, quotes: $('gswQuotes').checked ? '1' : '0', reply: st.reply, quote: st.quote, nsfw: st.nsfw,
+            einmal: st.partial ? st.einmal : '', labels: labels(), lang: $('gswLang').value.trim(), gate: $('gswGate').value, quotes: $('gswQuotes').checked ? '1' : '0', reply: st.reply, quote: st.quote, nsfw: st.nsfw,
         };
     }
     /** Entwurf sichern – nacheinander, damit nie zwei neue entstehen */
@@ -122,10 +122,12 @@
     }
     function changed() { if (!st) return; dirty = true; st.last = data(); clearTimeout(timer); timer = setTimeout(save, 1500); }
 
+    /** angefangenes Senden: gesendet wird der gespeicherte Stand, darum sind die Texte dann fest */
+    function freeze(on) { box.querySelectorAll('textarea').forEach(t => { t.readOnly = on; }); $('gswAddPart').hidden = on; }
     function open(o) {
         o = o || {};
         opener = document.activeElement;
-        st = { einmal: token(), reply: o.reply || '', quote: o.quote || '', nsfw: o.nsfw || '', draft: o.draft || 0, sent: false };
+        st = { einmal: o.einmal || token(), partial: !!o.einmal, reply: o.reply || '', quote: o.quote || '', nsfw: o.nsfw || '', draft: o.draft || 0, sent: false };
         box.replaceChildren();
         const side = document.querySelector('.gsw-left');
         if (side) side.classList.remove('side-open');
@@ -139,7 +141,8 @@
             if (p.card) { q('.gsw-cardrow', el).hidden = false; q('.gsw-cardurl', el).value = p.card; }
             if (p.media && p.media.length) media(el, p.media, st.nsfw);
         });
-        send.textContent = 'Senden'; send.disabled = false; say('');
+        send.textContent = st.partial ? 'Fortsetzen' : 'Senden'; send.disabled = false; say('');
+        freeze(st.partial);
         dlg.hidden = false;
         q('textarea', box.firstElementChild).focus();
     }
@@ -199,8 +202,11 @@
             return;
         }
         say(j.error || '');
-        // ein Teil ist schon online: dieselbe Kennung setzt fort
-        send.textContent = j.online > 0 ? 'Fortsetzen' : 'Senden';
+        // ein Teil ist (vielleicht) schon online: dieselbe Kennung setzt fort, auch später aus dem Entwurf
+        st.partial = !!j.resume;
+        send.textContent = st.partial ? 'Fortsetzen' : 'Senden';
+        freeze(st.partial);
+        if (st.partial) { dirty = true; save(); }
     }
 
     document.addEventListener('click', async e => {

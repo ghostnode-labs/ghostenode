@@ -554,8 +554,11 @@ function gsw_run(array $ctx, string $once, array $plan): array {
         $plan['gateTried'] = $online === $total;
         $save();
         atpc_cache_drop($ctx['acc']);
+        // sicher nichts angekommen: Stand verwerfen, damit ein geänderter Text auch wirklich geändert gesendet wird
+        $resume = $online > 0 || $e->why === 'unknown';
+        if (!$resume) atpc_q('DELETE FROM atpc_pub WHERE user_id = ? AND einmal = ?', [$ctx['uid'], $once]);
         $msg = $online === $total ? 'Die Beiträge sind online, aber die Antwort- oder Zitat-Regel fehlt noch.' : ($online > 0 ? 'Abgebrochen: ' . $online . ' von ' . $total . ' Beiträgen sind online.' : $e->getMessage());
-        return ['ok' => false, 'error' => $msg . ($online > 0 ? ' ' . $e->getMessage() : ''), 'why' => $e->why, 'online' => $online, 'total' => $total, 'resume' => true];
+        return ['ok' => false, 'error' => $msg . ($online > 0 ? ' ' . $e->getMessage() : ''), 'why' => $e->why, 'online' => $online, 'total' => $total, 'resume' => $resume];
     }
     if ($plan['draft'] > 0) atpc_q('DELETE FROM atpc_draft WHERE id = ? AND user_id = ?', [$plan['draft'], $ctx['uid']]);
     atpc_cache_drop($ctx['acc']);
@@ -619,7 +622,9 @@ function gsw_draft_clean(array $d): array {
     }
     return ['parts' => $parts ?: [['text' => '', 'card' => '', 'media' => []]], 'labels' => $str($d['labels'] ?? '', 100), 'lang' => $str($d['lang'] ?? '', 3),
         'gate' => $str($d['gate'] ?? 'all', 600), 'quotes' => ($d['quotes'] ?? '1') === '0' ? '0' : '1', 'reply' => $str($d['reply'] ?? '', 300), 'quote' => $str($d['quote'] ?? '', 300),
-        'nsfw' => ($d['nsfw'] ?? '') === '1' ? '1' : ''];
+        'nsfw' => ($d['nsfw'] ?? '') === '1' ? '1' : '',
+        // angefangenes Senden: mit derselben Kennung lässt es sich auch aus dem Entwurf fortsetzen (nie doppelt)
+        'einmal' => preg_match('/^[0-9a-f]{32}$/D', gsw_str($d['einmal'] ?? '')) ? $d['einmal'] : ''];
 }
 function gsw_draft_rows(int $uid): array { return atpc_q('SELECT id, data, updated FROM atpc_draft WHERE user_id = ? ORDER BY updated DESC, id DESC', [$uid])->fetchAll(PDO::FETCH_ASSOC); }
 function gsw_drafts(array $u, string $act, array $in): array {

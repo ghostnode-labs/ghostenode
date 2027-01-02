@@ -146,6 +146,21 @@ $r = $new([['text' => 'Antwort']], ['reply' => AF_DID2 . '|p2', 'quote' => AF_DI
 $rec = $writes('app.bsky.feed.post')[0][1]['record'] ?? [];
 t($r['ok'] && $rec['reply']['parent']['cid'] === 'bafyp2' && $rec['embed']['$type'] === 'app.bsky.embed.record' && $rec['embed']['record']['cid'] === 'bafyp1', 'Antwort und Zitat: Bezüge holt der Server');
 
+$wipe(); $set(['fail_at' => 1]);
+$once = bin2hex(random_bytes(16));
+$r = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'alter Text']])]);
+$set(); $r2 = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'alter Text']])]);
+t(!$r['ok'] && $r2['ok'] && count(af_state()['records']) === 1, 'unklarer Fehler beim ersten Teil: Fortsetzen ohne Doppel');
+$wipe(); $once = bin2hex(random_bytes(16)); $inner = $GLOBALS['__net_http'];
+$GLOBALS['__net_http'] = fn(...$a) => str_ends_with($a[1], 'repo.createRecord') ? af_json(['error' => 'InvalidRecord'], 400) : $inner(...$a);
+$r = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'abgelehnt']])]);
+$GLOBALS['__net_http'] = $inner;
+$r2 = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'verbessert']])]);
+t(!$r['ok'] && $r['resume'] === false && $r2['ok'] && array_column(array_values(af_state()['records']), 'text') === ['verbessert'], 'sicher nicht angekommen: der geänderte Text wird gesendet');
+$k = $act('draft_save', ['data' => json_encode(['parts' => [['text' => 'halb']], 'einmal' => $once])])['id'];
+t($act('draft_load', ['id' => (string)$k])['data']['einmal'] === $once, 'angefangenes Senden bleibt im Entwurf fortsetzbar');
+$db->prepare('DELETE FROM atpc_draft WHERE id = ?')->execute([$k]);
+
 // ---------------------------------------------------------------- Bilder: EXIF weg, verkleinert
 $im = imagecreatetruecolor(2600, 1300); imagefill($im, 0, 0, imagecolorallocate($im, 10, 120, 200));
 ob_start(); imagejpeg($im, null, 90); $jpg = (string)ob_get_clean();
