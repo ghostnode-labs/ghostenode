@@ -104,7 +104,7 @@
     function data() {
         return {
             parts: parts().map(p => ({ text: q('textarea', p).value, card: q('.gsw-cardrow', p).hidden ? '' : q('.gsw-cardurl', p).value.trim(), media: p._media.map(m => m.token) })),
-            einmal: st.partial ? st.einmal : '', labels: labels(), lang: $('gswLang').value.trim(), gate: $('gswGate').value, quotes: $('gswQuotes').checked ? '1' : '0', reply: st.reply, quote: st.quote, nsfw: st.nsfw,
+            einmal: st.einmal, labels: labels(), lang: $('gswLang').value.trim(), gate: $('gswGate').value, quotes: $('gswQuotes').checked ? '1' : '0', reply: st.reply, quote: st.quote, nsfw: st.nsfw,
         };
     }
     /** Entwurf sichern – nacheinander, damit nie zwei neue entstehen */
@@ -123,11 +123,11 @@
     function changed() { if (!st) return; dirty = true; st.last = data(); clearTimeout(timer); timer = setTimeout(save, 1500); }
 
     /** angefangenes Senden: gesendet wird der gespeicherte Stand, darum sind die Texte dann fest */
-    function freeze(on) { box.querySelectorAll('textarea').forEach(t => { t.readOnly = on; }); $('gswAddPart').hidden = on; }
+    function freeze(on) { box.querySelectorAll('textarea').forEach(t => { t.readOnly = on; }); $('gswAddPart').hidden = on; parts().forEach(p => { q('.gsw-partdel', p).hidden = on || parts().length < 2; }); }
     function open(o) {
         o = o || {};
         opener = document.activeElement;
-        st = { einmal: o.einmal || token(), partial: !!o.einmal, reply: o.reply || '', quote: o.quote || '', nsfw: o.nsfw || '', draft: o.draft || 0, sent: false };
+        st = { einmal: o.einmal || token(), partial: !!o.stand, reply: o.reply || '', quote: o.quote || '', nsfw: o.nsfw || '', draft: o.draft || 0, sent: false };
         box.replaceChildren();
         const side = document.querySelector('.gsw-left');
         if (side) side.classList.remove('side-open');
@@ -141,7 +141,7 @@
             if (p.card) { q('.gsw-cardrow', el).hidden = false; q('.gsw-cardurl', el).value = p.card; }
             if (p.media && p.media.length) media(el, p.media, st.nsfw);
         });
-        send.textContent = st.partial ? 'Fortsetzen' : 'Senden'; send.disabled = false; say('');
+        send.textContent = st.partial ? 'Fortsetzen' : 'Senden'; send.disabled = false; say(o.hinweis || '');
         freeze(st.partial);
         dlg.hidden = false;
         q('textarea', box.firstElementChild).focus();
@@ -160,7 +160,9 @@
     /** Bilder aus GhostMedia: Vorschau, Quelle als Vorschlag, 18+-Pflicht */
     async function media(p, tokens, nsfw) {
         say('Bilder werden geholt …');
+        p._loading = true;   // bis die Bilder da sind, nichts senden
         const j = await call({ act: 'medien', tokens: JSON.stringify(tokens), nsfw });
+        p._loading = false;
         if (!p.isConnected) return;
         if (!j.ok) { say(j.error); return; }
         say('');
@@ -179,14 +181,18 @@
         if (busy) return;
         const over = parts().some(p => length(q('textarea', p).value.trim()) > 300);
         if (over) { say('Der Text ist zu lang (höchstens 300 Zeichen).'); return; }
+        if (parts().some(p => p._loading)) { say('Bilder werden geholt …'); return; }
         if (parts().some(p => p._videoName && !p._video)) { say('Das Video ist noch nicht fertig verarbeitet.'); return; }
         const missing = parts().some(p => p._files.concat(p._media).some(x => !(x.alt || '').trim()));
         if (missing && !st.altAsked) { st.altAsked = true; say('Bei mindestens einem Bild fehlt die Beschreibung. Noch einmal „Senden“ klicken, um trotzdem zu senden.'); return; }
         busy = true; send.disabled = true; say('Wird gesendet …');
         clearTimeout(timer);
-        await saving;
+        // vorher sichern: geht die Antwort verloren, trägt der Entwurf schon die Kennung und setzt fort
+        dirty = true;
+        await save();
         const d = data(), fd = new FormData();
         fd.append('act', 'publish'); fd.append('einmal', st.einmal); fd.append('draft', st.draft || 0);
+        if (st.bestaetigt) fd.append('stand', st.bestaetigt);
         ['labels', 'lang', 'gate', 'quotes', 'reply', 'quote', 'nsfw'].forEach(k => fd.append(k, d[k]));
         parts().forEach((p, i) => {
             d.parts[i].video = p._video;
@@ -202,7 +208,17 @@
             return;
         }
         say(j.error || '');
-        // ein Teil ist (vielleicht) schon online: dieselbe Kennung setzt fort, auch später aus dem Entwurf
+        // der Server hat schon etwas mit einem anderen Stand: genau den anzeigen und bestätigen lassen
+        if (j.stand) {
+            st.bestaetigt = j.stand;
+            // so viele Teile wie im gespeicherten Stand, mit genau dessen Texten
+            parts().slice(j.texte.length).forEach(p => p.remove());
+            while (parts().length < j.texte.length && addPart('')) { /* auffüllen */ }
+            parts().forEach((p, i) => { q('textarea', p).value = j.texte[i]; count(p); });
+        }
+        // ein Teil ist (vielleicht) schon online: dieselbe Kennung setzt fort, auch später aus dem Entwurf.
+        // Sagt die Antwort nichts dazu (Netz weg, Seite gesperrt), bleibt alles, wie es war.
+        if (j.resume === undefined) return;
         st.partial = !!j.resume;
         send.textContent = st.partial ? 'Fortsetzen' : 'Senden';
         freeze(st.partial);
@@ -224,7 +240,7 @@
         else if (t.id === 'gswAddPart') { const n = addPart(''); if (n) { q('textarea', n).focus(); changed(); } }
         else if (t.classList.contains('gsw-draft-open')) {
             const j = await call({ act: 'draft_load', id: t.dataset.id });
-            if (j.ok) open(Object.assign({}, j.data, { draft: j.id })); else page.say(j.error);
+            if (j.ok) open(Object.assign({}, j.data, { draft: j.id, stand: j.stand, hinweis: j.hinweis })); else page.say(j.error);
         } else if (t.classList.contains('gsw-draft-del')) {
             if (!window.confirm('Diesen Entwurf löschen?')) return;
             await call({ act: 'draft_delete', id: t.dataset.id });

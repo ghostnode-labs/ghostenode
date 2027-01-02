@@ -511,21 +511,37 @@ function gsw_gate_in(array $ctx, string $v): ?array {
 function gsw_put(array $ctx, string $coll, string $rkey, array $record, bool $tried): array {
     $uri = 'at://' . $ctx['me'] . '/' . $coll . '/' . $rkey;
     $pds = (string)atpc_load($ctx['uid'], $ctx['acc'])['pds'];
-    if ($tried && ($cid = atpc_record_cid($pds, $ctx['me'], $coll, $rkey)) !== '') return ['uri' => $uri, 'cid' => $cid];
+    // "nachsehen ging nicht" ist nie "nicht angekommen": auch Adress- oder Namensfehler zählen als unbekannt
+    if ($tried && ($cid = gsw_record_seen($pds, $ctx['me'], $coll, $rkey)) !== '') return ['uri' => $uri, 'cid' => $cid];
     try {
         $j = atpc_write($ctx['uid'], $ctx['acc'], 'com.atproto.repo.createRecord', ['collection' => $coll, 'rkey' => $rkey, 'record' => $record]);
         return ['uri' => $uri, 'cid' => gsw_str($j['cid'] ?? '')];
     } catch (AtpcError $e) {
         if (!in_array($e->why, ['unknown', 'denied'], true)) throw $e;
-        try { $cid = atpc_record_cid($pds, $ctx['me'], $coll, $rkey); } catch (AtpcError $x) { throw $e; }
+        try { $cid = gsw_record_seen($pds, $ctx['me'], $coll, $rkey); } catch (AtpcError $x) { throw $e; }
         if ($cid !== '') return ['uri' => $uri, 'cid' => $cid];
         throw $e;
     }
 }
+function gsw_record_seen(string $pds, string $did, string $coll, string $rkey): string {
+    try { return atpc_record_cid($pds, $did, $coll, $rkey); }
+    catch (AtpcError $e) { throw $e; }
+    catch (AtpError $e) { throw new AtpcError('Keine Antwort vom Server – bitte noch einmal versuchen.', 'unknown'); }
+}
+const GSW_BUSY = 'Wird gerade gesendet – bitte kurz warten.';
+const GSW_ALT_STAND = 'alt';   // Sende-Stand nach 2 Tagen: Inhalt weg, Kennung bleibt gesperrt (atpc_purge)
+/** Sende-Stand schreiben, nur solange die eigene Sperre gilt; verlängert sie dabei. false = ein anderer hat übernommen. */
+function gsw_store(array $ctx, string $once, int &$lock, array $plan): bool {
+    $next = max($lock + 1, time() + 300);   // immer ein neuer Wert, MySQL zählt sonst 0 Zeilen
+    if (atpc_q('UPDATE atpc_pub SET data = ?, updated = ?, lock_until = ? WHERE user_id = ? AND einmal = ? AND lock_until = ?',
+        [crypto_encrypt('atproto_draft', $plan), atpc_now(), $next, $ctx['uid'], $once, $lock])->rowCount() !== 1) return false;
+    $lock = $next;
+    return true;
+}
 /** Plan abarbeiten, Stand nach jedem Schritt speichern */
-function gsw_run(array $ctx, string $once, array $plan): array {
-    $save = function () use (&$plan, $ctx, $once): void {   // per Verweis: gespeichert wird der Stand von JETZT
-        atpc_q('UPDATE atpc_pub SET data = ?, updated = ? WHERE user_id = ? AND einmal = ?', [crypto_encrypt('atproto_draft', $plan), atpc_now(), $ctx['uid'], $once]);
+function gsw_run(array $ctx, string $once, array $plan, int &$lock): array {
+    $save = function () use (&$plan, &$lock, $ctx, $once): void {   // per Verweis: gespeichert wird der Stand von JETZT
+        if (!gsw_store($ctx, $once, $lock, $plan)) throw new AtpcError(GSW_BUSY, 'busy');
     };
     $total = count($plan['parts']);
     $online = 0;
@@ -543,27 +559,65 @@ function gsw_run(array $ctx, string $once, array $plan): array {
         unset($part);
         $first = $plan['parts'][0];
         if ($plan['gate'] !== null && !$plan['gateDone']) {
+            $save();
             gsw_put($ctx, 'app.bsky.feed.threadgate', $first['rkey'], ['$type' => 'app.bsky.feed.threadgate', 'post' => $first['done']['uri'], 'allow' => $plan['gate'], 'createdAt' => $first['record']['createdAt']], !empty($plan['gateTried']));
             $plan['gateDone'] = true; $save();
         }
         if ($plan['noQuotes']) foreach ($plan['parts'] as $part2) {
+            $save();
             gsw_put($ctx, 'app.bsky.feed.postgate', $part2['rkey'], ['$type' => 'app.bsky.feed.postgate', 'post' => $part2['done']['uri'], 'embeddingRules' => [['$type' => 'app.bsky.feed.postgate#disableRule']], 'createdAt' => $part2['record']['createdAt']], true);
         }
-    } catch (AtpcError $e) {
+    } catch (AtpError $e) {   // auch Fehler der Anmelde-Erneuerung (Namensverzeichnis weg): dann wurde nichts ausgeführt
         unset($part);
-        $plan['gateTried'] = $online === $total;
-        $save();
+        $why = $e instanceof AtpcError ? $e->why : '';
         atpc_cache_drop($ctx['acc']);
+        if ($why === 'busy') return ['ok' => false, 'error' => GSW_BUSY, 'why' => $why, 'resume' => true];
+        $plan['gateTried'] = $online === $total;
         // sicher nichts angekommen: Stand verwerfen, damit ein geänderter Text auch wirklich geändert gesendet wird
-        $resume = $online > 0 || $e->why === 'unknown';
-        if (!$resume) atpc_q('DELETE FROM atpc_pub WHERE user_id = ? AND einmal = ?', [$ctx['uid'], $once]);
+        $resume = $online > 0 || $why === 'unknown';
+        if ($resume) gsw_store($ctx, $once, $lock, $plan);
+        else atpc_q('DELETE FROM atpc_pub WHERE user_id = ? AND einmal = ? AND lock_until = ?', [$ctx['uid'], $once, $lock]);
         $msg = $online === $total ? 'Die Beiträge sind online, aber die Antwort- oder Zitat-Regel fehlt noch.' : ($online > 0 ? 'Abgebrochen: ' . $online . ' von ' . $total . ' Beiträgen sind online.' : $e->getMessage());
-        return ['ok' => false, 'error' => $msg . ($online > 0 ? ' ' . $e->getMessage() : ''), 'why' => $e->why, 'online' => $online, 'total' => $total, 'resume' => $resume];
+        return ['ok' => false, 'error' => $msg . ($online > 0 ? ' ' . $e->getMessage() : ''), 'why' => $why, 'online' => $online, 'total' => $total, 'resume' => $resume];
     }
-    if ($plan['draft'] > 0) atpc_q('DELETE FROM atpc_draft WHERE id = ? AND user_id = ?', [$plan['draft'], $ctx['uid']]);
+    gsw_draft_drop($ctx['uid'], $once, (int)$plan['draft']);
     atpc_cache_drop($ctx['acc']);
     $p = gsw_parts($plan['parts'][0]['done']['uri']);
     return ['ok' => true, 'online' => $total, 'total' => $total, 'did' => $p[0], 'rkey' => $p[2]];
+}
+/** nach dem Senden: der mitgeschickte Entwurf und jeder mit derselben Kennung */
+function gsw_draft_drop(int $uid, string $once, int $id): void {
+    foreach (gsw_draft_rows($uid) as $r) {
+        $d = (int)$r['id'] === $id ? null : atpc_decrypt('atproto_draft', (string)$r['data']);
+        if ((int)$r['id'] === $id || (is_array($d) && ($d['einmal'] ?? '') === $once)) atpc_q('DELETE FROM atpc_draft WHERE id = ? AND user_id = ?', [(int)$r['id'], $uid]);
+    }
+}
+/** Fingerabdruck dessen, was im Formular bestätigt wurde (Text, Bilder, Einstellungen) */
+function gsw_input_print(array $in, array $files): string {
+    $parts = [];
+    foreach (array_slice(array_values(gsw_arr(json_decode(gsw_str($in['parts'] ?? ''), true))), 0, GSW_PARTS_MAX) as $i => $p) {
+        $p = gsw_arr($p);
+        $f = $files['img' . $i] ?? [];
+        $sums = [];
+        foreach ((array)($f['tmp_name'] ?? []) as $tmp) $sums[] = is_string($tmp) && is_file($tmp) ? hash_file('sha256', $tmp) : '';
+        $parts[] = [gsw_text_in($p['text'] ?? ''), trim(gsw_str($p['card'] ?? '')), array_values(array_filter(gsw_arr($p['media'] ?? null), 'is_string')),
+            $sums, array_map('gsw_text_in', array_values(gsw_arr($p['alts'] ?? null))), gsw_str($p['video'] ?? '')];
+    }
+    $o = [$parts];
+    foreach (['labels' => '', 'lang' => '', 'gate' => 'all', 'quotes' => '1', 'reply' => '', 'quote' => ''] as $k => $def) $o[] = gsw_str($in[$k] ?? $def);
+    return hash('sha256', (string)json_encode($o, JSON_INVALID_UTF8_SUBSTITUTE));
+}
+/** Wie viel eines gespeicherten Plans ist wirklich online? (fragt bei unklarem Ausgang nach) */
+function gsw_plan_online(array $ctx, array $plan): int {
+    $pds = (string)atpc_load($ctx['uid'], $ctx['acc'])['pds'];
+    $n = 0;
+    foreach ($plan['parts'] as $x)
+        if ($x['done'] || ($x['tried'] && gsw_record_seen($pds, $ctx['me'], 'app.bsky.feed.post', $x['rkey']) !== '')) $n++;
+    return $n;
+}
+/** '' = kein Stand, sonst der gespeicherte (verschlüsselte) Inhalt oder GSW_ALT_STAND */
+function gsw_stand(int $uid, string $once): string {
+    return preg_match('/^[0-9a-f]{32}$/D', $once) ? (string)(atpc_row('SELECT data FROM atpc_pub WHERE user_id = ? AND einmal = ?', [$uid, $once])['data'] ?? '') : '';
 }
 function gsw_publish(array $ctx, array $in, array $files): array {
     gsw_need_write($ctx);
@@ -573,27 +627,47 @@ function gsw_publish(array $ctx, array $in, array $files): array {
     @set_time_limit(300);
     // Platz belegen: ein zweites Absenden mit derselben Kennung wartet bzw. setzt fort
     atpc_q('INSERT OR IGNORE INTO atpc_pub (user_id, einmal, session_id, data, updated) VALUES (?, ?, ?, ?, ?)', [$ctx['uid'], $once, $ctx['acc'], '', atpc_now()]);
-    if (atpc_q('UPDATE atpc_pub SET lock_until = ? WHERE user_id = ? AND einmal = ? AND lock_until < ?', [time() + 300, $ctx['uid'], $once, time()])->rowCount() !== 1)
-        throw new AtpcError('Wird gerade gesendet – bitte kurz warten.');
+    $lock = time() + 300 + random_int(0, 99);   // eigener Wert: nur wer ihn hat, darf speichern und freigeben
+    if (atpc_q('UPDATE atpc_pub SET lock_until = ? WHERE user_id = ? AND einmal = ? AND lock_until < ?', [$lock, $ctx['uid'], $once, time()])->rowCount() !== 1)
+        return ['ok' => false, 'error' => GSW_BUSY, 'why' => 'busy', 'resume' => true];
     $keep = false;
     try {
         $row = atpc_row('SELECT * FROM atpc_pub WHERE user_id = ? AND einmal = ?', [$ctx['uid'], $once]);
-        if ((int)$row['session_id'] !== $ctx['acc']) { $keep = true; throw new AtpcError('Dieser Beitrag gehört zu einem anderen Konto – bitte dort fortsetzen.'); }
-        if ((string)$row['data'] !== '') {
-            $keep = true;
-            $plan = atpc_decrypt('atproto_draft', (string)$row['data']);
-            if (!is_array($plan) || ($plan['kind'] ?? '') !== 'post') throw new AtpcError('Unbekannte Aktion.');
-            foreach ($plan['parts'] as $x) if (array_intersect(array_column($x['record']['labels']['values'] ?? [], 'val'), GSW_ADULT) && !gsw_adult_open($ctx['user'])) throw new AtpcError('Für 18+-Kennzeichnungen muss dein 18+-Tor offen sein.', 'blocked');
-        } else {
-            $plan = gsw_plan($ctx, $in, $files);
-            if (strlen((string)json_encode($plan)) > GSW_PLAN_MAX) throw new AtpcError('Der Thread ist zu umfangreich – bitte aufteilen.');
-            atpc_q('UPDATE atpc_pub SET data = ? WHERE user_id = ? AND einmal = ?', [crypto_encrypt('atproto_draft', $plan), $ctx['uid'], $once]);
-            $keep = true;
+        $data = (string)$row['data'];
+        if ($data === GSW_ALT_STAND) { $keep = true; throw new AtpcError('Sende-Stand abgelaufen – bitte prüfe, was online ist, und schreib dann einen neuen Beitrag.', 'alt'); }
+        if ((int)$row['session_id'] !== $ctx['acc']) {
+            if ($data !== '') { $keep = true; throw new AtpcError('Dieser Beitrag gehört zu einem anderen Konto – bitte dort fortsetzen.', 'konto'); }
+            atpc_q('UPDATE atpc_pub SET session_id = ? WHERE user_id = ? AND einmal = ? AND lock_until = ?', [$ctx['acc'], $ctx['uid'], $once, $lock]);
         }
-        return gsw_run($ctx, $once, $plan);
+        $print = gsw_input_print($in, $files);
+        $plan = null;
+        if ($data !== '') {
+            $keep = true;
+            $plan = atpc_decrypt('atproto_draft', $data);
+            if (!is_array($plan) || ($plan['kind'] ?? '') !== 'post') throw new AtpcError('Unbekannte Aktion.');
+            // anderer Inhalt als beim gespeicherten Stand: nie unbemerkt den alten senden
+            if (($plan['print'] ?? '') !== $print && gsw_str($in['stand'] ?? '') !== ($plan['print'] ?? '')) {
+                if (($online = gsw_plan_online($ctx, $plan)) > 0) {
+                    return ['ok' => false, 'why' => 'anders', 'resume' => true, 'online' => $online, 'total' => count($plan['parts']), 'stand' => (string)($plan['print'] ?? ''),
+                        'texte' => array_map(fn($x) => (string)($x['record']['text'] ?? ''), $plan['parts']),
+                        'error' => 'Von diesem Beitrag ist schon etwas online, mit dem Stand vor deiner Änderung. Er steht jetzt wieder im Fenster: „Fortsetzen“ sendet genau diesen Stand zu Ende.'];
+                }
+                $plan = null;   // nichts online: mit dem neuen Inhalt von vorn
+            }
+        }
+        if ($plan === null) {
+            $plan = gsw_plan($ctx, $in, $files) + ['print' => $print];
+            if (strlen((string)json_encode($plan)) > GSW_PLAN_MAX) throw new AtpcError('Der Thread ist zu umfangreich – bitte aufteilen.');
+            if (!gsw_store($ctx, $once, $lock, $plan)) return ['ok' => false, 'error' => GSW_BUSY, 'why' => 'busy', 'resume' => true];
+            $keep = true;
+        } else {
+            foreach ($plan['parts'] as $x) if (array_intersect(array_column($x['record']['labels']['values'] ?? [], 'val'), GSW_ADULT) && !gsw_adult_open($ctx['user'])) throw new AtpcError('Für 18+-Kennzeichnungen muss dein 18+-Tor offen sein.', 'blocked');
+        }
+        if ((int)($in['draft'] ?? 0) > 0) $plan['draft'] = (int)$in['draft'];   // Entwurf kann erst nach dem ersten Versuch entstanden sein
+        return gsw_run($ctx, $once, $plan, $lock);
     } finally {
-        if (!$keep) atpc_q('DELETE FROM atpc_pub WHERE user_id = ? AND einmal = ?', [$ctx['uid'], $once]);   // nichts gesendet: korrigieren und neu absenden
-        else atpc_q('UPDATE atpc_pub SET lock_until = 0 WHERE user_id = ? AND einmal = ?', [$ctx['uid'], $once]);
+        if (!$keep) atpc_q('DELETE FROM atpc_pub WHERE user_id = ? AND einmal = ? AND lock_until = ?', [$ctx['uid'], $once, $lock]);   // nichts gesendet: korrigieren und neu absenden
+        else atpc_q('UPDATE atpc_pub SET lock_until = 0 WHERE user_id = ? AND einmal = ? AND lock_until = ?', [$ctx['uid'], $once, $lock]);
     }
 }
 
@@ -623,7 +697,7 @@ function gsw_draft_clean(array $d): array {
     return ['parts' => $parts ?: [['text' => '', 'card' => '', 'media' => []]], 'labels' => $str($d['labels'] ?? '', 100), 'lang' => $str($d['lang'] ?? '', 3),
         'gate' => $str($d['gate'] ?? 'all', 600), 'quotes' => ($d['quotes'] ?? '1') === '0' ? '0' : '1', 'reply' => $str($d['reply'] ?? '', 300), 'quote' => $str($d['quote'] ?? '', 300),
         'nsfw' => ($d['nsfw'] ?? '') === '1' ? '1' : '',
-        // angefangenes Senden: mit derselben Kennung lässt es sich auch aus dem Entwurf fortsetzen (nie doppelt)
+        // Kennung des Fensters: wer denselben Entwurf lädt, sendet unter derselben Kennung (nie doppelt)
         'einmal' => preg_match('/^[0-9a-f]{32}$/D', gsw_str($d['einmal'] ?? '')) ? $d['einmal'] : ''];
 }
 function gsw_draft_rows(int $uid): array { return atpc_q('SELECT id, data, updated FROM atpc_draft WHERE user_id = ? ORDER BY updated DESC, id DESC', [$uid])->fetchAll(PDO::FETCH_ASSOC); }
@@ -646,7 +720,12 @@ function gsw_drafts(array $u, string $act, array $in): array {
         $r = atpc_row('SELECT data FROM atpc_draft WHERE id = ? AND user_id = ?', [$id, $uid]);
         $d = $r ? atpc_decrypt('atproto_draft', (string)$r['data']) : null;
         if (!is_array($d)) throw new AtpcError('Nicht gefunden – vielleicht gelöscht oder nicht erreichbar.', 'gone');
-        return ['ok' => true, 'id' => $id, 'data' => $d];
+        $st = gsw_stand($uid, (string)($d['einmal'] ?? ''));
+        if ($st === GSW_ALT_STAND) {
+            $d['einmal'] = '';
+            return ['ok' => true, 'id' => $id, 'data' => $d, 'stand' => false, 'hinweis' => 'Sende-Stand abgelaufen – bitte prüfe, was von diesem Entwurf schon online ist.'];
+        }
+        return ['ok' => true, 'id' => $id, 'data' => $d, 'stand' => $st !== ''];
     }
     $html = '';
     foreach (gsw_draft_rows($uid) as $r) {
@@ -673,6 +752,15 @@ function gsw_draft_export(int $uid): array {
 /** Schreib-Aktionen (Aufrufer hat gsw_may, Anmeldung und CSRF geprüft). Unbekannte Namen → null. */
 function gsw_write_api(array $u, string $act, array $in, array $files = []): ?array {
     if (!in_array($act, ['like', 'repost', 'bookmark', 'follow', 'mute', 'delete', 'publish', 'video', 'videostatus', 'card', 'medien', 'vorschlag', 'drafts', 'draft_save', 'draft_load', 'draft_delete'], true)) return null;
+    // beim Senden sagt JEDE Fehlerantwort, ob ein Sende-Stand mit Inhalt da ist (dann bleibt der Text fest)
+    $r = gsw_write_run($u, $act, $in, $files);
+    if ($act === 'publish' && empty($r['ok']) && !isset($r['resume'])) {
+        try { $st = gsw_stand((int)$u['id'], gsw_str($in['einmal'] ?? '')); $r['resume'] = $st !== '' && $st !== GSW_ALT_STAND; }
+        catch (Throwable $e) {}   // unbekannt: Feld weglassen, der Browser ändert dann nichts
+    }
+    return $r;
+}
+function gsw_write_run(array $u, string $act, array $in, array $files): array {
     try {
         if ($act === 'drafts' || str_starts_with($act, 'draft_')) return gsw_drafts($u, $act, $in);
         $acc = gsw_account((int)$u['id']);

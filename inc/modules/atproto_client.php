@@ -450,7 +450,9 @@ function atpc_delete_user(int $uid): void {
 /** Aufgabenplaner: Zwischenspeicher nach 10 Minuten und abgelaufene Anmelde-Stände löschen */
 function atpc_purge(): int {
     $n = atpc_q('DELETE FROM atpc_flow WHERE expires < ?', [atpc_now()])->rowCount();
-    $n += atpc_q('DELETE FROM atpc_pub WHERE updated < ?', [atpc_now() - 172800])->rowCount();   // Sende-Stände: 2 Tage
+    // Sende-Stände: nach 2 Tagen Inhalt weg; bei Beiträgen bleibt die Kennung als 'alt' stehen, damit nichts ein zweites Mal gesendet wird
+    $n += atpc_q("DELETE FROM atpc_pub WHERE updated < ? AND (einmal LIKE 'v%' OR data = '')", [atpc_now() - 172800])->rowCount();
+    $n += atpc_q("UPDATE atpc_pub SET data = 'alt' WHERE updated < ? AND data <> 'alt' AND einmal NOT LIKE 'v%'", [atpc_now() - 172800])->rowCount();
     if (is_dir(DATA_DIR . '/atproto-cache')) foreach (glob(DATA_DIR . '/atproto-cache/c*') ?: [] as $f) if (atpc_now() - (int)@filemtime($f) >= 600 && @unlink($f)) $n++;
     return $n;
 }

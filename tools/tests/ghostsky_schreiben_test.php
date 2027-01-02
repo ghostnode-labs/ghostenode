@@ -118,7 +118,10 @@ t(empty($new([['text' => str_repeat('🦊', 301)]])['ok']) && $new([['text' => s
 $wipe(); $set();
 $once = bin2hex(random_bytes(16)); $in = ['einmal' => $once, 'parts' => json_encode([['text' => 'nur einmal']])];
 $a = $act('publish', $in); $b = $act('publish', $in); $c = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'anderer Text']])]);
-t($a['ok'] && $b['ok'] && $c['ok'] && count($writes('app.bsky.feed.post')) === 1 && $b['rkey'] === $a['rkey'], 'doppeltes Absenden: genau ein Beitrag');
+t($a['ok'] && $b['ok'] && $b['rkey'] === $a['rkey'] && count($writes('app.bsky.feed.post')) === 1, 'doppeltes Absenden: genau ein Beitrag');
+t(empty($c['ok']) && $c['why'] === 'anders' && $c['texte'] === ['nur einmal'] && $c['resume'] && count($writes('app.bsky.feed.post')) === 1, 'gleiche Kennung mit anderem Text: nie „Gesendet“, der Stand wird gezeigt');
+$d = $act('publish', ['einmal' => $once, 'stand' => $c['stand'], 'parts' => json_encode([['text' => 'anderer Text']])]);
+t($d['ok'] && $d['rkey'] === $a['rkey'] && count($writes('app.bsky.feed.post')) === 1, 'nach dem Bestätigen: der gezeigte Stand, kein zweiter Beitrag');
 $db->prepare('UPDATE atpc_pub SET lock_until = ? WHERE einmal = ?')->execute([time() + 100, $once]);
 t(str_contains($act('publish', $in)['error'] ?? '', 'Wird gerade gesendet'), 'gleichzeitig: nur einer sendet');
 $db->prepare('UPDATE atpc_pub SET lock_until = 0')->execute();
@@ -131,13 +134,57 @@ $wipe(); $set(['fail_at' => 2]);
 $once = bin2hex(random_bytes(16)); $in = ['einmal' => $once, 'parts' => json_encode([['text' => 'Teil 1'], ['text' => 'Teil 2'], ['text' => 'Teil 3']]), 'gate' => 'follower,mention', 'quotes' => '0'];
 $r = $act('publish', $in);
 t(!$r['ok'] && $r['online'] === 1 && $r['total'] === 3 && $r['resume'] && str_contains($r['error'], '1 von 3'), 'Abbruch im Thread: ehrlich „1 von 3“ mit Fortsetzen');
-$set(); $r = $act('publish', ['einmal' => $once]);
+$set(); $r = $act('publish', $in);
 $posts = array_filter(af_state()['records'], fn($k) => str_starts_with($k, 'app.bsky.feed.post/'), ARRAY_FILTER_USE_KEY);
 $P = array_values($posts);
 t($r['ok'] && count($posts) === 3 && $P[1]['reply']['root']['uri'] === $P[2]['reply']['root']['uri'] && $P[2]['reply']['parent']['uri'] === 'at://' . AF_DID . '/' . array_keys($posts)[1] && !isset($P[0]['reply']), 'fortgesetzt: drei Teile richtig verkettet, nichts doppelt');
 $gate = array_values(array_filter(af_state()['records'], fn($k) => str_starts_with($k, 'app.bsky.feed.threadgate/'), ARRAY_FILTER_USE_KEY));
 $pg = array_filter(af_state()['records'], fn($k) => str_starts_with($k, 'app.bsky.feed.postgate/'), ARRAY_FILTER_USE_KEY);
 t(count($gate) === 1 && array_column($gate[0]['allow'], '$type') === ['app.bsky.feed.threadgate#followerRule', 'app.bsky.feed.threadgate#mentionRule'] && count($pg) === 3, 'Antwort-Regel am ersten Beitrag, Zitat-Sperre an jedem');
+
+// ---------------------------------------------------------------- Sende-Ablauf (Prüfung M1)
+$later = function () { $GLOBALS['__atpc_now'] = time() + 1000; };          // Zugriffs-Token abgelaufen
+$fresh = function () { unset($GLOBALS['__atpc_now'], $GLOBALS['__af_any'], $GLOBALS['__af_hook']); };
+$wipe(); $db->exec('DELETE FROM atpc_pub'); $set(['fail_at' => 1]);
+$once = bin2hex(random_bytes(16));
+$a = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'erster Stand']])]);
+$later(); $set(['http' => [ATP_PLC . '/' . AF_DID => ['code' => 500, 'headers' => [], 'body' => '']]]);
+$b = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'erster Stand']])]);
+$fresh(); $set();
+$c = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'geänderter Stand']])]);
+$texts = array_column(array_values(array_filter(af_state()['records'] ?? [], fn($k) => str_starts_with($k, 'app.bsky.feed.post/'), ARRAY_FILTER_USE_KEY)), 'text');
+t(empty($a['ok']) && empty($b['ok']) && $b['resume'] === false && $c['ok'] && $texts === ['geänderter Stand'], 'Namensverzeichnis weg bei abgelaufenem Token: nichts gesendet, der geänderte Text gilt');
+// jede Fehlerantwort nennt den Stand
+$set(['fail_at' => 2]); $wipe(); $once = bin2hex(random_bytes(16)); $in = ['einmal' => $once, 'parts' => json_encode([['text' => 'A1'], ['text' => 'A2']])];
+$act('publish', $in);
+$db->prepare('UPDATE atpc_pub SET lock_until = ? WHERE einmal = ?')->execute([time() + 200, $once]);
+$a = $act('publish', $in);
+$db->exec('UPDATE atpc_pub SET lock_until = 0');
+$b = $act('publish', ['einmal' => bin2hex(random_bytes(16)), 'parts' => json_encode([['text' => '']])]);
+t($a['resume'] === true && $b['resume'] === false, 'auch „wird gerade gesendet“ und Eingabefehler sagen, ob ein Stand da ist');
+// Entwurf nach dem Abbruch, Fortsetzen, Aufräumen: nie doppelt
+$d = $act('draft_save', ['data' => json_encode(['parts' => [['text' => 'A1'], ['text' => 'A2']], 'einmal' => $once])]);
+$set(); $r = $act('publish', $in + ['draft' => $d['id']]);
+t($r['ok'] && count($act('drafts')['items'] ? gsw_draft_rows($OWN) : []) === 0 && count(array_filter(array_keys(af_state()['records']), fn($k) => str_starts_with($k, 'app.bsky.feed.post/'))) === 2, 'aus dem Entwurf fortgesetzt: Entwurf weg, nichts doppelt');
+$set(['fail_at' => 2]); $wipe(); $once = bin2hex(random_bytes(16)); $in = ['einmal' => $once, 'parts' => json_encode([['text' => 'C1'], ['text' => 'C2']])];
+$act('publish', $in);
+$d = $act('draft_save', ['data' => json_encode(['parts' => [['text' => 'C1'], ['text' => 'C2']], 'einmal' => $once])]);
+$set(); $GLOBALS['__atpc_now'] = time() + 200000; atpc_purge(); $fresh();
+$row = $db->query("SELECT data FROM atpc_pub WHERE einmal = '$once'")->fetchColumn();
+$l = $act('draft_load', ['id' => $d['id']]);
+$r = $act('publish', $in);
+t($row === 'alt' && $l['data']['einmal'] === '' && $l['stand'] === false && str_contains($l['hinweis'], 'abgelaufen') && empty($r['ok']) && str_contains($r['error'], 'abgelaufen') && $r['resume'] === false
+    && count(array_filter(array_keys(af_state()['records']), fn($k) => str_starts_with($k, 'app.bsky.feed.post/'))) === 1, 'nach 2 Tagen: Inhalt weg, Kennung gesperrt, Hinweis statt zweitem Senden');
+// Hochladen dauert länger als die Sperre, zweiter Klick
+$wipe(); $set(); $once = bin2hex(random_bytes(16)); $in = ['einmal' => $once, 'parts' => json_encode([['text' => 'langsam', 'card' => 'https://karte.beispiel.de/']])];
+$second = null;
+$GLOBALS['__af_any'] = function (string $url) use (&$second, $db, $act, $in) {
+    if ($second !== null || !str_ends_with($url, '/bild.png')) return;
+    $second = false; $db->exec('UPDATE atpc_pub SET lock_until = 0'); $second = $act('publish', $in);
+};
+$first = $act('publish', $in); $fresh();
+t($second['ok'] && empty($first['ok']) && $first['resume'] === true && count(array_filter(array_keys(af_state()['records']), fn($k) => str_starts_with($k, 'app.bsky.feed.post/'))) === 1, 'abgelaufene Sperre: nur wer sie hat, sendet – ein Beitrag');
+$db->exec('DELETE FROM atpc_pub'); $db->exec('DELETE FROM atpc_draft');
 $wipe(); $set();
 t($new([['text' => 'niemand']], ['gate' => 'none'])['ok'] && array_values(array_filter(af_state()['records'], fn($k) => str_contains($k, 'threadgate'), ARRAY_FILTER_USE_KEY))[0]['allow'] === [], 'Antworten: niemand');
 t(empty($new([['text' => 'x']], ['gate' => 'list:' . AF_DID2 . '|freunde'])['ok']), 'fremde Liste als Regel: nein');

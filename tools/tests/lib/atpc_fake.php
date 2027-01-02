@@ -71,6 +71,7 @@ $GLOBALS['__atp_dns'] = function (string $name) {
 $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, array $headers, string $body): array {
     $path = strtok($url, '?');
     $GLOBALS['FAKE_CALLS'][] = "$method $url";
+    if (isset($GLOBALS['__af_any'])) ($GLOBALS['__af_any'])($url);
     $over = af_cfg('http', []);
     if (isset($over[$path])) return $over[$path];
     foreach ([AF_DID => AF_HANDLE, AF_DID2 => AF_HANDLE2] as $did => $h)
@@ -136,10 +137,12 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
             return af_json(['blob' => ['$type' => 'blob', 'ref' => ['$link' => 'bafblob' . count($st['blobs'])], 'mimeType' => af_head($headers, 'Content-Type'), 'size' => strlen($body)]]);
         }
         $in = (array)json_decode($body, true);
+        if ($nsid === 'com.atproto.repo.createRecord' && isset($GLOBALS['__af_hook'])) { ($GLOBALS['__af_hook'])($in); $st = af_state(); }   // mitten im Senden: zweiter Klick, Absturz …
         $st['writes'][] = [$nsid, $in];
         if ($nsid === 'com.atproto.repo.createRecord') {
             $k = $in['collection'] . '/' . $in['rkey'];
             $st['creates'] = (int)($st['creates'] ?? 0) + 1;
+            if ((int)af_cfg('drop_at') === $st['creates']) { af_state($st); return ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Zeitüberschreitung']; }
             if ((int)af_cfg('fail_at') === $st['creates']) { af_state($st); return af_json(['error' => 'InternalServerError'], 500); }
             if (isset($st['records'][$k])) { af_state($st); return af_json(['error' => 'InvalidSwap', 'message' => 'Record already exists'], 400); }
             $st['records'][$k] = $in['record']; af_state($st);
