@@ -98,7 +98,7 @@ function gsl_open_form(string $kind, string $label, string $hint): string {
 function gsl_row(array $x, array &$ctx, string $extra = ''): string {
     $row = gsw_list_row($x, $ctx);
     if ($row === '') return '';
-    $info = '<p class="gsw-note"><span>' . (gsl_is_mod($x) ? 'Sperrliste' : 'Liste') . '</span> · <b>' . (int)($x['listItemCount'] ?? 0) . '</b> <span>Mitglieder</span></p>';
+    $info = '<p class="gsw-note"><span>' . (gsl_is_mod($x) ? 'Sperrliste' : 'Liste') . '</span> · <span>Mitglieder:</span> <b>' . (int)($x['listItemCount'] ?? 0) . '</b></p>';
     return substr($row, 0, -strlen('</div></article>')) . $info . $extra . '</div></article>';
 }
 /** Formular Name/Beschreibung(/Bild); $hidden: Felder, die mitgehen */
@@ -229,7 +229,7 @@ function gsl_view_list(array $ctx, array $in): array {
         $av = gsw_cdn($info['avatar'] ?? '');
         $creator = gsw_arr($info['creator'] ?? null);
         $head = ($av !== '' ? '<img class="gsw-av" src="' . e($av) . '" width="44" height="44" alt="" referrerpolicy="no-referrer">' : '')
-            . '<h2 data-no-i18n>' . e(gsw_str($info['name'] ?? '')) . '</h2><p class="gsw-note"><span>' . ($mod ? 'Sperrliste' : 'Liste') . '</span> · <b>' . (int)($info['listItemCount'] ?? 0) . '</b> <span>Mitglieder</span> · <span>öffentlich bei Bluesky</span></p>'
+            . '<h2 data-no-i18n>' . e(gsw_str($info['name'] ?? '')) . '</h2><p class="gsw-note"><span>' . ($mod ? 'Sperrliste' : 'Liste') . '</span> · <span>Mitglieder:</span> <b>' . (int)($info['listItemCount'] ?? 0) . '</b> · <span>öffentlich bei Bluesky</span></p>'
             . ($creator && !$own && gsw_actor_verdict($creator, $ctx) === 'ok' ? '<p class="gsw-note"><span>Von</span> ' . gsw_who($creator) . '</p>' : '')
             . (gsw_str($info['description'] ?? '') !== '' ? '<p data-no-i18n>' . e($info['description']) . '</p>' : '');
         $tools = '';
@@ -269,7 +269,7 @@ function gsl_members(array &$ctx, array $entries, string $own, bool $follow = fa
         }
         $item = gsw_parts(gsw_str($i['uri'] ?? ''));
         if ($own !== '' && $item && $item[0] === $ctx['me'] && $item[1] === 'app.bsky.graph.listitem')
-            $tools .= gsl_btn('member', 'kreuz', 'Aus der Liste entfernen', ' data-did="' . e($p[0]) . '" data-rkey="' . e($p[2]) . '" data-actor="' . e($did) . '" data-on="" data-rec="' . e($item[2]) . '"');
+            $tools .= gsl_btn('member', 'kreuz', 'Entfernen', ' data-did="' . e($p[0]) . '" data-rkey="' . e($p[2]) . '" data-actor="' . e($did) . '" data-on="" data-rec="' . e($item[2]) . '"');
         $o .= substr($row, 0, -strlen('</div></article>')) . ($tools === '' ? '' : '<div class="gsw-tools">' . $tools . '</div>') . '</div></article>';
     }
     return $o;
@@ -531,7 +531,7 @@ function gsl_view_packs(array $ctx, string $nav, string $cursor): array {
         if (!gsw_parts(gsw_str($s['uri'] ?? '')) || !gsl_pack_ok($s, $ctx)) { $ctx['hidden']++; continue; }
         $r = gsw_arr($s['record'] ?? null);
         $items .= '<article class="gsw-row"><span class="gsw-av gsw-av-leer" aria-hidden="true">' . gn_ui('liste') . '</span><div>' . gsw_go('pack', gsw_ref($s['uri']), '<b data-no-i18n>' . e(gsw_str($r['name'] ?? '')) . '</b>', 'gsw-who')
-            . '<p class="gsw-note"><b>' . (int)($s['listItemCount'] ?? 0) . '</b> <span>Personen</span></p></div></article>';
+            . '<p class="gsw-note"><span>Personen:</span> <b>' . (int)($s['listItemCount'] ?? 0) . '</b></p></div></article>';
     }
     return gsw_result('Listen', $head, $items, $ctx, ['act' => 'lists', 'tab' => 'packs'], gsw_str($j['cursor'] ?? ''), 'Noch keine Starterpakete.');
 }
@@ -557,7 +557,7 @@ function gsl_view_pack(array $ctx, array $in): array {
         $r = gsw_arr($s['record'] ?? null);
         $creator = gsw_arr($s['creator'] ?? null);
         $p = gsw_parts($uri);
-        $head = '<h2 data-no-i18n>' . e(gsw_str($r['name'] ?? '')) . '</h2><p class="gsw-note"><span>Starterpaket</span> · <b>' . (int)(gsw_arr($s['list'] ?? null)['listItemCount'] ?? 0) . '</b> <span>Personen</span></p>'
+        $head = '<h2 data-no-i18n>' . e(gsw_str($r['name'] ?? '')) . '</h2><p class="gsw-note"><span>Starterpaket</span> · <span>Personen:</span> <b>' . (int)(gsw_arr($s['list'] ?? null)['listItemCount'] ?? 0) . '</b></p>'
             . (!$own && gsw_actor_verdict($creator, $ctx) === 'ok' ? '<p class="gsw-note"><span>Von</span> ' . gsw_who($creator) . '</p>' : '')
             . (gsw_str($r['description'] ?? '') !== '' ? '<p data-no-i18n>' . e($r['description']) . '</p>' : '');
         $tools = $can ? gsl_btn('followplan', 'plus', 'Allen folgen …', $ref, 'btn btn-gold') : '';

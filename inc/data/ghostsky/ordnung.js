@@ -110,7 +110,7 @@
             page.say((j.hint ? tx(j.hint) + ' ' : '') + tx('Einträge entfernt:') + ' ' + j.removed + ' · ' + tx('noch übrig, etwa:') + ' ' + j.left + ' – ' + tx('bitte noch einmal auf „Löschen“ klicken.'));
             return;
         }
-        if (j.go) { page.go(j.go); await new Promise(r => setTimeout(r, 0)); page.say(j.message || ''); return; }
+        if (j.go) { await page.go(j.go); page.say(j.message || ''); return; }
         // ausblenden: gleich weg, mit „Rückgängig“
         const post = b.closest('.gsw-post');
         if (name === 'hidepost' && d.on === '1' && post) {
@@ -265,7 +265,7 @@
         }
         if (!j.ok) { if (note && !j.allow) note.textContent = j.error || ''; else fail(j); return; }
         if (name === 'profile_save') { const me = document.querySelector('.gsw-left [data-go="me"]'); if (me) me.click(); await new Promise(r => setTimeout(r, 0)); page.say(j.message || 'Profil gespeichert.'); return; }
-        if (j.go) { page.go(j.go); await new Promise(r => setTimeout(r, 0)); page.say(j.message || 'Gespeichert.'); return; }
+        if (j.go) { await page.go(j.go); page.say(j.message || 'Gespeichert.'); return; }
         await page.reload();
         page.say(j.message || (name === 'feed_add' ? 'Feed angeheftet.' : 'Gespeichert.'));
     });

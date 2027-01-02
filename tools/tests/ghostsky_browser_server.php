@@ -19,8 +19,8 @@ require __DIR__ . '/lib/atpc_fake.php';
 set_setting('site_url', 'https://site-test.de');
 $uid = auth_owner_id() ?: auth_create('betrieb', 'Test-Passwort-123!', 1, 'Test');
 $mode = $argv[1] ?? '';
-$write = in_array($mode, ['schreiben', 'mitteilungen', 'ordnung'], true);
-atpc_start($uid, AF_HANDLE, 's', $write, false, $mode === 'mitteilungen', $mode === 'ordnung');
+$write = in_array($mode, ['schreiben', 'mitteilungen', 'ordnung', 'listen'], true);
+atpc_start($uid, AF_HANDLE, 's', $write, false, $mode === 'mitteilungen', $mode === 'ordnung' || $mode === 'listen');
 atpc_finish($uid, ['state' => af_state()['par']['state'], 'iss' => AF_AS, 'code' => 'CODE-OK'], 's');
 if ($mode === 'mitteilungen') {   // ausgedachte Mitteilungen zum Gruppieren
     require_once __DIR__ . '/lib/atpc_daten.php';
@@ -48,6 +48,27 @@ if ($mode === 'ordnung') {   // ausgedachte Einstellungen, Profil und Übersicht
     af_state(['prefs' => json_encode($prefs), 'profile' => ['cid' => 'cid-profil-1', 'value' => '{"$type":"app.bsky.actor.profile","displayName":"Alice Beispiel","description":"Füchsin\nZweite Zeile","createdAt":"2024-01-02T03:04:05.000Z"}'],
         'cfg' => ['mutes' => [$p(AF_DID2, AF_HANDLE2, 'Bert'), $p('did:plc:' . str_repeat('c', 24), 'cora.beispiel.de', 'Cora mit einem ziemlich langen Anzeigenamen')], 'blocks' => [$p(AF_DID2, AF_HANDLE2, 'Bert')]]] + af_state());
 }
+if ($mode === 'listen') {   // ausgedachte Listen, Sperrliste, Starterpaket, Label-Dienst und Live-Status
+    require_once __DIR__ . '/lib/atpc_daten.php';
+    $person = fn(string $c, string $h, string $n, array $x = []) => af_actor('did:plc:' . str_repeat($c, 24), $h, $n, $x);
+    $live = ['status' => ['status' => 'app.bsky.actor.status#live', 'record' => [], 'isActive' => true, 'expiresAt' => '2099-01-01T00:00:00Z', 'embed' => ['external' => ['uri' => 'https://twitch.beispiel.de/dora', 'title' => 'Dora baut einen Fursuit-Kopf und erzählt dabei', 'description' => '']]]];
+    $people = [$person('c', 'carl.beispiel.de', 'Carl Beispiel mit einem ziemlich langen Anzeigenamen'), $person('d', 'dora.beispiel.de', 'Dora', $live), $person('e', 'emil.beispiel.de', 'Emil')];
+    $foreign = 'at://' . AF_DID2 . '/app.bsky.graph.list/sperre';
+    $lab = 'did:plc:' . str_repeat('l', 24);
+    $def = fn(string $id, string $name, string $set) => ['identifier' => $id, 'severity' => 'inform', 'blurs' => 'content', 'defaultSetting' => $set, 'locales' => [['lang' => 'de', 'name' => $name, 'description' => 'Kennzeichnet Beiträge, die ' . $name . ' enthalten.']]];
+    $L = fn(string $k) => 'at://' . AF_DID . '/app.bsky.graph.list/' . $k;
+    af_state(['records' => ['app.bsky.graph.list/l1' => ['purpose' => 'app.bsky.graph.defs#curatelist', 'name' => 'Freunde', 'description' => 'Leute, die ich gern lese.'],
+            'app.bsky.graph.list/l2' => ['purpose' => 'app.bsky.graph.defs#modlist', 'name' => 'Werbekonten'],
+            'app.bsky.graph.list/p1' => ['purpose' => 'app.bsky.graph.defs#referencelist', 'name' => 'Fuchsrudel'],
+            'app.bsky.graph.starterpack/s1' => ['name' => 'Fuchsrudel', 'description' => 'Zum Einstieg.', 'list' => $L('p1')],
+            'app.bsky.graph.listitem/i1' => ['list' => $L('l1'), 'subject' => $people[0]['did']], 'app.bsky.graph.listitem/i2' => ['list' => $L('l1'), 'subject' => $people[1]['did']],
+            'app.bsky.graph.listitem/i3' => ['list' => $L('p1'), 'subject' => $people[0]['did']], 'app.bsky.graph.listitem/i4' => ['list' => $L('p1'), 'subject' => $people[2]['did']]],
+        'mutedlists' => [$foreign => 1],
+        'db' => ['people' => $people, 'lists' => [$foreign => ['uri' => $foreign, 'cid' => 'x', 'creator' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'name' => 'Sperrliste gegen Werbung', 'purpose' => 'app.bsky.graph.defs#modlist', 'labels' => []]],
+            'items' => [$foreign => [$people[2]]], 'extra' => [af_actor($lab, 'labels.beispiel.de', 'Prüfdienst')],
+            'services' => [$lab => ['uri' => 'at://' . $lab . '/app.bsky.labeler.service/self', 'creator' => af_actor($lab, 'labels.beispiel.de', 'Prüfdienst'), 'labels' => [], 'policies' => ['labelValueDefinitions' => [$def('spoiler', 'Spoiler', 'warn'), $def('politik', 'Politik', 'ignore')]]]]],
+        'prefs' => json_encode(['preferences' => [['$type' => 'app.bsky.actor.defs#savedFeedsPrefV2', 'items' => [['id' => '1', 'type' => 'timeline', 'value' => 'following', 'pinned' => true]]], ['$type' => 'app.bsky.actor.defs#labelersPref', 'labelers' => [['did' => $lab]]]]])] + af_state());
+}
 // GhostMedia-Auswahl: eine Bilder-Quelle (e926) als Attrappe über der Bluesky-Attrappe
 file_put_contents($tmp . '/medien.php', <<<'MOCK'
 <?php
@@ -68,7 +89,7 @@ MOCK);
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); chdir(' . var_export($root, true) . ');'
     . ' if (preg_match("#^/assets/[A-Za-z0-9_./-]+$#", $u) && !str_contains($u, "..") && is_file("." . $u)) { $t = ["js" => "text/javascript", "css" => "text/css", "svg" => "image/svg+xml", "json" => "application/json", "webp" => "image/webp", "png" => "image/png"]; header("Content-Type: " . ($t[pathinfo($u, PATHINFO_EXTENSION)] ?? "application/octet-stream")); readfile("." . $u); exit; }'
-    . ' define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); $GLOBALS["FAKE_FILE"] = ' . var_export($GLOBALS['FAKE_FILE'], true) . '; require "tools/tests/lib/atpc_fake.php"; require ' . var_export($tmp . '/medien.php', true) . '; if (!empty($_SERVER["HTTP_X_TEST_BREMSE"])) { $GLOBALS["FAKE"] = ["rate" => true]; register_shutdown_function(function () { atpc_q("UPDATE atpc_session SET pause_until = 0"); }); }'
+    . ' define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); $GLOBALS["FAKE_FILE"] = ' . var_export($GLOBALS['FAKE_FILE'], true) . '; require "tools/tests/lib/atpc_fake.php"; ' . ($mode === 'listen' ? 'require "tools/tests/lib/atpc_listen.php"; putenv("GN_LABELS_SYNC_SECRET=" . str_repeat("ab", 32)); putenv("GN_LABELS_HOST=labels.beispiel.de"); putenv("GN_LABELS_DID=did:plc:" . str_repeat("g", 24)); ' : '') . 'require ' . var_export($tmp . '/medien.php', true) . '; if (!empty($_SERVER["HTTP_X_TEST_BREMSE"])) { $GLOBALS["FAKE"] = ["rate" => true]; register_shutdown_function(function () { atpc_q("UPDATE atpc_session SET pause_until = 0"); }); }'
     . ' if (!empty($_SERVER["HTTP_X_TEST_VERLOREN"])) { $GLOBALS["FAKE"] = ["drop_at" => (int)(af_state()["creates"] ?? 0) + 1]; }'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
     . ' if (in_array($u, ["/ghostsky.php", "/session.php", "/datenschutz.php", "/medien.php"], true)) { $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1); exit; } http_response_code(404);');

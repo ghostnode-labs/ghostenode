@@ -467,7 +467,6 @@ Diese Liste samt ihren Einträgen löschen?	Delete this list and its entries?	Su
 öffentlich bei Bluesky	public on Bluesky	publique sur Bluesky	Blueskyで公開
 Bearbeiten	Edit	Modifier	編集
 Person hinzufügen (Handle)	Add person (handle)	Ajouter une personne (identifiant)	ユーザーを追加（ハンドル）
-Aus der Liste entfernen	Remove from list	Retirer de la liste	リストから削除
 Liste bearbeiten	Edit list	Modifier la liste	リストを編集
 Listen und ihre Mitglieder sind bei Bluesky öffentlich.	Lists and their members are public on Bluesky.	Les listes et leurs membres sont publics sur Bluesky.	リストとメンバーはBlueskyで公開されます。
 Es werden nicht alle Listen gezeigt.	Not all lists are shown.	Toutes les listes ne sont pas affichées.	すべてのリストは表示されません。
@@ -574,3 +573,4 @@ Convention-Gast	Convention attendee	Visiteur de convention	イベント参加者
 GhostNode Team	GhostNode team	Équipe GhostNode	GhostNodeチーム
 VRChat Creator	VRChat creator	Créateur VRChat	VRChatクリエイター
 Artist	Artist	Artiste	アーティスト
+Personen:	People:	Personnes :	人数：

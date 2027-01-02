@@ -74,7 +74,7 @@
             b.classList.toggle('active', on);
             if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
         });
-        load(params, false);
+        return load(params, false);
     }
     window.addEventListener('popstate', e => { if (e.state && e.state.p) { last = e.state.p; load(last, false); } });
 
