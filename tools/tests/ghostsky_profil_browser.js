@@ -93,8 +93,13 @@ const bild = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300"><
             await page.selectOption('#gswHead [name="expiry"]', '24h');
             await page.click('#gswHead [type="submit"]');
             await page.waitForFunction(() => document.getElementById('gswList').textContent.includes('きつね'));
-            await page.locator('#gswList .gsw-word summary').first().click();
+            t(await page.locator('#gswList form').count() === 0, `${w}: Änderungs-Formular erst beim Klick`);
+            await page.locator('#gswList .gsw-wedit').last().click();
+            t(await page.inputValue('#gswList .gsw-wform [name="value"]') === 'Spoiler' && await page.isChecked('#gswList .gsw-wform [name="nofollow"]'), `${w}: Formular trägt die Werte des Eintrags`);
             await check('woerter');
+            await page.selectOption('#gswList .gsw-wform [name="target"]', 'tag');
+            await page.click('#gswList .gsw-wform [type="submit"]');
+            await page.waitForFunction(() => document.getElementById('gswList').textContent.includes('Nur Tags'));
             await page.click('#gswHead [data-tab="hidden"]');
             await page.waitForFunction(() => document.getElementById('gswList').textContent.includes('Keine ausgeblendeten'));
 
@@ -124,6 +129,14 @@ const bild = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300"><
             await page.fill('.gsw-edit [name="pronouns"]', 'sie/ihr');
             t(await page.locator('.gsw-edit .gsw-cnt').first().textContent() === '9 / 64', `${w}: Zähler`);
             await check('profil-bearbeiten');
+            // Konflikt: anderswo geändert (hier: die Marke des Formulars ist veraltet) – Getipptes bleibt, der aktuelle Stand steht daneben
+            await page.evaluate(() => { document.querySelector('.gsw-edit [name="cid"]').value = 'veraltet'; });
+            await page.click('.gsw-edit [type="submit"]');
+            await page.waitForSelector('.gsw-edit .gsw-current');
+            const kept = await page.inputValue('.gsw-edit [name="name"]'), side = await page.locator('.gsw-edit .gsw-current b').first().textContent();
+            t(kept === 'Alice Neu' && side === 'Alice Beispiel', `${w}: Konflikt behält den getippten Text (${kept} | ${side})`);
+            await page.locator('.gsw-edit .gsw-current').first().scrollIntoViewIfNeeded();
+            await check('profil-konflikt');
             await page.click('.gsw-edit [type="submit"]');
             await said('Profil gespeichert');
             t(true, `${w}: Profil gespeichert`);

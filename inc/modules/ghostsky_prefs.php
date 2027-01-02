@@ -525,8 +525,8 @@ function gsp_view_words(array $ctx, string $head, array $in): array {
         $name = $blocked ? '<b>Gesperrter Begriff</b>' : '<b data-no-i18n>' . e($w['value']) . '</b>';
         $key = ' data-key="' . e(gsp_word_key($w)) . '"';
         $items .= '<article class="gsw-row gsw-word"><div>' . $name . '<p class="gsw-note">' . $info . '</p>'
-            . (!$can ? '' : ($blocked ? '' : '<button type="button" class="gsw-act gsw-wedit"' . $key . ' data-value="' . e($w['value']) . '" data-target="' . ($content ? 'beides' : 'tag') . '" data-nofollow="' . (($w['actorTarget'] ?? '') === 'exclude-following' ? '1' : '') . '">' . gn_ui('bearbeiten') . ' <span>Ändern</span></button>')
-                . '<button type="button" class="gsw-act" data-ord="word_delete"' . $key . '>' . gn_ui('loeschen') . ' <span>Löschen</span></button>') . '</div></article>';
+            . (!$can ? '' : '<div class="gsw-tools">' . ($blocked ? '' : '<button type="button" class="gsw-act gsw-wedit"' . $key . ' data-value="' . e($w['value']) . '" data-target="' . ($content ? 'beides' : 'tag') . '" data-nofollow="' . (($w['actorTarget'] ?? '') === 'exclude-following' ? '1' : '') . '">' . gn_ui('bearbeiten') . ' <span>Ändern</span></button>')
+                . '<button type="button" class="gsw-act" data-ord="word_delete"' . $key . '>' . gn_ui('loeschen') . ' <span>Löschen</span></button></div>') . '</div></article>';
     }
     return gsw_result('Stumm & blockiert', $head, $items, $ctx, ['act' => 'order', 'tab' => 'words'], count($all) > $from + GSP_PAGE_WORDS ? (string)($from + GSP_PAGE_WORDS) : '', 'Noch keine stummen Wörter.');
 }
