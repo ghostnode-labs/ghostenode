@@ -69,6 +69,7 @@
             alt.addEventListener('input', () => { it.ref.alt = alt.value; });
             const del = document.createElement('button'); del.type = 'button'; del.className = 'gsw-act'; del.textContent = 'Entfernen';
             del.addEventListener('click', () => { p._files = p._files.filter(x => x !== it.ref); p._media = p._media.filter(x => x !== it.ref); preview(p); changed(); });
+            alt.readOnly = !!(st && st.partial); del.hidden = alt.readOnly;
             fig.append(img, alt, del);
             wrap.append(fig);
         });
@@ -81,9 +82,18 @@
             alt.addEventListener('input', () => { p._videoAlt = alt.value; });
             const del = document.createElement('button'); del.type = 'button'; del.className = 'gsw-act'; del.textContent = 'Entfernen';
             del.addEventListener('click', () => { clearTimeout(p._poll); p._video = ''; p._videoName = ''; preview(p); });
+            alt.readOnly = !!(st && st.partial); del.hidden = alt.readOnly;
             fig.className = 'gsw-vid';
             fig.append(info, bar, alt, del);
             wrap.append(fig);
+        }
+        // Anhänge des gespeicherten Stands: nur die Zahl, die Dateien liegen beim Server
+        if (p._stored && (p._stored.bilder || p._stored.video)) {
+            const note = document.createElement('p'); note.className = 'gsw-note gsw-stored';
+            const add = t => { const s = document.createElement('span'); s.textContent = t; note.append(s, ' '); };
+            if (p._stored.bilder) { add('Bilder im gespeicherten Stand:'); add(String(p._stored.bilder)); }
+            if (p._stored.video) add('Mit dem gespeicherten Video.');
+            wrap.append(note);
         }
     }
     async function video(p, file) {
@@ -133,7 +143,10 @@
     function changed() { if (!st) return; dirty = true; st.last = data(); clearTimeout(timer); timer = setTimeout(save, 1500); }
 
     /** angefangenes Senden: gesendet wird der gespeicherte Stand, darum sind die Texte dann fest */
-    function freeze(on) { box.querySelectorAll('.gsw-text').forEach(t => { t.readOnly = on; }); $('gswAddPart').hidden = on; parts().forEach(p => { q('.gsw-partdel', p).hidden = on || parts().length < 2; }); }
+    function freeze(on) { box.querySelectorAll('.gsw-text, .gsw-alttext').forEach(t => { t.readOnly = on; });
+        box.querySelectorAll('.gsw-prev .gsw-act').forEach(b => { b.hidden = on; });
+        box.querySelectorAll('.gsw-in-img, .gsw-in-vid').forEach(i => { i.disabled = on; });
+        if (!on) parts().forEach(p => { if (p._stored) { delete p._stored; preview(p); } }); $('gswAddPart').hidden = on; parts().forEach(p => { q('.gsw-partdel', p).hidden = on || parts().length < 2; }); }
     function open(o) {
         o = o || {};
         opener = document.activeElement;
@@ -203,6 +216,7 @@
         const d = data(), fd = new FormData();
         fd.append('act', 'publish'); fd.append('einmal', st.einmal); fd.append('draft', st.draft || 0);
         if (st.bestaetigt) fd.append('stand', st.bestaetigt);
+        if (st.partial) fd.append('weiter', '1');   // „Fortsetzen“: der Server baut dann nie still neu auf
         ['labels', 'lang', 'gate', 'quotes', 'reply', 'quote', 'nsfw'].forEach(k => fd.append(k, d[k]));
         parts().forEach((p, i) => {
             d.parts[i].video = p._video;
@@ -224,10 +238,18 @@
             // so viele Teile wie im gespeicherten Stand, mit genau dessen Texten
             parts().slice(j.texte.length).forEach(p => p.remove());
             while (parts().length < j.texte.length && addPart('')) { /* auffüllen */ }
-            parts().forEach((p, i) => { q('.gsw-text', p).value = j.texte[i]; count(p); });
+            parts().forEach((p, i) => {
+                q('.gsw-text', p).value = j.texte[i]; count(p);
+                // eigene Dateien im Fenster gehören nicht zum gespeicherten Stand: weg damit, dafür die Zahl zeigen
+                clearTimeout(p._poll);
+                p._files = []; p._media = []; p._video = ''; p._videoName = '';
+                p._stored = j.anhang && j.anhang[i];
+                preview(p);
+            });
         }
         // ein Teil ist (vielleicht) schon online: dieselbe Kennung setzt fort, auch später aus dem Entwurf.
-        // Sagt die Antwort nichts dazu (Netz weg, Seite gesperrt), bleibt alles, wie es war.
+        // Ist das Netz weg, meldet call() selbst resume=true (das Fenster steht dann auf „Fortsetzen“).
+        // Nur Antworten ohne das Feld (z. B. Seite gesperrt) ändern nichts.
         if (j.resume === undefined) return;
         st.partial = !!j.resume;
         send.textContent = st.partial ? 'Fortsetzen' : 'Senden';

@@ -764,16 +764,17 @@ function gsw_draft_drop(int $uid, string $once, int $id): void {
         if ((int)$r['id'] === $id || (is_array($d) && ($d['einmal'] ?? '') === $once)) atpc_q('DELETE FROM atpc_draft WHERE id = ? AND user_id = ?', [(int)$r['id'], $uid]);
     }
 }
-/** Fingerabdruck dessen, was im Formular bestätigt wurde (Text, Bilder, Einstellungen) */
+/** Fingerabdruck dessen, was im Formular bestätigt wurde (Text, Bilder, Einstellungen). Wirft nie – Längen prüft gsw_plan(). */
 function gsw_input_print(array $in, array $files): string {
+    $norm = fn(mixed $v): string => trim(str_replace("\r\n", "\n", gsw_str($v)));
     $parts = [];
     foreach (array_slice(array_values(gsw_arr(json_decode(gsw_str($in['parts'] ?? ''), true))), 0, GSW_PARTS_MAX) as $i => $p) {
         $p = gsw_arr($p);
         $f = $files['img' . $i] ?? [];
         $sums = [];
         foreach ((array)($f['tmp_name'] ?? []) as $tmp) $sums[] = is_string($tmp) && is_file($tmp) ? hash_file('sha256', $tmp) : '';
-        $parts[] = [gsw_text_in($p['text'] ?? ''), trim(gsw_str($p['card'] ?? '')), array_values(array_filter(gsw_arr($p['media'] ?? null), 'is_string')),
-            $sums, array_map('gsw_text_in', array_values(gsw_arr($p['alts'] ?? null))), gsw_str($p['video'] ?? '')];
+        $parts[] = [$norm($p['text'] ?? ''), $norm($p['card'] ?? ''), array_values(array_filter(gsw_arr($p['media'] ?? null), 'is_string')),
+            $sums, array_map($norm, array_values(gsw_arr($p['alts'] ?? null))), gsw_str($p['video'] ?? '')];
     }
     $o = [$parts];
     foreach (['labels' => '', 'lang' => '', 'gate' => 'all', 'quotes' => '1', 'reply' => '', 'quote' => ''] as $k => $def) $o[] = gsw_str($in[$k] ?? $def);
@@ -786,6 +787,14 @@ function gsw_plan_online(array $ctx, array $plan): int {
     foreach ($plan['parts'] as $x)
         if ($x['done'] || ($x['tried'] && gsw_record_seen($pds, $ctx['me'], 'app.bsky.feed.post', $x['rkey']) !== '')) $n++;
     return $n;
+}
+/** Anhänge je Teil eines gespeicherten Plans (zum Anzeigen vor dem Bestätigen) → [['bilder' => n, 'video' => bool]] */
+function gsw_plan_media(array $plan): array {
+    return array_map(function (array $x): array {
+        $e = gsw_arr($x['record']['embed'] ?? null);
+        if (($e['$type'] ?? '') === 'app.bsky.embed.recordWithMedia') $e = gsw_arr($e['media'] ?? null);
+        return ['bilder' => count(gsw_arr($e['images'] ?? null)), 'video' => ($e['$type'] ?? '') === 'app.bsky.embed.video'];
+    }, $plan['parts']);
 }
 /** '' = kein Stand, sonst der gespeicherte (verschlüsselte) Inhalt oder GSW_ALT_STAND */
 function gsw_stand(int $uid, string $once): string {
@@ -802,29 +811,42 @@ function gsw_publish(array $ctx, array $in, array $files): array {
     $lock = time() + 300 + random_int(0, 99);   // eigener Wert: nur wer ihn hat, darf speichern und freigeben
     if (atpc_q('UPDATE atpc_pub SET lock_until = ? WHERE user_id = ? AND einmal = ? AND lock_until < ?', [$lock, $ctx['uid'], $once, time()])->rowCount() !== 1)
         return ['ok' => false, 'error' => GSW_BUSY, 'why' => 'busy', 'resume' => true];
-    $keep = false;
+    $keep = true;   // bis feststeht, dass nichts gespeichert ist, wird der Stand nie verworfen
     try {
         $row = atpc_row('SELECT * FROM atpc_pub WHERE user_id = ? AND einmal = ?', [$ctx['uid'], $once]);
         $data = (string)$row['data'];
-        if ($data === GSW_ALT_STAND) { $keep = true; throw new AtpcError('Sende-Stand abgelaufen – bitte prüfe, was online ist, und schreib dann einen neuen Beitrag.', 'alt'); }
+        $keep = $data !== '';   // steht VOR allem, was werfen kann
+        if ($data === GSW_ALT_STAND) { throw new AtpcError('Sende-Stand abgelaufen – bitte prüfe, was online ist, und schreib dann einen neuen Beitrag.', 'alt'); }
         if ((int)$row['session_id'] !== $ctx['acc']) {
-            if ($data !== '') { $keep = true; throw new AtpcError('Dieser Beitrag gehört zu einem anderen Konto – bitte dort fortsetzen.', 'konto'); }
+            if ($data !== '') { throw new AtpcError('Dieser Beitrag gehört zu einem anderen Konto – bitte dort fortsetzen.', 'konto'); }
             atpc_q('UPDATE atpc_pub SET session_id = ? WHERE user_id = ? AND einmal = ? AND lock_until = ?', [$ctx['acc'], $ctx['uid'], $once, $lock]);
         }
         $print = gsw_input_print($in, $files);
+        $resuming = ($in['weiter'] ?? '') === '1';   // das Fenster steht auf „Fortsetzen“
+        // Fortsetzen ohne gespeicherten Stand: nie still neu aufbauen (ein Entwurf behält z. B. keine Bilder)
+        if ($data === '' && $resuming) return ['ok' => false, 'why' => 'leer', 'resume' => false,
+            'error' => 'Es liegt kein angefangener Sende-Stand vor – von diesem Beitrag ist nichts online. Prüfe den Inhalt (auch Bilder und Video) und klicke dann auf „Senden“.'];
         $plan = null;
         if ($data !== '') {
-            $keep = true;
             $plan = atpc_decrypt('atproto_draft', $data);
             if (!is_array($plan) || ($plan['kind'] ?? '') !== 'post') throw new AtpcError('Unbekannte Aktion.');
+            $open = function () use ($plan, $ctx): void {
+                foreach ($plan['parts'] as $x) if (array_intersect(array_column($x['record']['labels']['values'] ?? [], 'val'), GSW_ADULT) && !gsw_adult_open($ctx['user'])) throw new AtpcError('Für 18+-Kennzeichnungen muss dein 18+-Tor offen sein.', 'blocked');
+            };
             // anderer Inhalt als beim gespeicherten Stand: nie unbemerkt den alten senden
             if (($plan['print'] ?? '') !== $print && gsw_str($in['stand'] ?? '') !== ($plan['print'] ?? '')) {
-                if (($online = gsw_plan_online($ctx, $plan)) > 0) {
+                $online = gsw_plan_online($ctx, $plan);
+                // abgeschickt, Ausgang noch offen: das kann noch ankommen – mit neuen Kennungen gäbe es den Beitrag dann zweimal
+                $pending = (bool)array_filter($plan['parts'], fn($x) => $x['tried'] && !$x['done']);
+                if ($online > 0 || $resuming || $pending) {
+                    $open();   // auch das Anzeigen des Stands braucht das offene Tor
                     return ['ok' => false, 'why' => 'anders', 'resume' => true, 'online' => $online, 'total' => count($plan['parts']), 'stand' => (string)($plan['print'] ?? ''),
-                        'texte' => array_map(fn($x) => (string)($x['record']['text'] ?? ''), $plan['parts']),
-                        'error' => 'Von diesem Beitrag ist schon etwas online, mit dem Stand vor deiner Änderung. Er steht jetzt wieder im Fenster: „Fortsetzen“ sendet genau diesen Stand zu Ende.'];
+                        'texte' => array_map(fn($x) => (string)($x['record']['text'] ?? ''), $plan['parts']), 'anhang' => gsw_plan_media($plan),
+                        'error' => $online > 0 ? 'Von diesem Beitrag ist schon etwas online, mit dem Stand vor deiner Änderung. Er steht jetzt wieder im Fenster: „Fortsetzen“ sendet genau diesen Stand zu Ende.'
+                            : 'Dein Fenster weicht vom gespeicherten Sende-Stand ab (ein Entwurf behält z. B. keine Bilder vom Gerät). Der gespeicherte Stand steht jetzt im Fenster: „Fortsetzen“ sendet genau diesen.'];
                 }
-                $plan = null;   // nichts online: mit dem neuen Inhalt von vorn
+                $plan = null;   // nie etwas abgeschickt und frei abgeschickt: mit dem neuen Inhalt von vorn
+                $keep = false;
             }
         }
         if ($plan === null) {
@@ -832,9 +854,7 @@ function gsw_publish(array $ctx, array $in, array $files): array {
             if (strlen((string)json_encode($plan)) > GSW_PLAN_MAX) throw new AtpcError('Der Thread ist zu umfangreich – bitte aufteilen.');
             if (!gsw_store($ctx, $once, $lock, $plan)) return ['ok' => false, 'error' => GSW_BUSY, 'why' => 'busy', 'resume' => true];
             $keep = true;
-        } else {
-            foreach ($plan['parts'] as $x) if (array_intersect(array_column($x['record']['labels']['values'] ?? [], 'val'), GSW_ADULT) && !gsw_adult_open($ctx['user'])) throw new AtpcError('Für 18+-Kennzeichnungen muss dein 18+-Tor offen sein.', 'blocked');
-        }
+        } else $open();
         if ((int)($in['draft'] ?? 0) > 0) $plan['draft'] = (int)$in['draft'];   // Entwurf kann erst nach dem ersten Versuch entstanden sein
         return gsw_run($ctx, $once, $plan, $lock);
     } finally {

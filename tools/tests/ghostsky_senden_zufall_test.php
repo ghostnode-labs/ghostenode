@@ -4,7 +4,8 @@
  * GhostSky, Sende-Ablauf als Zufallstest: viele Abläufe mit Abbruch und Fehler an jeder Stelle, abgelaufenem Token, zweitem Fenster,
  * Doppelklick, Entwurf laden und Aufräumen. Die Fenster verhalten sich wie inc/data/ghostsky/schreiben.js. Fester Startwert.
  * Nie ein Beitrag doppelt, nie ein anderer Text als der zuletzt bestätigte, nie „Gesendet“ ohne dass genau dieser Text online ist.
- * Nur Attrappen.   php tools/tests/ghostsky_senden_zufall_test.php [Startwert] [Abläufe]
+ * Mit Bildern und Alt-Texten (auch überlangen); ein Entwurf behält weder Bilder noch Alt-Texte. „Fortsetzen“ verliert nie Bilder.
+ * Nur Attrappen.   php tools/tests/ghostsky_senden_zufall_test.php [Startwert] [Abläufe] [alle = nach dem ersten Fehler weiter zählen]
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/_2fa.php';
@@ -43,13 +44,39 @@ $pick = fn(array $a) => $a[mt_rand(0, count($a) - 1)];
 $plc = ATP_PLC . '/' . AF_DID;
 $clock = 0;                 // vorgestellte Uhr (Token laufen ab, Aufräumen)
 $windows = []; $lineage = 0; $version = 0; $log = []; $broken = []; $count = [];
+// Bilder: die Breite ist die Kennung (das Neu-Kodieren behält sie)
+$picture = 20;
+$png = [];
+$files = function (array $bilder) use (&$png, $tmp): array {
+    $o = [];
+    foreach ($bilder as $i => $list) {
+        if (!$list) continue;
+        $f = ['name' => [], 'tmp_name' => [], 'error' => []];
+        foreach ($list as $breite) {
+            if (!isset($png[$breite])) { $im = imagecreatetruecolor($breite, 12); imagefill($im, 0, 0, imagecolorallocate($im, 30, 90, 160)); ob_start(); imagepng($im); $png[$breite] = (string)ob_get_clean(); }
+            $path = "$tmp/bild-$breite.png"; if (!is_file($path)) file_put_contents($path, $png[$breite]);
+            $f['name'][] = 'x.png'; $f['tmp_name'][] = $path; $f['error'][] = UPLOAD_ERR_OK;
+        }
+        $o['img' . $i] = $f;
+    }
+    return $o;
+};
+$newPictures = function () use (&$picture): array { $o = []; for ($k = mt_rand(0, 3) > 1 ? mt_rand(1, 2) : 0; $k > 0; $k--) $o[] = ++$picture; return $o; };
+$newAlt = function () use (&$version): string { $r = mt_rand(0, 5); return 'Alt ' . (++$version) . ($r === 0 ? str_repeat(' lang', 90) : ($r === 1 ? str_repeat(' sehr lang', 150) : '')); };   // 300–1000 und darüber
+/** Bild-Breiten je online stehendem Beitrag (Schlüssel: Text) */
+$online = function (): array {
+    $o = [];
+    foreach (af_state()['records'] ?? [] as $k => $r) if (str_starts_with($k, 'app.bsky.feed.post/')) $o[(string)$r['text']] = array_map(fn($x) => (int)$x['aspectRatio']['width'], $r['embed']['images'] ?? []);
+    return $o;
+};
+$promised = [];   // je Herkunft: Bilder des zuletzt frei abgeschickten Stands – die darf „Fortsetzen“ nie verlieren
 $posts = function (): array { $o = []; foreach (af_state()['records'] ?? [] as $k => $r) if (str_starts_with($k, 'app.bsky.feed.post/')) $o[$k] = (string)$r['text']; return $o; };
 $text = function (int $line, int $i) use (&$version): string { return 'L' . $line . '-p' . $i . '-v' . (++$version); };
-$api = function (string $act, array $in) use (&$me, $id, $unrate) { $unrate(); atpc_cache_drop($id); return gsw_write_api($me, $act, $in + ['konto' => $id], []); };
-$newWindow = function () use (&$lineage, $text): array {
-    $line = ++$lineage; $parts = [];
-    for ($i = 0, $k = mt_rand(1, 3); $i < $k; $i++) $parts[] = $text($line, $i);
-    return ['line' => $line, 'parts' => $parts, 'einmal' => bin2hex(random_bytes(16)), 'frozen' => false, 'draft' => 0, 'stand' => '', 'open' => true,
+$api = function (string $act, array $in, array $f = []) use (&$me, $id, $unrate) { $unrate(); atpc_cache_drop($id); return gsw_write_api($me, $act, $in + ['konto' => $id], $f); };
+$newWindow = function () use (&$lineage, $text, $newPictures, $newAlt): array {
+    $line = ++$lineage; $parts = []; $bilder = []; $alts = [];
+    for ($i = 0, $k = mt_rand(1, 3); $i < $k; $i++) { $parts[] = $text($line, $i); $bilder[$i] = $newPictures(); $alts[$i] = array_map(fn($x) => $newAlt(), $bilder[$i]); }
+    return ['line' => $line, 'parts' => $parts, 'bilder' => $bilder, 'alts' => $alts, 'shown' => null, 'einmal' => bin2hex(random_bytes(16)), 'frozen' => false, 'draft' => 0, 'stand' => '', 'open' => true,
         'gate' => mt_rand(0, 3) ? 'all' : 'none', 'quotes' => mt_rand(0, 3) ? '1' : '0'];
 };
 $save = function (array &$w) use ($api): void {
@@ -58,31 +85,45 @@ $save = function (array &$w) use ($api): void {
     if (!empty($j['ok'])) $w['draft'] = $j['id'];
 };
 /** wie submit() in schreiben.js; $net: 'ok' | 'weg' (Antwort kommt nicht an) | 'gesperrt' (Seite antwortet ohne Felder) */
-$send = function (int $wi, string $net = 'ok') use (&$windows, &$log, &$broken, &$count, $save, $api, $posts): void {
+$send = function (int $wi, string $net = 'ok') use (&$windows, &$log, &$broken, &$count, &$promised, $save, $api, $posts, $files, $online): void {
     $w = $windows[$wi];
     if (!$w['open']) return;
     $save($w); $windows[$wi]['draft'] = $w['draft'];
-    $in = ['einmal' => $w['einmal'], 'draft' => $w['draft'], 'stand' => $w['stand'], 'parts' => json_encode(array_map(fn($x) => ['text' => $x], $w['parts'])),
+    $parts = [];
+    foreach ($w['parts'] as $i => $x) $parts[] = ['text' => $x, 'alts' => $w['alts'][$i] ?? []];
+    $in = ['einmal' => $w['einmal'], 'draft' => $w['draft'], 'stand' => $w['stand'], 'weiter' => $w['frozen'] ? '1' : '', 'parts' => json_encode($parts),
         'gate' => $w['gate'], 'quotes' => $w['quotes'], 'labels' => '', 'lang' => 'de', 'reply' => '', 'quote' => ''];
     $before = $posts();
-    $j = $net === 'gesperrt' ? ['ok' => false] : $api('publish', $in);
+    $j = $net === 'gesperrt' ? ['ok' => false] : $api('publish', $in, $files($w['bilder']));
     // 2. nie ein anderer Text als der bestätigte
     foreach (array_diff_key($posts(), $before) as $x) {
         $ok = in_array($x, $w['parts'], true);
         foreach ($windows as $o) $ok = $ok || in_array($x, $o['sending'] ?? [], true);   // verschachtelter zweiter Klick
         if (!$ok) $broken[] = 'anderer Text gesendet: ' . $x . ' statt ' . implode(',', $w['parts']);
     }
+    // versprochen ist, was der Server von einem freien Absenden wirklich als Stand angenommen hat (nicht: gesperrt, besetzt, abweichend)
+    if (!$w['frozen'] && empty($j['stand']) && (!empty($j['ok']) || (!empty($j['resume']) && ($j['why'] ?? '') !== 'busy'))) $promised[$w['line']] = $w['bilder'];
     if ($net === 'weg') $j = ['ok' => false, 'resume' => true];
     $log[] = 'F' . $wi . ' sendet ' . implode(',', $w['parts']) . ' → ' . ($j['ok'] ?? false ? 'Gesendet' : ($j['error'] ?? 'nichts') . ' resume=' . var_export($j['resume'] ?? null, true));
     if (!empty($j['ok'])) {
         $count['ok'] = ($count['ok'] ?? 0) + 1;
-        foreach ($w['parts'] as $x) if (!in_array($x, $posts(), true)) $broken[] = '„Gesendet“, aber nicht online: ' . $x;
+        $there = $online();
+        foreach ($w['parts'] as $i => $x) {
+            if (!in_array($x, $posts(), true)) { $broken[] = '„Gesendet“, aber nicht online: ' . $x; continue; }
+            // was das Fenster zeigt: die eigenen Bilder bzw. die vom Server genannte Zahl des gespeicherten Stands
+            if ($w['shown'] !== null ? count($there[$x]) !== $w['shown'][$i] : $there[$x] !== ($w['bilder'][$i] ?? [])) $broken[] = 'andere Bilder online als angezeigt: ' . $x;
+            if ($w['frozen'] && $w['shown'] === null && count($there[$x]) < count($promised[$w['line']][$i] ?? [])) $broken[] = 'Bild verloren beim Fortsetzen: ' . $x;
+        }
         $windows[$wi]['open'] = false;
         return;
     }
-    if (!empty($j['stand'])) { $windows[$wi]['stand'] = $j['stand']; $windows[$wi]['parts'] = $j['texte']; $count['anders'] = ($count['anders'] ?? 0) + 1; }
+    if (!empty($j['stand'])) {
+        $windows[$wi]['stand'] = $j['stand']; $windows[$wi]['parts'] = $j['texte']; $count['anders'] = ($count['anders'] ?? 0) + 1;
+        if (isset($j['anhang'])) { $windows[$wi]['shown'] = array_column($j['anhang'], 'bilder'); $windows[$wi]['bilder'] = []; $windows[$wi]['alts'] = []; }
+    }
     if (!isset($j['resume'])) return;
     $windows[$wi]['frozen'] = $j['resume'];
+    if (!$j['resume']) { $windows[$wi]['shown'] = null; $windows[$wi]['stand'] = ''; }
     if ($j['resume']) $save($windows[$wi]);
 };
 $check = function () use (&$broken, $posts): void {
@@ -90,33 +131,42 @@ $check = function () use (&$broken, $posts): void {
     $seen = [];
     foreach ($posts() as $x) { $k = preg_replace('/-v\d+$/', '', $x); if (isset($seen[$k])) $broken[] = 'doppelt: ' . $seen[$k] . ' und ' . $x; $seen[$k] = $x; }
 };
-$wipe = function () { $s = af_state(); unset($s['records'], $s['writes'], $s['creates']); af_state($s); };
+$wipe = function () { $s = af_state(); unset($s['records'], $s['writes'], $s['creates'], $s['blobs']); af_state($s); };
 
 $faults = ['keiner', 'keiner', 'keiner', 'fehler', 'verloren', 'nicht_angekommen', 'absturz', 'tot', 'token', 'token_plc', 'plc_mitte', 'nachsehen_weg', 'antwort_weg', 'gesperrt', 'doppelklick', 'zweites_fenster', 'sperre_alt', 'anmeldung_weg'];
 $start = microtime(true);
-for ($run = 0; $run < $runs && !$broken; $run++) {
+$alle = ($argv[3] ?? '') === 'alle'; $found = [];
+for ($run = 0; $run < $runs && ($alle || !$broken); $run++) {
+    if ($alle && $broken) { foreach ($broken as $b) { $k = explode(':', $b)[0]; $found[$k] = ($found[$k] ?? 0) + 1; } $broken = []; }
     $db->exec('DELETE FROM atpc_pub'); $db->exec('DELETE FROM atpc_draft'); $db->exec('UPDATE atpc_session SET pause_until = 0');
     set_setting('gsw_day_' . $OWN, '');
-    $wipe(); $log = [];
+    $wipe(); $log = []; $promised = [];
     $windows = [$newWindow()];
     for ($step = 0, $steps = mt_rand(3, 9); $step < $steps && !$broken; $step++) {
         $GLOBALS['FAKE'] = []; unset($GLOBALS['__af_hook']);
         $open = array_keys(array_filter($windows, fn($w) => $w['open']));
-        $todo = $open ? $pick(['senden', 'senden', 'senden', 'senden', 'aendern', 'sichern', 'laden', 'aufraeumen', 'teil_weg', 'neues_fenster']) : $pick(['laden', 'neues_fenster', 'aufraeumen']);
+        $todo = $open ? $pick(['senden', 'senden', 'senden', 'senden', 'aendern', 'alt', 'bild', 'sichern', 'laden', 'laden', 'aufraeumen', 'teil_weg', 'neues_fenster', 'neu_laden', 'neu_laden']) : $pick(['laden', 'neues_fenster', 'aufraeumen']);
         $wi = $open ? $pick($open) : 0;
         if ($todo === 'neues_fenster') { if (count($windows) < 4) $windows[] = $newWindow(); continue; }
         if ($todo === 'aendern') { if (!$windows[$wi]['frozen']) { $i = mt_rand(0, count($windows[$wi]['parts']) - 1); $windows[$wi]['parts'][$i] = $text($windows[$wi]['line'], $i); $log[] = 'F' . $wi . ' ändert Teil ' . $i; } continue; }
-        if ($todo === 'teil_weg') { if (!$windows[$wi]['frozen'] && count($windows[$wi]['parts']) > 1) array_pop($windows[$wi]['parts']); continue; }
+        if ($todo === 'teil_weg') { if (!$windows[$wi]['frozen'] && count($windows[$wi]['parts']) > 1) { array_pop($windows[$wi]['parts']); $n2 = count($windows[$wi]['parts']); unset($windows[$wi]['bilder'][$n2], $windows[$wi]['alts'][$n2]); } continue; }
+        // Alt-Texte ändert auch ein festgehaltenes Fenster (der Server darf sich nicht darauf verlassen, dass sie fest sind)
+        if ($todo === 'alt') { $i = mt_rand(0, count($windows[$wi]['parts']) - 1); if (!empty($windows[$wi]['bilder'][$i])) { $windows[$wi]['alts'][$i][0] = $newAlt(); $log[] = 'F' . $wi . ' ändert Alt-Text ' . $i; } continue; }
+        if ($todo === 'bild') { if (!$windows[$wi]['frozen']) { $i = mt_rand(0, count($windows[$wi]['parts']) - 1); $windows[$wi]['bilder'][$i] = $newPictures(); $windows[$wi]['alts'][$i] = array_map(fn($x) => $newAlt(), $windows[$wi]['bilder'][$i]); $log[] = 'F' . $wi . ' andere Bilder ' . $i; } continue; }
         if ($todo === 'sichern') { $save($windows[$wi]); continue; }
         if ($todo === 'aufraeumen') { $clock += 200000; $GLOBALS['__atpc_now'] = time() + $clock; atpc_purge(); $log[] = 'Aufräumen'; continue; }
-        if ($todo === 'laden') {
+        // „neu laden“: das festgehaltene Fenster schließen und aus seinem Entwurf fortsetzen
+        $reload = $todo === 'neu_laden' && $windows[$wi]['frozen'] && $windows[$wi]['draft'] > 0 ? $windows[$wi]['draft'] : 0;
+        if ($todo === 'neu_laden' && !$reload) continue;
+        if ($todo === 'laden' || $reload) {
+            if ($reload) $windows[$wi]['open'] = false;
             $rows = gsw_draft_rows($OWN);
-            if (!$rows || count($windows) >= 5) continue;
-            $j = $api('draft_load', ['id' => $pick($rows)['id']]);
+            if (!$rows || count($windows) >= 8) continue;
+            $j = $api('draft_load', ['id' => $reload ?: $pick($rows)['id']]);
             if (empty($j['ok'])) continue;
             $p = array_column($j['data']['parts'], 'text');
             if (!preg_match('/^L(\d+)-/', $p[0], $m)) continue;
-            $w = ['line' => (int)$m[1], 'parts' => $p, 'einmal' => $j['data']['einmal'] ?: bin2hex(random_bytes(16)), 'frozen' => !empty($j['stand']), 'draft' => $j['id'], 'stand' => '', 'open' => true, 'gate' => $j['data']['gate'], 'quotes' => $j['data']['quotes']];
+            $w = ['line' => (int)$m[1], 'parts' => $p, 'bilder' => [], 'alts' => [], 'shown' => null, 'einmal' => $j['data']['einmal'] ?: bin2hex(random_bytes(16)), 'frozen' => !empty($j['stand']), 'draft' => $j['id'], 'stand' => '', 'open' => true, 'gate' => $j['data']['gate'], 'quotes' => $j['data']['quotes']];
             // „Sende-Stand abgelaufen, bitte prüfen“: sie sieht nach und schreibt, was noch fehlt, neu
             if (!empty($j['hinweis'])) { $w['line'] = ++$lineage; foreach ($w['parts'] as $i => $x) $w['parts'][$i] = $text($w['line'], $i); $count['abgelaufen'] = ($count['abgelaufen'] ?? 0) + 1; }
             $windows[] = $w; $log[] = 'Entwurf geladen → F' . (count($windows) - 1);
@@ -168,9 +218,10 @@ for ($run = 0; $run < $runs && !$broken; $run++) {
     }
     // am Ende: jedes noch offene Fenster ohne Störung zu Ende bringen
     $GLOBALS['FAKE'] = []; unset($GLOBALS['__af_hook']); $db->exec('UPDATE atpc_pub SET lock_until = 0');
-    foreach (array_keys($windows) as $wi) { for ($k = 0; $k < 2 && $windows[$wi]['open'] && !$broken; $k++) { $send($wi); $check(); } }
-    if (microtime(true) - $start > 25) { $run++; break; }
+    foreach (array_keys($windows) as $wi) { for ($k = 0; $k < 3 && $windows[$wi]['open'] && !$broken; $k++) { $send($wi); $check(); } }
+    if (microtime(true) - $start > 25 && !$alle) { $run++; break; }
 }
+if ($alle) { foreach ($broken as $b) { $k = explode(':', $b)[0]; $found[$k] = ($found[$k] ?? 0) + 1; } echo "gefunden in $run Abläufen: " . json_encode($found, JSON_UNESCAPED_UNICODE) . "\n"; }
 $secs = round(microtime(true) - $start, 1);
 if ($broken) { echo "Startwert $seed, Ablauf " . ($run - 1) . ":\n  " . implode("\n  ", $log) . "\n"; }
 t(!$broken, 'nie doppelt, nie ein anderer Text als bestätigt, nie „Gesendet“ ohne den Text online' . ($broken ? ': ' . implode(' | ', array_slice($broken, 0, 3)) : ''));
