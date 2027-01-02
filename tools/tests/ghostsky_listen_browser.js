@@ -139,6 +139,7 @@ const bild = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><re
             await page.click('#gswHead [data-tab="labels"]');
             await page.waitForSelector('.gsw-labs');
             await page.locator('.gsw-labs summary').first().click();
+            t(!(await page.locator('#gswHead').textContent()).includes('nicht abrufbar'), `${w}: kein Hinweis, solange alle Angaben da sind`);
             await check('labeler');
             await page.selectOption('.gsw-labs select[data-label="spoiler"]', 'hide');
             await said('Gespeichert');

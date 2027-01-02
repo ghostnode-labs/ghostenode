@@ -66,7 +66,7 @@ if ($mode === 'listen') {   // ausgedachte Listen, Sperrliste, Starterpaket, Lab
         'mutedlists' => [$foreign => 1],
         'db' => ['people' => $people, 'lists' => [$foreign => ['uri' => $foreign, 'cid' => 'x', 'creator' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'name' => 'Sperrliste gegen Werbung', 'purpose' => 'app.bsky.graph.defs#modlist', 'labels' => []]],
             'items' => [$foreign => [$people[2]]], 'extra' => [af_actor($lab, 'labels.beispiel.de', 'Prüfdienst')],
-            'services' => [$lab => ['uri' => 'at://' . $lab . '/app.bsky.labeler.service/self', 'creator' => af_actor($lab, 'labels.beispiel.de', 'Prüfdienst'), 'labels' => [], 'policies' => ['labelValueDefinitions' => [$def('spoiler', 'Spoiler', 'warn'), $def('politik', 'Politik', 'ignore')]]]]],
+            'services' => [$lab => ['uri' => 'at://' . $lab . '/app.bsky.labeler.service/self', 'creator' => af_actor($lab, 'labels.beispiel.de', 'Prüfdienst'), 'labels' => [], 'policies' => ['labelValues' => ['spoiler', 'politik'], 'labelValueDefinitions' => [$def('spoiler', 'Spoiler', 'warn'), $def('politik', 'Politik', 'ignore')]]]]],
         'prefs' => json_encode(['preferences' => [['$type' => 'app.bsky.actor.defs#savedFeedsPrefV2', 'items' => [['id' => '1', 'type' => 'timeline', 'value' => 'following', 'pinned' => true]]], ['$type' => 'app.bsky.actor.defs#labelersPref', 'labelers' => [['did' => $lab]]]]])] + af_state());
 }
 // GhostMedia-Auswahl: eine Bilder-Quelle (e926) als Attrappe über der Bluesky-Attrappe
