@@ -336,7 +336,9 @@ function atpc_refresh(int $uid, int $id, string $stale): array {
         $dl = microtime(true) + ATP_DEADLINE;
         $doc = atp_did_doc((string)$row['did'], $dl);
         if (atp_auth_server($doc['pds'], $dl)['issuer'] !== $d['issuer']) { atpc_expire($id, 'lock_token', $lock); throw new AtpcError(ATPC_EXPIRED, 'expired'); }
-        $handle = $doc['handle'] !== '' && ($doc['handle'] === $row['handle'] || atp_resolve_handle($doc['handle'], $dl) === $row['did']) ? $doc['handle'] : '';
+        // ein neuer Handle, der sich nicht auflösen lässt, sperrt nicht aus: dann ohne Namen weiter (die DID zählt)
+        try { $handle = $doc['handle'] !== '' && ($doc['handle'] === $row['handle'] || atp_resolve_handle($doc['handle'], $dl) === $row['did']) ? $doc['handle'] : ''; }
+        catch (AtpError $e) { $handle = ''; }
         atpc_q('UPDATE atpc_session SET pds = ?, handle = ? WHERE id = ? AND lock_token = ?', [$doc['pds'], $handle, $id, $lock]);
         $nonce = (string)($d['as_nonce'] ?? '');
         $r = atpc_as_post($d['token'], $d, ['grant_type' => 'refresh_token', 'refresh_token' => $d['refresh']], $d['key'], $nonce, $dl);

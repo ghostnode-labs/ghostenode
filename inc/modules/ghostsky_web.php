@@ -114,8 +114,9 @@ function gsw_viewer_hidden(array $actor): bool {
 /** 'ok' · 'hide' (nie zeigen) · 'adult' (18+ aus) · 'minor' (Schutzfilter) */
 function gsw_verdict(array $labels, array $texts, array $names, array $tags, array $ctx): string {
     if (array_intersect($labels, ['!hide', '!takedown'])) return 'hide';
-    // Schutz Minderjähriger: immer, auch ohne jedes Label; Texte, Namen und Tags einzeln, die Tags auch zusammen
-    foreach (array_merge($texts, $names, $tags, count($tags) > 1 ? [implode(' ', $tags)] : []) as $s) if (trim((string)$s) !== '' && sb_blocked((string)$s)) return 'minor';
+    // Schutz Minderjähriger: immer, auch ohne jedes Label; Texte, Namen und Tags einzeln und Texte + Tags zusammen (sonst reicht es, sie aufzuteilen)
+    $all = array_filter(array_merge($texts, $tags), fn($x) => trim((string)$x) !== '');
+    foreach (array_merge($texts, $names, $tags, count($tags) > 1 ? [implode(' ', $tags)] : [], count($all) > 1 ? [implode("\n", $all)] : []) as $s) if (trim((string)$s) !== '' && sb_blocked((string)$s)) return 'minor';
     if (!array_intersect($labels, GSW_ADULT)) return 'ok';
     if (!$ctx['adult']) return 'adult';
     return nsfw_bsky_blocked(array_values(array_filter($texts, 'strlen')), array_values(array_filter($names, 'strlen')), array_values(array_filter($tags, 'strlen')), $ctx['block']) ? 'minor' : 'ok';

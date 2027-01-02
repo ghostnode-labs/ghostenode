@@ -253,6 +253,9 @@ t(atpc_accounts($OWN) === [], 'Widerruf nicht erreichbar: lokal trotzdem gelösc
 t(!preg_match('/GEHEIM|PRIVATE KEY/', (string)@file_get_contents($tmp . '/php.log')), 'Server-Log ohne Token');
 
 // ---------------------------------------------------------------- Schutz Minderjähriger: immer, auch ohne Label
+$vd = fn(array $texts, array $tags) => gsw_verdict([], $texts, ['alice.beispiel.de'], $tags, ['adult' => true, 'block' => []]);
+t($vd(['nudes for trade', '14 year old girl'], []) === 'minor' && $vd(['nudes for trade'], ['schoolgirl']) === 'minor' && $vd(['nudes for trade'], []) === 'ok'
+    && $vd(['My kid is 7 and loves foxes', 'Ein Fuchs im Schnee'], ['furry', 'art']) === 'ok', 'Schutzfilter: auf Text, Alt-Text und Tags aufgeteilt hilft nicht, Harmloses bleibt');
 $id = $connect($OWN);
 set_setting('gsw_acc_' . $OWN, (string)$id);
 $set(['schutz' => true]);
@@ -350,6 +353,12 @@ foreach (['http' => [AF_PDS . '/.well-known/oauth-protected-resource' => af_json
     unset($GLOBALS['__atpc_now']);
     t($calls('grant') === 0 && ($name === 'client' ? str_contains($msg, 'neu verbinden') && $row()['state'] === 'abgelaufen' : $msg !== '' && $calls(AF_AS . '/token') === 0), $name === 'client' ? 'dauerhaft invalid_client: „neu verbinden“' : 'Anmeldeserver gehört nicht mehr zur DID: kein Token gesendet');
 }
+// neuer Handle, der sich nicht auflösen lässt: Erneuerung klappt trotzdem, nur ohne Namen
+$id = $connect($OWN); $stale = $dec()['access']; $GLOBALS['__atpc_now'] = time() + 2000;
+$set(['http' => [ATP_PLC . '/' . AF_DID => af_json(['id' => AF_DID, 'alsoKnownAs' => ['at://kaputt.beispiel.de'], 'service' => [['id' => '#atproto_pds', 'type' => 'AtprotoPersonalDataServer', 'serviceEndpoint' => AF_PDS]]]),
+    'https://kaputt.beispiel.de/.well-known/atproto-did' => ['code' => 404, 'headers' => [], 'body' => '']]]);
+$msg = $why(fn() => atpc_refresh($OWN, $id, $stale)); unset($GLOBALS['__atpc_now']);
+t($msg === '' && $row()['state'] === 'ok' && $row()['handle'] === '' && $dec()['access'] !== $stale, 'neuer Handle nicht auflösbar: Verbindung bleibt nutzbar (' . $msg . ')');
 // Trennen meldet die Wahrheit
 $id = $connect($OWN); $set(['revoke_code' => 500]);
 t(atpc_disconnect($OWN, $id) === false && atpc_accounts($OWN) === [], 'Widerruf nicht bestätigt: gemeldet, lokal gelöscht');
