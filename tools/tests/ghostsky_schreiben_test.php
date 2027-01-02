@@ -315,6 +315,49 @@ atpc_write_off($OWN, '@' . AF_HANDLE);
 t(atpc_mode($OWN, $id)['write'] === false && empty($act('like', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1'])['ok']), '„Nur lesen“ gilt sofort, ohne neue Anmeldung');
 $id = $connect(true);
 
+// ---------------------------------------------------------------- Nachprüfung: halber Thread + langer Alt-Text; Fortsetzen ohne Bild/Video
+$postsNow = fn() => array_values(array_filter(af_state()['records'] ?? [], fn($k) => str_starts_with($k, 'app.bsky.feed.post/'), ARRAY_FILTER_USE_KEY));
+$fresh_ = function () use ($wipe, $set, $db) { $wipe(); $s = af_state(); unset($s['blobs']); af_state($s); $db->exec('DELETE FROM atpc_pub'); $db->exec('DELETE FROM atpc_draft'); $set(); };
+$one = fn(string $t, array $more = []) => ['text' => $t] + $more;
+$fresh_(); $set(['fail_at' => 2]); $once = bin2hex(random_bytes(16));
+$a = $act('publish', ['einmal' => $once, 'parts' => json_encode([$one('B1'), $one('B2')])]);
+$set(); $bad = [];
+foreach ([400, 1500] as $len) {
+    $r = $act('publish', ['einmal' => $once, 'weiter' => '1', 'parts' => json_encode([$one('B1', ['alts' => [str_repeat('x', $len)]]), $one('B2')])]);
+    if (!empty($r['ok']) || ($r['why'] ?? '') !== 'anders' || $r['resume'] !== true) $bad[] = $len . ':' . ($r['error'] ?? 'gesendet');
+}
+$b = $act('publish', ['einmal' => $once, 'weiter' => '1', 'stand' => $r['stand'], 'parts' => json_encode([$one('B1'), $one('B2')])]);
+t($bad === [] && $b['ok'] && array_column($postsNow(), 'text') === ['B1', 'B2'], 'halber Thread und zu langer Alt-Text: Stand bleibt, nichts doppelt ' . implode(',', $bad));
+$fresh_();
+$r = $new([$one('Bild', ['alts' => [str_repeat('ä', 1000)]])], [], ['img0' => $file([af_cfg_png()])]);
+t($r['ok'] && mb_strlen($postsNow()[0]['embed']['images'][0]['alt']) === 1000, 'Alt-Text mit 1000 Zeichen geht');
+foreach (['mit Text' => 'Foto', 'reiner Bild-Beitrag' => ''] as $name => $text) {
+    $fresh_(); $set(['drop_at' => 1, 'http' => [AF_PDS . '/xrpc/com.atproto.repo.getRecord' => ['code' => 502, 'headers' => [], 'body' => '']]]); $once = bin2hex(random_bytes(16));
+    $a = $act('publish', ['einmal' => $once, 'parts' => json_encode([$one($text)])], ['img0' => $file([af_cfg_png()])]);
+    $set();
+    $b = $act('publish', ['einmal' => $once, 'weiter' => '1', 'parts' => json_encode([$one($text)])]);   // aus dem Entwurf: ohne Bild
+    $cnt = count($postsNow());
+    $c = $act('publish', ['einmal' => $once, 'weiter' => '1', 'stand' => $b['stand'] ?? '', 'parts' => json_encode([$one($text)])]);
+    t($a['resume'] && ($b['why'] ?? '') === 'anders' && $b['online'] === 0 && $b['anhang'] === [['bilder' => 1, 'video' => false]] && $cnt === 0 && !empty($c['ok']) && count($postsNow()[0]['embed']['images'] ?? []) === 1,
+        'Fortsetzen ohne Bild (' . $name . '): erst der Stand mit Bild zur Bestätigung, dann genau der');
+}
+$fresh_(); $v = $act('video', [], ['video' => $file([$mp4])]); $act('videostatus', ['video' => $v['video']]); $act('videostatus', ['video' => $v['video']]);
+$set(['drop_at' => 1]); $once = bin2hex(random_bytes(16));
+$a = $act('publish', ['einmal' => $once, 'parts' => json_encode([$one('Film', ['video' => $v['video']])])]);
+$set(); $b = $act('publish', ['einmal' => $once, 'weiter' => '1', 'parts' => json_encode([$one('Film')])]);
+$c = $act('publish', ['einmal' => $once, 'weiter' => '1', 'stand' => $b['stand'] ?? '', 'parts' => json_encode([$one('Film')])]);
+t($a['resume'] && ($b['anhang'] ?? null) === [['bilder' => 0, 'video' => true]] && !empty($c['ok']) && isset($postsNow()[0]['embed']['video']), 'Fortsetzen ohne Video: der Stand mit Video wird bestätigt und gesendet');
+$fresh_();
+$r = $act('publish', ['einmal' => bin2hex(random_bytes(16)), 'weiter' => '1', 'parts' => json_encode([$one('nur Text')])]);
+t(empty($r['ok']) && $r['why'] === 'leer' && $r['resume'] === false && $writes() === [], 'Fortsetzen ohne gespeicherten Stand: nichts wird still neu gebaut');
+$fresh_(); require_once $root . '/inc/modules/age18acc.php';
+acc18_set_nsfw($me, true); $set(['drop_at' => 1]); $once = bin2hex(random_bytes(16));
+$act('publish', ['einmal' => $once, 'labels' => 'porn', 'parts' => json_encode([$one('HEIKEL-TEXT')])]);
+acc18_set_nsfw($me, false); $set();
+$r = $act('publish', ['einmal' => $once, 'weiter' => '1', 'labels' => '', 'parts' => json_encode([$one('anders')])]);
+t(empty($r['ok']) && !str_contains(json_encode($r), 'HEIKEL') && $postsNow() === [] && $r['resume'] === true, '18+-Tor zu: der gespeicherte Stand wird weder gezeigt noch gesendet');
+$fresh_();
+
 // ---------------------------------------------------------------- Schutz, 18+, eigener Server
 $wipe(); $set();
 foreach ([[['text' => 'loli bilder']], [['text' => 'schön', 'alts' => ['shota']]], [['text' => 'teil eins'], ['text' => '#lolicon']]] as $parts)
