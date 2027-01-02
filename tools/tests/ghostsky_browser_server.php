@@ -18,9 +18,26 @@ $GLOBALS['FAKE_FILE'] = $tmp . '/fake.json';
 require __DIR__ . '/lib/atpc_fake.php';
 set_setting('site_url', 'https://site-test.de');
 $uid = auth_owner_id() ?: auth_create('betrieb', 'Test-Passwort-123!', 1, 'Test');
-$write = ($argv[1] ?? '') === 'schreiben';
-atpc_start($uid, AF_HANDLE, 's', $write);
+$mode = $argv[1] ?? '';
+$write = $mode === 'schreiben' || $mode === 'mitteilungen';
+atpc_start($uid, AF_HANDLE, 's', $write, false, $mode === 'mitteilungen');
 atpc_finish($uid, ['state' => af_state()['par']['state'], 'iss' => AF_AS, 'code' => 'CODE-OK'], 's');
+if ($mode === 'mitteilungen') {   // ausgedachte Mitteilungen zum Gruppieren
+    require_once __DIR__ . '/lib/atpc_daten.php';
+    $who = fn(string $c, string $name) => af_actor('did:plc:' . str_repeat($c, 24), strtolower($name) . '.beispiel.de', $name);
+    $mine = 'at://' . AF_DID . '/app.bsky.feed.post/p1';
+    $reply = af_post('n1', $who('b', 'Bert'), 'Was für ein schönes Bild! Wo ist das entstanden?');
+    $mention = af_post('n2', $who('c', 'Cora'), 'Schaut mal bei @alice.beispiel.de vorbei.');
+    $n = fn(string $reason, array $a, int $h, array $x = []) => $x + ['uri' => 'at://' . $a['did'] . '/app.bsky.feed.' . $reason . '/k' . $h, 'author' => $a, 'reason' => $reason, 'record' => [],
+        'isRead' => $h > 5, 'indexedAt' => sprintf('2026-03-01T%02d:00:00Z', 20 - $h)];
+    $notes = [];
+    foreach ([['b', 'Bert'], ['c', 'Cora'], ['d', 'Dora'], ['e', 'Egon'], ['f', 'Finn']] as $i => [$c, $name]) $notes[] = $n('like', $who($c, $name), $i, ['reasonSubject' => $mine]);
+    $notes[] = ['uri' => $reply['uri'], 'record' => $reply['record']] + $n('reply', $reply['author'], 5);
+    $notes[] = $n('follow', $who('k', 'Kim'), 6);
+    $notes[] = $n('follow', $who('l', 'Lea'), 7);
+    $notes[] = ['uri' => $mention['uri'], 'record' => $mention['record']] + $n('mention', $mention['author'], 8);
+    af_state(['cfg' => ['notes' => $notes, 'extra' => [$reply, $mention]]] + af_state());
+}
 // GhostMedia-Auswahl: eine Bilder-Quelle (e926) als Attrappe über der Bluesky-Attrappe
 file_put_contents($tmp . '/medien.php', <<<'MOCK'
 <?php

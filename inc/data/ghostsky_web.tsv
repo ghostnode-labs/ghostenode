@@ -165,7 +165,7 @@ Adresse für die Linkkarte	Address for the link card	Adresse pour la carte de li
 Vorschlag – der Text oben bleibt, bis du ihn übernimmst.	Suggestion – the text above stays until you apply it.	Suggestion – le texte ci-dessus reste tant que tu ne l’appliques pas.	提案です。適用するまで上の本文は変わりません。
 Übernehmen	Apply	Appliquer	適用
 Wer darf antworten?	Who can reply?	Qui peut répondre ?	返信できる人
-Alle	Everyone	Tout le monde	全員
+Alle	All	Tous	全員
 Niemand	Nobody	Personne	なし
 Wem ich folge	People I follow	Les comptes que je suis	自分がフォロー中
 Meine Follower	My followers	Mes abonnés	自分のフォロワー
@@ -231,3 +231,60 @@ Dein Fenster weicht vom gespeicherten Sende-Stand ab (ein Entwurf behält z. B. 
 Bilder im gespeicherten Stand:	Images in the saved state:	Images dans l’envoi enregistré :	保存された内容の画像：
 Mit dem gespeicherten Video.	With the saved video.	Avec la vidéo enregistrée.	保存された動画を含みます。
 Bilder und Video bitte neu auswählen.	Please select images and video again.	Veuillez sélectionner à nouveau les images et la vidéo.	画像と動画を選び直してください。
+// Mitteilungen
+Erwähnungen	Mentions	Mentions	メンション
+Abos	Subscriptions	Abonnements	購読
+Einstellungen	Settings	Réglages	設定
+und	and	et	と
+weitere	more	autres	人
+weitere Person	more person	autre personne	人
+haben deinen Beitrag geteilt	reposted your post	ont repartagé votre post	があなたの投稿をリポストしました
+folgen dir	follow you	vous suivent	があなたをフォローしました
+haben dich erwähnt	mentioned you	vous ont mentionné	があなたをメンションしました
+haben dir geantwortet	replied to you	vous ont répondu	があなたに返信しました
+haben dich zitiert	quoted you	vous ont cité	があなたを引用しました
+haben etwas Neues gepostet	posted something new	ont publié quelque chose	が新しい投稿をしました
+sind über dein Starterpaket beigetreten	joined via your starter pack	ont rejoint via votre pack de démarrage	があなたのスターターパックから参加しました
+haben dich verifiziert	verified you	vous ont vérifié	があなたを認証しました
+haben die Verifizierung zurückgenommen	removed the verification	ont retiré la vérification	が認証を取り消しました
+haben einen von dir geteilten Beitrag geteilt	reposted a post you reposted	ont repartagé un post que vous avez repartagé	があなたのリポストをリポストしました
+sind auch hier	are here too	sont aussi là	も利用しています
+neue Mitteilungen	new notifications	nouvelles notifications	件の新しい通知
+Was du gesehen hast, merkt sich derzeit nur GhostNode. Für „gelesen“ bei Bluesky, Einstellungen und Abos braucht die Verbindung die Mitteilungs-Rechte.	For now only GhostNode remembers what you have seen. To mark as read on Bluesky and for settings and subscriptions, the connection needs notification permissions.	Pour l’instant, seul GhostNode retient ce que vous avez vu. Pour marquer comme lu sur Bluesky, les réglages et les abonnements, la connexion a besoin des droits de notification.	今は既読状態を GhostNode だけが記憶しています。Bluesky で既読にするには、また設定や購読には、通知の権限が必要です。
+Nur lesen: Was du gesehen hast, merkt sich nur GhostNode.	Read only: only GhostNode remembers what you have seen.	Lecture seule : seul GhostNode retient ce que vous avez vu.	閲覧のみ：既読状態は GhostNode だけが記憶します。
+Mitteilungen erlauben	Allow notifications	Autoriser les notifications	通知を許可
+Zum Lesen und Ändern der Einstellungen bei Bluesky braucht die Verbindung die Mitteilungs-Rechte.	To read and change the settings on Bluesky, the connection needs notification permissions.	Pour lire et modifier les réglages chez Bluesky, la connexion a besoin des droits de notification.	Bluesky の設定を読み書きするには、通知の権限が必要です。
+Für die Übersicht deiner Abos braucht die Verbindung die Mitteilungs-Rechte.	The overview of your subscriptions needs notification permissions.	La liste de vos abonnements nécessite les droits de notification.	購読の一覧には通知の権限が必要です。
+Für Beitrags-Abos braucht die Verbindung die Mitteilungs-Rechte.	Post subscriptions need notification permissions.	Les abonnements aux posts nécessitent les droits de notification.	投稿の購読には通知の権限が必要です。
+Bluesky hat die Mitteilungs-Rechte nicht erteilt.	Bluesky did not grant the notification permissions.	Bluesky n’a pas accordé les droits de notification.	Bluesky が通知の権限を付与しませんでした。
+Dafür fehlt die Mitteilungs-Berechtigung dieser Verbindung.	This connection lacks the notification permission.	Il manque le droit de notification à cette connexion.	この接続には通知の権限がありません。
+Bluesky-Einstellungen	Bluesky settings	Réglages Bluesky	Bluesky の設定
+In der Liste	In the list	Dans la liste	一覧に表示
+Push in der Bluesky-App	Push in the Bluesky app	Push dans l’application Bluesky	Bluesky アプリでプッシュ
+Von	From	De	対象
+Allen	Everyone	Tout le monde	全員
+Nur wem ich folge	Only people I follow	Seulement les comptes suivis	フォロー中のみ
+Speichern	Save	Enregistrer	保存
+Gespeichert.	Saved.	Enregistré.	保存しました。
+Nur lesen – zum Ändern „Schreiben erlauben“.	Read only – choose “Allow writing” to make changes.	Lecture seule – choisissez « Autoriser l’écriture » pour modifier.	閲覧のみ：変更するには「書き込みを許可」してください。
+Die Einstellungen ließen sich nicht lesen – bitte neu laden.	The settings could not be read – please reload.	Impossible de lire les réglages – veuillez recharger.	設定を読み込めませんでした。再読み込みしてください。
+Zitate	Quotes	Citations	引用
+Neue Follower	New followers	Nouveaux abonnés	新しいフォロワー
+Gefällt mir auf Geteiltes	Likes on your reposts	J’aime sur vos repartages	リポストへのいいね
+Geteiltes weitergeteilt	Reposts of your reposts	Repartages de vos repartages	リポストのリポスト
+Abonnierte Beiträge	Subscribed posts	Posts des abonnements	購読した投稿
+Beitritt über Starterpaket	Joined via starter pack	Arrivée via un pack de démarrage	スターターパックからの参加
+Verifiziert	Verified	Vérifié	認証
+Verifizierung zurückgenommen	Verification removed	Vérification retirée	認証の取り消し
+Meldung auf dein Gerät, auch wenn diese Seite zu ist. Sie nennt nur Art und Anzahl – nie Namen oder Texte. Gilt nur für dieses Konto; Ruhezeit und Geräte stellst du in „Mein Bereich“ ein.	A message on your device even when this page is closed. It only names the kind and number – never names or texts. Applies to this account only; quiet hours and devices are set in “My area”.	Un message sur votre appareil même si cette page est fermée. Il n’indique que le type et le nombre – jamais de noms ni de textes. Ne vaut que pour ce compte ; les heures calmes et les appareils se règlent dans « Mon espace ».	このページを閉じていても端末に通知します。内容は種類と件数のみで、名前や本文は含みません。このアカウントのみに適用されます。おやすみ時間と端末は「マイページ」で設定します。
+GhostPush für dieses Konto einschalten	Turn on GhostPush for this account	Activer GhostPush pour ce compte	このアカウントで GhostPush を有効にする
+Diese Arten melden	Report these kinds	Signaler ces types	通知する種類
+Noch kein Gerät für GhostPush.	No device for GhostPush yet.	Pas encore d’appareil pour GhostPush.	GhostPush の端末がまだありません。
+GhostPush einrichten	Set up GhostPush	Configurer GhostPush	GhostPush を設定
+Wähle mindestens eine Art.	Choose at least one kind.	Choisissez au moins un type.	種類を1つ以上選んでください。
+Glocke	Bell	Cloche	ベル
+Glocke an	Bell on	Cloche activée	ベル：オン
+Diese Person erlaubt dir kein Abo (meist nur Followern bzw. bei gegenseitigem Folgen).	This person does not allow you to subscribe (usually followers or mutuals only).	Cette personne ne vous permet pas de vous abonner (souvent réservé aux abonnés ou aux abonnements réciproques).	この人は購読を許可していません（多くはフォロワーまたは相互フォローのみ）。
+Beiträge und Antworten	Posts and replies	Posts et réponses	投稿と返信
+Abbestellen	Unsubscribe	Se désabonner	購読解除
+Du hast niemanden abonniert. Die Glocke findest du im Profil einer Person.	You have not subscribed to anyone. You find the bell on a person’s profile.	Vous n’êtes abonné à personne. La cloche se trouve sur le profil d’une personne.	まだ誰も購読していません。ベルは相手のプロフィールにあります。

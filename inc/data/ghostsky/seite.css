@@ -79,6 +79,7 @@
 .gsw-phead h2 { margin: 0; overflow-wrap: anywhere; }
 .gsw-stats { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: .875rem; }
 .gsw-more { text-align: center; }
+.gsw-more .btn[hidden] { display: none; }
 .gsw-lb { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60; background: rgba(0, 0, 0, .94); display: flex; align-items: center; justify-content: center; padding: 20px; }
 .gsw-lb[hidden] { display: none; }
 .gsw-lb figure { margin: 0; max-width: 100%; max-height: 100%; display: flex; flex-direction: column; gap: 8px; align-items: center; }
@@ -125,7 +126,7 @@
 .gsw-bell form { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-top: 8px; }
 .gsw-unsub { margin-top: 4px; }
 .gsw-list a[href^="me.php"] { color: var(--accent-cyan); display: inline-block; min-height: 28px; }
-@media (max-width: 700px) { .gsw-list a[href^="me.php"], .gsw-bell summary { min-height: 44px; } .gsw-mit-icon { display: none; } }
+@media (max-width: 700px) { .gsw-list a[href^="me.php"], .gsw-bell summary { min-height: 44px; } .gsw-mit-icon, .gsw-mit-wer .gsw-handle { display: none; } .gsw-mit-wer .gsw-who { min-width: 44px; text-align: center; } }
 @media (pointer: coarse) { .gsw-list a[href^="me.php"], .gsw-bell summary { min-height: 44px; } }
 
 /* ---------- Schreiben ---------- */
