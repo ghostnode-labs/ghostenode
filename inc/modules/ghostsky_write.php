@@ -325,7 +325,7 @@ function gsw_mp4_clean(string $d): ?string {
                 if (!in_array($type, $known, true)) $blank($at, 8, $s);
                 elseif ($type === 'wave') for ($q = $at + 8; $q + 8 <= $at + $s; $q += $w) {
                     if (($w = $u32($q)) < 8 || $w > $at + $s - $q) { $zero($q, $at + $s - $q); break; }
-                    if (!in_array(substr($d, $q + 4, 4), ['frma', 'mp4a', 'esds', 'enda', "\0\0\0\0"], true)) $blank($q, 8, $w);
+                    if (!in_array(substr($d, $q + 4, 4), ['frma', 'mp4a', 'alac', 'esds', 'enda', "\0\0\0\0"], true)) $blank($q, 8, $w);
                 }
                 $at += $s;
             }

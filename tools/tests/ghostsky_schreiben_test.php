@@ -293,7 +293,7 @@ t(gsw_mp4_clean('kein video') === null && gsw_mp4_clean($build(false)) === null 
 if (trim((string)shell_exec('command -v ffmpeg')) !== '') {
     file_put_contents("$tmp/s.srt", "1\n00:00:00,000 --> 00:00:01,000\nGPSGEHEIM52.5200\n");
     $bad = [];
-    foreach (['normal' => '', 'vorn' => '-movflags +faststart', 'stueck' => '-movflags frag_keyframe+empty_moov+default_base_moof', 'stueck2' => '-movflags frag_keyframe+empty_moov'] as $name => $flags) {
+    foreach (['normal' => '', 'vorn' => '-movflags +faststart', 'stueck' => '-movflags frag_keyframe+empty_moov+default_base_moof', 'stueck2' => '-movflags frag_keyframe+empty_moov', 'alac' => '-c:a alac -f mov'] as $name => $flags) {
         $in = "$tmp/$name.mp4"; $out = "$tmp/$name-rein.mp4";
         exec('ffmpeg -loglevel error -y -f lavfi -i testsrc=d=1:s=64x64:r=10 -f lavfi -i sine=d=1 -i ' . escapeshellarg("$tmp/s.srt") . ' -map 0:v -map 1:a -map 2:s -c:s mov_text -pix_fmt yuv420p -shortest -metadata location=+52.5200+013.4050/ -metadata title=TITELGEHEIM ' . $flags . ' ' . escapeshellarg($in));
         $c = (string)gsw_mp4_clean((string)file_get_contents($in));
