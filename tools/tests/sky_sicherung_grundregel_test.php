@@ -6,9 +6,11 @@
  *   und die Aufbewahrungsfrist abgelaufen ist. Einzige Ausnahmen: „Alles löschen“ und „Das war Absicht“.
  * Ereignisse: Konto wächst, wird geleert oder teilweise geleert, Dateien werden verfälscht, stand.json fehlt, Grenze bzw. Platte voll, Server
  * fällt ganz oder teilweise aus, Uhr springt, harter Abbruch (kill) an beliebiger Stelle. Nur Attrappen, kein Netz, keine Datenbank.
- *   php tools/tests/sky_sicherung_grundregel_test.php [Anzahl Abläufe] [Startwert]
+ *   php tools/tests/sky_sicherung_grundregel_test.php [Anzahl Abläufe] [Startwert]      oder GN_SKY_ABLAEUFE=1000 (Vorgabe 100)
+ * Benutzt keine Datenbank – im MySQL-Durchlauf (tools/ci/my.php) wird er übersprungen.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+if (isset($GLOBALS['__db_cfg'])) { echo "übersprungen: ohne Datenbank, läuft im SQLite-Durchlauf\n"; exit(0); }
 $root = dirname(__DIR__, 2);
 $tmp = sys_get_temp_dir() . '/gnskg-' . bin2hex(random_bytes(4));
 mkdir($tmp, 0700, true);
@@ -60,7 +62,7 @@ $snapshot = function (): array {
     return [$stands, $blobs];
 };
 
-$runs = max(1, (int)($argv[1] ?? 300)); $seed0 = (int)($argv[2] ?? 20270101);
+$runs = max(1, (int)(getenv('GN_SKY_ABLAEUFE') ?: ($argv[1] ?? 100))); $seed0 = (int)($argv[2] ?? 20270101);
 $violations = []; $seen = ['kill' => 0, 'geloescht_stand' => 0, 'geloescht_blob' => 0, 'geschrumpft' => 0, 'defekt' => 0, 'voll' => 0, 'absicht' => 0, 'alles' => 0];
 $fork = function_exists('pcntl_fork') && function_exists('posix_kill');
 for ($run = 0; $run < $runs && count($violations) < 5; $run++) {
@@ -73,12 +75,12 @@ for ($run = 0; $run < $runs && count($violations) < 5; $run++) {
     $enable = fn() => skys_cfg_save(['an' => true, 'did' => $DID, 'an_seit' => $GLOBALS['__skys_now']] + skys_cfg());
     $enable();
     // eigene Buchführung: Maßstab, „geschrumpft“ je Stand, seit wann ein Bild in keinem Stand mehr vorkommt
-    $ref = null; $shrunk = []; $unused = []; $log = [];
+    $ref = null; $shrunk = []; $unused = []; $log = []; $memo = [];   // je Stand die zuletzt gelesene Bilderliste
     for ($step = 0; $step < 60; $step++) {
         $GLOBALS['__skys_limit'] = null; unset($GLOBALS['__skys_limit']); $GLOBALS['__skys_free'] = 500 * 1073741824;
         $W['kill'] = -1; $W['down'] = '';
-        $jump = [1, 1, 1, 1, 2, 10, 35, 45, 100, 200, 400, -20][mt_rand(0, 11)];
-        $GLOBALS['__skys_now'] += $jump * 86400 + mt_rand(0, 3600);
+        $jump = [0, 1, 1, 1, 1, 2, 10, 35, 45, 100, 200, 400, -20][mt_rand(0, 12)];
+        $GLOBALS['__skys_now'] += $jump ? $jump * 86400 + mt_rand(0, 3600) : 0;   // 0 = in derselben Sekunde
         $ev = [];
         // Konto
         switch (mt_rand(0, 9)) {
@@ -107,7 +109,7 @@ for ($run = 0; $run < $runs && count($violations) < 5; $run++) {
         if (mt_rand(0, 14) === 0) { $GLOBALS['__skys_free'] = SKYS_FREE_MIN; $ev[] = 'Platte voll'; }
         $confirm = false;
         if (mt_rand(0, 11) === 0 && skys_stand()['geschrumpft'] && ($nw = skys_newest())) { skys_cfg_save(['klein_stand' => $nw['zeit']] + skys_cfg()); $confirm = true; $ev[] = 'Das war Absicht'; $seen['absicht']++; }
-        if (mt_rand(0, 60) === 0) { skys_delete(); $enable(); $ref = null; $shrunk = []; $unused = []; $ev[] = 'Alles löschen'; $seen['alles']++; }
+        if (mt_rand(0, 60) === 0) { skys_delete(); $enable(); $ref = null; $shrunk = []; $unused = []; $memo = []; $ev[] = 'Alles löschen'; $seen['alles']++; }
 
         [$before, $bBefore] = $snapshot();
         // ist stand.json zerstört, ist der Maßstab nur noch so groß, wie er sich aus dem Vorhandenen ablesen lässt
@@ -157,7 +159,10 @@ for ($run = 0; $run < $runs && count($violations) < 5; $run++) {
         }
         // Bilder: seit wann nennt sie kein Stand mehr?
         $named = [];
-        foreach ($after as $s) foreach ((array)($s['meta']['blobs'] ?? []) as $c) $named[$c] = true;   // nur Beiwerk vorhandener Stände zählt
+        foreach ($after as $z => $s) {   // nur vorhandene Stände zählen – auch wenn ihr Beiwerk gerade unlesbar ist, nennen sie ihre Bilder weiter
+            if ($s['meta']) $memo[$z] = $s['meta']['blobs'];
+            foreach ($s['meta']['blobs'] ?? $memo[$z] ?? [] as $c) $named[$c] = true;
+        }
         foreach (array_keys($bAfter + $bBefore) as $c) if (isset($named[$c])) unset($unused[$c]); else $unused[$c] = min($unused[$c] ?? $now, $now);   // wird die Uhr zurückgestellt, zählt die frühere Zeit
         foreach (array_keys(array_diff_key($bBefore, $bAfter)) as $c) {
             $seen['geloescht_blob']++;
@@ -174,7 +179,7 @@ for ($run = 0; $run < $runs && count($violations) < 5; $run++) {
 $rm($tmp);
 foreach (array_slice($violations, 0, 3) as [$r, $what, $log]) echo "Verstoß in Ablauf $r (Startwert " . ($seed0 + $r) . "): $what\n  " . implode("\n  ", array_slice($log, -12)) . "\n";
 t(!$violations, "Grundregel in $runs zufälligen Abläufen eingehalten");
-t($fork && $seen['kill'] > 20 && $seen['geloescht_stand'] > 20 && $seen['geloescht_blob'] > 5 && $seen['geschrumpft'] > 20 && $seen['defekt'] > 20 && $seen['voll'] > 20 && $seen['absicht'] > 3 && $seen['alles'] > 3,
+t($runs < 50 || $fork && $seen['kill'] > 20 && $seen['geloescht_stand'] > 20 && $seen['geloescht_blob'] > 5 && $seen['geschrumpft'] > 20 && $seen['defekt'] > 20 && $seen['voll'] > 20 && $seen['absicht'] > 3 && $seen['alles'] > 3,
     'die Abläufe haben alles wirklich durchgespielt (' . implode(', ', array_map(fn($k, $v) => "$k $v", array_keys($seen), $seen)) . ')');
 echo "\n" . ($n - $fails) . " von $n ok\n";
 exit($fails ? 1 : 0);

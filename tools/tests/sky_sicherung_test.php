@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests für die Bluesky-Sicherung (inc/modules/sky_sicherung.php, inc/admin/sky_sicherung_card.php, tools/sky-sicherung.php).
+ * Tests für die Bluesky-Sicherung (inc/modules/sky_sicherung.php, inc/admin/sky_sicherung_card.php, tools/zusatz93.php).
  * Nur Attrappen: Namensverzeichnis und Bluesky-Server werden eingespritzt (für den echten curl-Weg ein kleiner Server auf 127.0.0.1),
  * selbst gebaute CAR-Dateien, nur example-Werte, Wegwerf-Ordner.
  *   php tools/tests/sky_sicherung_test.php             (SQLite)
@@ -554,6 +554,18 @@ $x = skys_newest(); $np = $x['base'] . '.car'; file_put_contents($np, str_repeat
 t(count(skys_defect_stands()) === 1 && count(skys_stands()) === 1 && array_key_first(skys_stands()) > array_key_first(skys_defect_stands()) && !array_intersect_key(skys_stands(), skys_defect_stands()), 'neuer Stand bekommt nie den Namen eines beiseitegelegten');
 $fresh(); skys_run(false);
 
+// ---------------------------------------------------------------- Dritte Prüfung: ungenutzte Bilder füllen die Grenze
+$fresh(); skys_run(false);
+for ($i = 0; $i < 20; $i++) file_put_contents("$dir/blobs/" . blobcid("alt $i"), str_repeat('a', 100000));
+$neu = []; $np2 = [];
+for ($i = 0; $i < 3; $i++) { $c = str_repeat("n$i", 20000); $neu[blobcid($c)] = $c; $np2["app.bsky.feed.post/3knnnnnnnnn$i"] = post("n$i", ['embed' => ['images' => [['image' => ref($c, 'image/png'), 'alt' => '']]]]); }
+$setRepo($recs + $np2, '3kaaaaaaaaaa3'); $W['blobs'] = $BLOBS + $neu; $GLOBALS['__skys_limit'] = skys_used();
+$later(); $line = skys_run(true); $voll = str_contains($line, 'Speichergrenze') && count(glob("$dir/blobs/b*")) === 23;
+$later(91 * 86400); $line = skys_run(true);
+t($voll && $line === 'gesichert' && count(glob("$dir/blobs/b*")) === 6, 'volle Grenze: nach 90 Tagen gehen die ungenutzten weg und die neuen kommen (' . $line . ')');
+unset($GLOBALS['__skys_limit']);
+$fresh(); skys_run(false);
+
 // ---------------------------------------------------------------- M2: weder Protokoll noch öffentliches Wörterbuch nennen die Funktion
 $rows = [];
 foreach (['audit_log' => 0, 'event_log' => 1, 'admin_audit' => 2] as $tb => $i) $rows[$tb] = $db->query("SELECT * FROM $tb WHERE id > " . (int)$protStart[$i])->fetchAll(PDO::FETCH_ASSOC);
@@ -564,7 +576,7 @@ $own = array_filter(file("$root/inc/data/sky_sicherung.tsv", FILE_IGNORE_NEW_LIN
 t(!str_contains($dict, 'Bluesky-Sicherung') && !str_contains($dict, 'Sicherung: Konto') && count($own) > 60 && !array_filter($own, fn($l) => count(explode("\t", $l)) !== 4), 'Wörterbuch: nur inc/data, 4 Spalten');
 
 // ---------------------------------------------------------------- Werkzeug „alter“ (für ghostnode check)
-$tool = function (string $cmd) use ($root): array { $p = proc_open([PHP_BINARY, "$root/tools/sky-sicherung.php", $cmd], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $o = stream_get_contents($pp[1]); return [proc_close($p), trim($o)]; };
+$tool = function (string $cmd) use ($root): array { $p = proc_open([PHP_BINARY, "$root/tools/zusatz93.php", $cmd], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $o = stream_get_contents($pp[1]); return [proc_close($p), trim($o)]; };
 $st = skys_stand(); $st['letzter_ok'] = time() - 5 * 86400; skys_stand_save($st);
 [$rc, $o] = $tool('alter');
 t($rc === 0 && abs((int)$o - 5 * 86400) < 60, 'alter: Sekunden seit der letzten guten Sicherung');

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Regelmäßige Sicherung EINES Bluesky-Kontos (nur Besitzerin) auf dem eigenen Server – Karte: inc/admin/sky_sicherung_card.php,
- * Lauf: tools/sky-sicherung.php (Timer, Root-Script server/module/93-sky-sicherung.sh).
+ * Lauf: tools/zusatz93.php (Timer, Root-Script server/module/93-zusatz93.sh).
  *
  * Gesichert wird nur, was das AT-Protokoll ohne Anmeldung öffentlich liefert: com.atproto.sync.getRepo (CAR), listBlobs, getBlob – vom PDS
  * aus dem DID-Dokument. Kein Passwort, kein App-Passwort, kein OAuth. Direktnachrichten und private Einstellungen sind nicht dabei.
@@ -19,7 +19,7 @@
  */
 require_once __DIR__ . '/atproto_oauth.php';
 
-const SKYS_DIR = '/var/lib/ghostnode-sky-sicherung';
+const SKYS_DIR = '/var/lib/ghostnode-zusatz93';   // neutral: Befehlszeilen und Dateinamen sieht man in der Zentrale
 const SKYS_RUN_SECS = 1800;                 // Zeitgrenze je Lauf
 const SKYS_RATE = 5000000;                  // höchstens 5 MB/s
 const SKYS_MAX_BLOB = 209715200;            // 200 MB je Datei
@@ -845,8 +845,9 @@ function skys_run(bool $daily = false): string {
             $want = $list + array_fill_keys((array)$meta['blobs'], true);
             $new = array_values(array_unique(array_merge((array)$meta['blobs'], array_keys($list))));
             if (count($new) !== count($meta['blobs'])) skys_write($meta['base'] . '.json', (string)json_encode(['blobs' => $new] + array_diff_key($meta, ['zeit' => 1, 'base' => 1])));
+            // Ungenutztes VOR dem Holen wegräumen (die Blobliste steht jetzt im Beiwerk) – sonst bliebe eine volle Grenze für immer voll
+            skys_prune($st); $run['used'] = skys_used(); skys_stand_save($st);
             skys_run_blobs($run, $st, $want);
-            skys_prune($st);
             $st['letzter_ok'] = skys_now(); $st['fehler'] = '';
         } catch (SkysStop $e) {
             if ($e->wait >= 0) {

@@ -1004,7 +1004,7 @@ gn_modul_ok 89-mailseite.sh && . "$GN_MOD_DIR/89-mailseite.sh"   # gn-mailseite 
 gn_modul_ok 90-sky.sh && . "$GN_MOD_DIR/90-sky.sh"   # gn-sky (🌤 GhostSky: eigener Bluesky-Server unter sky.<domain>)
 gn_modul_ok 91-loona.sh && . "$GN_MOD_DIR/91-loona.sh"   # gn-loona (persönliche Seite unter eigener Domain: ghostnode loona domain)
 gn_modul_ok 92-labels.sh && . "$GN_MOD_DIR/92-labels.sh"   # gn-labels (🏷 GhostLabels: eigener Bluesky-Labeler)
-gn_modul_ok 93-sky-sicherung.sh && . "$GN_MOD_DIR/93-sky-sicherung.sh"   # gn-skysicherung
+gn_modul_ok 93-zusatz93.sh && . "$GN_MOD_DIR/93-zusatz93.sh"   # gn-skysicherung
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly

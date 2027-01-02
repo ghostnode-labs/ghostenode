@@ -3,17 +3,18 @@
 # GhostNode – Modul gn-skysicherung: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
 # >>> gn-skysicherung (Bluesky-Sicherung der Besitzerin: Ordner, Timer, Backup-Haken – Tests: tools/tests/sky_sicherung_root_test.sh)
-# Welches Konto gesichert wird, trägt die Besitzerin auf der Webseite ein (Zentrale → GhostSky). Holen und Prüfen macht tools/sky-sicherung.php
+# Namen auf dem Server (Programm, Ordner, Dienste, Haken) sind neutral: Prozessanzeige und Backup-Reiter der Zentrale zeigen sie.
+# Welches Konto gesichert wird, trägt die Besitzerin auf der Webseite ein (Zentrale → GhostSky). Holen und Prüfen macht tools/zusatz93.php
 # als Webseiten-Benutzer (ohne Konto beendet es sich sofort), ohne Datenbank und ohne Passwort. Root legt nur Ordner, Dienste und den Backup-Haken an.
-SKYS_UNIT=ghostnode-sky-sicherung
+SKYS_UNIT=ghostnode-zusatz93
 SKYS_UNIT_DIR=${SKYS_UNIT_DIR:-/etc/systemd/system}
-SKYS_DATA=${SKYS_DATA:-/var/lib/ghostnode-sky-sicherung}   # fest: inc/modules/sky_sicherung.php (SKYS_DIR)
+SKYS_DATA=${SKYS_DATA:-/var/lib/ghostnode-zusatz93}   # fest: inc/modules/sky_sicherung.php (SKYS_DIR)
 SKYS_HOOK=${SKYS_HOOK:-$CONF_DIR/backup.d/zusatz93.sh}   # neutraler Name: die Zentrale zeigt die Namen in backup.d
 SKYS_ALT=259200                                            # „ghostnode check“ warnt nach 3 Tagen ohne gute Sicherung
 SKYS_BACKUP_MAX=${SKYS_BACKUP_MAX:-2147483648}             # höchstens so viele Bytes Stände ins Server-Backup
 # Alle Ausgaben neutral („Optionaler Hintergrunddienst“): sie erscheinen in der Zentrale auch für Admins, die die Funktion nicht kennen sollen.
 
-skys_tool() { printf '%s' "${WEB_DIR:-/nonexistent}/tools/sky-sicherung.php"; }
+skys_tool() { printf '%s' "${WEB_DIR:-/nonexistent}/tools/zusatz93.php"; }
 skys_service_text() {   # skys_service_text taeglich|auftrag
     cat <<EOT
 # erzeugt von ghostnode-root.sh – optionaler Hintergrunddienst ($1), als Webseiten-Benutzer
