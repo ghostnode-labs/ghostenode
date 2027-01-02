@@ -423,6 +423,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(DNS_ADMIN_ACTIONS[$act])) { $msg = admin_dns_post($act, $_POST); $act = '__done'; }   // 🌐 DNS (über sv_request)
         if (isset(NCT_ADMIN_ACTIONS[$act])) { $msg = admin_nct_post($act, $_POST); $act = '__done'; }   // ☁️ Nextcloud-Werkzeuge (über sv_request)
         if (isset(GSKY_ADMIN_ACTIONS[$act])) { $msg = admin_gsky_post($act, $_POST); $act = '__done'; }   // GhostSky (über sv_request)
+        if (array_key_exists($act, SKYS_ADMIN_ACTIONS)) { $msg = admin_skys_post($_POST); $act = '__done'; }   // Bluesky-Sicherung (nur Besitzerin, prüft das Modul)
         if (isset(DST_ADMIN_ACTIONS[$act])) { $msg = admin_dst_post($act, $_POST); $act = '__done'; }   // 🧩 Dienste (über sv_request)
         if (isset(GB_ADMIN_ACTIONS[$act])) { $msg = admin_gb_post($act, $_POST); $act = '__done'; }   // 🤖 GhostBot-Plattformen
         if (isset(MCP_ADMIN_ACTIONS[$act])) { $msg = admin_mcp_post($act, $_POST); $act = '__done'; }   // 🧠 MCP-Zugänge (RootAdmin-Prüfung in admin_mcp_post)

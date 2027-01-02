@@ -656,6 +656,7 @@ echo; echo "--- 🗃️ GhostCode (Forgejo nur 127.0.0.1, Prüfsumme + Signatur,
 teil code_root_test bash "$HERE/code_root_test.sh"
 echo; echo "--- GhostSky: eigener Bluesky-Server (Sperren, Schlüssel, Versionswechsel, Konten)"
 teil sky_root_test bash "$HERE/sky_root_test.sh"
+teil sky_sicherung_root_test bash "$HERE/sky_sicherung_root_test.sh"   # Bluesky-Sicherung (Block „gn-skysicherung“)
 echo; echo "--- 🏷 GhostLabels (Labeler nur 127.0.0.1, PLC nur ergänzen, Geheimnisse nie sichtbar, Schlüsselwechsel, Rückweg)"
 teil labels_root_test bash "$HERE/labels_root_test.sh"
 echo; echo "--- 🔴 GhostLive (Owncast nur 127.0.0.1, Erststart ohne Netz, Sendefenster, Not-Stopp, RTMPS, nginx-Positivliste)"

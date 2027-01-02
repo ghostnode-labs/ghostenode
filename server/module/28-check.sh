@@ -206,6 +206,7 @@ check_all() {
     declare -F lb_check_kurz >/dev/null && lb_check_kurz   # 🏷 GhostLabels (Block „gn-labels“) – nur wenn eingerichtet
     declare -F search_check >/dev/null && search_check   # 🔍 GhostSearch (Block „gn-search“) – nur wenn eingerichtet
     declare -F ghc_check >/dev/null && ghc_check   # 🗃️ GhostCode (Block „gn-code“) – nur wenn eingerichtet
+    declare -F skys_check >/dev/null && want web && skys_check   # Bluesky-Sicherung (Block „gn-skysicherung“) – nur mit eingetragenem Konto
     declare -F glive_check >/dev/null && glive_check   # 🔴 GhostLive (Block „gn-ghostlive“) – nur wenn eingerichtet
     declare -F gtts_check >/dev/null && gtts_check   # 🔊 GhostTTS (Block „gn-tts“) – nur wenn eingerichtet
     declare -F mtg_check >/dev/null && mtg_check   # optionaler Lese-Dienst (Block „gn-tgmedien“) – nur wenn eingerichtet

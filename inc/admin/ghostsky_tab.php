@@ -10,6 +10,7 @@
  * Die E-Mail-Adresse steht nie im Auftrag – nur ein Abholschein (inc/modules/ghostsky.php).
  */
 require_once __DIR__ . '/../modules/ghostsky.php';
+require_once __DIR__ . '/sky_sicherung_card.php';   // Bluesky-Sicherung der Besitzerin (Karte nur für ihr Konto)
 
 const GSKY_ADMIN_TABS = ['ghostsky' => ['🌤', 'GhostSky', 'system.manage']];
 const GSKY_ADMIN_ACTIONS = ['gsky_do' => 'system.manage'];
@@ -170,7 +171,7 @@ function gsky_row(array $k, array $st, bool $off): string {
     return $h . '<p class="muted small">Endgültig löschen geht nur in der Konsole: <code data-no-i18n>ghostnode sky konto loeschen ' . e($k['name']) . '</code></p></div>';
 }
 
-function gsky_view(array $me, ?array $status, array $results): string {
+function gsky_view(array $me, ?array $status, array $results, string $mehr = ''): string {
     $su = sv_is_superuser($me); $st = gsky_state($status);
     $off = !$su || !sv_stepup_ok($me, 'dienste');
     $h = '<style>.gsky-f{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}.gsky-l{display:grid;gap:4px;width:100%;min-width:0}.gsky-l span{color:var(--text-muted)}'
@@ -178,7 +179,7 @@ function gsky_view(array $me, ?array $status, array $results): string {
         . '.gsky-row p{margin:0 0 6px}.gsky-acts{display:flex;flex-wrap:wrap;gap:8px}.gsky-row details{margin:8px 0}.gsky-row summary,.gsky-res summary{display:list-item;cursor:pointer;line-height:20px;padding:6px 0}.gsky-cmd code{display:block;margin:0 0 6px;overflow-wrap:anywhere}'
         . '@media (pointer:coarse){.gsky-f .btn,.gsky-l input,.gsky-c{min-height:44px}.gsky-row summary,.gsky-res summary{padding:12px 0}}</style>';
     if (!$st) {
-        return $h . '<div class="grid2">' . gsky_panel('sz-m', 'GhostSky') . '<p>Auf diesem Server nicht eingerichtet (oder der Server hat noch keinen Stand gemeldet).</p><p>Auf dem Server als root: <code>ghostnode sky install</code></p></div></div>';
+        return $h . '<div class="grid2">' . gsky_panel('sz-m', 'GhostSky') . '<p>Auf diesem Server nicht eingerichtet (oder der Server hat noch keinen Stand gemeldet).</p><p>Auf dem Server als root: <code>ghostnode sky install</code></p></div>' . $mehr . '</div>';
     }
     if (!$su) $h .= '<p class="sv-warn small" role="status">Als Besitzerin darfst du alles, was RootAdmins dürfen – der Server kennt dich dafür aber erst nach einem Eintrag. Bis dahin nur Ansicht. Einmal als root: <code>ghostnode rootadmin besitzerin ' . e((string)($me['username'] ?? '')) . '</code></p>';
     elseif ($off) $h .= '<p class="sv-warn small" role="status">' . gn_ui('schloss') . ' ' . e(twofa_admin_reason($me)) . '</p>';
@@ -218,11 +219,11 @@ function gsky_view(array $me, ?array $status, array $results): string {
             . ' ' . e($z) . '</span> <span data-no-i18n>' . e(mb_substr(fg_arg_logged('ghostsky', (string)($r['arg'] ?? '')), 0, 100) . ' · ' . date('d.m. H:i', (int)($r['started'] ?? 0))) . '</span></summary>'
             . ($out !== '' ? '<pre class="sv-log" tabindex="0" data-no-i18n>' . e(mb_substr($out, -4000)) . '</pre>' : '') . '</details>';
     }
-    return $h . '</div></div>';
+    return $h . '</div>' . $mehr . '</div>';
 }
 function admin_gsky_view(?array $me = null): void {
     $me = $me ?? current_user();
     if (!gsky_allowed($me)) { echo '<div class="panel"><p class="muted">Die GhostSky-Verwaltung ist nur für RootAdmin und die Besitzerin.</p></div>'; return; }
     gsky_mail_purge();
-    echo gsky_view($me, sv_status(), sv_results(30));
+    echo gsky_view($me, sv_status(), sv_results(30), skys_cards($me));
 }

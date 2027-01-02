@@ -1,0 +1,116 @@
+// Übersetzungen der Karte (inc/admin/sky_sicherung_card.php, skys_assets_html) – bewusst NICHT im öffentlichen Wörterbuch. Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch
+Bluesky-Sicherung	Bluesky backup	Sauvegarde Bluesky	Bluesky バックアップ
+Sicherung: Konto	Backup: account	Sauvegarde : compte	バックアップ：アカウント
+Gesichert wird nur, was öffentlich ist: Beiträge, Profil, Likes, Follows, Listen, Bilder und Videos. Direktnachrichten und private Einstellungen sind nicht dabei. Es wird kein Passwort gebraucht.	Only public data is backed up: posts, profile, likes, follows, lists, images and videos. Direct messages and private settings are not included. No password is needed.	Seules les données publiques sont sauvegardées : publications, profil, j’aime, abonnements, listes, images et vidéos. Les messages privés et les réglages privés ne sont pas inclus. Aucun mot de passe n’est nécessaire.	保存されるのは公開データのみです：投稿、プロフィール、いいね、フォロー、リスト、画像と動画。ダイレクトメッセージと非公開設定は含まれません。パスワードは不要です。
+Im täglichen Server-Backup liegen nur die neuesten Datensätze, nicht die Bilder und Videos.	The daily server backup only contains the latest records, not the images and videos.	La sauvegarde quotidienne du serveur ne contient que les derniers enregistrements, pas les images ni les vidéos.	毎日のサーバーバックアップに含まれるのは最新のレコードのみで、画像と動画は含まれません。
+Der Server-Teil der Sicherung fehlt – auf dem Server „ghostnode update“ ausführen.	The server part of the backup is missing – run “ghostnode update” on the server.	La partie serveur de la sauvegarde manque – exécutez « ghostnode update » sur le serveur.	バックアップのサーバー側がありません。サーバーで「ghostnode update」を実行してください。
+Läuft gerade	Running now	En cours	実行中
+Eingeschaltet	Switched on	Activée	有効
+Ausgeschaltet	Switched off	Désactivée	無効
+Ein Lauf ist vorgemerkt.	A run is queued.	Une exécution est prévue.	実行が予約されています。
+Letzte gute Sicherung:	Last good backup:	Dernière sauvegarde réussie :	最後に成功したバックアップ：
+Beiträge:	Posts:	Publications :	投稿：
+Likes:	Likes:	J’aime :	いいね：
+Follows:	Follows:	Abonnements :	フォロー：
+Gesicherte Bilder und Videos:	Saved images and videos:	Images et vidéos sauvegardées :	保存した画像と動画：
+Größe:	Size:	Taille :	サイズ：
+Noch offene Dateien:	Files still pending:	Fichiers encore en attente :	未取得のファイル：
+Beim Server nicht mehr vorhanden:	No longer on the server:	Plus présents sur le serveur :	サーバーに存在しないもの：
+Über 200 MB, nicht gesichert:	Over 200 MB, not saved:	Plus de 200 Mo, non sauvegardés :	200 MB 超のため未保存：
+Die neue Sicherung ist leer oder nicht einmal halb so groß wie vorher. Ältere Stände werden deshalb nicht gelöscht.	The new backup is empty or less than half the previous size. Older snapshots are therefore not deleted.	La nouvelle sauvegarde est vide ou moins de la moitié de la précédente. Les anciens états ne sont donc pas supprimés.	新しいバックアップは空か、以前の半分未満です。そのため古い版は削除されません。
+Den kleineren Stand als normal übernehmen? Alte Stände werden dann wieder nach Plan gelöscht.	Accept the smaller snapshot as normal? Old snapshots will then be deleted on schedule again.	Accepter cet état plus petit comme normal ? Les anciens états seront de nouveau supprimés comme prévu.	小さくなった版を正常とみなしますか？古い版は再び予定どおり削除されます。
+Das war Absicht	That was intentional	C’était voulu	意図した変更です
+Regelmäßige Sicherung ausschalten?	Switch off the regular backup?	Désactiver la sauvegarde régulière ?	定期バックアップを無効にしますか？
+Herunterladen:	Download:	Télécharger :	ダウンロード：
+Neuestes CAR	Latest CAR	Dernier fichier CAR	最新の CAR
+Lesbare Fassung	Readable version	Version lisible	読める形式
+Handle oder DID	Handle or DID	Identifiant ou DID	ハンドルまたは DID
+Konto prüfen	Check account	Vérifier le compte	アカウントを確認
+Gefunden:	Found:	Trouvé :	見つかりました：
+Dieses Konto sichern	Back up this account	Sauvegarder ce compte	このアカウントをバックアップ
+Speichergrenze in GB	Storage limit in GB	Limite de stockage en Go	保存上限（GB）
+Wirklich die ganze Sicherung löschen?	Really delete the whole backup?	Vraiment supprimer toute la sauvegarde ?	バックアップ全体を削除しますか？
+Löscht alle Stände, Bilder, Videos und das eingetragene Konto. Das lässt sich nicht rückgängig machen.	Deletes all snapshots, images, videos and the configured account. This cannot be undone.	Supprime tous les états, images, vidéos et le compte enregistré. Action irréversible.	すべての版、画像、動画、登録したアカウントを削除します。元に戻せません。
+Ja, alles löschen	Yes, delete everything	Oui, tout supprimer	はい、すべて削除します
+Konto gefunden – bitte unten bestätigen.	Account found – please confirm below.	Compte trouvé – veuillez confirmer ci-dessous.	アカウントが見つかりました。下で確認してください。
+Bitte das Konto noch einmal prüfen.	Please check the account again.	Veuillez vérifier à nouveau le compte.	アカウントをもう一度確認してください。
+Es liegt schon die Sicherung eines anderen Kontos hier – zuerst herunterladen und löschen.	There is already a backup of another account here – download and delete it first.	Une sauvegarde d’un autre compte existe déjà ici – téléchargez-la puis supprimez-la d’abord.	別のアカウントのバックアップがあります。先にダウンロードして削除してください。
+Eingeschaltet – die erste Sicherung beginnt in Kürze.	Switched on – the first backup starts shortly.	Activée – la première sauvegarde commence bientôt.	有効にしました。まもなく最初のバックアップが始まります。
+Zuerst ein Konto eintragen.	Enter an account first.	Enregistrez d’abord un compte.	先にアカウントを登録してください。
+Eingeschaltet.	Switched on.	Activée.	有効にしました。
+Ausgeschaltet – die vorhandene Sicherung bleibt.	Switched off – the existing backup is kept.	Désactivée – la sauvegarde existante est conservée.	無効にしました。既存のバックアップは残ります。
+Die Sicherung ist aus.	The backup is off.	La sauvegarde est désactivée.	バックアップは無効です。
+Auftrag angenommen – der Server beginnt in etwa einer Minute.	Request accepted – the server starts in about a minute.	Demande acceptée – le serveur commence dans environ une minute.	依頼を受け付けました。約1分後にサーバーが開始します。
+Die Grenze muss zwischen 1 und 2000 GB liegen.	The limit must be between 1 and 2000 GB.	La limite doit être comprise entre 1 et 2000 Go.	上限は 1～2000 GB の範囲で指定してください。
+Grenze gespeichert.	Limit saved.	Limite enregistrée.	上限を保存しました。
+Bestätigt – der kleinere Stand gilt ab dem nächsten Lauf als normal.	Confirmed – the smaller snapshot counts as normal from the next run.	Confirmé – l’état plus petit sera considéré comme normal dès la prochaine exécution.	確認しました。次の実行から小さい版が正常とみなされます。
+Bitte zuerst das Häkchen zum Löschen setzen.	Please tick the delete checkbox first.	Veuillez d’abord cocher la case de suppression.	先に削除のチェックを入れてください。
+Sicherung gelöscht.	Backup deleted.	Sauvegarde supprimée.	バックアップを削除しました。
+Gerade läuft eine Sicherung – sie wird abgebrochen und alles gelöscht.	A backup is running – it will be cancelled and everything deleted.	Une sauvegarde est en cours – elle sera interrompue et tout sera supprimé.	バックアップ実行中です。中止してすべて削除します。
+Noch keine Sicherung vorhanden.	No backup yet.	Pas encore de sauvegarde.	バックアップはまだありません。
+Die Speichergrenze der Sicherung ist erreicht – Grenze erhöhen oder Sicherung löschen.	The backup storage limit is reached – raise the limit or delete the backup.	La limite de stockage de la sauvegarde est atteinte – augmentez-la ou supprimez la sauvegarde.	バックアップの保存上限に達しました。上限を上げるか削除してください。
+Zu wenig freier Platz auf dem Server (mindestens 10 GB müssen frei bleiben).	Not enough free space on the server (at least 10 GB must stay free).	Pas assez d’espace libre sur le serveur (au moins 10 Go doivent rester libres).	サーバーの空き容量が不足しています（最低 10 GB は空ける必要があります）。
+Ein Block passt nicht zu seiner Prüfsumme – Datei verworfen.	A block does not match its checksum – file discarded.	Un bloc ne correspond pas à sa somme de contrôle – fichier rejeté.	ブロックがチェックサムと一致しないため、ファイルを破棄しました。
+Die Sicherung gehört nicht zum eingetragenen Konto – verworfen.	The backup does not belong to the configured account – discarded.	La sauvegarde n’appartient pas au compte enregistré – rejetée.	登録アカウントのバックアップではないため破棄しました。
+In der CAR-Datei fehlt ein Block – unvollständig, verworfen.	A block is missing in the CAR file – incomplete, discarded.	Il manque un bloc dans le fichier CAR – incomplet, rejeté.	CAR ファイルにブロックが欠けているため破棄しました。
+Der Server liefert einen älteren Stand als den zuletzt gesicherten – verworfen.	The server delivers an older snapshot than the last saved one – discarded.	Le serveur fournit un état plus ancien que le dernier sauvegardé – rejeté.	サーバーが前回より古い版を返したため破棄しました。
+Die Liste der Bilder und Videos ließ sich nicht abrufen.	The list of images and videos could not be retrieved.	Impossible de récupérer la liste des images et vidéos.	画像と動画の一覧を取得できませんでした。
+Beim Server defekt, nicht gesichert:	Broken on the server, not saved:	Défectueux sur le serveur, non sauvegardés :	サーバー側で破損、未保存：
+Nicht alle neuesten Stände passen ins Server-Backup (Grenze 2 GB).	Not all of the latest snapshots fit into the server backup (2 GB limit).	Les derniers états ne tiennent pas tous dans la sauvegarde du serveur (limite de 2 Go).	最新の版の一部はサーバーバックアップに入りません（上限 2 GB）。
+Letzte Aktionen	Recent actions	Dernières actions	最近の操作
+Gelöscht	Deleted	Supprimée	削除
+Heruntergeladen: CAR	Downloaded: CAR	Téléchargé : CAR	ダウンロード：CAR
+Heruntergeladen: lesbare Fassung	Downloaded: readable version	Téléchargé : version lisible	ダウンロード：読める形式
+Das Konto ist beim Server gesperrt – die vorhandene Sicherung bleibt.	The account is taken down on the server – the existing backup is kept.	Le compte est bloqué sur le serveur – la sauvegarde existante est conservée.	アカウントはサーバーで停止されています。既存のバックアップは残ります。
+Das Konto ist beim Server vorübergehend gesperrt – die vorhandene Sicherung bleibt.	The account is temporarily suspended on the server – the existing backup is kept.	Le compte est temporairement suspendu – la sauvegarde existante est conservée.	アカウントは一時停止中です。既存のバックアップは残ります。
+Das Konto ist deaktiviert – die vorhandene Sicherung bleibt.	The account is deactivated – the existing backup is kept.	Le compte est désactivé – la sauvegarde existante est conservée.	アカウントは無効化されています。既存のバックアップは残ります。
+Der Server kennt dieses Konto nicht mehr – die vorhandene Sicherung bleibt.	The server no longer knows this account – the existing backup is kept.	Le serveur ne connaît plus ce compte – la sauvegarde existante est conservée.	サーバーにこのアカウントはもうありません。既存のバックアップは残ります。
+Im Sicherungsordner liegt die Sicherung eines anderen Kontos – zuerst herunterladen und löschen.	The backup folder contains another account’s backup – download and delete it first.	Le dossier contient la sauvegarde d’un autre compte – téléchargez-la puis supprimez-la d’abord.	フォルダーに別のアカウントのバックアップがあります。先にダウンロードして削除してください。
+Die CAR-Datei verweist übermäßig oft auf dieselben Daten – verworfen.	The CAR file references the same data excessively – discarded.	Le fichier CAR référence excessivement les mêmes données – rejeté.	CAR ファイルが同じデータを過剰に参照しているため破棄しました。
+Die CAR-Datei ist zu aufwendig zum Prüfen – verworfen.	The CAR file is too expensive to verify – discarded.	Le fichier CAR est trop coûteux à vérifier – rejeté.	CAR ファイルの検証負荷が大きすぎるため破棄しました。
+Beschädigt und beiseitegelegt:	Damaged and set aside:	Endommagés et mis de côté :	破損のため退避：
+Kleineren Stand bestätigt	Smaller snapshot confirmed	Petit état confirmé	小さい版を確認
+Abgeschnittene Daten (CBOR).	Truncated data (CBOR).	Données tronquées (CBOR).	データが途中で切れています（CBOR）。
+Bitte einen Handle oder eine DID angeben.	Please enter a handle or a DID.	Veuillez saisir un identifiant ou un DID.	ハンドルまたは DID を入力してください。
+Das Namensverzeichnis antwortet für ein anderes Konto.	The directory answers for a different account.	L’annuaire répond pour un autre compte.	ディレクトリが別のアカウントを返しました。
+Datei größer als erlaubt.	File larger than allowed.	Fichier plus grand qu’autorisé.	ファイルが上限を超えています。
+Daten hinter dem Wert (CBOR).	Data after the value (CBOR).	Données après la valeur (CBOR).	値の後に余分なデータがあります（CBOR）。
+Der Baum der CAR-Datei ist ungültig.	The tree in the CAR file is invalid.	L’arbre du fichier CAR n’est pas valide.	CAR ファイルのツリーが不正です。
+Der Commit in der CAR-Datei ist ungültig.	The commit in the CAR file is invalid.	Le commit du fichier CAR n’est pas valide.	CAR ファイルのコミットが不正です。
+Der Handle zeigt auf mehrere Konten.	The handle points to several accounts.	L’identifiant pointe vers plusieurs comptes.	ハンドルが複数のアカウントを指しています。
+Der Sicherungsordner ist nicht beschreibbar.	The backup folder is not writable.	Le dossier de sauvegarde n’est pas inscriptible.	バックアップフォルダーに書き込めません。
+Der Sicherungsordner lässt sich nicht anlegen.	The backup folder cannot be created.	Impossible de créer le dossier de sauvegarde.	バックアップフォルダーを作成できません。
+Die CAR-Datei ist abgeschnitten.	The CAR file is truncated.	Le fichier CAR est tronqué.	CAR ファイルが途中で切れています。
+Die Liste der Bilder und Videos endet nicht.	The list of images and videos never ends.	La liste des images et vidéos ne se termine pas.	画像と動画の一覧が終わりません。
+Die Sicherungsdatei ist nicht lesbar.	The backup file cannot be read.	Le fichier de sauvegarde est illisible.	バックアップファイルを読み取れません。
+Ein gesicherter Stand ist nicht lesbar.	A saved snapshot cannot be read.	Un état sauvegardé est illisible.	保存した版を読み取れません。
+Keine gültige CAR-Datei (Kopf).	Not a valid CAR file (header).	Fichier CAR non valide (en-tête).	有効な CAR ファイルではありません（ヘッダー）。
+Keine gültige CAR-Datei (Länge).	Not a valid CAR file (length).	Fichier CAR non valide (longueur).	有効な CAR ファイルではありません（長さ）。
+Keine gültige CAR-Datei (Version/Wurzel).	Not a valid CAR file (version/root).	Fichier CAR non valide (version/racine).	有効な CAR ファイルではありません（バージョン/ルート）。
+Liste länger als die Daten (CBOR).	List longer than the data (CBOR).	Liste plus longue que les données (CBOR).	リストがデータより長いです（CBOR）。
+Länge größer als die Daten (CBOR).	Length larger than the data (CBOR).	Longueur supérieure aux données (CBOR).	長さがデータを超えています（CBOR）。
+Prüfsumme falsch, Datei verworfen	Wrong checksum, file discarded	Somme de contrôle fausse, fichier rejeté	チェックサム不一致のためファイルを破棄
+Schlüssel ist kein Text (CBOR).	Key is not text (CBOR).	La clé n’est pas du texte (CBOR).	キーが文字列ではありません（CBOR）。
+Schreiben fehlgeschlagen (Platte voll?).	Writing failed (disk full?).	Échec d’écriture (disque plein ?).	書き込みに失敗しました（ディスク満杯？）。
+Schreiben im Sicherungsordner fehlgeschlagen (Platte voll?).	Writing to the backup folder failed (disk full?).	Échec d’écriture dans le dossier de sauvegarde (disque plein ?).	バックアップフォルダーへの書き込みに失敗しました（ディスク満杯？）。
+Schreiben im Sicherungsordner fehlgeschlagen.	Writing to the backup folder failed.	Échec d’écriture dans le dossier de sauvegarde.	バックアップフォルダーへの書き込みに失敗しました。
+Sicherungsdatei nicht lesbar.	Backup file not readable.	Fichier de sauvegarde illisible.	バックアップファイルを読み取れません。
+Umbenennen im Sicherungsordner fehlgeschlagen.	Renaming in the backup folder failed.	Échec du renommage dans le dossier de sauvegarde.	バックアップフォルダー内の名前変更に失敗しました。
+Unbekannte Aufgabe.	Unknown task.	Tâche inconnue.	不明な操作です。
+Unbekannte CID in der CAR-Datei.	Unknown CID in the CAR file.	CID inconnu dans le fichier CAR.	CAR ファイルに不明な CID があります。
+Unbestimmte Länge ist nicht erlaubt (CBOR).	Indefinite length is not allowed (CBOR).	Longueur indéfinie non autorisée (CBOR).	不定長は使用できません（CBOR）。
+Unerlaubte Kennzeichnung (CBOR).	Tag not allowed (CBOR).	Étiquette non autorisée (CBOR).	許可されていないタグです（CBOR）。
+Unerlaubter Wert (CBOR).	Value not allowed (CBOR).	Valeur non autorisée (CBOR).	許可されていない値です（CBOR）。
+Ungültige CID (CBOR).	Invalid CID (CBOR).	CID non valide (CBOR).	CID が不正です（CBOR）。
+Ungültige Kennung.	Invalid identifier.	Identifiant non valide.	識別子が不正です。
+Ungültige Server-Adresse.	Invalid server address.	Adresse de serveur non valide.	サーバーアドレスが不正です。
+Ungültiger Block in der CAR-Datei.	Invalid block in the CAR file.	Bloc non valide dans le fichier CAR.	CAR ファイルに不正なブロックがあります。
+Ungültiger Datensatz in der CAR-Datei.	Invalid record in the CAR file.	Enregistrement non valide dans le fichier CAR.	CAR ファイルに不正なレコードがあります。
+Ungültiger Eintrag in der CAR-Datei.	Invalid entry in the CAR file.	Entrée non valide dans le fichier CAR.	CAR ファイルに不正な項目があります。
+Zahl zu groß (CBOR).	Number too large (CBOR).	Nombre trop grand (CBOR).	数値が大きすぎます（CBOR）。
+Zu diesem Konto ist kein Bluesky-Server eingetragen.	No Bluesky server is listed for this account.	Aucun serveur Bluesky n’est indiqué pour ce compte.	このアカウントに Bluesky サーバーが登録されていません。
+Zu tief verschachtelt (CBOR).	Nested too deeply (CBOR).	Imbrication trop profonde (CBOR).	入れ子が深すぎます（CBOR）。
+Zu viele Weiterleitungen.	Too many redirects.	Trop de redirections.	リダイレクトが多すぎます。
+Zu viele Werte in einem Block (CBOR).	Too many values in one block (CBOR).	Trop de valeurs dans un bloc (CBOR).	1 つのブロックの値が多すぎます（CBOR）。
+Zuordnung länger als die Daten (CBOR).	Map longer than the data (CBOR).	Table plus longue que les données (CBOR).	マップがデータより長いです（CBOR）。
+Inzwischen gibt es einen neueren Stand – bitte die Seite neu laden und noch einmal prüfen.	There is a newer snapshot now – please reload the page and check again.	Un état plus récent existe – veuillez recharger la page et vérifier à nouveau.	より新しい版があります。ページを再読み込みして確認し直してください。
