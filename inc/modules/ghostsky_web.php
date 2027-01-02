@@ -60,7 +60,7 @@ function gsw_adult_open(array $u): bool {
 }
 function gsw_adult_on(array $u): bool { return setting('gsw_adult_' . (int)$u['id'], '0') === '1' && gsw_adult_open($u); }
 /** neutraler Eintrag im allgemeinen Protokoll (ohne Dienst) */
-function gsw_log(array $u): void { audit('Persönliche Einstellung geändert', '', 'security', $u); }
+function gsw_log(array $u, string $level = 'security'): void { audit('Persönliche Einstellung geändert', '', $level, $u); }
 
 /** gewähltes Konto (Nummer) oder 0 */
 function gsw_account(int $uid): int {

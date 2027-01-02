@@ -184,6 +184,12 @@ $GLOBALS['__af_any'] = function (string $url) use (&$second, $db, $act, $in) {
 };
 $first = $act('publish', $in); $fresh();
 t($second['ok'] && empty($first['ok']) && $first['resume'] === true && count(array_filter(array_keys(af_state()['records']), fn($k) => str_starts_with($k, 'app.bsky.feed.post/'))) === 1, 'abgelaufene Sperre: nur wer sie hat, sendet – ein Beitrag');
+// Antwort-Regel und Zitat-Sperre sofort (Prüfung S1)
+$wipe(); $set(['fail_at' => 4]);   // 1 Beitrag, 2 Antwort-Regel, 3 Zitat-Sperre, 4 = Teil 2
+$act('publish', ['einmal' => bin2hex(random_bytes(16)), 'parts' => json_encode([['text' => 'R1'], ['text' => 'R2']]), 'gate' => 'none', 'quotes' => '0']);
+$keys = array_map(fn($k) => explode('/', $k)[0], array_keys(af_state()['records']));
+sort($keys);
+t($keys === ['app.bsky.feed.post', 'app.bsky.feed.postgate', 'app.bsky.feed.threadgate'], 'Abbruch nach Teil 1: Antwort-Regel und Zitat-Sperre gelten schon');
 $db->exec('DELETE FROM atpc_pub'); $db->exec('DELETE FROM atpc_draft');
 
 // ---------------------------------------------------------------- Konto der Seite (Prüfung M2)
@@ -288,6 +294,26 @@ t($s1['state'] === 'wartet' && $s1['progress'] === 40 && !isset($s1['blob']) && 
 $s2 = $act('videostatus', ['video' => $v['video']]);
 $r = $new([['text' => 'Film', 'video' => $v['video']]]);
 t($s2['state'] === 'fertig' && $r['ok'] && $writes('app.bsky.feed.post')[0][1]['record']['embed']['video']['ref']['$link'] === 'bafvideo', 'fertig: Beitrag mit Video');
+
+// ---------------------------------------------------------------- 18+-Entwurf bei geschlossenem Tor (S2), „Nur lesen“ sofort (S3), Kleinpunkte
+$db->exec('DELETE FROM atpc_draft');
+$d1 = $act('draft_save', ['data' => json_encode(['parts' => [['text' => 'GEHEIMER-TEXT']], 'labels' => 'porn'])]);
+$list = $act('drafts'); $load = $act('draft_load', ['id' => $d1['id']]);
+t(!gsw_adult_open($me) && str_contains($list['items'], '18+-Entwurf') && !str_contains($list['items'], 'GEHEIMER-TEXT') && !str_contains($list['items'], 'gsw-draft-open') && empty($load['ok']) && !str_contains(json_encode($load), 'GEHEIMER'), 'Tor zu: 18+-Entwurf ohne Text, nicht ladbar');
+$db->exec('DELETE FROM atpc_draft');
+$wipe(); $set();
+$r = $act('like', ['did' => AF_DID2, 'rkey' => 'weg', 'on' => '', 'rec' => '3kabc234567a2']);
+$r2 = $act('follow', ['actor' => AF_DID2, 'on' => '', 'rec' => '3kabc234567a3']);
+t($r['ok'] && $r2['ok'] && $calls('getPosts') === 0 && $calls('getProfile') === 0 && count($writes()) === 2, 'Zurücknehmen mit eigener Kennung: ohne den fremden Beitrag bzw. das Profil zu holen');
+$count = fn() => (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Persönliche Einstellung geändert'")->fetchColumn();
+$before = $count(); $set(); $act('like', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1']); $act('bookmark', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1']); $mid = $count(); $new([['text' => 'Protokoll']]); $act('delete', ['did' => AF_DID, 'rkey' => 'p1']);
+t($mid === $before && $count() === $before + 2, 'Protokoll nur für Senden und Löschen');
+$svc = fn(string $aud, string $lxm) => $why(fn() => atpc_write($OWN, $id, 'com.atproto.server.getServiceAuth', ['aud' => $aud, 'lxm' => $lxm, 'exp' => time() + 60]));
+t($svc('did:web:evil.de', 'com.atproto.repo.uploadBlob') !== '' && $svc('did:web:evil.de', 'app.bsky.video.getUploadLimits') !== '' && $svc('did:web:pds.beispiel.de', 'app.bsky.video.getUploadLimits') !== ''
+    && $svc('did:web:video.bsky.app', 'app.bsky.video.getUploadLimits') === '' && $svc('did:web:pds.beispiel.de', 'com.atproto.repo.uploadBlob') === '', 'Dienst-Token nur für den Video-Dienst bzw. den eigenen Server');
+atpc_write_off($OWN, '@' . AF_HANDLE);
+t(atpc_mode($OWN, $id)['write'] === false && empty($act('like', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1'])['ok']), '„Nur lesen“ gilt sofort, ohne neue Anmeldung');
+$id = $connect(true);
 
 // ---------------------------------------------------------------- Schutz, 18+, eigener Server
 $wipe(); $set();

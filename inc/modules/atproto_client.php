@@ -440,6 +440,18 @@ function atpc_disconnect(int $uid, int $id): bool {
     atpc_cache_drop($id);
     return $ok;
 }
+/** „Nur lesen“ gilt sofort, auch wenn die neue Anmeldung danach abgebrochen wird */
+function atpc_write_off(int $uid, string $who): void {
+    $who = ltrim(strtolower(trim($who)), '@');
+    foreach (atpc_accounts($uid) as $a) {
+        if ($who !== strtolower((string)$a['handle']) && $who !== strtolower((string)$a['did'])) continue;
+        $lock = atpc_lock($a['id'], 10);   // eine laufende Erneuerung würde den alten Stand zurückschreiben
+        try {
+            $d = atpc_decrypt('atproto_client', (string)atpc_load($uid, $a['id'])['data']);
+            if (is_array($d) && !empty($d['write'])) { $d['write'] = false; atpc_q('UPDATE atpc_session SET data = ?, updated = ? WHERE id = ? AND user_id = ?', [crypto_encrypt('atproto_client', $d), atpc_now(), $a['id'], $uid]); }
+        } finally { if ($lock !== '') atpc_unlock($a['id'], $lock); }
+    }
+}
 /** Kontolöschung */
 function atpc_delete_user(int $uid): void {
     foreach (atpc_accounts($uid) as $a) atpc_disconnect($uid, $a['id']);
@@ -591,6 +603,11 @@ function atpc_write(int $uid, int $id, string $nsid, array $body = [], string $r
     if ($row['state'] !== 'ok') throw new AtpcError(ATPC_EXPIRED, 'expired');
     $need = atpc_need($nsid, $body, $mime);
     if ($need === '' || !atpc_can(atpc_data($row), $need)) throw new AtpcError('Dafür fehlt die Schreib-Berechtigung dieser Verbindung.', 'right');
+    // Dienst-Token nur für genau diese Empfänger: Grenzen beim Video-Dienst abfragen, Hochladen zum eigenen Server
+    if ($nsid === 'com.atproto.server.getServiceAuth') {
+        $aud = ($body['lxm'] ?? '') === 'com.atproto.repo.uploadBlob' ? 'did:web:' . strtolower((string)parse_url((string)$row['pds'], PHP_URL_HOST)) : 'did:web:video.bsky.app';
+        if (($body['aud'] ?? '') !== $aud) throw new AtpcError('Unbekannte Aktion.');
+    }
     if (str_starts_with($nsid, 'com.atproto.repo.') && $nsid !== 'com.atproto.repo.uploadBlob') {
         if (!atpc_rkey_ok((string)($body['rkey'] ?? ''))) throw new AtpcError('Unbekannte Aktion.');
         $body = ['repo' => (string)$row['did']] + $body;

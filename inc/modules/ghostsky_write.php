@@ -451,6 +451,13 @@ function gsw_react(array $ctx, string $act, array $in): array {
     $on = ($in['on'] ?? '') === '1';
     $rec = gsw_str($in['rec'] ?? '');
     gsw_limit($ctx);
+    // Zurücknehmen mit eigener Kennung braucht den fremden Beitrag nicht (auch wenn er gelöscht oder ausgeblendet ist)
+    $coll = ['follow' => 'app.bsky.graph.follow', 'like' => 'app.bsky.feed.like', 'repost' => 'app.bsky.feed.repost'][$act] ?? '';
+    if ($coll !== '' && !$on && $rec !== '' && atpc_rkey_ok($rec)) {
+        $r = gsw_toggle_record($ctx, $coll, false, '', [], $rec);
+        atpc_cache_drop($ctx['acc']);
+        return $r;
+    }
     if ($act === 'follow') {
         $p = gsw_get_fresh($ctx, 'app.bsky.actor.getProfile', ['actor' => gsw_actor_in($in)]);
         $did = gsw_str($p['did'] ?? '');
@@ -708,37 +715,41 @@ function gsw_run(array $ctx, string $once, array $plan, int &$lock): array {
     $online = 0;
     try {
         foreach ($plan['parts'] as $i => &$part) {
-            if ($part['done']) { $online++; continue; }
-            $rec = $part['record'];
-            if ($i === 0 && $plan['reply']) $rec['reply'] = $plan['reply'];
-            elseif ($i > 0) $rec['reply'] = ['root' => $plan['reply']['root'] ?? $plan['parts'][0]['done'], 'parent' => $plan['parts'][$i - 1]['done']];
-            $tried = $part['tried'];
-            $part['tried'] = true; $save();
-            $part['done'] = gsw_put($ctx, 'app.bsky.feed.post', $part['rkey'], $rec, $tried);
-            $online++; $save();
+            if (!$part['done']) {
+                $rec = $part['record'];
+                if ($i === 0 && $plan['reply']) $rec['reply'] = $plan['reply'];
+                elseif ($i > 0) $rec['reply'] = ['root' => $plan['reply']['root'] ?? $plan['parts'][0]['done'], 'parent' => $plan['parts'][$i - 1]['done']];
+                $tried = $part['tried'];
+                $part['tried'] = true; $save();
+                $part['done'] = gsw_put($ctx, 'app.bsky.feed.post', $part['rkey'], $rec, $tried);
+                $save();
+            }
+            $online++;
+            // Antwort-Regel und Zitat-Sperre gleich nach dem Beitrag: bricht der Thread danach ab, gelten sie schon
+            if ($i === 0 && $plan['gate'] !== null && !$plan['gateDone']) {
+                $again = !empty($plan['gateTried']);
+                $plan['gateTried'] = true; $save();
+                gsw_put($ctx, 'app.bsky.feed.threadgate', $part['rkey'], ['$type' => 'app.bsky.feed.threadgate', 'post' => $part['done']['uri'], 'allow' => $plan['gate'], 'createdAt' => $part['record']['createdAt']], $again);
+                $plan['gateDone'] = true; $save();
+            }
+            if ($plan['noQuotes'] && empty($part['noQuotesDone'])) {
+                $save();
+                gsw_put($ctx, 'app.bsky.feed.postgate', $part['rkey'], ['$type' => 'app.bsky.feed.postgate', 'post' => $part['done']['uri'], 'embeddingRules' => [['$type' => 'app.bsky.feed.postgate#disableRule']], 'createdAt' => $part['record']['createdAt']], true);
+                $part['noQuotesDone'] = true; $save();
+            }
         }
         unset($part);
-        $first = $plan['parts'][0];
-        if ($plan['gate'] !== null && !$plan['gateDone']) {
-            $save();
-            gsw_put($ctx, 'app.bsky.feed.threadgate', $first['rkey'], ['$type' => 'app.bsky.feed.threadgate', 'post' => $first['done']['uri'], 'allow' => $plan['gate'], 'createdAt' => $first['record']['createdAt']], !empty($plan['gateTried']));
-            $plan['gateDone'] = true; $save();
-        }
-        if ($plan['noQuotes']) foreach ($plan['parts'] as $part2) {
-            $save();
-            gsw_put($ctx, 'app.bsky.feed.postgate', $part2['rkey'], ['$type' => 'app.bsky.feed.postgate', 'post' => $part2['done']['uri'], 'embeddingRules' => [['$type' => 'app.bsky.feed.postgate#disableRule']], 'createdAt' => $part2['record']['createdAt']], true);
-        }
     } catch (AtpError $e) {   // auch Fehler der Anmelde-Erneuerung (Namensverzeichnis weg): dann wurde nichts ausgeführt
         unset($part);
         $why = $e instanceof AtpcError ? $e->why : '';
         atpc_cache_drop($ctx['acc']);
         if ($why === 'busy') return ['ok' => false, 'error' => GSW_BUSY, 'why' => $why, 'resume' => true];
-        $plan['gateTried'] = $online === $total;
         // sicher nichts angekommen: Stand verwerfen, damit ein geänderter Text auch wirklich geändert gesendet wird
         $resume = $online > 0 || $why === 'unknown';
         if ($resume) gsw_store($ctx, $once, $lock, $plan);
         else atpc_q('DELETE FROM atpc_pub WHERE user_id = ? AND einmal = ? AND lock_until = ?', [$ctx['uid'], $once, $lock]);
-        $msg = $online === $total ? 'Die Beiträge sind online, aber die Antwort- oder Zitat-Regel fehlt noch.' : ($online > 0 ? 'Abgebrochen: ' . $online . ' von ' . $total . ' Beiträgen sind online.' : $e->getMessage());
+        $rules = $online === $total;   // alle Beiträge da, es fehlte nur noch eine Regel
+        $msg = $rules ? 'Die Beiträge sind online, aber die Antwort- oder Zitat-Regel fehlt noch.' : ($online > 0 ? 'Abgebrochen: ' . $online . ' von ' . $total . ' Beiträgen sind online.' : $e->getMessage());
         return ['ok' => false, 'error' => $msg . ($online > 0 ? ' ' . $e->getMessage() : ''), 'why' => $why, 'online' => $online, 'total' => $total, 'resume' => $resume];
     }
     gsw_draft_drop($ctx['uid'], $once, (int)$plan['draft']);
@@ -892,10 +903,12 @@ function gsw_drafts(array $u, string $act, array $in): array {
         atpc_q('INSERT INTO atpc_draft (user_id, data, updated) VALUES (?, ?, ?)', [$uid, $enc, atpc_now()]);
         return ['ok' => true, 'id' => (int)site_db()->lastInsertId()];
     }
+    $open = gsw_adult_open($u);   // bei geschlossenem 18+-Tor wird von 18+-Entwürfen nichts gezeigt
     if ($act === 'draft_load') {
         $r = atpc_row('SELECT data FROM atpc_draft WHERE id = ? AND user_id = ?', [$id, $uid]);
         $d = $r ? atpc_decrypt('atproto_draft', (string)$r['data']) : null;
         if (!is_array($d)) throw new AtpcError('Nicht gefunden – vielleicht gelöscht oder nicht erreichbar.', 'gone');
+        if (!$open && gsw_draft_adult($d)) throw new AtpcError('Für 18+-Entwürfe muss dein 18+-Tor offen sein.', 'blocked');
         $st = gsw_stand($uid, (string)($d['einmal'] ?? ''));
         if ($st === GSW_ALT_STAND) {
             $d['einmal'] = '';
@@ -907,11 +920,15 @@ function gsw_drafts(array $u, string $act, array $in): array {
     foreach (gsw_draft_rows($uid) as $r) {
         $d = atpc_decrypt('atproto_draft', (string)$r['data']);
         if (!is_array($d)) continue;
-        $html .= '<article class="gsw-row"><div><p data-no-i18n>' . e(mb_substr((string)($d['parts'][0]['text'] ?? ''), 0, 120)) . '</p><div class="gsw-when">' . e(date('d.m.Y H:i', (int)$r['updated'])) . '</div>'
-            . '<button type="button" class="gsw-act gsw-draft-open" data-id="' . (int)$r['id'] . '">' . gn_ui('bearbeiten') . ' <span>Weiterschreiben</span></button>'
+        $hide = !$open && gsw_draft_adult($d);
+        $html .= '<article class="gsw-row"><div>' . ($hide ? '<p>18+-Entwurf</p>' : '<p data-no-i18n>' . e(mb_substr((string)($d['parts'][0]['text'] ?? ''), 0, 120)) . '</p>') . '<div class="gsw-when">' . e(date('d.m.Y H:i', (int)$r['updated'])) . '</div>'
+            . ($hide ? '' : '<button type="button" class="gsw-act gsw-draft-open" data-id="' . (int)$r['id'] . '">' . gn_ui('bearbeiten') . ' <span>Weiterschreiben</span></button>')
             . '<button type="button" class="gsw-act gsw-draft-del" data-id="' . (int)$r['id'] . '">' . gn_ui('loeschen') . ' <span>Löschen</span></button></div></article>';
     }
     return ['ok' => true, 'title' => 'Entwürfe', 'head' => '<h2>Entwürfe</h2><p class="gsw-note">Verschlüsselt auf unserem Server. Bilder von deinem Gerät werden nicht mitgespeichert.</p>', 'items' => $html !== '' ? $html : gsw_note('Noch keine Entwürfe.'), 'next' => null];
+}
+function gsw_draft_adult(array $d): bool {
+    return array_intersect(explode(',', (string)($d['labels'] ?? '')), GSW_ADULT) || !empty($d['nsfw']) || gsw_adult_words(implode(' ', array_column($d['parts'] ?? [], 'text')));
 }
 /** Datenexport: eigene Entwürfe; mit 18+-Kennzeichnung nur Zeitpunkt (18+-Trennung, der Text bleibt in GhostSky) */
 function gsw_draft_export(int $uid): array {
@@ -919,8 +936,7 @@ function gsw_draft_export(int $uid): array {
     foreach (gsw_draft_rows($uid) as $r) {
         $d = atpc_decrypt('atproto_draft', (string)$r['data']);
         if (!is_array($d)) continue;
-        $adult = array_intersect(explode(',', (string)($d['labels'] ?? '')), GSW_ADULT) || !empty($d['nsfw']) || gsw_adult_words(implode(' ', array_column($d['parts'], 'text')));
-        $o[] = ['geaendert' => date('c', (int)$r['updated'])] + ($adult ? ['hinweis' => '18+ – Text nur in GhostSky'] : ['texte' => array_column($d['parts'], 'text')]);
+        $o[] = ['geaendert' => date('c', (int)$r['updated'])] + (gsw_draft_adult($d) ? ['hinweis' => '18+ – Text nur in GhostSky'] : ['texte' => array_column($d['parts'], 'text')]);
     }
     return $o;
 }
@@ -955,7 +971,8 @@ function gsw_write_run(array $u, string $act, array $in, array $files): array {
             'medien' => gsw_media_info($ctx, $in),
             'vorschlag' => gsw_suggest($ctx, $in),
         };
-        if (!empty($r['ok']) && in_array($act, ['like', 'repost', 'bookmark', 'follow', 'mute', 'delete', 'publish'], true)) gsw_log($u);
+        // nur Senden und Löschen ins Protokoll (Reaktionen wären bis zu 30 Zeilen je Minute)
+        if (!empty($r['ok']) && ($act === 'delete' || $act === 'publish')) gsw_log($u, 'info');
         return $r;
     } catch (AtpcError $e) {
         return ['ok' => false, 'error' => $e->getMessage(), 'why' => $e->why];

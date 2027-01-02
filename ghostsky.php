@@ -35,6 +35,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $mode = (string)($_POST['mode'] ?? 'lesen');
                 $generic = $mode === 'allgemein';
                 $write = $mode === 'schreiben' || ($generic && !empty($_POST['write']));
+                if (!$write) atpc_write_off($uid, $handle);
                 if ($write && gsw_write_blocked()) throw new AtpcError('Gerade ist das Schreiben gesperrt (Not-Aus oder Wartung).');
                 $_SESSION['gsw_try'] = ['handle' => mb_substr($handle, 0, 253), 'write' => $write, 'generic' => $generic];
                 unset($_SESSION['gsw_offer']);
