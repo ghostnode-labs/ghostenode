@@ -48,6 +48,27 @@ function af_data(string $nsid, array $q, string $url): ?array {
     $gen = ['uri' => 'at://' . AF_DID2 . '/app.bsky.feed.generator/fuchs', 'displayName' => 'Fuchs-Feed', 'description' => 'Nur Füchse', 'creator' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'labels' => []];
     $list = ['uri' => 'at://' . AF_DID . '/app.bsky.graph.list/freunde', 'name' => 'Freunde', 'description' => 'Liste', 'creator' => af_actor(AF_DID, AF_HANDLE, 'Alice'), 'labels' => []];
     $me = af_actor(AF_DID, AF_HANDLE, 'Alice Beispiel', ['description' => "Füchsin 🦊\nZweite Zeile", 'followersCount' => 12, 'followsCount' => 3, 'postsCount' => 44, 'banner' => AF_CDN . 'banner@jpeg']);
+    // Verstellungen für einzelne Prüfungen
+    if (af_cfg('schutz')) {
+        $bert = af_actor(AF_DID2, AF_HANDLE2, 'Bert');
+        $sp = fn(string $name, array $labels) => ['$type' => 'app.bsky.graph.defs#starterPackViewBasic', 'uri' => 'at://' . AF_DID2 . '/app.bsky.graph.starterpack/s', 'record' => ['name' => $name], 'creator' => $bert, 'labels' => $labels];
+        $quote = fn(array $r) => ['embed' => ['$type' => 'app.bsky.embed.record#view', 'record' => $r]];
+        if ($nsid === 'app.bsky.feed.getTimeline') return ['feed' => array_map(fn($p) => ['post' => $p], [
+            af_post('u1', $bert, 'OHNE-LABEL #loli #nsfw', ['embed' => ['$type' => 'app.bsky.embed.images#view', 'images' => [['thumb' => AF_CDN . 'u1@jpeg', 'fullsize' => AF_CDN . 'u1@jpeg', 'alt' => '']]]]),
+            af_post('u2', $bert, 'HARMLOS my kid is 7 and loves foxes'),
+            af_post('u3', $bert, 'Paket A', $quote($sp('loli pack', []))),
+            af_post('u4', $bert, 'Paket B', $quote($sp('PAKET-ERWACHSEN', [af_label('porn')]))),
+            af_post('u5', $bert, 'Paket C', $quote($sp('Fuchs-Paket', []))),
+            af_post('u6', $bert, 'ZAHLEN', ['repostCount' => [1], 'quoteCount' => 'x', 'likeCount' => null]),
+            af_post('u7', $bert, 'UNLESBAR', ['labels' => [af_label('porn') + ['exp' => 'kaputt']]]),
+            af_post('u8', $bert, 'EINGEKLAPPT', ['labels' => [af_label('self-harm')]]),
+            af_post('u9', $bert, 'NSFW-WERT', ['labels' => [af_label('nsfw')]]),
+        ])];
+        if ($nsid === 'app.bsky.unspecced.getTrendingTopics') return ['topics' => [['topic' => 'loli nsfw', 'displayName' => 'loli nsfw'], ['topic' => 'Füchse', 'displayName' => 'Füchse']], 'suggested' => []];
+    }
+    if ($x = af_cfg('posts')) {
+        if ($nsid === 'app.bsky.feed.getPosts') return ['posts' => [$x]];
+    }
     switch ($nsid) {
         case 'app.bsky.feed.getTimeline':
             return ['feed' => ($q['cursor'] ?? '') === 'seite2' ? [['post' => af_post('z1', af_actor(AF_DID, AF_HANDLE, 'Alice'), 'Zweite Seite')]] : $feed, 'cursor' => ($q['cursor'] ?? '') === '' ? 'seite2' : ''];

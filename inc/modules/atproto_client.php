@@ -22,6 +22,8 @@ class AtpcError extends AtpError {
     public function __construct(string $msg, public string $why = '') { parent::__construct($msg); }
 }
 
+const ATPC_EXPIRED = 'Die Verbindung ist abgelaufen – bitte neu verbinden.';
+const ATPC_NO_READ = 'Bluesky hat die Leserechte nicht erteilt.';
 const ATPC_APPVIEW = 'did:web:api.bsky.app#bsky_appview';
 /** Erlaubte Aufrufe → Sekunden im Zwischenspeicher. Nichts anderes wird je abgerufen. */
 const ATPC_READ = [
@@ -47,14 +49,13 @@ function atpc_q(string $sql, array $p = []): PDOStatement { $s = site_db()->prep
 function atpc_row(string $sql, array $p = []): ?array { $s = atpc_q($sql, $p); $r = $s->fetch(PDO::FETCH_ASSOC); $s->closeCursor(); return $r ?: null; }
 
 // ---------------------------------------------------------------- Client-Angaben und Schlüssel
-/** https-Adresse der Webseite (client_id und Rücksprung) */
+/** https-Adresse der Webseite (client_id und Rücksprung); '' = nicht eingerichtet. Nie aus dem Host-Kopf der Anfrage. */
 function atpc_site(): string {
-    $s = rtrim(trim(setting('site_url', '')), '/');
-    if (preg_match('#^https://[a-z0-9.-]+$#Di', $s)) return strtolower($s);
+    foreach ([(string)setting('site_url', ''), (string)getenv('GN_SITE_URL')] as $s)
+        if (preg_match('#^https://[a-z0-9.-]+/?$#Di', trim($s))) return strtolower(rtrim(trim($s), '/'));
     require_once __DIR__ . '/domains.php';
-    $m = (string)(dom_cfg()['main'] ?? '');
-    if ($m === '') $m = preg_replace('/:\d+$/', '', strtolower((string)($_SERVER['HTTP_HOST'] ?? '')));
-    return preg_match('/^[a-z0-9.-]{1,253}$/D', $m) ? 'https://' . $m : 'https://localhost';
+    $m = strtolower((string)(dom_cfg()['main'] ?? ''));
+    return preg_match('/^[a-z0-9.-]{1,253}$/D', $m) ? 'https://' . $m : '';
 }
 function atpc_client_id(): string { return atpc_site() . '/atproto-client.json'; }
 function atpc_redirect(): string { return atpc_site() . '/atproto-cb.php'; }
@@ -63,20 +64,41 @@ function atpc_scope(): string {
     sort($l, SORT_STRING);
     return 'atproto rpc?lxm=' . implode('&lxm=', $l) . '&aud=' . str_replace('#', '%23', ATPC_APPVIEW);
 }
-/** Client-Schlüssel ['pem', 'kid']; $create legt ihn beim ersten Verbinden an */
-function atpc_client_key(bool $create = false): ?array {
+/** 'ok' · 'fehlt' · 'unlesbar' – vor jedem Zugriff geprüft, damit crypto_key() bei einer nur kurz unlesbaren Datei keinen neuen Schlüssel anlegt */
+function atpc_keyfile(string $name): string {
+    clearstatcache();
+    $files = glob(DATA_DIR . '/keys/.' . $name . '_key_*.php') ?: [];
+    if (!$files) return 'fehlt';
+    return is_readable($files[0]) && strlen((string)base64_decode((string)(secure_load($files[0], [])['key'] ?? ''))) === 32 ? 'ok' : 'unlesbar';
+}
+function atpc_decrypt(string $name, string $s): mixed {
+    $state = atpc_keyfile($name);
+    if ($state === 'unlesbar') throw new AtpcError('Gerade nicht erreichbar – bitte noch einmal versuchen.');
+    return $state === 'ok' ? crypto_decrypt($name, $s) : null;
+}
+/**
+ * Client-Schlüssel als Liste [['pem', 'kid'], …], der erste ist der aktuelle (ein späterer Wechsel stellt einen neuen davor, alte
+ * Verbindungen unterschreiben weiter mit ihrem kid). $create legt beim ersten Verbinden an.
+ */
+function atpc_client_keys(bool $create = false): array {
     for ($i = 0; $i < 2; $i++) {
         $s = atpc_row('SELECT value FROM settings WHERE key = ?', ['atpc_client_key']);
         if ($s) {
-            $k = crypto_decrypt('atproto_client', (string)$s['value']);
-            if (is_array($k) && isset($k['pem'], $k['kid'])) return $k;
-            if (!$create) return null;
-            atpc_q('DELETE FROM settings WHERE key = ? AND value = ?', ['atpc_client_key', $s['value']]);   // Schlüsseldatei verloren → neu
+            $k = atpc_decrypt('atproto_client', (string)$s['value']);
+            if (is_array($k) && isset($k['keys'][0]['pem'], $k['keys'][0]['kid'])) return array_values($k['keys']);
+            // nur wenn die Schlüsseldatei wirklich weg ist (bzw. nicht mehr passt), ist der Eintrag verloren
+            if (!$create) return [];
+            atpc_q('DELETE FROM settings WHERE key = ? AND value = ?', ['atpc_client_key', $s['value']]);
         }
-        if (!$create) return null;
+        if (!$create) return [];
         // INSERT OR IGNORE: bei gleichzeitigem ersten Verbinden gewinnt einer, alle lesen denselben
-        atpc_q('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', ['atpc_client_key', crypto_encrypt('atproto_client', ['pem' => atp_key_new(), 'kid' => bin2hex(random_bytes(8))])]);
+        atpc_q('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', ['atpc_client_key', crypto_encrypt('atproto_client', ['keys' => [['pem' => atp_key_new(), 'kid' => bin2hex(random_bytes(8))]]])]);
     }
+    return [];
+}
+/** Schlüssel zum kid ('' = aktueller) oder null */
+function atpc_client_key(string $kid = '', bool $create = false): ?array {
+    foreach (atpc_client_keys($create) as $k) if ($kid === '' || $k['kid'] === $kid) return $k;
     return null;
 }
 /** öffentliches JWK zum Schlüssel */
@@ -89,28 +111,28 @@ function atpc_jwk(array $k): array {
 }
 /** öffentliche Angaben zum Client (atproto-client.json) oder null, solange nie verbunden wurde */
 function atpc_metadata(): ?array {
-    $k = atpc_client_key();
-    if (!$k) return null;
+    $keys = atpc_client_keys();
+    if (!$keys || atpc_site() === '') return null;
     return ['client_id' => atpc_client_id(), 'client_name' => 'GhostNode', 'client_uri' => atpc_site() . '/', 'application_type' => 'web',
         'grant_types' => ['authorization_code', 'refresh_token'], 'response_types' => ['code'], 'scope' => atpc_scope(), 'redirect_uris' => [atpc_redirect()],
         'dpop_bound_access_tokens' => true, 'token_endpoint_auth_method' => 'private_key_jwt', 'token_endpoint_auth_signing_alg' => 'ES256',
-        'jwks' => ['keys' => [atpc_jwk($k)]]];
+        'jwks' => ['keys' => array_map('atpc_jwk', $keys)]];
 }
-/** Nachweis des Clients gegenüber dem Anmeldeserver (RFC 7523) – je Anfrage neu (jti einmalig) */
-function atpc_assertion(string $issuer): array {
-    $k = atpc_client_key();
-    if (!$k) throw new AtpcError('Schlüssel unlesbar.');
+/** Nachweis des Clients gegenüber dem Anmeldeserver (RFC 7523) – je Anfrage neu (jti einmalig). client_id und kid gehören zur Verbindung. */
+function atpc_assertion(string $issuer, string $clientId, string $kid): array {
+    $k = atpc_client_key($kid);
+    if (!$k) throw new AtpcError(ATPC_EXPIRED, 'expired');
     $now = time();
     $in = atp_b64(json_encode(['alg' => 'ES256', 'typ' => 'JWT', 'kid' => $k['kid']])) . '.'
-        . atp_b64(json_encode(['iss' => atpc_client_id(), 'sub' => atpc_client_id(), 'aud' => $issuer, 'jti' => atp_b64(random_bytes(18)), 'iat' => $now, 'exp' => $now + 60], JSON_UNESCAPED_SLASHES));
+        . atp_b64(json_encode(['iss' => $clientId, 'sub' => $clientId, 'aud' => $issuer, 'jti' => atp_b64(random_bytes(18)), 'iat' => $now, 'exp' => $now + 60], JSON_UNESCAPED_SLASHES));
     if (!openssl_sign($in, $der, $k['pem'], OPENSSL_ALGO_SHA256)) throw new AtpcError('Signieren fehlgeschlagen.');
-    return ['client_id' => atpc_client_id(), 'client_assertion_type' => 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', 'client_assertion' => $in . '.' . atp_b64(atp_der_to_raw($der))];
+    return ['client_id' => $clientId, 'client_assertion_type' => 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', 'client_assertion' => $in . '.' . atp_b64(atp_der_to_raw($der))];
 }
-/** POST an den Anmeldeserver mit Client-Nachweis und DPoP; genau eine Wiederholung für die Nonce → ['code', 'json'] */
-function atpc_as_post(string $url, string $issuer, array $params, string $pem, string &$nonce, float $deadline): array {
+/** POST an den Anmeldeserver mit Client-Nachweis ($c: issuer, client_id, kid) und DPoP; genau eine Wiederholung für die Nonce → ['code', 'json'] */
+function atpc_as_post(string $url, array $c, array $params, string $pem, string &$nonce, float $deadline): array {
     for ($try = 0; ; $try++) {
         $r = atp_fetch('POST', $url, ['Content-Type: application/x-www-form-urlencoded', 'DPoP: ' . atp_dpop($pem, 'POST', $url, $nonce)],
-            http_build_query($params + atpc_assertion($issuer), '', '&', PHP_QUERY_RFC3986), $deadline);
+            http_build_query($params + atpc_assertion((string)$c['issuer'], (string)$c['client_id'], (string)$c['kid']), '', '&', PHP_QUERY_RFC3986), $deadline);
         $j = json_decode($r['body'], true);
         $j = is_array($j) ? $j : [];
         $new = (string)($r['headers']['dpop-nonce'] ?? '');
@@ -118,6 +140,18 @@ function atpc_as_post(string $url, string $issuer, array $params, string $pem, s
         if ($new !== '') $nonce = $new;
         if ($try > 0 || $new === '' || !in_array($r['code'], [400, 401], true) || ($j['error'] ?? '') !== 'use_dpop_nonce') return ['code' => $r['code'], 'json' => $j];
     }
+}
+/** beim Anmeldeserver widerrufen (best effort) → true = bestätigt */
+function atpc_revoke(array $d): bool {
+    try {
+        $tok = (string)($d['refresh'] ?? '') !== '' ? (string)$d['refresh'] : (string)($d['access'] ?? '');
+        if ($tok === '' || (string)($d['revoke'] ?? '') === '') return false;
+        $nonce = (string)($d['as_nonce'] ?? '');
+        $r = atpc_as_post($d['revoke'], $d, ['token' => $tok], $d['key'], $nonce, microtime(true) + 10);
+        if ($r['code'] >= 200 && $r['code'] < 300) return true;
+        error_log('atproto: Widerruf nicht bestätigt (' . $r['code'] . ')');
+    } catch (Throwable $e) { error_log('atproto: Widerruf fehlgeschlagen (' . get_class($e) . ')'); }
+    return false;
 }
 function atpc_server(string $pds, float $dl): array {
     $as = atp_auth_server($pds, $dl);
@@ -129,6 +163,7 @@ function atpc_server(string $pds, float $dl): array {
 /** Schritt 1 → Adresse beim Anmeldeserver. $sess bindet den Ablauf an diese Sitzung. */
 function atpc_start(int $uid, string $input, string $sess): string {
     if ($uid <= 0 || $sess === '') throw new AtpcError('Bitte neu anmelden.');
+    if (atpc_site() === '') throw new AtpcError('Die Adresse der Webseite ist nicht eingerichtet (Haupt-Domain in der Zentrale bzw. GN_SITE_URL).');
     if (nw_rate_over('atpc-start|' . $uid, 10)) throw new AtpcError('Zu viele Versuche – bitte kurz warten.', 'rate');
     $dl = microtime(true) + ATP_DEADLINE;
     $id = atp_identity($input, $dl);
@@ -136,31 +171,59 @@ function atpc_start(int $uid, string $input, string $sess): string {
         && (int)atpc_row('SELECT COUNT(*) AS n FROM atpc_session WHERE user_id = ?', [$uid])['n'] >= ATPC_MAX_ACCOUNTS)
         throw new AtpcError('Mehr als ' . ATPC_MAX_ACCOUNTS . ' Konten lassen sich nicht verbinden.');
     $as = atpc_server($id['pds'], $dl);
-    atpc_client_key(true);
+    $kid = (string)(atpc_client_key('', true)['kid'] ?? '');
+    $c = ['issuer' => $as['issuer'], 'client_id' => atpc_client_id(), 'kid' => $kid];
     $pem = atp_key_new();
     $state = atp_b64(random_bytes(32));
     $verifier = atp_b64(random_bytes(48));
     $nonce = '';
-    $r = atpc_as_post($as['par'], $as['issuer'], ['redirect_uri' => atpc_redirect(), 'response_type' => 'code', 'scope' => atpc_scope(), 'state' => $state,
+    $r = atpc_as_post($as['par'], $c, ['redirect_uri' => atpc_redirect(), 'response_type' => 'code', 'scope' => atpc_scope(), 'state' => $state,
         'code_challenge' => atp_b64(hash('sha256', $verifier, true)), 'code_challenge_method' => 'S256', 'login_hint' => $id['handle']], $pem, $nonce, $dl);
+    if (($r['json']['error'] ?? '') === 'invalid_scope') throw new AtpcError(ATPC_NO_READ);
     $uri = $r['json']['request_uri'] ?? null;
     if (!in_array($r['code'], [200, 201], true) || !is_string($uri) || $uri === '' || strlen($uri) > 2000) throw new AtpcError('Der Anmeldeserver hat die Anfrage abgelehnt.');
     atpc_q('DELETE FROM atpc_flow WHERE expires < ? OR user_id = ?', [atpc_now(), $uid]);
     atpc_q('INSERT INTO atpc_flow (state, user_id, sess, data, expires) VALUES (?, ?, ?, ?, ?)', [hash('sha256', $state), $uid, hash('sha256', $sess),
-        crypto_encrypt('atproto_client', ['did' => $id['did'], 'verifier' => $verifier, 'key' => $pem, 'nonce' => $nonce, 'issuer' => $as['issuer'], 'token' => $as['token'], 'redirect' => atpc_redirect()]),
+        crypto_encrypt('atproto_client', ['did' => $id['did'], 'verifier' => $verifier, 'key' => $pem, 'nonce' => $nonce, 'token' => $as['token'], 'revoke' => $as['revoke'], 'redirect' => atpc_redirect()] + $c),
         atpc_now() + ATPC_FLOW_TTL]);
-    return $as['authorize'] . (strpos($as['authorize'], '?') === false ? '?' : '&') . http_build_query(['client_id' => atpc_client_id(), 'request_uri' => $uri], '', '&', PHP_QUERY_RFC3986);
+    return $as['authorize'] . (strpos($as['authorize'], '?') === false ? '?' : '&') . http_build_query(['client_id' => $c['client_id'], 'request_uri' => $uri], '', '&', PHP_QUERY_RFC3986);
 }
 
+/** ein erteilter rpc-Umfang → [lxm-Liste, aud] oder null */
+function atpc_rpc_scope(string $s): ?array {
+    if (!preg_match('/^rpc(?::([^?]+))?(?:\?(.*))?$/D', $s, $m)) return null;
+    $lxm = ($m[1] ?? '') !== '' ? [rawurldecode($m[1])] : [];
+    $aud = [];
+    foreach (explode('&', $m[2] ?? '') as $kv) {
+        if ($kv === '') continue;
+        [$k, $v] = explode('=', $kv, 2) + [1 => ''];
+        if ($k === 'lxm') $lxm[] = rawurldecode($v);
+        elseif ($k === 'aud') $aud[] = rawurldecode($v);
+        else return null;
+    }
+    return $lxm && count($aud) === 1 ? [$lxm, $aud[0]] : null;
+}
+/** Erteilt ist genau das Angefragte: alle Lese-Aufrufe beim AppView, nichts darüber hinaus */
+function atpc_scope_check(array $granted): void {
+    if (!in_array('atproto', $granted, true)) throw new AtpcError('Die Anmeldung ist fehlgeschlagen.');
+    $want = array_merge(array_keys(ATPC_READ), ATPC_SCOPE_ONLY);
+    $have = []; $more = false;
+    foreach ($granted as $s) {
+        if ($s === 'atproto') continue;
+        $r = atpc_rpc_scope($s);
+        if (!$r || $r[1] !== ATPC_APPVIEW || array_diff($r[0], $want)) { $more = true; continue; }
+        $have = array_merge($have, $r[0]);
+    }
+    if (array_diff($want, $have)) throw new AtpcError(ATPC_NO_READ);
+    if ($more) throw new AtpcError('Der Anmeldeserver wollte mehr Rechte vergeben als angefragt.');
+}
 /** Token-Antwort prüfen → zu speichernde Werte */
 function atpc_token_data(array $r, string $did, string $pem): array {
     $j = $r['json'];
     $s = fn(string $k) => is_string($j[$k] ?? null) ? $j[$k] : '';
-    $scope = preg_split('/\s+/', $s('scope'), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-    if ($r['code'] !== 200 || strcasecmp($s('token_type'), 'DPoP') !== 0 || !in_array('atproto', $scope, true)) throw new AtpcError('Die Anmeldung ist fehlgeschlagen.');
-    // mehr als angefragt (Schreiben, Übergangs-Umfänge) wird nicht angenommen
-    foreach ($scope as $x) if ($x !== 'atproto' && !str_starts_with($x, 'rpc')) throw new AtpcError('Der Anmeldeserver wollte mehr Rechte vergeben als angefragt.');
+    if ($r['code'] !== 200 || strcasecmp($s('token_type'), 'DPoP') !== 0) throw new AtpcError('Die Anmeldung ist fehlgeschlagen.');
     if (!hash_equals($did, $s('sub'))) throw new AtpcError('Angemeldet wurde ein anderes Konto als angegeben.');
+    atpc_scope_check(preg_split('/\s+/', $s('scope'), -1, PREG_SPLIT_NO_EMPTY) ?: []);
     foreach (['access_token', 'refresh_token'] as $k) if (!preg_match('/^[\x21-\x7e]{1,8000}$/D', $s($k))) throw new AtpcError('Die Anmeldung ist fehlgeschlagen.');
     $ttl = is_int($j['expires_in'] ?? null) ? max(60, min(3600, $j['expires_in'])) : 300;
     return ['access' => $s('access_token'), 'refresh' => $s('refresh_token'), 'key' => $pem, 'exp' => atpc_now() + $ttl];
@@ -172,28 +235,39 @@ function atpc_finish(int $uid, array $q, string $sess): array {
     $h = hash('sha256', $str('state'));
     $row = $sess !== '' && $str('state') !== '' ? atpc_row('SELECT * FROM atpc_flow WHERE state = ? AND user_id = ? AND sess = ? AND expires >= ?', [$h, $uid, hash('sha256', $sess), atpc_now()]) : null;
     if (!$row || atpc_q('DELETE FROM atpc_flow WHERE state = ?', [$h])->rowCount() !== 1) throw new AtpcError('Die Anmeldung ist abgelaufen – bitte neu beginnen.');
-    $f = crypto_decrypt('atproto_client', (string)$row['data']);
+    $f = atpc_decrypt('atproto_client', (string)$row['data']);
     if (!is_array($f)) throw new AtpcError('Die Anmeldung ist abgelaufen – bitte neu beginnen.');
     if (!hash_equals((string)$f['issuer'], $str('iss'))) throw new AtpcError('Die Antwort kam nicht vom erwarteten Anmeldeserver.');
     $code = $str('code');
+    if ($str('error') === 'invalid_scope') throw new AtpcError(ATPC_NO_READ);
     if ($str('error') !== '' || $code === '' || strlen($code) > 2000) throw new AtpcError('Die Anmeldung wurde abgebrochen.');
     $dl = microtime(true) + ATP_DEADLINE;
     $nonce = (string)$f['nonce'];
-    $r = atpc_as_post($f['token'], $f['issuer'], ['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $f['redirect'], 'code_verifier' => $f['verifier']], $f['key'], $nonce, $dl);
-    $data = atpc_token_data($r, (string)$f['did'], $f['key']);
-    // gehört dieser Anmeldeserver wirklich (noch) zur DID? Frisch auflösen
-    $doc = atp_did_doc($f['did'], $dl);
-    $as = atpc_server($doc['pds'], $dl);
-    if ($as['issuer'] !== $f['issuer']) throw new AtpcError('Dieser Anmeldeserver gehört nicht zu deinem Konto.');
-    $handle = $doc['handle'] !== '' && atp_resolve_handle($doc['handle'], $dl) === $f['did'] ? $doc['handle'] : '';
-    $data += ['issuer' => $as['issuer'], 'token' => $as['token'], 'revoke' => $as['revoke'], 'as_nonce' => $nonce];
-    $enc = crypto_encrypt('atproto_client', $data);
-    $old = atpc_row('SELECT id FROM atpc_session WHERE user_id = ? AND did = ?', [$uid, $f['did']]);
-    if ($old) atpc_q("UPDATE atpc_session SET handle = ?, pds = ?, data = ?, state = 'ok', nonce = '', pause_until = 0, lock_until = 0, updated = ? WHERE id = ?", [$handle, $doc['pds'], $enc, atpc_now(), $old['id']]);
-    else {
-        if ((int)atpc_row('SELECT COUNT(*) AS n FROM atpc_session WHERE user_id = ?', [$uid])['n'] >= ATPC_MAX_ACCOUNTS) throw new AtpcError('Mehr als ' . ATPC_MAX_ACCOUNTS . ' Konten lassen sich nicht verbinden.');
-        atpc_q('INSERT INTO atpc_session (user_id, did, handle, pds, data, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)', [$uid, $f['did'], $handle, $doc['pds'], $enc, atpc_now(), atpc_now()]);
+    $c = ['issuer' => $f['issuer'], 'client_id' => $f['client_id'], 'kid' => $f['kid']];
+    $r = atpc_as_post($f['token'], $c, ['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $f['redirect'], 'code_verifier' => $f['verifier']], $f['key'], $nonce, $dl);
+    // ab hier gibt es beim Server eine Sitzung: wird sie nicht übernommen, wird sie widerrufen
+    try {
+        $data = atpc_token_data($r, (string)$f['did'], $f['key']);
+        // gehört dieser Anmeldeserver wirklich (noch) zur DID? Frisch auflösen
+        $doc = atp_did_doc($f['did'], $dl);
+        $as = atpc_server($doc['pds'], $dl);
+        if ($as['issuer'] !== $f['issuer']) throw new AtpcError('Dieser Anmeldeserver gehört nicht zu deinem Konto.');
+        $handle = $doc['handle'] !== '' && atp_resolve_handle($doc['handle'], $dl) === $f['did'] ? $doc['handle'] : '';
+        $old = atpc_row('SELECT id, data FROM atpc_session WHERE user_id = ? AND did = ?', [$uid, $f['did']]);
+        if (!$old && (int)atpc_row('SELECT COUNT(*) AS n FROM atpc_session WHERE user_id = ?', [$uid])['n'] >= ATPC_MAX_ACCOUNTS) throw new AtpcError('Mehr als ' . ATPC_MAX_ACCOUNTS . ' Konten lassen sich nicht verbinden.');
+        $data += ['token' => $as['token'], 'revoke' => $as['revoke'], 'as_nonce' => $nonce] + $c;
+        $enc = crypto_encrypt('atproto_client', $data);
+        // lock_token leeren: eine gerade laufende Erneuerung der alten Sitzung darf nichts mehr überschreiben
+        if ($old) atpc_q("UPDATE atpc_session SET handle = ?, pds = ?, data = ?, state = 'ok', nonce = '', pause_until = 0, lock_until = 0, lock_token = '', updated = ? WHERE id = ?", [$handle, $doc['pds'], $enc, atpc_now(), $old['id']]);
+        else atpc_q('INSERT INTO atpc_session (user_id, did, handle, pds, data, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)', [$uid, $f['did'], $handle, $doc['pds'], $enc, atpc_now(), atpc_now()]);
+    } catch (Throwable $e) {
+        $j = $r['code'] === 200 ? $r['json'] : [];
+        if (is_string($j['refresh_token'] ?? $j['access_token'] ?? null))
+            atpc_revoke(['refresh' => $j['refresh_token'] ?? '', 'access' => $j['access_token'] ?? '', 'revoke' => $f['revoke'], 'key' => $f['key'], 'as_nonce' => $nonce] + $c);
+        throw $e;
     }
+    // die ersetzte Sitzung beim Server beenden
+    if ($old && is_array($prev = atpc_decrypt('atproto_client', (string)$old['data']))) atpc_revoke($prev);
     $id = (int)atpc_row('SELECT id FROM atpc_session WHERE user_id = ? AND did = ?', [$uid, $f['did']])['id'];
     atpc_cache_drop($id);
     return ['id' => $id, 'did' => (string)$f['did'], 'handle' => $handle];
@@ -210,66 +284,102 @@ function atpc_load(int $uid, int $id): array {
     if (!$r) throw new AtpcError('Dieses Konto ist nicht verbunden.', 'expired');
     return $r;
 }
-function atpc_expire(int $id): void {
-    atpc_q("UPDATE atpc_session SET state = 'abgelaufen', updated = ? WHERE id = ?", [atpc_now(), $id]);
+/** als abgelaufen zeigen – nur, wenn die Zeile noch die ist, um die es ging (inzwischen neu verbunden → nichts tun) */
+function atpc_expire(int $id, string $col = '', string $val = ''): void {
+    $where = $col === 'lock_token' ? ' AND lock_token = ?' : ($col === 'data' ? ' AND data = ?' : '');
+    atpc_q("UPDATE atpc_session SET state = 'abgelaufen', updated = ? WHERE id = ?" . $where, array_merge([atpc_now(), $id], $where !== '' ? [$val] : []));
     atpc_cache_drop($id);
 }
-const ATPC_EXPIRED = 'Die Verbindung ist abgelaufen – bitte neu verbinden.';
+/** Sperre je Konto holen → Merkmal oder '' (nach $wait Sekunden) */
+function atpc_lock(int $id, float $wait): string {
+    $lock = bin2hex(random_bytes(16));
+    $until = microtime(true) + $wait;
+    do {
+        if (atpc_q('UPDATE atpc_session SET lock_until = ?, lock_token = ? WHERE id = ? AND lock_until < ?', [time() + ATPC_LOCK_TTL, $lock, $id, time()])->rowCount() === 1) return $lock;
+        usleep(150000);
+    } while (microtime(true) < $until);
+    return '';
+}
+function atpc_unlock(int $id, string $lock): void { atpc_q('UPDATE atpc_session SET lock_until = 0 WHERE id = ? AND lock_token = ?', [$id, $lock]); }
+/** entschlüsselte Werte der Zeile; nicht mehr zum heutigen Client passend → „neu verbinden“ */
+function atpc_data(array $row): array {
+    $d = atpc_decrypt('atproto_client', (string)$row['data']);
+    $site = atpc_client_id();
+    if (!is_array($d) || !isset($d['client_id'], $d['kid']) || (atpc_site() !== '' && $d['client_id'] !== $site)) {
+        atpc_expire((int)$row['id'], 'data', (string)$row['data']);
+        throw new AtpcError(ATPC_EXPIRED, 'expired');
+    }
+    return $d;
+}
 
 /**
  * Erneuern unter Sperre je Konto (der Erneuerungs-Token gilt nur einmal). $stale = Zugriffs-Token, der nicht mehr taugt; hat ihn inzwischen
- * jemand anders ersetzt, wird nichts gesendet. Neue Token werden gespeichert, bevor sie benutzt werden. → entschlüsselte Werte
+ * jemand anders ersetzt, wird nichts gesendet. Vorher wird neu geprüft, welcher Server und Anmeldeserver zur DID gehören. Neue Token werden
+ * gespeichert, bevor sie benutzt werden – und nur, solange die Sperre noch unsere ist. → entschlüsselte Werte
  */
 function atpc_refresh(int $uid, int $id, string $stale): array {
-    $lock = bin2hex(random_bytes(16));
     $until = microtime(true) + ATP_DEADLINE;
     while (true) {
         $row = atpc_load($uid, $id);
         if ($row['state'] !== 'ok') throw new AtpcError(ATPC_EXPIRED, 'expired');
-        $d = crypto_decrypt('atproto_client', (string)$row['data']);
-        if (!is_array($d)) { atpc_expire($id); throw new AtpcError(ATPC_EXPIRED, 'expired'); }
+        $d = atpc_data($row);
         if (!hash_equals($stale, (string)$d['access']) && $d['exp'] > atpc_now() + 30) return $d;
-        if (atpc_q('UPDATE atpc_session SET lock_until = ?, lock_token = ? WHERE id = ? AND lock_until < ?', [time() + ATPC_LOCK_TTL, $lock, $id, time()])->rowCount() === 1) break;
+        if (($lock = atpc_lock($id, 0)) !== '') break;
         if (microtime(true) > $until) throw new AtpcError('Gerade nicht erreichbar – bitte noch einmal versuchen.');
         usleep(150000);
     }
     try {
         // nach dem Sperren noch einmal lesen: ein anderer kann zwischen Lesen und Sperren fertig geworden sein
-        $d = crypto_decrypt('atproto_client', (string)atpc_load($uid, $id)['data']);
+        $row = atpc_load($uid, $id);
+        $d = atpc_data($row);
         if (!hash_equals($stale, (string)$d['access']) && $d['exp'] > atpc_now() + 30) return $d;
+        $dl = microtime(true) + ATP_DEADLINE;
+        $doc = atp_did_doc((string)$row['did'], $dl);
+        if (atp_auth_server($doc['pds'], $dl)['issuer'] !== $d['issuer']) { atpc_expire($id, 'lock_token', $lock); throw new AtpcError(ATPC_EXPIRED, 'expired'); }
+        $handle = $doc['handle'] !== '' && ($doc['handle'] === $row['handle'] || atp_resolve_handle($doc['handle'], $dl) === $row['did']) ? $doc['handle'] : '';
+        atpc_q('UPDATE atpc_session SET pds = ?, handle = ? WHERE id = ? AND lock_token = ?', [$doc['pds'], $handle, $id, $lock]);
         $nonce = (string)($d['as_nonce'] ?? '');
-        $r = atpc_as_post($d['token'], $d['issuer'], ['grant_type' => 'refresh_token', 'refresh_token' => $d['refresh']], $d['key'], $nonce, microtime(true) + ATP_DEADLINE);
-        if ($r['code'] === 400 && ($r['json']['error'] ?? '') === 'invalid_grant') { atpc_expire($id); throw new AtpcError(ATPC_EXPIRED, 'expired'); }
+        $r = atpc_as_post($d['token'], $d, ['grant_type' => 'refresh_token', 'refresh_token' => $d['refresh']], $d['key'], $nonce, $dl);
+        $err = (string)($r['json']['error'] ?? '');
+        if (($r['code'] === 400 && $err === 'invalid_grant') || (in_array($r['code'], [400, 401], true) && $err === 'invalid_client')) { atpc_expire($id, 'lock_token', $lock); throw new AtpcError(ATPC_EXPIRED, 'expired'); }
         if ($r['code'] !== 200) throw new AtpcError('Der Anmeldeserver ist gerade nicht erreichbar.');
         try { $new = atpc_token_data($r, (string)$row['did'], $d['key']); }
-        catch (AtpcError $e) { atpc_expire($id); throw new AtpcError(ATPC_EXPIRED, 'expired'); }   // der alte Erneuerungs-Token ist verbraucht
-        $new += ['issuer' => $d['issuer'], 'token' => $d['token'], 'revoke' => $d['revoke'], 'as_nonce' => $nonce];
-        atpc_q('UPDATE atpc_session SET data = ?, updated = ? WHERE id = ?', [crypto_encrypt('atproto_client', $new), atpc_now(), $id]);
+        catch (AtpcError $e) { atpc_expire($id, 'lock_token', $lock); throw new AtpcError(ATPC_EXPIRED, 'expired'); }   // der alte Erneuerungs-Token ist verbraucht
+        $new += ['token' => $d['token'], 'revoke' => $d['revoke'], 'as_nonce' => $nonce, 'issuer' => $d['issuer'], 'client_id' => $d['client_id'], 'kid' => $d['kid']];
+        if (atpc_q('UPDATE atpc_session SET data = ?, updated = ? WHERE id = ? AND lock_token = ?', [crypto_encrypt('atproto_client', $new), atpc_now(), $id, $lock])->rowCount() !== 1) {
+            atpc_revoke($new);   // inzwischen neu verbunden oder getrennt: diese Sitzung braucht niemand mehr
+            return atpc_data(atpc_load($uid, $id));
+        }
         return $new;
     } finally {
-        atpc_q('UPDATE atpc_session SET lock_until = 0 WHERE id = ? AND lock_token = ?', [$id, $lock]);
+        atpc_unlock($id, $lock);
     }
 }
 
-/** beim Anmeldeserver widerrufen (soweit erreichbar) und lokal löschen */
-function atpc_disconnect(int $uid, int $id): void {
-    $row = atpc_row('SELECT data FROM atpc_session WHERE id = ? AND user_id = ?', [$id, $uid]);
-    if (!$row) return;
+/** beim Anmeldeserver widerrufen und lokal löschen → false = vom Server nicht bestätigt (lokal trotzdem gelöscht) */
+function atpc_disconnect(int $uid, int $id): bool {
+    if (!atpc_row('SELECT id FROM atpc_session WHERE id = ? AND user_id = ?', [$id, $uid])) return true;
+    $lock = atpc_lock($id, 10);   // eine laufende Erneuerung erst fertig werden lassen, damit der gültige Token widerrufen wird
+    $ok = false;
     try {
-        $d = crypto_decrypt('atproto_client', (string)$row['data']);
-        if (is_array($d) && ($d['revoke'] ?? '') !== '') {
-            $nonce = (string)($d['as_nonce'] ?? '');
-            $r = atpc_as_post($d['revoke'], $d['issuer'], ['token' => $d['refresh'], 'token_type_hint' => 'refresh_token'], $d['key'], $nonce, microtime(true) + 10);
-            if ($r['code'] >= 300 || $r['code'] < 200) error_log('atproto: Widerruf nicht bestätigt (' . $r['code'] . ')');
-        }
+        $row = atpc_row('SELECT data FROM atpc_session WHERE id = ? AND user_id = ?', [$id, $uid]);
+        $d = $row ? atpc_decrypt('atproto_client', (string)$row['data']) : null;
+        $ok = is_array($d) && isset($d['client_id'], $d['kid']) && atpc_revoke($d);
     } catch (Throwable $e) { error_log('atproto: Widerruf fehlgeschlagen (' . get_class($e) . ')'); }
     atpc_q('DELETE FROM atpc_session WHERE id = ? AND user_id = ?', [$id, $uid]);
     atpc_cache_drop($id);
+    return $ok;
 }
 /** Kontolöschung */
 function atpc_delete_user(int $uid): void {
     foreach (atpc_accounts($uid) as $a) atpc_disconnect($uid, $a['id']);
     atpc_q('DELETE FROM atpc_flow WHERE user_id = ?', [$uid]);
+}
+/** Aufgabenplaner: Zwischenspeicher nach 10 Minuten und abgelaufene Anmelde-Stände löschen */
+function atpc_purge(): int {
+    $n = atpc_q('DELETE FROM atpc_flow WHERE expires < ?', [atpc_now()])->rowCount();
+    if (is_dir(DATA_DIR . '/atproto-cache')) foreach (glob(DATA_DIR . '/atproto-cache/c*') ?: [] as $f) if (atpc_now() - (int)@filemtime($f) >= 600 && @unlink($f)) $n++;
+    return $n;
 }
 
 // ---------------------------------------------------------------- Zwischenspeicher (kurz, verschlüsselt, je Konto)
@@ -282,6 +392,7 @@ function atpc_cache_drop(int $id): void { foreach (glob(atpc_cache_dir() . '/c' 
 function atpc_cache_get(string $file, int $ttl): ?array {
     clearstatcache(true, $file);
     if (!is_file($file) || atpc_now() - (int)filemtime($file) >= $ttl) return null;
+    if (atpc_keyfile('atproto_cache') !== 'ok') return null;
     $j = crypto_decrypt('atproto_cache', (string)substr((string)@file_get_contents($file), strlen("<?php exit; ?>\n")));
     return is_array($j) ? $j : null;
 }
@@ -312,9 +423,9 @@ function atpc_xrpc(int $uid, int $id, string $nsid, array $params = [], string $
     if ((int)$row['pause_until'] > atpc_now()) throw new AtpcError('Der Server bremst gerade – bitte in einer Minute noch einmal.', 'rate');
     if (nw_rate_over('atpc|' . $id, ATPC_RATE)) throw new AtpcError('Zu viele Abrufe – bitte kurz warten.', 'rate');
 
-    $d = crypto_decrypt('atproto_client', (string)$row['data']);
-    if (!is_array($d)) { atpc_expire($id); throw new AtpcError(ATPC_EXPIRED, 'expired'); }
+    $d = atpc_data($row);
     if ($d['exp'] <= atpc_now() + 30) $d = atpc_refresh($uid, $id, (string)$d['access']);
+    $row = atpc_load($uid, $id);   // nach einer Erneuerung kann der Server des Kontos ein anderer sein
     $url = atp_origin((string)$row['pds']) . '/xrpc/' . $nsid;
     $nonce = (string)$row['nonce'];
     $nonced = false; $refreshed = false;
@@ -332,7 +443,7 @@ function atpc_xrpc(int $uid, int $id, string $nsid, array $params = [], string $
         $err = (is_array($j) && is_string($j['error'] ?? null) ? $j['error'] : '') . ' ' . (string)($r['headers']['www-authenticate'] ?? '');
         if (($code === 401 || $code === 400) && !$nonced && $new !== '' && str_contains($err, 'use_dpop_nonce')) { $nonced = true; continue; }
         if (($code === 401 && preg_match('/invalid_token|ExpiredToken|InvalidToken/', $err)) || ($code === 400 && str_contains($err, 'ExpiredToken'))) {
-            if ($refreshed) { atpc_expire($id); throw new AtpcError(ATPC_EXPIRED, 'expired'); }
+            if ($refreshed) { atpc_expire($id, 'data', (string)atpc_load($uid, $id)['data']); throw new AtpcError(ATPC_EXPIRED, 'expired'); }
             $refreshed = true;
             $d = atpc_refresh($uid, $id, (string)$d['access']);
             continue;

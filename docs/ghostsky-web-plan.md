@@ -9,7 +9,7 @@ Zuerst nur für die Besitzerin; Freigabe für andere entscheidet sie später. Gr
 - Token verschlüsselt auf dem Server, nie im Browser, nie im Protokoll; „Verbindung trennen“ widerruft sie. Nur nötige Berechtigungen, Direktnachrichten extra zuschaltbar.
 - Jede Schreibaktion nur auf Klick; keine Automatik (kein Auto-Folgen/-Liken). Ratenbegrenzung von Bluesky wird eingehalten.
 - 18+-markierte Inhalte nur hinter dem vollen 18+-Tor, sonst serverseitig weggelassen. Minderjährigenschutz-Filter immer.
-- Bluesky ist ein US-Anbieter: Hinweis + bewusstes Einschalten, Abschnitt auf der Datenschutzseite.
+- Bluesky ist von der US-/CLOUD-Act-Regel ausgenommen (CLAUDE.md, Besitzerin 2026-12-29): keine Warnung, keine Bestätigung; der sachliche Abschnitt auf der Datenschutzseite bleibt.
 - 4er-Raster, eigenes Seitenbild, keine Emojis als Zeichen, de/en/fr/ja.
 
 ## Etappen (je Sonnet-Bau, Opus-Prüfung, volle Tests)

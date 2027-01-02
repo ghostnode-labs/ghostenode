@@ -56,9 +56,22 @@
         if (H && H.isSupported()) { const h = new H({ enableWorker: false }); h.loadSource(src); h.attachMedia(v); h.on(H.Events.MANIFEST_PARSED, () => v.play().catch(() => {})); }
         else { v.src = src; v.play().catch(() => {}); }
     }
+    /** Klick auf den Beitrag selbst (nicht auf Verweise, Video, Aufklapper; nicht beim Markieren von Text) */
+    function openPost(e) {
+        const post = e.target.closest('.gsw-post[data-open]');
+        if (!post || e.target.closest('a, button, video, summary, input, select, label') || String(window.getSelection())) return;
+        go({ act: 'thread', did: post.dataset.did, rkey: post.dataset.rkey });
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && e.target.matches && e.target.matches('.gsw-post[data-open]')) { e.preventDefault(); go({ act: 'thread', did: e.target.dataset.did, rkey: e.target.dataset.rkey }); }
+    });
     document.addEventListener('click', async e => {
         const t = e.target.closest('button');
-        if (!t) { if (e.target === lb) closeLb(); return; }
+        if (!t) {
+            if (e.target === lb) closeLb();
+            else openPost(e);
+            return;
+        }
         if (t.dataset.side) {
             const shell = t.closest('.hs-side');
             const open = shell.classList.toggle('side-open');

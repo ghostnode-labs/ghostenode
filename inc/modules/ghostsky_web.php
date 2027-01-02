@@ -7,16 +7,22 @@
  *  - Zugang: gsw_may() – die EINE Stelle (heute nur das echte Konto der Besitzerin, Anmeldung mit 2FA).
  *  - Der Server baut alle Ausschnitte selbst (alles entwertet); der Browser schickt nur eigene Aktionsnamen und Kennungen (DID/rkey),
  *    nie eine NSID oder Adresse. Texte fremder Leute stehen in data-no-i18n.
- *  - Inhalte: !hide/!takedown und eigene Stumm-/Block-Angaben nie; 18+-Labels nur mit vollem 18+-Tor UND eigenem Schalter (Standard aus),
- *    dann IMMER mit dem Minderjährigenschutz-Filter wie bei nsfwbluesky. Weggelassenes wird nur neutral gezählt.
+ *  - Inhalte: !hide/!takedown und eigene Stumm-/Block-Angaben nie. Die feste Sperre zum Schutz Minderjähriger (searchblock.php) gilt für
+ *    jeden Text, Namen und Tag, mit oder ohne Label, auch für Suchbegriffe und Trends. 18+-Labels nur mit vollem 18+-Tor UND eigenem
+ *    Schalter (Standard aus), dann zusätzlich mit dem Filter wie bei nsfwbluesky. Weggelassenes wird nur neutral gezählt.
  */
 require_once __DIR__ . '/atproto_client.php';
+require_once __DIR__ . '/searchblock.php';   // sb_blocked(): feste Sperre zum Schutz Minderjähriger, für ALLES, immer
 require_once __DIR__ . '/../core/roles.php';
 require_once __DIR__ . '/../core/twofa.php';
 require_once __DIR__ . '/../core/uiicons.php';
 
 /** Label-Werte, die nur hinter dem 18+-Tor erscheinen (Selbst-Labels und Moderation) */
-const GSW_ADULT = ['porn', 'sexual', 'nudity', 'graphic-media', 'sexual-figurative', 'gore', 'corpse', 'nsfl'];
+const GSW_ADULT = ['porn', 'sexual', 'nudity', 'graphic-media', 'sexual-figurative', 'gore', 'corpse', 'nsfl', 'nsfw', 'adult'];
+/** Label-Werte, die eingeklappt erscheinen */
+const GSW_WARN = ['!warn', 'self-harm', 'sensitive', 'threat', 'intolerant', 'rude', 'extremist', 'violence', 'harassment', 'animal-cruelty'];
+/** Stil und Skript: liegen in inc/ (vom Webserver gesperrt) und kommen nur über ghostsky.php?datei=… */
+const GSW_DATEIEN = ['stil' => ['seite.css', 'text/css; charset=utf-8'], 'skript' => ['seite.js', 'text/javascript; charset=utf-8']];
 const GSW_CDN = ['cdn.bsky.app', 'video.bsky.app'];
 const GSW_PAGE = 30;
 const GSW_NOTE = ['like' => 'gefällt dein Beitrag', 'repost' => 'hat deinen Beitrag geteilt', 'follow' => 'folgt dir', 'mention' => 'hat dich erwähnt',
@@ -30,6 +36,19 @@ function gsw_may(?array $u): bool {
     return $u !== null && !empty($u['id']) && empty($u['preview']) && empty($GLOBALS['__log_admin_ctx']) && empty($GLOBALS['__vg_via_api'])
         && roles_is_real_owner($u) && twofa_admin_ok($u);
 }
+function gsw_datei_stand(string $name): int { return (int)@filemtime(APP_ROOT . '/inc/data/ghostsky/' . GSW_DATEIEN[$name][0]); }
+/** Aufrufer hat den Zugang schon geprüft; nur feste Namen */
+function gsw_datei(mixed $name): void {
+    while (ob_get_level() > 0 && @ob_end_clean());
+    if (!is_string($name) || !isset(GSW_DATEIEN[$name])) { http_response_code(404); return; }
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    [$datei, $typ] = GSW_DATEIEN[$name];
+    header_remove('Pragma'); header_remove('Expires');
+    header('Content-Type: ' . $typ);
+    header('Cache-Control: private, max-age=86400');
+    header('X-Content-Type-Options: nosniff');
+    readfile(APP_ROOT . '/inc/data/ghostsky/' . $datei);
+}
 /** volles 18+-Tor offen? */
 function gsw_adult_open(array $u): bool {
     try {
@@ -39,8 +58,6 @@ function gsw_adult_open(array $u): bool {
     } catch (Throwable $e) { error_log('ghostsky (tor): ' . get_class($e)); return false; }
 }
 function gsw_adult_on(array $u): bool { return setting('gsw_adult_' . (int)$u['id'], '0') === '1' && gsw_adult_open($u); }
-/** Zustimmung: Bilder und Videos direkt von den Bluesky-Rechnern (US-Anbieter) laden */
-function gsw_consent(int $uid): bool { return setting('gsw_cdn_' . $uid, '') !== ''; }
 /** neutraler Eintrag im allgemeinen Protokoll (ohne Dienst) */
 function gsw_log(array $u): void { audit('Persönliche Einstellung geändert', '', 'security', $u); }
 
@@ -70,7 +87,7 @@ function gsw_ctx(array $u, int $acc): array {
     $translate = false;
     try { require_once __DIR__ . '/ghosttranslate.php'; $translate = gt_may($u) && gt_enabled(); } catch (Throwable $e) { error_log('ghostsky (übersetzen): ' . get_class($e)); }
     $row = atpc_load($uid, $acc);
-    return ['uid' => $uid, 'acc' => $acc, 'me' => (string)$row['did'], 'adult' => $adult, 'block' => $block, 'media' => gsw_consent($uid),
+    return ['uid' => $uid, 'acc' => $acc, 'me' => (string)$row['did'], 'adult' => $adult, 'block' => $block,
         'badges' => $badges, 'labeler' => $labeler, 'translate' => $translate, 'hidden' => 0];
 }
 function gsw_get(array $ctx, string $nsid, array $p = []): array { return atpc_xrpc($ctx['uid'], $ctx['acc'], $nsid, $p, $ctx['labeler']); }
@@ -81,7 +98,8 @@ function gsw_labels(array ...$lists): array {
     $o = [];
     foreach ($lists as $l) foreach ($l as $x) {
         if (!is_array($x) || !is_string($x['val'] ?? null) || !empty($x['neg'])) continue;
-        if (!empty($x['exp']) && strtotime((string)$x['exp']) < time()) continue;
+        // unlesbares Ablaufdatum: das Label gilt weiter
+        if (!empty($x['exp']) && ($t = strtotime(gsw_str($x['exp']))) !== false && $t < time()) continue;
         $o[strtolower($x['val'])] = true;
     }
     return array_keys($o);
@@ -96,6 +114,8 @@ function gsw_viewer_hidden(array $actor): bool {
 /** 'ok' · 'hide' (nie zeigen) · 'adult' (18+ aus) · 'minor' (Schutzfilter) */
 function gsw_verdict(array $labels, array $texts, array $names, array $tags, array $ctx): string {
     if (array_intersect($labels, ['!hide', '!takedown'])) return 'hide';
+    // Schutz Minderjähriger: immer, auch ohne jedes Label; Texte, Namen und Tags einzeln, die Tags auch zusammen
+    foreach (array_merge($texts, $names, $tags, count($tags) > 1 ? [implode(' ', $tags)] : []) as $s) if (trim((string)$s) !== '' && sb_blocked((string)$s)) return 'minor';
     if (!array_intersect($labels, GSW_ADULT)) return 'ok';
     if (!$ctx['adult']) return 'adult';
     return nsfw_bsky_blocked(array_values(array_filter($texts, 'strlen')), array_values(array_filter($names, 'strlen')), array_values(array_filter($tags, 'strlen')), $ctx['block']) ? 'minor' : 'ok';
@@ -120,13 +140,20 @@ function gsw_record_tags(array $rec): array {
     foreach (gsw_arr($rec['facets'] ?? null) as $f) foreach (gsw_arr(gsw_arr($f)['features'] ?? null) as $x) if (is_string(gsw_arr($x)['tag'] ?? null)) $t[] = $x['tag'];
     return $t;
 }
+/** alle Labels eines Beitrags: am Beitrag, am Konto, selbst gesetzt */
+function gsw_post_labels(array $p): array {
+    $rec = gsw_arr($p['record'] ?? $p['value'] ?? null);
+    return gsw_labels(gsw_arr($p['labels'] ?? null), gsw_arr(gsw_arr($p['author'] ?? null)['labels'] ?? null), gsw_arr(gsw_arr($rec['labels'] ?? null)['values'] ?? null));
+}
+function gsw_warn_wrap(string $html, array $labels): string {
+    return array_intersect($labels, GSW_WARN) ? '<details class="gsw-warn"><summary>Mit Warnhinweis – anzeigen</summary>' . $html . '</details>' : $html;
+}
 /** Beitrag (PostView) bzw. zitierter Eintrag (viewRecord, dann liegt der Text unter „value“) */
 function gsw_post_verdict(array $p, array $ctx): string {
     $a = gsw_arr($p['author'] ?? null);
     if (gsw_viewer_hidden($a)) return 'hide';
     $rec = gsw_arr($p['record'] ?? $p['value'] ?? null);
-    $self = gsw_arr(gsw_arr($rec['labels'] ?? null)['values'] ?? null);
-    $labels = gsw_labels(gsw_arr($p['labels'] ?? null), gsw_arr($a['labels'] ?? null), $self);
+    $labels = gsw_post_labels($p);
     $embeds = gsw_arr($p['embed'] ?? null) ? [gsw_arr($p['embed'])] : array_filter(gsw_arr($p['embeds'] ?? null), 'is_array');
     $texts = [gsw_str($rec['text'] ?? ''), gsw_str($a['displayName'] ?? '')];
     foreach ($embeds as $e) $texts = array_merge($texts, gsw_embed_texts($e));
@@ -161,8 +188,20 @@ function gsw_cursor(array $in): string {
 }
 
 // ---------------------------------------------------------------- Bausteine
-/** nur http/https, ohne Steuerzeichen */
-function gsw_url_ok(string $u): bool { return strlen($u) <= 2000 && preg_match('#^https?://[^\x00-\x20\x7f"\'<>\\\\`]+$#Di', $u) === 1; }
+/** nur http/https, ohne Zugangsdaten, Steuer- und unsichtbare Zeichen (auch Schreibrichtung) */
+function gsw_url_ok(string $u): bool {
+    if (strlen($u) > 2000 || preg_match('#^https?://[^\x00-\x20\x7f"\'<>\\\\`]+$#Di', $u) !== 1 || preg_match('/[\p{C}\p{Z}]/u', $u) !== 0) return false;
+    $p = parse_url($u);
+    return is_array($p) && !empty($p['host']) && !isset($p['user']) && !isset($p['pass']);
+}
+/** Nennt der Linktext eine andere Domain als das Ziel? → der echte Rechner, sonst '' */
+function gsw_fremder_host(string $text, string $url): string {
+    $norm = fn(string $h) => preg_replace('/^www\./', '', strtolower($h));
+    $host = (string)parse_url($url, PHP_URL_HOST);
+    if (!preg_match_all('/(?:[\p{L}\p{N}_-]+\.)+\p{L}{2,}/u', (string)preg_replace(['#https?://#i', '#/\S*#u'], ['', ''], $text), $m)) return '';
+    foreach ($m[0] as $d) if ($norm($d) !== $norm($host)) return $host;
+    return '';
+}
 function gsw_link(string $url, string $inner, string $class = ''): string {
     if (!gsw_url_ok($url)) return $inner;
     return '<a' . ($class !== '' ? ' class="' . e($class) . '"' : '') . ' href="' . e($url) . '" target="_blank" rel="noopener noreferrer">' . $inner . '</a>';
@@ -196,7 +235,10 @@ function gsw_text(string $text, array $facets): string {
         foreach ($features as $x) {
             $x = gsw_arr($x);
             $type = gsw_str($x['$type'] ?? '');
-            if ($type === 'app.bsky.richtext.facet#link' && gsw_url_ok(gsw_str($x['uri'] ?? ''))) $html = gsw_link($x['uri'], e($part));
+            if ($type === 'app.bsky.richtext.facet#link' && gsw_url_ok(gsw_str($x['uri'] ?? ''))) {
+                $html = gsw_link($x['uri'], e($part));
+                if (($h = gsw_fremder_host($part, $x['uri'])) !== '') $html .= ' <span class="gsw-host" data-no-i18n>(' . e($h) . ')</span>';
+            }
             elseif ($type === 'app.bsky.richtext.facet#mention' && atp_valid_did(gsw_str($x['did'] ?? ''))) $html = gsw_go('profile', ' data-actor="' . e($x['did']) . '"', e($part));
             elseif ($type === 'app.bsky.richtext.facet#tag' && gsw_str($x['tag'] ?? '') !== '') $html = gsw_go('search', ' data-kind="posts" data-q="#' . e(mb_substr($x['tag'], 0, 60)) . '"', e($part));
             if ($html !== null) break;
@@ -223,7 +265,7 @@ function gsw_badges(array $ctx, array ...$lists): string {
     return implode('', $o);
 }
 function gsw_avatar(array $a, array $ctx, int $px = 44): string {
-    $src = $ctx['media'] ? gsw_cdn($a['avatar'] ?? '') : '';
+    $src = gsw_cdn($a['avatar'] ?? '');
     return $src !== '' ? '<img class="gsw-av" src="' . e($src) . '" width="' . $px . '" height="' . $px . '" alt="" loading="lazy" referrerpolicy="no-referrer">'
         : '<span class="gsw-av gsw-av-leer" aria-hidden="true">' . gn_ui('person') . '</span>';
 }
@@ -244,7 +286,7 @@ function gsw_images(array $items, array $ctx): string {
         $i = gsw_arr($i);
         $thumb = gsw_cdn($i['thumb'] ?? $i['thumbnail'] ?? ''); $full = gsw_cdn($i['fullsize'] ?? '');
         $alt = gsw_str($i['alt'] ?? '');
-        if (!$ctx['media'] || $thumb === '') { $o[] = '<span class="gsw-img gsw-img-leer">' . gn_ui('bild') . ' <span data-no-i18n>' . e($alt) . '</span></span>'; continue; }
+        if ($thumb === '') { $o[] = '<span class="gsw-img gsw-img-leer">' . gn_ui('bild') . ' <span data-no-i18n>' . e($alt) . '</span></span>'; continue; }
         $o[] = '<button type="button" class="gsw-img" data-full="' . e($full ?: $thumb) . '" aria-label="' . e($alt !== '' ? $alt : 'Bild vergrößern') . '">'
             . '<img src="' . e($thumb) . '" alt="' . e($alt) . '" loading="lazy" referrerpolicy="no-referrer">' . ($alt !== '' ? '<span class="gsw-alt" aria-hidden="true">ALT</span>' : '') . '</button>';
     }
@@ -253,7 +295,7 @@ function gsw_images(array $items, array $ctx): string {
 function gsw_video(array $e, array $ctx): string {
     $list = gsw_cdn($e['playlist'] ?? '');
     $alt = gsw_str($e['alt'] ?? '');
-    if (!$ctx['media'] || $list === '' || !str_ends_with((string)parse_url($list, PHP_URL_PATH), '.m3u8')) return gsw_note('Video (nicht geladen)');
+    if ($list === '' || !str_ends_with((string)parse_url($list, PHP_URL_PATH), '.m3u8')) return gsw_note('Video (nicht geladen)');
     $poster = gsw_cdn($e['thumbnail'] ?? '');
     return '<div class="gsw-video"><video controls preload="none" playsinline data-hls="' . e($list) . '"' . ($poster !== '' ? ' poster="' . e($poster) . '"' : '')
         . ($alt !== '' ? ' aria-label="' . e($alt) . '"' : '') . '></video><button type="button" class="btn btn-sm gsw-play">' . gn_ui('play') . ' <span>Video abspielen</span></button></div>';
@@ -261,7 +303,7 @@ function gsw_video(array $e, array $ctx): string {
 function gsw_external(array $x, array $ctx): string {
     $url = gsw_str($x['uri'] ?? '');
     if (!gsw_url_ok($url)) return '';
-    $thumb = $ctx['media'] ? gsw_cdn($x['thumb'] ?? '') : '';
+    $thumb = gsw_cdn($x['thumb'] ?? '');
     return gsw_link($url, ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '')
         . '<span data-no-i18n><b>' . e(gsw_str($x['title'] ?? '') ?: $url) . '</b><small>' . e(mb_substr(gsw_str($x['description'] ?? ''), 0, 200)) . '</small><em>' . e((string)parse_url($url, PHP_URL_HOST)) . '</em></span>', 'gsw-card');
 }
@@ -272,7 +314,14 @@ function gsw_quote(array $r, array &$ctx): string {
     if (str_ends_with($type, '#viewBlocked')) return '<div class="gsw-quote">' . gsw_note('Zitierter Beitrag ist blockiert.') . '</div>';
     if (str_ends_with($type, '#generatorView')) return gsw_feed_row($r, $ctx);
     if (str_ends_with($type, '#listView')) return gsw_list_row($r, $ctx);
-    if (str_ends_with($type, '#starterPackViewBasic')) return '<div class="gsw-quote"><span>Starterpaket</span> <b data-no-i18n>' . e(gsw_str(gsw_arr($r['record'] ?? null)['name'] ?? '')) . '</b></div>';
+    if (str_ends_with($type, '#starterPackViewBasic')) {
+        $rec = gsw_arr($r['record'] ?? null); $c = gsw_arr($r['creator'] ?? null);
+        if (gsw_viewer_hidden($c) || gsw_verdict(gsw_labels(gsw_arr($r['labels'] ?? null), gsw_arr($c['labels'] ?? null)),
+                [gsw_str($rec['name'] ?? ''), gsw_str($rec['description'] ?? ''), gsw_str($c['displayName'] ?? '')], [gsw_str($c['handle'] ?? '')], [], $ctx) !== 'ok') {
+            $ctx['hidden']++; return '<div class="gsw-quote">' . gsw_note('Starterpaket ausgeblendet.') . '</div>';
+        }
+        return '<div class="gsw-quote"><span>Starterpaket</span> <b data-no-i18n>' . e(gsw_str($rec['name'] ?? '')) . '</b></div>';
+    }
     if (!str_ends_with($type, '#viewRecord')) return '';
     if (gsw_post_verdict($r, $ctx) !== 'ok') { $ctx['hidden']++; return '<div class="gsw-quote">' . gsw_note('Zitierter Beitrag ausgeblendet.') . '</div>'; }
     $a = gsw_arr($r['author'] ?? null); $v = gsw_arr($r['value'] ?? null);
@@ -285,7 +334,7 @@ function gsw_quote(array $r, array &$ctx): string {
         }
         $media .= gsw_embed($e, $ctx);
     }
-    return '<div class="gsw-quote"><header>' . gsw_avatar($a, $ctx, 24) . gsw_who($a) . '</header><div class="gsw-text" data-no-i18n>' . gsw_text(gsw_str($v['text'] ?? ''), gsw_arr($v['facets'] ?? null)) . '</div>' . $media
+    return '<div class="gsw-quote"><header>' . gsw_avatar($a, $ctx, 24) . gsw_who($a) . '</header>' . gsw_warn_wrap('<div class="gsw-text" data-no-i18n>' . gsw_text(gsw_str($v['text'] ?? ''), gsw_arr($v['facets'] ?? null)) . '</div>' . $media, gsw_post_labels($r))
         . gsw_go('thread', gsw_ref(gsw_str($r['uri'] ?? '')), 'Zitierten Beitrag öffnen') . '</div>';
 }
 function gsw_embed(array $e, array &$ctx): string {
@@ -325,15 +374,17 @@ function gsw_post(array $p, array &$ctx, array $o = []): string {
     }
     $text = '<div class="gsw-text" data-no-i18n>' . gsw_text(gsw_str($rec['text'] ?? ''), gsw_arr($rec['facets'] ?? null)) . '</div>';
     $body = $text . (is_array($p['embed'] ?? null) ? gsw_embed($p['embed'], $ctx) : '');
-    if (in_array('!warn', gsw_labels(gsw_arr($p['labels'] ?? null), gsw_arr($a['labels'] ?? null)), true)) $body = '<details class="gsw-warn"><summary>Mit Warnhinweis – anzeigen</summary>' . $body . '</details>';
+    $body = gsw_warn_wrap($body, gsw_post_labels($p));
     $ref = gsw_ref($uri);
-    $count = fn(string $icon, string $name, mixed $n) => '<span class="gsw-count" title="' . e($name) . '">' . gn_ui($icon) . ' ' . (int)$n . '<span class="gsw-sr">' . e($name) . '</span></span>';
-    $foot = $count('chat', 'Antworten', $p['replyCount'] ?? 0) . $count('neu-laden', 'Geteilt', ($p['repostCount'] ?? 0) + ($p['quoteCount'] ?? 0))
-        . $count('herz', 'Gefällt mir', $p['likeCount'] ?? 0) . (!empty(gsw_arr($p['viewer'] ?? null)['bookmarked']) ? '<span class="gsw-count" title="Lesezeichen">' . gn_ui('lesezeichen') . '<span class="gsw-sr">Lesezeichen</span></span>' : '')
-        . gsw_go('thread', $ref, 'Öffnen', 'btn btn-sm')
-        . ($ctx['translate'] && trim(gsw_str($rec['text'] ?? '')) !== '' ? '<button type="button" class="btn btn-sm gsw-tr"' . $ref . '>Übersetzen</button>' : '')
-        . gsw_link('https://bsky.app/profile/' . rawurlencode($parts[0]) . '/post/' . rawurlencode($parts[2]), gn_ui('extern') . ' <span>Bluesky</span>', 'btn btn-sm');
-    return '<article class="gsw-post' . (!empty($o['main']) ? ' gsw-main' : '') . '">' . $head . '<header>' . gsw_avatar($a, $ctx) . '<div>' . gsw_who($a) . gsw_badges($ctx, gsw_arr($a['labels'] ?? null), gsw_arr($p['labels'] ?? null))
+    $count = fn(string $icon, string $name, int $n) => '<span class="gsw-count" title="' . e($name) . '">' . gn_ui($icon) . ' ' . $n . '<span class="gsw-sr">' . e($name) . '</span></span>';
+    $text = fn(string $icon, string $name) => gn_ui($icon) . ' <span class="gsw-lbl">' . e($name) . '</span>';
+    $foot = $count('chat', 'Antworten', (int)($p['replyCount'] ?? 0)) . $count('neu-laden', 'Geteilt', (int)($p['repostCount'] ?? 0) + (int)($p['quoteCount'] ?? 0))
+        . $count('herz', 'Gefällt mir', (int)($p['likeCount'] ?? 0)) . (!empty(gsw_arr($p['viewer'] ?? null)['bookmarked']) ? '<span class="gsw-count" title="Lesezeichen">' . gn_ui('lesezeichen') . '<span class="gsw-sr">Lesezeichen</span></span>' : '')
+        . '<span class="gsw-acts">' . gsw_go('thread', $ref, $text('weiter', 'Öffnen'), 'gsw-act', 'Öffnen')
+        . ($ctx['translate'] && trim(gsw_str($rec['text'] ?? '')) !== '' ? '<button type="button" class="gsw-act gsw-tr" aria-label="Übersetzen"' . $ref . '>' . $text('welt', 'Übersetzen') . '</button>' : '')
+        . '<a class="gsw-act" aria-label="Bluesky" href="' . e('https://bsky.app/profile/' . rawurlencode($parts[0]) . '/post/' . rawurlencode($parts[2])) . '" target="_blank" rel="noopener noreferrer">' . $text('extern', 'Bluesky') . '</a></span>';
+    $main = !empty($o['main']);
+    return '<article class="gsw-post' . ($main ? ' gsw-main' : '') . '"' . ($main ? '' : ' data-open tabindex="0"' . $ref) . '>' . $head . '<header>' . gsw_avatar($a, $ctx) . '<div>' . gsw_who($a) . gsw_badges($ctx, gsw_arr($a['labels'] ?? null), gsw_arr($p['labels'] ?? null))
         . '<div class="gsw-when">' . gsw_time(gsw_str($rec['createdAt'] ?? $p['indexedAt'] ?? '')) . '</div></div></header>' . $body . '<footer>' . $foot . '</footer><div class="gsw-trans" hidden></div></article>';
 }
 /** Einträge eines Feeds (FeedViewPost) */
@@ -390,7 +441,7 @@ function gsw_thing_ok(array $x, array &$ctx): bool {
 function gsw_thing(array $x, array &$ctx, string $act, string $name): string {
     if (!gsw_thing_ok($x, $ctx) || !gsw_parts(gsw_str($x['uri'] ?? ''))) return '';
     $c = gsw_arr($x['creator'] ?? null);
-    $av = $ctx['media'] ? gsw_cdn($x['avatar'] ?? '') : '';
+    $av = gsw_cdn($x['avatar'] ?? '');
     return '<article class="gsw-row">' . ($av !== '' ? '<img class="gsw-av" src="' . e($av) . '" width="44" height="44" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="gsw-av gsw-av-leer" aria-hidden="true">' . gn_ui('liste') . '</span>')
         . '<div>' . gsw_go($act, gsw_ref(gsw_str($x['uri'])), '<b data-no-i18n>' . e($name) . '</b>', 'gsw-who') . ($c ? ' <span class="gsw-handle" data-no-i18n>@' . e(gsw_str($c['handle'] ?? '')) . '</span>' : '')
         . (gsw_str($x['description'] ?? '') !== '' ? '<p data-no-i18n>' . e(mb_substr($x['description'], 0, 200)) . '</p>' : '') . '</div></article>';
@@ -401,7 +452,7 @@ function gsw_list_row(array $x, array &$ctx): string { return gsw_thing($x, $ctx
 // ---------------------------------------------------------------- Ansichten
 function gsw_tabs(array $tabs, string $label): string {
     $h = '<nav class="gsw-tabs" aria-label="' . e($label) . '">';
-    foreach ($tabs as [$name, $act, $attrs, $on, $own]) $h .= '<button type="button" class="btn btn-sm' . ($on ? ' on' : '') . '" data-go="' . e($act) . '"' . $attrs . ($on ? ' aria-current="page"' : '') . ($own ? ' data-no-i18n' : '') . '>' . e($name) . '</button>';
+    foreach ($tabs as [$name, $act, $attrs, $on, $own]) $h .= '<button type="button" class="gsw-chip' . ($on ? ' on' : '') . '" data-go="' . e($act) . '"' . $attrs . ($on ? ' aria-current="page"' : '') . ($own ? ' data-no-i18n' : '') . '>' . e($name) . '</button>';
     return $h . '</nav>';
 }
 /** Rahmen: erste Seite als Karte, Folgeseiten nur die Einträge. $next: Angaben für „Mehr laden“ */
@@ -411,7 +462,7 @@ function gsw_result(string $title, string $head, string $items, array $ctx, ?arr
         $items .= '<p class="gsw-note gsw-hidden"><b>' . $n . '</b> <span>' . $wort . '</span></p>';
     }
     $more = $next !== null && $cursor !== '' ? $next + ['cursor' => $cursor] : null;
-    if ($items === '' && $more === null) $items = gsw_note($leer);
+    if ($items === '' && $more === null && $leer !== '') $items = gsw_note($leer);
     return ['ok' => true, 'title' => $title, 'head' => $head, 'items' => $items, 'next' => $more];
 }
 
@@ -507,7 +558,7 @@ function gsw_view_profile(array $ctx, array $in): array {
     }
     $head = '';
     if ($cursor === '') {
-        $banner = $ctx['media'] ? gsw_cdn($p['banner'] ?? '') : '';
+        $banner = gsw_cdn($p['banner'] ?? '');
         $head = '<div class="gsw-profile">' . ($banner !== '' ? '<img class="gsw-banner" src="' . e($banner) . '" alt="" referrerpolicy="no-referrer">' : '')
             . '<div class="gsw-phead">' . gsw_avatar($p, $ctx, 80) . '<div><h2 data-no-i18n>' . e(gsw_str($p['displayName'] ?? '') ?: gsw_str($p['handle'] ?? '')) . '</h2><p class="gsw-handle" data-no-i18n>@' . e(gsw_str($p['handle'] ?? '')) . '</p>'
             . gsw_badges($ctx, gsw_arr($p['labels'] ?? null)) . (!empty($v['following']) ? '<span class="gsw-tag">Du folgst</span>' : '') . (!empty($v['followedBy']) ? '<span class="gsw-tag">Folgt dir</span>' : '')
@@ -536,6 +587,8 @@ function gsw_view_search(array $ctx, array $in): array {
     if ($lang !== '' && !preg_match('/^[a-z]{2,3}$/D', $lang)) throw new AtpcError('Unbekannte Sprache.');
     foreach ([$since, $until] as $d) if ($d !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d)) throw new AtpcError('Bitte ein gültiges Datum angeben.');
 
+    // gesperrte Suchbegriffe verlassen den Server nie
+    foreach ([$q, $from] as $s) if ($s !== '' && sb_blocked($s)) return gsw_result('Suche', gsw_note(SB_TITLE), '', $ctx, null, '', '');
     $head = '';
     if ($cursor === '') {
         $t = [];
@@ -655,6 +708,7 @@ function gsw_view_trends(array $ctx): array {
         $t = gsw_arr($t);
         $name = gsw_str($t['displayName'] ?? '') ?: gsw_str($t['topic'] ?? '');
         if ($name === '') continue;
+        if (gsw_verdict([], [$name, gsw_str($t['topic'] ?? ''), gsw_str($t['description'] ?? '')], [], [], $ctx) !== 'ok') { $ctx['hidden']++; continue; }
         $items .= '<article class="gsw-row"><span class="gsw-av gsw-av-leer" aria-hidden="true">' . gn_ui('trend') . '</span><div>'
             . gsw_go('search', ' data-kind="posts" data-q="' . e(mb_substr(gsw_str($t['topic'] ?? '') ?: $name, 0, 200)) . '"', '<b data-no-i18n>' . e($name) . '</b>', 'gsw-who')
             . (gsw_str($t['description'] ?? '') !== '' ? '<p data-no-i18n>' . e(mb_substr($t['description'], 0, 200)) . '</p>' : '') . '</div></article>';
@@ -670,9 +724,24 @@ function gsw_translate(array $u, array $ctx, array $in): array {
     if (!$p || gsw_post_verdict($p, $ctx) !== 'ok') throw new AtpcError('Nicht gefunden – vielleicht gelöscht oder nicht erreichbar.', 'gone');
     $lang = strtolower(gsw_str($in['lang'] ?? 'de'));
     if (!preg_match('/^[a-z]{2}$/D', $lang)) $lang = 'de';
-    try { $r = gt_translate($u, ['text' => gsw_str(gsw_arr($p['record'] ?? null)['text'] ?? ''), 'target' => gsw_translate_target($lang), 'source' => '', 'provider' => '']); }
+    try { $r = gt_translate($u, ['text' => gsw_str(gsw_arr($p['record'] ?? null)['text'] ?? ''), 'target' => gsw_translate_target($lang), 'source' => ''] + gsw_translate_weg($p, $ctx)); }
     catch (GtError $e) { throw new AtpcError($e->getMessage()); }
     return ['ok' => true, 'items' => '<p class="gsw-note">Übersetzung (GhostTranslate)</p><div class="gsw-text" data-no-i18n>' . gsw_plain((string)$r['text']) . '</div>'];
+}
+/** klar jugendfrei? Keine Labels (außer !no-unauthenticated) und keine eindeutigen 18+-Wörter */
+function gsw_klar_sfw(array $p, array $ctx): bool {
+    $rec = gsw_arr($p['record'] ?? null);
+    $text = gsw_str($rec['text'] ?? '') . ' ' . implode(' ', gsw_record_tags($rec));
+    return gsw_post_verdict($p, ['adult' => false] + $ctx) === 'ok' && !array_diff(gsw_post_labels($p), ['!no-unauthenticated'])
+        && preg_match('/🔞|18\s*\+|\+\s*18|nsfw|porn|sex|nude|nudes|nackt|kink|fetish|fetisch|yiff|murr/iu', $text) === 0;
+}
+/**
+ * Anbieter und Zweck für GhostTranslate. Alles, was nicht klar jugendfrei ist: „privat“, nur eigener Server (nie DeepL). Sonst „lesen“ mit der
+ * Weiche „auto“ – die gibt es erst mit gt_plan(); ohne sie geht auch hier nur der eigene Server.
+ */
+function gsw_translate_weg(array $p, array $ctx): array {
+    $sfw = gsw_klar_sfw($p, $ctx);
+    return ['zweck' => $sfw ? 'lesen' : 'privat', 'provider' => $sfw && function_exists('gt_plan') ? 'auto' : 'libre'];
 }
 /** Seitensprache → Sprachkürzel, das GhostTranslate kennt */
 function gsw_translate_target(string $lang): string {
@@ -722,8 +791,8 @@ function gsw_datenschutz(): array {
         'Handle und Kennung (DID) der verbundenen Konten, Adresse ihres Servers, Zugriffs- und Erneuerungs-Token samt Schlüssel (verschlüsselt); abgerufene Beiträge nur kurz verschlüsselt zwischengespeichert; beim Laden von Bildern und Videos deine IP-Adresse und Browser-Kennung',
         'dein Bluesky- bzw. AT-Konto in GhostNode lesen (keine Schreibrechte, keine Direktnachrichten)',
         'eigener Server; dein PDS und die App-Ansicht von Bluesky (Bluesky Social, PBC, USA); Bilder und Videos lädt dein Browser direkt von cdn.bsky.app und video.bsky.app (USA); „Übersetzen“ nur auf Klick über GhostTranslate',
-        'Art. 6 Abs. 1 lit. a DSGVO (Verbinden und Zustimmung), Art. 49 Abs. 1 lit. a DSGVO',
-        'bis du die Verbindung trennst oder dein Konto löschst (dann wird sie widerrufen und gelöscht); Zwischenspeicher höchstens 15 Minuten'];
+        'Art. 6 Abs. 1 lit. b DSGVO (Verbinden auf eigenen Wunsch); Übermittlung in die USA: Art. 49 Abs. 1 lit. b DSGVO',
+        'bis du die Verbindung trennst oder dein Konto löschst (dann wird sie widerrufen und gelöscht); Zwischenspeicher bei laufendem Aufgabenplaner höchstens 15 Minuten'];
 }
 /** Datenexport (Mein Bereich): nur Handle, Kennung und Datum */
 function gsw_export(int $uid): array {

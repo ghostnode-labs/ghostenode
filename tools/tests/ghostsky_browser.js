@@ -42,6 +42,14 @@ const bild = h => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="5
             t(l.over <= 0, `${w}: kein seitliches Scrollen (${l.over})`);
             t(l.klein === 0, `${w}: Text mindestens 12px`);
             t(l.ziele.length === 0, `${w}: Trefferflächen ${l.ziele.slice(0, 3).join(' | ')}`);
+            const m = await page.evaluate(() => ({
+                rand: [...document.querySelectorAll('.gsw-shell > *')].filter(e => e.offsetParent).map(e => [Math.round(e.getBoundingClientRect().left), Math.round(window.innerWidth - e.getBoundingClientRect().right)]),
+                hoch: Math.max(...[...document.querySelectorAll('.gsw-img img, .gsw-video video')].map(e => e.getBoundingClientRect().height)),
+                fuss: [...document.querySelectorAll('.gsw-post footer')].map(f => new Set([...f.querySelectorAll('.gsw-count, .gsw-act')].map(e => Math.round((e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 20))).size),
+            }));
+            t(m.rand.every(([a, b]) => a >= 15 && b >= 15), `${w}: Seitenabstand ${JSON.stringify(m.rand.slice(0, 3))}`);
+            t(m.hoch <= 421, `${w}: Bilder und Videos höchstens 420px (${Math.round(m.hoch)})`);
+            t(m.fuss.every(z => z === 1), `${w}: Aktionen in einer Zeile ${m.fuss}`);
             await shot('start');
             await page.locator('#gswList .gsw-img').first().click();
             t(await page.locator('#gswLb').isVisible(), `${w}: Großansicht offen`);
@@ -58,9 +66,14 @@ const bild = h => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="5
                 await page.waitForFunction(() => document.getElementById('gswList').getAttribute('aria-busy') === 'false');
                 await page.waitForTimeout(150);
             };
-            await page.locator('#gswList [data-go="thread"]').first().click();
+            await page.locator('#gswList .gsw-post[data-open]').first().focus();
+            await page.keyboard.press('Enter');
             await page.waitForSelector('.gsw-main');
-            t(true, `${w}: Verlauf`); await shot('beitrag');
+            t(true, `${w}: Enter auf dem Beitrag öffnet ihn`); await shot('beitrag');
+            await nav('home');
+            await page.locator('#gswList .gsw-post[data-open] .gsw-text').first().click({ position: { x: 3, y: 3 } });
+            await page.waitForSelector('.gsw-main');
+            t(true, `${w}: Klick auf den Beitrag öffnet ihn`);
             await nav('me');
             t((await page.locator('#gswHead h2').textContent()).includes('Alice'), `${w}: eigenes Profil`); await shot('profil');
             await nav('search');

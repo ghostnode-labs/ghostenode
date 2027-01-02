@@ -19,6 +19,8 @@ $uid = (int)$me['id'];
 header('Cache-Control: private, no-store');
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    // selbst prüfen, bevor guard_post() es täte: dessen Protokolleintrag nennt den Seitennamen (andere mit Protokollrecht sähen ihn)
+    if (!same_origin_request()) { http_response_code(403); exit('Anfrage abgelehnt (fremde Herkunft oder abgelaufenes Formular) – bitte die Seite neu laden.'); }
     guard_post();   // angemeldet + CSRF + eigene Herkunft
     $act = (string)($_POST['act'] ?? '');
     // Verwaltung: gewöhnliche Formulare, danach zurück
@@ -26,17 +28,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $back = 'ghostsky.php';
         try {
             if ($act === 'connect') {
-                if (empty($_POST['consent'])) throw new AtpcError('Bitte zuerst zustimmen.');
                 $bind = bin2hex(random_bytes(24));
                 $_SESSION['gsw_bind'] = $bind;
                 $url = atpc_start($uid, is_string($_POST['handle'] ?? null) ? $_POST['handle'] : '', $bind);
-                set_setting('gsw_cdn_' . $uid, date('c'));
                 $back = $url;
             } elseif ($act === 'disconnect') {
-                atpc_disconnect($uid, (int)($_POST['account'] ?? 0));
-                if (!atpc_accounts($uid)) set_setting('gsw_cdn_' . $uid, '');
+                $ok = atpc_disconnect($uid, (int)($_POST['account'] ?? 0));
                 gsw_log($me);
-                $_SESSION['gsw_flash'] = ['ok', 'Verbindung getrennt.'];
+                $_SESSION['gsw_flash'] = $ok ? ['ok', 'Verbindung getrennt.'] : ['fehler', 'Hier getrennt, vom Server aber nicht bestätigt – bitte dort in den Einstellungen prüfen.'];
             } elseif ($act === 'switch') {
                 foreach (atpc_accounts($uid) as $a) if ($a['id'] === (int)($_POST['account'] ?? 0)) set_setting('gsw_acc_' . $uid, (string)$a['id']);
             } else {
@@ -57,21 +56,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     exit;
 }
 
+if (isset($_GET['datei'])) { gsw_datei($_GET['datei']); exit; }   // Stil und Skript nur hinter der Zugangsprüfung
+
 $flash = $_SESSION['gsw_flash'] ?? null;
 unset($_SESSION['gsw_flash']);
 $accounts = atpc_accounts($uid);
 $acc = gsw_account($uid);
 $cur = null;
 foreach ($accounts as $a) if ($a['id'] === $acc) $cur = $a;
-$consent = gsw_consent($uid);
-if (!headers_sent() && $cur !== null && $consent)
+if (!headers_sent() && $cur !== null)
     header('Content-Security-Policy: ' . WEBSEC_CSP_BASE . "; img-src 'self' data: https://cdn.bsky.app https://video.bsky.app; media-src 'self' blob: https://video.bsky.app https://video.cdn.bsky.app; "
         . "connect-src 'self' https://video.bsky.app https://video.cdn.bsky.app; worker-src 'self' blob:");
 
-$connectForm = function (string $id) use ($consent): string {
+$connectForm = function (string $id): string {
     return '<form method="post" action="ghostsky.php" class="gsw-connect">' . csrf_field() . '<input type="hidden" name="act" value="connect">'
         . '<label class="gsw-f" for="' . $id . '"><span>Dein Handle</span><input type="text" id="' . $id . '" name="handle" required maxlength="253" placeholder="name.bsky.social" autocomplete="username" autocapitalize="off" spellcheck="false"></label>'
-        . '<label class="gsw-check"><input type="checkbox" name="consent" value="1" required' . ($consent ? ' checked' : '') . '> <span>Ich bin einverstanden, dass mein Browser Bilder und Videos direkt von Bluesky lädt (US-Anbieter: Nach dem US CLOUD Act und FISA können US-Behörden auf Daten dieser Firma zugreifen).</span></label>'
         . '<button type="submit" class="btn btn-gold">Mit Bluesky verbinden</button></form>';
 };
 $nav = ['home' => ['Start', 'haus'], 'search' => ['Suche', 'suchen'], 'trends' => ['Trends', 'trend'], 'notifications' => ['Mitteilungen', 'glocke'],
@@ -89,7 +88,7 @@ $nav = ['home' => ['Start', 'haus'], 'search' => ['Suche', 'suchen'], 'trends' =
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/community.css">
     <link rel="stylesheet" href="assets/css/hubside.css">
-    <link rel="stylesheet" href="assets/css/ghostsky-web.css">
+    <link rel="stylesheet" href="ghostsky.php?datei=stil&amp;v=<?php echo gsw_datei_stand('stil'); ?>">
 </head>
 <body class="cm hs-page gsw-page">
 <?php auth_corner(); ?>
@@ -155,7 +154,7 @@ $nav = ['home' => ['Start', 'haus'], 'search' => ['Suche', 'suchen'], 'trends' =
                 <button type="submit" class="btn btn-sm" aria-pressed="<?php echo $on ? 'true' : 'false'; ?>"><?php echo $on ? '18+ ausschalten' : '18+ einschalten'; ?></button></form>
             <p class="muted small"><?php echo $on ? 'An: 18+-Beiträge werden gezeigt, der Schutzfilter für Minderjährige läuft immer.' : 'Aus: 18+-Beiträge werden weggelassen und nur gezählt.'; ?></p>
 <?php endif; ?>
-            <p class="muted small">Bluesky ist ein US-Anbieter. <a href="datenschutz.php">Datenschutz</a></p>
+            <p class="muted small"><a href="datenschutz.php">Datenschutz</a></p>
         </div>
     </aside>
 </div>
@@ -166,6 +165,6 @@ $nav = ['home' => ['Start', 'haus'], 'search' => ['Suche', 'suchen'], 'trends' =
 </div>
 <?php echo gsw_dict_html(); ?>
 <script src="assets/vendor/hls.js-1.7.4/hls.min.js"></script>
-<script src="assets/js/ghostsky-web.js"></script>
+<script src="ghostsky.php?datei=skript&amp;v=<?php echo gsw_datei_stand('skript'); ?>"></script>
 </body>
 </html>

@@ -164,10 +164,9 @@ $id = $connect($OWN);
 t(atpc_accounts($OWN)[0]['state'] === 'ok' && count(atpc_accounts($OWN)) === 1, 'neu verbinden ersetzt die abgelaufene Verbindung');
 
 // ---------------------------------------------------------------- Darstellung und Filter
-set_setting('gsw_cdn_' . $OWN, date('c'));
 $env = ['GN_LABELS_SYNC_SECRET' => str_repeat('ab', 32), 'GN_LABELS_HOST' => 'labels.beispiel.de', 'GN_LABELS_DID' => 'did:plc:dddddddddddddddddddddddd'];
 foreach ($env as $k => $v) $_SERVER[$k] = $v;
-$view = function (string $act, array $in = []) use (&$me, $id) { atpc_cache_drop($id); foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f); return gsw_api($me, $act, $in); };
+$view = function (string $act, array $in = []) use (&$me, &$id) { atpc_cache_drop($id); foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f); return gsw_api($me, $act, $in); };
 $set();
 $r = $view('home');
 $html = ($r['head'] ?? '') . ($r['items'] ?? '');
@@ -245,17 +244,132 @@ t(str_contains($why(fn() => atpc_start($OWN, AF_HANDLE2, 's')), '5 Konten'), 'h�
 $db->exec("DELETE FROM atpc_session WHERE data = 'x'");
 // Kontolöschung (an einem zweiten Webseiten-Konto)
 $mid = $connect($MEM);
-set_setting('gsw_adult_' . $MEM, '1'); set_setting('gsw_cdn_' . $MEM, '1');
+set_setting('gsw_adult_' . $MEM, '1'); 
 $revoked = count(af_state()['revoked'] ?? []);
 $rest = konto_loeschen(user_load($MEM));
-t($rest === [] && atpc_accounts($MEM) === [] && count(af_state()['revoked']) === $revoked + 1 && setting('gsw_adult_' . $MEM, '') === '' && setting('gsw_cdn_' . $MEM, '') === '', 'Kontolöschung: widerrufen und gelöscht');
+t($rest === [] && atpc_accounts($MEM) === [] && count(af_state()['revoked']) === $revoked + 1 && setting('gsw_adult_' . $MEM, '') === '', 'Kontolöschung: widerrufen und gelöscht');
 $set(['revoke_code' => 500]); $st = af_state(); atpc_disconnect($OWN, $id);
 t(atpc_accounts($OWN) === [], 'Widerruf nicht erreichbar: lokal trotzdem gelöscht');
 t(!preg_match('/GEHEIM|PRIVATE KEY/', (string)@file_get_contents($tmp . '/php.log')), 'Server-Log ohne Token');
 
-// ---------------------------------------------------------------- über HTTP: Zugang und Seite
+// ---------------------------------------------------------------- Schutz Minderjähriger: immer, auch ohne Label
 $id = $connect($OWN);
-set_setting('gsw_cdn_' . $OWN, date('c'));
+set_setting('gsw_acc_' . $OWN, (string)$id);
+$set(['schutz' => true]);
+foreach (['0', '1'] as $on) {
+    set_setting('gsw_adult_' . $OWN, $on);
+    $h = $view('home')['items'];
+    t(!str_contains($h, 'OHNE-LABEL') && !str_contains($h, 'loli') && str_contains($h, 'HARMLOS') && str_contains($h, 'Fuchs-Paket') && substr_count($h, 'Starterpaket ausgeblendet') === ($on === '1' ? 1 : 2), 'unmarkierter Beitrag und Starterpaket gesperrt (18+ ' . ($on ? 'an' : 'aus') . ')');
+}
+set_setting('gsw_adult_' . $OWN, '0');
+$h = $view('home')['items'];
+t(!str_contains($h, 'PAKET-ERWACHSEN') && !str_contains($h, 'UNLESBAR') && !str_contains($h, 'NSFW-WERT'), 'Starterpaket mit 18+-Label, unlesbares Ablaufdatum und Label „nsfw“: gelten');
+t(str_contains($h, 'ZAHLEN') && preg_match('/<details class="gsw-warn"><summary>[^<]+<\/summary><div class="gsw-text" data-no-i18n>EINGEKLAPPT/', $h) === 1, 'falsche Zähler-Typen brechen nichts; self-harm eingeklappt');
+$tr = $view('trends')['items'];
+t(!str_contains($tr, 'loli') && str_contains($tr, 'Füchse') && str_contains($tr, 'ausgeblendet'), 'Trend gesperrt');
+$set();
+foreach ([['kind' => 'posts', 'q' => 'loli'], ['kind' => 'people', 'q' => 'shota'], ['kind' => 'feeds', 'q' => 'lolicon']] as $in) { $r = $view('search', $in); if (!str_contains($r['head'] ?? '', 'gesperrt') || ($r['items'] ?? 'x') !== '') t(false, 'Suche ' . $in['q']); }
+t($calls('search') === 0 && $calls('getPopularFeedGenerators') === 0, 'gesperrte Suche verlässt den Server nie');
+
+// ---------------------------------------------------------------- Übersetzen: Zweck und Anbieter
+$ctx = gsw_ctx($me, $id);
+$P = af_posts();
+t(gsw_translate_weg($P['p2'], $ctx) === ['zweck' => 'lesen', 'provider' => function_exists('gt_plan') ? 'auto' : 'libre'], 'jugendfrei: „lesen“');
+$priv = ['zweck' => 'privat', 'provider' => 'libre'];
+$x = fn(string $text) => af_post('x', af_actor(AF_DID2, AF_HANDLE2, 'Bert'), $text);
+t(gsw_translate_weg($P['adult'], $ctx) === $priv && gsw_translate_weg($P['self'], ['adult' => true] + $ctx) === $priv && gsw_translate_weg($x('Bilder #nsfw'), $ctx) === $priv && gsw_translate_weg($P['badge'], $ctx) === $priv,
+    '18+, Selbst-Label, 18+-Wort oder fremdes Label: „privat“, nur eigener Server');
+$TR = [];
+$GLOBALS['__tr_http'] = function (string $url, array $headers, string $body) use (&$TR) { $TR[] = $url; return [200, json_encode(['translatedText' => 'ok', 'translations' => [['text' => 'ok', 'detected_source_language' => 'DE']]])]; };
+set_setting('ghosttranslate_deepl', '1'); set_setting('ghosttranslate_cache', '0'); set_setting('gsw_adult_' . $OWN, '1');
+$GLOBALS['__gt_env'] = ['GN_DEEPL_KEY' => 'beispiel-schluessel-1234567890'];
+t($ctx['translate'], 'Übersetzen ist für die Besitzerin an');
+foreach (['adult' => 'adult', 'p2' => 'jugendfrei'] as $k => $name) { $set(['posts' => $P[$k]]); $view('uebersetzen', ['did' => AF_DID2, 'rkey' => 'a1', 'lang' => 'en']); }
+t($TR === [], 'nur DeepL eingerichtet: kein Beitrag geht hin (ohne Weiche nur der eigene Server)');
+$GLOBALS['__gt_env']['GN_LIBRETRANSLATE_URL'] = 'http://127.0.0.1:5999';
+$set(['posts' => $P['adult']]);
+$r = $view('uebersetzen', ['did' => AF_DID2, 'rkey' => 'a1', 'lang' => 'en']);
+t(!empty($r['ok']) && count($TR) === 1 && str_starts_with($TR[0], 'http://127.0.0.1:5999/'), '18+-Beitrag erreicht DeepL nie, nur den eigenen Server');
+set_setting('gsw_adult_' . $OWN, '0'); unset($GLOBALS['__gt_env'], $GLOBALS['__tr_http']);
+
+// ---------------------------------------------------------------- Links
+t(!gsw_url_ok('https://u:p@beispiel.de/') && !gsw_url_ok('https://u@beispiel.de/') && !gsw_url_ok("https://beispiel.de/\u{202E}gpj.exe") && gsw_url_ok('https://beispiel.de/ü'), 'Links: keine Zugangsdaten, keine unsichtbaren Zeichen');
+$lk = fn(string $text) => gsw_text($text, [['index' => ['byteStart' => 0, 'byteEnd' => strlen($text)], 'features' => [['$type' => 'app.bsky.richtext.facet#link', 'uri' => 'https://boese.beispiel.de/x']]]]);
+t(str_contains($lk('bank.example.org'), '(boese.beispiel.de)') && str_contains($lk('https://www.bank.example.org/a'), '(boese.beispiel.de)') && !str_contains($lk('boese.beispiel.de/seite.html…'), 'gsw-host') && !str_contains($lk('hier klicken'), 'gsw-host'), 'fremde Domain im Linktext: echter Rechner steht dabei');
+
+// ---------------------------------------------------------------- Umfang, Adresse, Wettlauf, Widerruf
+$full = atpc_scope();
+$all = array_merge(array_keys(ATPC_READ), ATPC_SCOPE_ONLY);
+$parts = 'atproto ' . implode(' ', array_map(fn($x) => 'rpc:' . $x . '?aud=did:web:api.bsky.app%23bsky_appview', $all));
+t($why(fn() => atpc_scope_check(explode(' ', $full))) === '' && $why(fn() => atpc_scope_check(explode(' ', $parts))) === '', 'Umfang wie angefragt (auch einzeln aufgeteilt): angenommen');
+foreach (['atproto', 'atproto transition:generic', 'atproto rpc?lxm=app.bsky.feed.getTimeline&aud=did:web:api.bsky.app%23bsky_appview'] as $s)
+    if ($why(fn() => atpc_scope_check(explode(' ', $s))) !== ATPC_NO_READ) t(false, 'ohne Leserechte: ' . $s);
+t($why(fn() => atpc_scope_check(['atproto', 'rpc:*?aud=*'])) !== '' && $why(fn() => atpc_scope_check([...explode(' ', $full), 'rpc:*?aud=*'])) !== '' && $why(fn() => atpc_scope_check([...explode(' ', $full), 'rpc:com.atproto.repo.createRecord?aud=*'])) !== '', 'Platzhalter oder zusätzliche Rechte: abgelehnt');
+$unrate(); $set();
+$before = count(af_state()['revoked'] ?? []);
+t($finish(['token' => ['scope' => 'atproto']]) === ATPC_NO_READ && count(af_state()['revoked']) === $before + 1, '„Leserechte nicht erteilt“ – und die Sitzung beim Server widerrufen');
+$before = count(af_state()['revoked']);
+t($finish(['token' => ['sub' => AF_DID2]]) !== '' && count(af_state()['revoked']) === $before + 1, 'falsches Konto: widerrufen');
+$before = count(af_state()['revoked']);
+$id = $connect($OWN);
+t(count(af_state()['revoked']) === $before + 1, 'ersetzte Verbindung wird widerrufen');
+$row = fn() => $db->query('SELECT * FROM atpc_session WHERE id = ' . (int)$id)->fetch(PDO::FETCH_ASSOC);
+$dec = fn() => crypto_decrypt('atproto_client', (string)$row()['data']);
+t($dec()['client_id'] === 'https://site-test.de/atproto-client.json' && $dec()['kid'] === atpc_client_key()['kid'], 'client_id und kid je Verbindung gespeichert');
+// Wettlauf: während der Erneuerung wird neu verbunden (Merkmal der Sperre geleert) – nichts davon überschreiben
+foreach ([false, true] as $dead) {
+    $id = $connect($OWN);
+    $stale = $dec()['access'];
+    $fresh = (string)$row()['data'];
+    $GLOBALS['__atpc_now'] = time() + 2000;
+    $set($dead ? ['refresh_dead' => true] : []);
+    $inner = $GLOBALS['__net_http'];
+    $GLOBALS['__net_http'] = function (...$a) use ($inner, $db, $id, $fresh) {
+        if (str_ends_with($a[1], '/token')) $db->prepare("UPDATE atpc_session SET data = ?, lock_token = '', lock_until = 0, state = 'ok' WHERE id = ?")->execute([$fresh, $id]);
+        return $inner(...$a);
+    };
+    $why(fn() => atpc_refresh($OWN, $id, $stale));
+    $GLOBALS['__net_http'] = $inner; unset($GLOBALS['__atpc_now']);
+    t($row()['data'] === $fresh && $row()['state'] === 'ok', 'neu verbunden während der Erneuerung: ' . ($dead ? 'nicht „abgelaufen“' : 'nicht überschrieben'));
+}
+// Domain-Umzug: neu verbinden; Widerruf nutzt die gespeicherte client_id
+$id = $connect($OWN);
+set_setting('site_url', 'https://neu-test.de'); atpc_cache_drop($id); $unrate(); $set();
+t(str_contains($why(fn() => atpc_xrpc($OWN, $id, 'app.bsky.feed.getTimeline')), 'neu verbinden') && $row()['state'] === 'abgelaufen', 'andere Adresse: „neu verbinden“');
+set_setting('site_url', ''); $_SERVER['HTTP_HOST'] = 'boese.beispiel.de';
+t(atpc_site() === '' && atpc_metadata() === null && $why(fn() => atpc_start($OWN, AF_HANDLE, 's')) !== '', 'ohne eingetragene Adresse nie der Host-Kopf');
+putenv('GN_SITE_URL=https://site-test.de');
+t(atpc_site() === 'https://site-test.de', 'GN_SITE_URL zählt');
+putenv('GN_SITE_URL'); $_SERVER['HTTP_HOST'] = 'site-test.de'; set_setting('site_url', 'https://site-test.de');
+// Anmeldeserver passt nicht mehr zur DID / Client abgelehnt
+foreach (['http' => [AF_PDS . '/.well-known/oauth-protected-resource' => af_json(['authorization_servers' => ['https://fremd.beispiel.de']]), 'https://fremd.beispiel.de/.well-known/oauth-authorization-server' => af_json([])],
+    'client' => [AF_AS . '/token' => af_json(['error' => 'invalid_client'], 401)]] as $name => $over) {
+    $id = $connect($OWN); $stale = $dec()['access'];
+    $GLOBALS['__atpc_now'] = time() + 2000; $set(['http' => $over]);
+    $msg = $why(fn() => atpc_refresh($OWN, $id, $stale));
+    unset($GLOBALS['__atpc_now']);
+    t($calls('grant') === 0 && ($name === 'client' ? str_contains($msg, 'neu verbinden') && $row()['state'] === 'abgelaufen' : $msg !== '' && $calls(AF_AS . '/token') === 0), $name === 'client' ? 'dauerhaft invalid_client: „neu verbinden“' : 'Anmeldeserver gehört nicht mehr zur DID: kein Token gesendet');
+}
+// Trennen meldet die Wahrheit
+$id = $connect($OWN); $set(['revoke_code' => 500]);
+t(atpc_disconnect($OWN, $id) === false && atpc_accounts($OWN) === [], 'Widerruf nicht bestätigt: gemeldet, lokal gelöscht');
+$id = $connect($OWN);
+t(atpc_disconnect($OWN, $id) === true, 'Widerruf bestätigt');
+// Schlüsseldatei nur kurz unlesbar: kein neuer Client-Schlüssel
+$kf = glob(DATA_DIR . '/keys/.atproto_client_key_*.php')[0]; $orig = file_get_contents($kf); $stored = atpc_row('SELECT value FROM settings WHERE key = ?', ['atpc_client_key'])['value'];
+file_put_contents($kf, '');
+$st = atpc_keyfile('atproto_client'); $msg = $why(fn() => atpc_client_keys(true));
+file_put_contents($kf, $orig); clearstatcache();
+t($st === 'unlesbar' && $msg !== '' && count(glob(DATA_DIR . '/keys/.atproto_client_key_*.php')) === 1 && atpc_row('SELECT value FROM settings WHERE key = ?', ['atpc_client_key'])['value'] === $stored, 'Schlüsseldatei unlesbar: nichts Neues angelegt, nichts gelöscht');
+// Aufräumen
+$id = $connect($OWN); $set(); atpc_xrpc($OWN, $id, 'app.bsky.feed.getTimeline');
+$db->exec("INSERT INTO atpc_flow (state, user_id, sess, data, expires) VALUES ('alt', 1, 's', 'x', 1)");
+$GLOBALS['__atpc_now'] = time() + 700; atpc_purge(); unset($GLOBALS['__atpc_now']);
+t(glob(DATA_DIR . '/atproto-cache/c*') === [] && (int)$db->query("SELECT COUNT(*) FROM atpc_flow WHERE state = 'alt'")->fetchColumn() === 0, 'Aufgabenplaner: Zwischenspeicher und alte Anmelde-Stände gelöscht');
+atpc_disconnect($OWN, $id);
+$id = $connect($OWN);
+
+// ---------------------------------------------------------------- über HTTP: Zugang und Seite
 foreach ($env as $k => $v) unset($_SERVER[$k]);
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); '
@@ -311,6 +425,18 @@ t($c === 200 && !isset($h['set-cookie']) && json_decode($b, true)['client_id'] =
 $get('/login?as=' . $OWN, ['jar' => 'own']);
 [$c, $h, $b] = $get('/ghostsky.php', ['jar' => 'own']);
 t($c === 200 && str_contains($b, 'id="gswList"') && str_contains($b, '@' . AF_HANDLE) && !str_contains($b, 'type="password"') && !str_contains($b, 'GEHEIM') && !preg_match('/<script(?![^>]*\b(src=|type="application\/json"))[^>]*>[^<]*gsw/i', $b) && !preg_match('~(Warning|Fatal error|Deprecated|Notice)</b>:~', $b), 'Besitzerin: Seite ohne Passwortfeld und ohne Token');
+t(!is_file($root . '/assets/js/ghostsky-web.js') && !is_file($root . '/assets/css/ghostsky-web.css') && !preg_match('/CLOUD|US-Anbieter|type="checkbox"/', substr($b, (int)strpos($b, 'gsw-shell'), (int)strpos($b, 'id="gswLb"') - (int)strpos($b, 'gsw-shell'))), 'kein öffentliches Skript/Stil, keine US-Warnung, keine Zustimmung');
+foreach (['stil' => 'text/css', 'skript' => 'text/javascript'] as $datei => $typ) {
+    [$c1, $h1, $b1] = $get('/ghostsky.php?datei=' . $datei, ['jar' => 'own']);
+    $ok = $c1 === 200 && str_starts_with($h1['content-type'], $typ) && strlen($b1) > 500;
+    foreach (['', 'mem', 'su'] as $jar) { [$c2, , $b2] = $get('/ghostsky.php?datei=' . $datei, $jar !== '' ? ['jar' => $jar] : []); $ok = $ok && $c2 === 404 && !str_contains($b2, 'gsw'); }
+    t($ok, '?datei=' . $datei . ' nur mit Zugang');
+}
+t($get('/ghostsky.php?datei=../x', ['jar' => 'own'])[0] === 404, 'nur feste Namen');
+$audit = (int)$db->query('SELECT COUNT(*) FROM audit_log')->fetchColumn();
+[$c] = $get('/ghostsky.php', ['jar' => 'own', 'post' => ['act' => 'switch'], 'headers' => ['Origin: http://boese.test']]);
+$rows = json_encode($db->query('SELECT * FROM audit_log ORDER BY id DESC LIMIT 5')->fetchAll(PDO::FETCH_ASSOC));
+t($c === 403 && !str_contains($rows, 'ghostsky') && (int)$db->query('SELECT COUNT(*) FROM audit_log')->fetchColumn() === $audit, 'abgelehntes Formular: kein Protokolleintrag mit Seitenname');
 t(str_contains($h['content-security-policy'] ?? '', "img-src 'self' data: https://cdn.bsky.app") && str_contains($h['cache-control'] ?? '', 'no-store'), 'CSP mit Bluesky-Rechnern nur hier, nicht zwischenspeichern');
 [$c, , $b] = $get('/ghostsky.php', ['jar' => 'own', 'post' => ['act' => 'home']]);
 t($c === 403, 'POST ohne CSRF-Token: 403');
@@ -320,15 +446,13 @@ $post = fn(array $p) => $get('/ghostsky.php', ['jar' => 'own', 'post' => $p, 'he
 $j = json_decode($b, true);
 t($c === 200 && ($j['ok'] ?? false) && str_contains($j['items'], 'Grüße 🦊') && !str_contains($b, 'GEHEIM'), 'JSON-Aktion „home“');
 [$c, $h] = $post(['act' => 'connect', 'handle' => AF_HANDLE2]);
-t($c === 303 && $h['location'] === 'ghostsky.php', 'Verbinden ohne Zustimmung: nicht');
-[$c, $h] = $post(['act' => 'connect', 'handle' => AF_HANDLE2, 'consent' => '1']);
 t($c === 303 && str_starts_with($h['location'] ?? '', AF_AS . '/authorize?client_id='), 'Verbinden leitet zum Anmeldeserver');
 $st = af_state(); $state = $st['par']['state']; $st['cfg']['who'] = AF_DID2; af_state($st);
 [$c, $h] = $get('/atproto-cb.php?state=' . rawurlencode($state) . '&iss=' . rawurlencode(AF_AS) . '&code=CODE-OK', ['jar' => 'own']);
 t($c === 303 && $h['location'] === 'ghostsky.php' && count(atpc_accounts($OWN)) === 2, 'Rücksprung verbindet');
 [$c, , $b] = $get('/datenschutz.php', ['jar' => 'own']);
 [$c2, , $b2] = $get('/datenschutz.php');
-t(str_contains($b, 'GhostSky im Browser') && !str_contains($b2, 'GhostSky im Browser') && !str_contains($b2, 'ghostsky.php'), 'Datenschutz-Abschnitt nur für Berechtigte');
+t(!str_contains($b, 'Verbinden und Zustimmung') && str_contains($b, 'GhostSky im Browser') && !str_contains($b2, 'GhostSky im Browser') && !str_contains($b2, 'ghostsky.php'), 'Datenschutz-Abschnitt nur für Berechtigte');
 [, , $b] = $get('/index.php', ['jar' => 'own']); [, , $s] = $get('/search.php?q=GhostSky');
 t(!str_contains($b, 'href="ghostsky.php"') && !str_contains($s, 'ghostsky.php') && $db->query("SELECT COUNT(*) FROM pages WHERE slug IN ('ghostsky.php','atproto-cb.php','atproto-client.json.php')")->fetchColumn() == 0, 'kein Menüpunkt, keine Suche, kein Seitenregister');
 proc_terminate($proc); proc_close($proc);

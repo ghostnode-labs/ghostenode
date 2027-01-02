@@ -16,7 +16,6 @@ Konto verbinden	Connect an account	Connecter un compte	アカウントを接続
 Du meldest dich direkt beim Server deines Kontos an (offizielles OAuth). GhostNode bekommt nie dein Passwort und kein App-Passwort.	You sign in directly on your account’s server (official OAuth). GhostNode never receives your password or an app password.	Tu te connectes directement sur le serveur de ton compte (OAuth officiel). GhostNode ne reçoit jamais ton mot de passe ni un mot de passe d’application.	アカウントのサーバーで直接ログインします（公式OAuth）。GhostNodeがパスワードやアプリパスワードを受け取ることはありません。
 Die Verbindung darf nur lesen: Feeds, Beiträge, Profile, Suche, Listen, Lesezeichen und Mitteilungen. Keine Direktnachrichten, keine Beiträge, keine Likes.	The connection may only read: feeds, posts, profiles, search, lists, bookmarks and notifications. No direct messages, no posting, no likes.	La connexion ne peut que lire : fils, publications, profils, recherche, listes, signets et notifications. Pas de messages privés, pas de publication, pas de j’aime.	接続は閲覧のみです：フィード、投稿、プロフィール、検索、リスト、ブックマーク、通知。DM、投稿、いいねはできません。
 Dein Handle	Your handle	Ton identifiant	ハンドル
-Ich bin einverstanden, dass mein Browser Bilder und Videos direkt von Bluesky lädt (US-Anbieter: Nach dem US CLOUD Act und FISA können US-Behörden auf Daten dieser Firma zugreifen).	I agree that my browser loads images and videos directly from Bluesky (US provider: under the US CLOUD Act and FISA, US authorities can access this company’s data).	J’accepte que mon navigateur charge les images et vidéos directement depuis Bluesky (fournisseur américain : en vertu du CLOUD Act et de la FISA, les autorités américaines peuvent accéder aux données de cette entreprise).	ブラウザーが画像と動画をBlueskyから直接読み込むことに同意します（米国事業者：米国CLOUD法とFISAにより、米国当局がこの会社のデータにアクセスできます）。
 Mit Bluesky verbinden	Connect with Bluesky	Se connecter avec Bluesky	Blueskyと接続
 Verbindung abgelaufen	Connection expired	Connexion expirée	接続の期限切れ
 Bitte neu verbinden:	Please connect again:	Reconnecte-toi :	もう一度接続してください：
@@ -29,7 +28,6 @@ Weiteres Konto verbinden	Connect another account	Connecter un autre compte	別�
 18+ ausschalten	Turn off 18+	Désactiver le 18+	18+をオフ
 An: 18+-Beiträge werden gezeigt, der Schutzfilter für Minderjährige läuft immer.	On: 18+ posts are shown, the protection filter for minors always runs.	Activé : les publications 18+ sont affichées, le filtre de protection des mineurs reste toujours actif.	オン：18+の投稿を表示します。未成年保護フィルターは常に動作します。
 Aus: 18+-Beiträge werden weggelassen und nur gezählt.	Off: 18+ posts are left out and only counted.	Désactivé : les publications 18+ sont omises et seulement comptées.	オフ：18+の投稿は表示せず、件数のみ数えます。
-Bluesky ist ein US-Anbieter.	Bluesky is a US provider.	Bluesky est un fournisseur américain.	Blueskyは米国の事業者です。
 Datenschutz	Privacy	Confidentialité	プライバシー
 Großansicht	Large view	Vue agrandie	拡大表示
 Schließen	Close	Fermer	閉じる
@@ -118,7 +116,6 @@ ist auch hier	is here too	est aussi là	も参加しています
 Mitteilung	Notification	Notification	通知
 Konto verbunden.	Account connected.	Compte connecté.	アカウントを接続しました。
 Verbindung getrennt.	Disconnected.	Déconnecté.	接続を解除しました。
-Bitte zuerst zustimmen.	Please agree first.	Merci d’accepter d’abord.	先に同意してください。
 Noch kein Konto verbunden.	No account connected yet.	Aucun compte connecté.	接続されたアカウントはありません。
 Unbekannte Aktion.	Unknown action.	Action inconnue.	不明な操作です。
 Die Verbindung ist abgelaufen – bitte neu verbinden.	The connection has expired – please connect again.	La connexion a expiré – reconnecte-toi.	接続の期限が切れました。もう一度接続してください。
@@ -130,3 +127,8 @@ Interner Fehler – bitte später erneut versuchen.	Internal error – please tr
 Die Anmeldung wurde abgebrochen.	The sign-in was cancelled.	La connexion a été annulée.	ログインは中止されました。
 Die Anmeldung ist fehlgeschlagen.	The sign-in failed.	La connexion a échoué.	ログインに失敗しました。
 Die Anmeldung ist abgelaufen – bitte neu beginnen.	The sign-in expired – please start again.	La connexion a expiré – recommence.	ログインの有効期限が切れました。最初からやり直してください。
+Bluesky hat die Leserechte nicht erteilt.	Bluesky did not grant the read permissions.	Bluesky n’a pas accordé les droits de lecture.	Blueskyは閲覧権限を許可しませんでした。
+Hier getrennt, vom Server aber nicht bestätigt – bitte dort in den Einstellungen prüfen.	Disconnected here, but the server did not confirm it – please check the settings there.	Déconnecté ici, mais le serveur ne l’a pas confirmé – vérifie les réglages là-bas.	ここでは解除しましたが、サーバーの確認が取れません。向こうの設定を確認してください。
+Diese Suche ist gesperrt.	This search is blocked.	Cette recherche est bloquée.	この検索はブロックされています。
+Starterpaket ausgeblendet.	Starter pack hidden.	Pack de démarrage masqué.	スターターパックは非表示です。
+Die Adresse der Webseite ist nicht eingerichtet (Haupt-Domain in der Zentrale bzw. GN_SITE_URL).	The website address is not configured (main domain in the control centre or GN_SITE_URL).	L’adresse du site n’est pas configurée (domaine principal dans le centre ou GN_SITE_URL).	サイトのアドレスが設定されていません（管理画面のメインドメインまたはGN_SITE_URL）。
