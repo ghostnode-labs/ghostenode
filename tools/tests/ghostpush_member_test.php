@@ -187,12 +187,12 @@ t(str_contains($gp, 'PC') && str_contains($gp, 'Mias Handy') && !str_contains($g
 
 // ---- Postfach als erste Quelle
 $reset();
-$mail = "From: Geheim Person <geheim@example.org>\r\nSubject: Streng vertraulich 4711\r\nMessage-ID: <a$tag@example.org>\r\n\r\nInhalt 0815\r\n";
+$mail = "From: Geheim Person <geheim@example.org>\r\nSubject: Streng vertraulich Betreffmarke\r\nMessage-ID: <a$tag@example.org>\r\n\r\nInhaltsmarke\r\n";
 set_setting('inbox_domain', 'post.site.test');
 t(inbox_deliver($mail, 'u' . $M . '@post.site.test', $T) === 0 && $count('SELECT COUNT(*) FROM gp_web') === count(webpush_list($M, 'gp')), 'neue Mail: Hinweis eingereiht');
 gpush_flush();
 $all = json_encode([$WEB['sent'], $NTFY['sent']]);
-t($WEB['sent'] && $NTFY['sent'] && !preg_match('/Geheim|vertraulich|4711|0815|example\.org/', $all), 'Hinweis ohne Absender, Betreff oder Inhalt');
+t($WEB['sent'] && $NTFY['sent'] && !preg_match('/Geheim|vertraulich|Betreffmarke|Inhaltsmarke|example\.org/', $all), 'Hinweis ohne Absender, Betreff oder Inhalt (Web ' . count($WEB['sent']) . ', App ' . count($NTFY['sent']) . ')');
 $reset(); $db->exec('ALTER TABLE gp_web RENAME TO gp_web_weg');
 $code = inbox_deliver(str_replace('<a', '<b', $mail), 'u' . $M . '@post.site.test', $T);
 $db->exec('ALTER TABLE gp_web_weg RENAME TO gp_web');
