@@ -338,13 +338,16 @@ function gsp_hide_post(array $ctx, array $in): array {
     return ['ok' => true];
 }
 
-/** die ältesten ausgeblendeten Beiträge wieder einblenden (nur auf Klick) */
-function gsp_hidden_trim(array $ctx): array {
+/** die ältesten ausgeblendeten Beiträge wieder einblenden (nur auf Klick); n = angezeigte Anzahl, damit ein zweiter Klick nach verlorener Antwort nicht noch mehr einblendet */
+function gsp_hidden_trim(array $ctx, array $in): array {
     gsw_limit($ctx);
-    $done = gsp_prefs_update($ctx, GSP_HIDDEN, function (?string $entry) {
+    $n = gsw_str($in['n'] ?? '');
+    $done = gsp_prefs_update($ctx, GSP_HIDDEN, function (?string $entry) use ($n) {
         if ($entry === null) return null;
         [$map, $items] = gsp_section($entry, GSP_HIDDEN);
-        return $items ? gsp_section_out($map, array_slice($items, GSP_TRIM)) : null;
+        if (!$items) return null;
+        if ((string)count($items) !== $n || count($items) <= GSP_TRIM) throw new AtpcError('Die Liste hat sich geändert – bitte neu laden.');
+        return gsp_section_out($map, array_slice($items, GSP_TRIM));
     });
     if (!$done) throw new AtpcError('Keine ausgeblendeten Beiträge.');
     return ['ok' => true];
@@ -531,14 +534,15 @@ function gsp_view_words(array $ctx, string $head, array $in): array {
     return gsw_result('Stumm & blockiert', $head, $items, $ctx, ['act' => 'order', 'tab' => 'words'], count($all) > $from + GSP_PAGE_WORDS ? (string)($from + GSP_PAGE_WORDS) : '', 'Noch keine stummen Wörter.');
 }
 function gsp_view_hidden(array $ctx, string $head, array $in): array {
-    $uris = array_reverse(array_values(array_filter(gsp_read_items($ctx, GSP_HIDDEN), fn($u) => is_string($u) && gsw_parts($u))));
+    $raw = gsp_read_items($ctx, GSP_HIDDEN);
+    $uris = array_reverse(array_values(array_filter($raw, fn($u) => is_string($u) && gsw_parts($u))));
     $can = $ctx['write'] && $ctx['ord'] && !gsw_write_blocked();
     $from = gsp_offset($in);
     if ($from === 0) {
         if (!$ctx['write']) $head .= gsw_note('Nur lesen – zum Ändern „Schreiben erlauben“.');
         elseif (!$ctx['ord']) $head .= gsp_allow_form($ctx);
-        elseif ($can && count($uris) > GSP_TRIM) $head .= '<p class="gsw-note"><b>' . count($uris) . '</b> <span>ausgeblendete Beiträge, höchstens</span> <b>' . GSP_MAX_HIDDEN . '</b></p>'
-            . '<p><button type="button" class="btn btn-sm" data-ord="hidden_trim">' . gn_ui('auge') . ' <span>Die ältesten 100 wieder einblenden</span></button></p>';
+        elseif ($can && count($raw) > GSP_TRIM) $head .= '<p class="gsw-note"><b>' . count($raw) . '</b> <span>ausgeblendete Beiträge, höchstens</span> <b>' . GSP_MAX_HIDDEN . '</b></p>'
+            . '<p><button type="button" class="btn btn-sm" data-ord="hidden_trim" data-n="' . count($raw) . '">' . gn_ui('auge') . ' <span>Die ältesten 100 wieder einblenden</span></button></p>';
     } else $head = '';
     $page = array_slice($uris, $from, GSP_PAGE_HIDDEN);
     $posts = [];

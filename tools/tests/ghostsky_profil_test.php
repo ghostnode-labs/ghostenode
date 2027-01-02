@@ -543,8 +543,12 @@ $many = array_map(fn($i) => 'at://' . AF_DID2 . '/app.bsky.feed.post/h' . $i, ra
 $words([], $many);
 $r = $read('order', ['tab' => 'hidden']);
 t($r['next'] === ['act' => 'order', 'tab' => 'hidden', 'cursor' => '25'] && str_contains($r['head'], 'data-ord="hidden_trim"') && str_contains($r['head'], '<b>130</b>'), 'Ausgeblendete in Seiten, Aufräumen angeboten');
-$r = $act('hidden_trim');
+$r = $act('hidden_trim', ['n' => '130']);
 t(!empty($r['ok']) && count($abschnitt(GSP_HIDDEN)) === 30 && $abschnitt(GSP_HIDDEN)[0] === $many[100], 'Aufräumen blendet nur die ältesten 100 wieder ein');
+// Antwort ging verloren und es wird noch einmal geklickt, oder ein zweiter Tab: nichts weiter einblenden
+foreach (['130', '30', ''] as $alt) { $r = $act('hidden_trim', ['n' => $alt]); t(empty($r['ok']) && str_contains($r['error'] ?? '', 'geändert') && count($abschnitt(GSP_HIDDEN)) === 30, "Aufräumen mit alter Anzahl („{$alt}“): nichts verändert"); }
+$words([], array_map(fn($i) => 'at://' . AF_DID2 . '/app.bsky.feed.post/w' . $i, range(1, 250)));
+t(!empty($act('hidden_trim', ['n' => '250'])['ok']) && empty($act('hidden_trim', ['n' => '250'])['ok']) && count($abschnitt(GSP_HIDDEN)) === 150, 'zweimal dasselbe Aufräumen wirkt nur einmal');
 $words([], array_map(fn($i) => 'at://' . AF_DID2 . '/app.bsky.feed.post/v' . $i, range(1, GSP_MAX_HIDDEN))); $st('puts', null);
 $r = $act('hidepost', ['did' => AF_DID2, 'rkey' => 'neu', 'on' => '1']);
 t(empty($r['ok']) && str_contains($r['error'], 'auf.') && $put() === '', 'Liste voll: nichts fällt still weg, Hinweis zum Aufräumen');

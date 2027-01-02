@@ -46,7 +46,7 @@
             return;
         }
         const p = { act: name };
-        ['actor', 'did', 'rkey', 'on', 'rec', 'id', 'vor', 'key'].forEach(k => { if (d[k] !== undefined) p[k] = d[k]; });
+        ['actor', 'did', 'rkey', 'on', 'rec', 'id', 'vor', 'key', 'n'].forEach(k => { if (d[k] !== undefined) p[k] = d[k]; });
         if (name === 'blockactor' && d.on === '1') {
             if (!window.confirm(tx('Dieses Konto blockieren? Blockieren ist bei Bluesky öffentlich sichtbar (Stummschalten nicht).'))) return;
             p.ok = '1';

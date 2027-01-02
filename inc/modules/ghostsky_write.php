@@ -1066,7 +1066,7 @@ function gsw_write_run(array $u, string $act, array $in, array $files): array {
         if (in_array($act, GSP_ACTS, true) && !$ctx['ord']) return ['ok' => false, 'why' => 'ord', 'error' => 'Dafür fehlt die Berechtigung „Profil und Ordnung“ dieser Verbindung.', 'allow' => gsp_allow_form($ctx)];
         $r = match ($act) {
             'muteactor' => gsp_mute_actor($ctx, $in), 'blockactor' => gsp_block_actor($ctx, $in), 'hidepost' => gsp_hide_post($ctx, $in), 'report' => gsp_report($ctx, $in),
-            'hidden_trim' => gsp_hidden_trim($ctx), 'word_save' => gsp_word_save($ctx, $in), 'word_delete' => gsp_word_delete($ctx, $in), 'profile_save' => gsp_profile_save($ctx, $in, $files), 'pinpost' => gsp_pin_post($ctx, $in),
+            'hidden_trim' => gsp_hidden_trim($ctx, $in), 'word_save' => gsp_word_save($ctx, $in), 'word_delete' => gsp_word_delete($ctx, $in), 'profile_save' => gsp_profile_save($ctx, $in, $files), 'pinpost' => gsp_pin_post($ctx, $in),
             'feed_pin', 'feed_move', 'feed_remove', 'feed_add' => gsp_feed_change($ctx, $act, $in),
             'seen' => gsn_seen($ctx, $in),
             'notify_prefs' => gsn_prefs_save($ctx, $in),
