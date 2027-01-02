@@ -59,12 +59,24 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
                 const left = await page.locator('.gsw-left').boundingBox();
                 t(box.x >= left.x + left.width - 1 && box.x + box.width <= w - 250, `${w}: Fenster zwischen den Seitenleisten`);
             }
-            await page.locator('.gsw-part textarea').first().fill('Hallo aus dem Test 🦊 #flauschig');
+            await page.locator('.gsw-part .gsw-text').first().fill('Hallo aus dem Test 🦊 #flauschig');
             t((await page.locator('.gsw-cnt').first().textContent()).startsWith('31 /'), `${w}: Zähler zählt Grapheme (${await page.locator('.gsw-cnt').first().textContent()})`);
             await page.locator('#gswAddPart').click();
-            await page.locator('.gsw-part textarea').nth(1).fill('Zweiter Teil');
+            await page.locator('.gsw-part .gsw-text').nth(1).fill('Zweiter Teil');
             await page.locator('.gsw-in-img').first().setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: PNG });
             t(await page.locator('.gsw-prev img').count() === 1, `${w}: Bildvorschau`);
+            const alt = page.locator('.gsw-prev textarea.gsw-alttext').first();
+            await alt.fill('Eine Zeile\nZweite Zeile');
+            const bild_ = await page.locator('.gsw-prev img').first().boundingBox(), ab = await alt.boundingBox(), teil = await page.locator('.gsw-part').first().boundingBox();
+            t(ab.x + ab.width >= teil.x + teil.width - 16 && (w > 700 ? ab.x >= bild_.x + bild_.width && ab.width > 300 : ab.y >= bild_.y + bild_.height && ab.width >= teil.width - 24), `${w}: Alt-Text mehrzeilig über die Breite ${Math.round(ab.width)}`);
+            t((await page.locator('.gsw-as').textContent()).includes('@'), `${w}: „Senden als @handle“`);
+            t(await page.locator('#gswLang option').count() > 10 && await page.locator('#gswLang').inputValue() === 'de' && await page.locator('#gswLangMore').isHidden(), `${w}: Sprache als Auswahlliste`);
+            await page.locator('#gswLang').selectOption('*');
+            await page.locator('#gswLangMore').fill('eo');
+            if (w < 500) {
+                const gap = await page.locator('.gsw-tools').first().evaluate(e => parseFloat(getComputedStyle(e).columnGap));
+                t(gap >= 12, `${w}: Abstand zwischen den kleinen Knöpfen ${gap}`);
+            }
             l = await layout();
             t(l.over <= 0 && l.klein === 0 && l.ziele.length === 0, `${w}: Fenster ${l.over} ${l.klein} ${l.ziele.slice(0, 3).join(' | ')}`);
             await shot('schreiben');
@@ -77,6 +89,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
             await page.locator('.gsw-draft-open').first().click();
             await page.waitForSelector('#gswCompose:not([hidden])');
             t(await page.locator('.gsw-part').count() === 2, `${w}: Entwurf mit beiden Teilen`);
+            t(await page.locator('#gswLang').inputValue() === '*' && await page.locator('#gswLangMore').inputValue() === 'eo', `${w}: eigenes Sprachkürzel bleibt im Entwurf`);
             await page.locator('#gswSend').click();
             await page.waitForSelector('#gswCompose', { state: 'hidden' });
             t(true, `${w}: gesendet`);
@@ -90,6 +103,23 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
             await page.goto(info.base + '/ghostsky.php?neu=medien');
             await page.waitForFunction(() => /veraltet/.test(document.getElementById('gswMsg2').textContent));
             t(true, `${w}: Übernahme aus GhostMedia öffnet das Fenster`);
+            // der Knopf in der echten GhostMedia-Auswahl
+            await page.goto(info.base + '/medien.php?modus=sfw');
+            await page.evaluate(() => localStorage.clear());
+            await page.goto(info.base + '/medien.php');
+            const tab = page.locator('#mdTabs [data-tab=search]'), menu = page.locator('.mdl-left .mdl-toggle');
+            if (await menu.isVisible()) await menu.click();
+            await tab.click();
+            await page.locator('#mdForm button[type=submit]').click();
+            await page.locator('#mdResults .mdw-tick').first().click();
+            const knopf = page.getByRole('button', { name: /In GhostSky posten/ }).filter({ visible: true }).first();
+            if (!await knopf.count()) await page.locator('.mdw-leiste button, [data-side]').last().click();
+            await shot('ghostmedia');
+            await knopf.click();
+            await page.waitForURL(/ghostsky\.php/);
+            await page.waitForSelector('#gswCompose:not([hidden]) .gsw-prev img');
+            t((await page.locator('.gsw-part .gsw-text').first().inputValue()).length > 0, `${w}: GhostMedia-Knopf → Fenster mit Bild und Vorschlag`);
+            await shot('aus-ghostmedia');
             t(errors.length === 0, `${w}: keine Skript- oder CSP-Fehler ${errors.slice(0, 2).join(' | ')}`);
             await ctx.close();
         }

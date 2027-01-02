@@ -811,19 +811,25 @@ function gsw_composer_html(array $ctx): string {
     $labels = '';
     if (!gsw_write_own_server($ctx)) foreach (['sexual' => 'Anzüglich', 'nudity' => 'Nacktheit', 'porn' => 'Pornografie', 'graphic-media' => 'Drastische Bilder'] as $k => $n)
         $labels .= '<label class="gsw-check"><input type="checkbox" name="label" value="' . $k . '"> <span>' . $n . '</span></label>';
+    // Sprachnamen in ihrer eigenen Sprache (data-no-i18n)
+    $langs = '';
+    foreach (['de' => 'Deutsch', 'en' => 'English', 'fr' => 'Français', 'ja' => '日本語', 'es' => 'Español', 'it' => 'Italiano', 'nl' => 'Nederlands', 'pl' => 'Polski',
+        'pt' => 'Português', 'sv' => 'Svenska', 'da' => 'Dansk', 'cs' => 'Čeština', 'tr' => 'Türkçe', 'uk' => 'Українська', 'ru' => 'Русский', 'ko' => '한국어', 'zh' => '中文'] as $k => $n) $langs .= '<option value="' . $k . '" data-no-i18n>' . $n . '</option>';
+    $langs .= '<option value="">Keine Angabe</option><option value="*">Andere …</option>';
     $act = fn(string $cls, string $icon, string $text) => '<button type="button" class="gsw-act ' . $cls . '">' . gn_ui($icon) . ' <span>' . $text . '</span></button>';
     $row = atpc_load($ctx['uid'], $ctx['acc']);
     return '<div class="gsw-dlg" id="gswCompose" hidden role="dialog" aria-modal="true" aria-labelledby="gswCT"><form class="gsw-box" id="gswForm" data-konto="' . (int)$ctx['acc'] . '" novalidate>'
         . '<h2 id="gswCT">Neuer Beitrag</h2><p class="gsw-note gsw-as"><span>Senden als</span> <b data-no-i18n>' . e((string)$row['handle'] !== '' ? '@' . $row['handle'] : (string)$row['did']) . '</b></p><p class="gsw-note" id="gswReplyLine" hidden><span>Antwort an</span> <b data-no-i18n></b></p><p class="gsw-note" id="gswQuoteLine" hidden><span>Zitat von</span> <b data-no-i18n></b></p>'
         . '<div id="gswParts"></div><template id="gswPartT"><fieldset class="gsw-part"><legend class="gsw-sr">Beitrag</legend>'
-        . '<textarea rows="4" aria-label="Text" placeholder="Was gibt es Neues?"></textarea><p class="gsw-cnt" aria-live="polite">0 / 300</p>'
+        . '<textarea rows="4" class="gsw-text" aria-label="Text" placeholder="Was gibt es Neues?"></textarea><p class="gsw-cnt" aria-live="polite">0 / 300</p>'
         . '<div class="gsw-tools"><label class="gsw-act">' . gn_ui('bild') . ' <span>Bilder</span><input type="file" class="gsw-in-img" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label>'
         . '<label class="gsw-act">' . gn_ui('video') . ' <span>Video</span><input type="file" class="gsw-in-vid" accept="video/mp4"></label>' . $act('gsw-cardbtn', 'link', 'Linkkarte')
         . ($ctx['translate'] ? $act('gsw-suggest', 'welt', 'Übersetzen') : '') . $act('gsw-partdel', 'kreuz', 'Teil entfernen') . '</div>'
         . '<div class="gsw-cardrow" hidden><label class="gsw-f"><span>Adresse für die Linkkarte</span><input type="url" class="gsw-cardurl" maxlength="2000" placeholder="https://"></label><p class="gsw-cardinfo gsw-note" data-no-i18n></p></div>'
         . '<div class="gsw-prev"></div><div class="gsw-sugg" hidden><p class="gsw-note">Vorschlag – der Text oben bleibt, bis du ihn übernimmst.</p><p class="gsw-suggtext" data-no-i18n></p>' . $act('gsw-use', 'ok', 'Übernehmen') . '</div></fieldset></template>'
         . '<button type="button" class="gsw-act" id="gswAddPart">' . gn_ui('plus') . ' <span>Weiteren Teil anfügen</span></button>'
-        . '<div class="gsw-opts"><label class="gsw-f"><span>Sprache (z. B. de)</span><input type="text" id="gswLang" maxlength="3" value="de" autocomplete="off"></label>'
+        . '<div class="gsw-opts"><label class="gsw-f"><span>Sprache</span><select id="gswLang">' . $langs . '</select></label>'
+        . '<label class="gsw-f" hidden><span>Sprachkürzel (z. B. eo)</span><input type="text" id="gswLangMore" maxlength="3" autocomplete="off" autocapitalize="off" spellcheck="false"></label>'
         . '<label class="gsw-f"><span>Wer darf antworten?</span><select id="gswGate"><option value="all">Alle</option><option value="none">Niemand</option><option value="following">Wem ich folge</option><option value="follower">Meine Follower</option><option value="mention">Erwähnte</option>' . $lists . '</select></label>'
         . ($ctx['translate'] ? '<label class="gsw-f"><span>Übersetzen nach</span><select id="gswTarget"><option value="en">Englisch</option><option value="de">Deutsch</option><option value="fr">Französisch</option><option value="ja">Japanisch</option></select></label>' : '')
         . '</div><label class="gsw-check"><input type="checkbox" id="gswQuotes" checked> <span>Zitate erlauben</span></label>'

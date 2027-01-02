@@ -42,7 +42,7 @@
     // ---------- Fenster
     const parts = () => [...box.children];
     function count(part) {
-        const ta = q('textarea', part), n = length(ta.value.trim()), c = q('.gsw-cnt', part);
+        const ta = q('.gsw-text', part), n = length(ta.value.trim()), c = q('.gsw-cnt', part);
         c.textContent = n + ' / 300';
         c.classList.toggle('over', n > 300);
     }
@@ -51,7 +51,7 @@
         box.append(tpl.content.cloneNode(true));
         const p = box.lastElementChild;
         p._files = []; p._media = []; p._alts = []; p._video = ''; p._poll = 0;
-        q('textarea', p).value = text || '';
+        q('.gsw-text', p).value = text || '';
         count(p);
         parts().forEach(x => { q('.gsw-partdel', x).hidden = parts().length < 2; });
         return p;
@@ -64,7 +64,7 @@
         items.forEach((it, i) => {
             const fig = document.createElement('figure');
             const img = document.createElement('img'); img.src = it.src; img.alt = '';
-            const alt = document.createElement('input'); alt.type = 'text'; alt.maxLength = 1000; alt.value = it.ref.alt || '';
+            const alt = document.createElement('textarea'); alt.rows = 3; alt.className = 'gsw-alttext'; alt.maxLength = 1000; alt.value = it.ref.alt || '';
             alt.placeholder = 'Bildbeschreibung (Alt-Text)'; alt.setAttribute('aria-label', 'Bildbeschreibung (Alt-Text)');
             alt.addEventListener('input', () => { it.ref.alt = alt.value; });
             const del = document.createElement('button'); del.type = 'button'; del.className = 'gsw-act'; del.textContent = 'Entfernen';
@@ -76,11 +76,12 @@
             const fig = document.createElement('figure');
             const info = document.createElement('p'); info.className = 'gsw-note'; info.textContent = p._videoState || '';
             const bar = document.createElement('progress'); bar.max = 100; bar.value = p._progress || 0; bar.setAttribute('aria-label', 'Video wird verarbeitet');
-            const alt = document.createElement('input'); alt.type = 'text'; alt.maxLength = 1000; alt.value = p._videoAlt || '';
+            const alt = document.createElement('textarea'); alt.rows = 3; alt.className = 'gsw-alttext'; alt.maxLength = 1000; alt.value = p._videoAlt || '';
             alt.placeholder = 'Videobeschreibung'; alt.setAttribute('aria-label', 'Videobeschreibung');
             alt.addEventListener('input', () => { p._videoAlt = alt.value; });
             const del = document.createElement('button'); del.type = 'button'; del.className = 'gsw-act'; del.textContent = 'Entfernen';
             del.addEventListener('click', () => { clearTimeout(p._poll); p._video = ''; p._videoName = ''; preview(p); });
+            fig.className = 'gsw-vid';
             fig.append(info, bar, alt, del);
             wrap.append(fig);
         }
@@ -102,10 +103,18 @@
         poll();
     }
     const labels = () => [...form.querySelectorAll('input[name="label"]:checked')].map(c => c.value).join(',');
+    /** Sprache: Auswahlliste, unter „andere“ freies Kürzel */
+    const language = () => ($('gswLang').value === '*' ? $('gswLangMore').value.trim() : $('gswLang').value);
+    function setLanguage(v) {
+        const known = [...$('gswLang').options].some(o => o.value === v && v !== '*');
+        $('gswLang').value = known ? v : '*';
+        $('gswLangMore').value = known ? '' : v;
+        $('gswLangMore').closest('label').hidden = known;
+    }
     function data() {
         return {
-            parts: parts().map(p => ({ text: q('textarea', p).value, card: q('.gsw-cardrow', p).hidden ? '' : q('.gsw-cardurl', p).value.trim(), media: p._media.map(m => m.token) })),
-            einmal: st.einmal, labels: labels(), lang: $('gswLang').value.trim(), gate: $('gswGate').value, quotes: $('gswQuotes').checked ? '1' : '0', reply: st.reply, quote: st.quote, nsfw: st.nsfw,
+            parts: parts().map(p => ({ text: q('.gsw-text', p).value, card: q('.gsw-cardrow', p).hidden ? '' : q('.gsw-cardurl', p).value.trim(), media: p._media.map(m => m.token) })),
+            einmal: st.einmal, labels: labels(), lang: language(), gate: $('gswGate').value, quotes: $('gswQuotes').checked ? '1' : '0', reply: st.reply, quote: st.quote, nsfw: st.nsfw,
         };
     }
     /** Entwurf sichern – nacheinander, damit nie zwei neue entstehen */
@@ -124,7 +133,7 @@
     function changed() { if (!st) return; dirty = true; st.last = data(); clearTimeout(timer); timer = setTimeout(save, 1500); }
 
     /** angefangenes Senden: gesendet wird der gespeicherte Stand, darum sind die Texte dann fest */
-    function freeze(on) { box.querySelectorAll('textarea').forEach(t => { t.readOnly = on; }); $('gswAddPart').hidden = on; parts().forEach(p => { q('.gsw-partdel', p).hidden = on || parts().length < 2; }); }
+    function freeze(on) { box.querySelectorAll('.gsw-text').forEach(t => { t.readOnly = on; }); $('gswAddPart').hidden = on; parts().forEach(p => { q('.gsw-partdel', p).hidden = on || parts().length < 2; }); }
     function open(o) {
         o = o || {};
         opener = document.activeElement;
@@ -133,7 +142,7 @@
         const side = document.querySelector('.gsw-left');
         if (side) side.classList.remove('side-open');
         form.querySelectorAll('input[name="label"]').forEach(c => { c.checked = (o.labels || '').split(',').includes(c.value); c.disabled = false; });
-        $('gswLang').value = o.lang !== undefined ? o.lang : ((window.GnI18n && window.GnI18n.lang) || 'de');
+        setLanguage(o.lang !== undefined ? o.lang : ((window.GnI18n && window.GnI18n.lang) || 'de'));
         $('gswGate').value = o.gate || 'all'; $('gswGate').closest('label').hidden = !!st.reply;
         $('gswQuotes').checked = o.quotes !== '0';
         [['gswReplyLine', st.reply], ['gswQuoteLine', st.quote]].forEach(([id, ref]) => { $(id).hidden = !ref; q('b', $(id)).textContent = o.who || ''; });
@@ -145,7 +154,7 @@
         send.textContent = st.partial ? 'Fortsetzen' : 'Senden'; send.disabled = false; say(o.hinweis || '');
         freeze(st.partial);
         dlg.hidden = false;
-        q('textarea', box.firstElementChild).focus();
+        q('.gsw-text', box.firstElementChild).focus();
     }
     async function close() {
         if (dlg.hidden || busy) return;
@@ -168,7 +177,7 @@
         if (!j.ok) { say(j.error); return; }
         say('');
         p._media = j.images.map((src, i) => ({ src, token: tokens[i], alt: '' }));
-        const ta = q('textarea', p);
+        const ta = q('.gsw-text', p);
         if (!ta.value && j.suggestion) { ta.value = j.suggestion; count(p); }
         if (j.adult) {
             st.nsfw = '1';
@@ -180,7 +189,7 @@
 
     async function submit() {
         if (busy) return;
-        const over = parts().some(p => length(q('textarea', p).value.trim()) > 300);
+        const over = parts().some(p => length(q('.gsw-text', p).value.trim()) > 300);
         if (over) { say('Der Text ist zu lang (höchstens 300 Zeichen).'); return; }
         if (parts().some(p => p._loading)) { say('Bilder werden geholt …'); return; }
         if (parts().some(p => p._videoName && !p._video)) { say('Das Video ist noch nicht fertig verarbeitet.'); return; }
@@ -215,7 +224,7 @@
             // so viele Teile wie im gespeicherten Stand, mit genau dessen Texten
             parts().slice(j.texte.length).forEach(p => p.remove());
             while (parts().length < j.texte.length && addPart('')) { /* auffüllen */ }
-            parts().forEach((p, i) => { q('textarea', p).value = j.texte[i]; count(p); });
+            parts().forEach((p, i) => { q('.gsw-text', p).value = j.texte[i]; count(p); });
         }
         // ein Teil ist (vielleicht) schon online: dieselbe Kennung setzt fort, auch später aus dem Entwurf.
         // Sagt die Antwort nichts dazu (Netz weg, Seite gesperrt), bleibt alles, wie es war.
@@ -238,7 +247,7 @@
             if (j.ok) { const a = t.closest('.gsw-post'); if (a) a.remove(); page.say('Beitrag gelöscht.'); } else page.say(j.error);
         } else if (t.id === 'gswNew') open();
         else if (t.id === 'gswClose') close();
-        else if (t.id === 'gswAddPart') { const n = addPart(''); if (n) { q('textarea', n).focus(); changed(); } }
+        else if (t.id === 'gswAddPart') { const n = addPart(''); if (n) { q('.gsw-text', n).focus(); changed(); } }
         else if (t.classList.contains('gsw-draft-open')) {
             const j = await call({ act: 'draft_load', id: t.dataset.id });
             if (j.ok) open(Object.assign({}, j.data, { draft: j.id, stand: j.stand, hinweis: j.hinweis })); else page.say(j.error);
@@ -252,7 +261,7 @@
             const row = q('.gsw-cardrow', p), url = q('.gsw-cardurl', p);
             if (row.hidden) {
                 row.hidden = false;
-                const m = q('textarea', p).value.match(/https?:\/\/[^\s<>"]+/);
+                const m = q('.gsw-text', p).value.match(/https?:\/\/[^\s<>"]+/);
                 if (m && !url.value) url.value = m[0];
                 url.focus();
                 if (!url.value) return;
@@ -265,22 +274,23 @@
         } else if (t.classList.contains('gsw-suggest')) {
             const s = q('.gsw-sugg', p);
             t.disabled = true;
-            const j = await call({ act: 'vorschlag', text: q('textarea', p).value, target: $('gswTarget').value, labels: labels(), nsfw: st.nsfw, reply: st.reply, quote: st.quote });
+            const j = await call({ act: 'vorschlag', text: q('.gsw-text', p).value, target: $('gswTarget').value, labels: labels(), nsfw: st.nsfw, reply: st.reply, quote: st.quote });
             t.disabled = false;
             if (j.ok) { s.hidden = false; q('.gsw-suggtext', s).textContent = j.text; } else say(j.error);
         } else if (t.classList.contains('gsw-use')) {
-            q('textarea', p).value = q('.gsw-suggtext', p).textContent;
+            q('.gsw-text', p).value = q('.gsw-suggtext', p).textContent;
             q('.gsw-sugg', p).hidden = true; count(p); changed();
         }
     });
     form.addEventListener('submit', e => { e.preventDefault(); submit(); });
     form.addEventListener('input', e => {
         const p = e.target.closest('.gsw-part');
-        if (e.target.tagName === 'TEXTAREA') count(p);
+        if (e.target.classList.contains('gsw-text')) count(p);
         if (e.target.type !== 'file') changed();
     });
     form.addEventListener('change', e => {
         const p = e.target.closest('.gsw-part');
+        if (e.target.id === 'gswLang') { const other = e.target.value === '*'; $('gswLangMore').closest('label').hidden = !other; if (other) $('gswLangMore').focus(); changed(); return; }
         if (e.target.classList.contains('gsw-in-img')) {
             if (p._videoName) { say('Bilder und Video zusammen gehen nicht.'); }
             else {

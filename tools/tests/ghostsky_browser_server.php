@@ -21,12 +21,29 @@ $uid = auth_owner_id() ?: auth_create('betrieb', 'Test-Passwort-123!', 1, 'Test'
 $write = ($argv[1] ?? '') === 'schreiben';
 atpc_start($uid, AF_HANDLE, 's', $write);
 atpc_finish($uid, ['state' => af_state()['par']['state'], 'iss' => AF_AS, 'code' => 'CODE-OK'], 's');
+// GhostMedia-Auswahl: eine Bilder-Quelle (e926) als Attrappe über der Bluesky-Attrappe
+file_put_contents($tmp . '/medien.php', <<<'MOCK'
+<?php
+$GLOBALS['__bild'] = $GLOBALS['__net_http'];
+$GLOBALS['__net_http'] = function (string $m, string $url, string $ip = '', array $hd = [], string $b = '') {
+    $png = function () { $i = imagecreatetruecolor(40, 30); imagefill($i, 0, 0, imagecolorallocate($i, 10, 120, 90)); ob_start(); imagepng($i); return (string)ob_get_clean(); };
+    if (str_contains($url, '.e926.net/') || str_contains($url, '.e621.net/') || str_contains($url, '//e926.net/') || str_contains($url, '//e621.net/')) {
+        if (!str_contains($url, '/posts.json')) return ['code' => 200, 'headers' => ['content-type' => 'image/png'], 'body' => $png(), 'error' => ''];
+        parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
+        $ids = preg_match('/(?:^| )id:(\d+)/', (string)($q['tags'] ?? ''), $mm) ? [(int)$mm[1]] : range(1, 3);
+        $S = 'https://static1.e621.net/data/';
+        return ['code' => 200, 'headers' => ['content-type' => 'application/json'], 'error' => '', 'body' => json_encode(array_map(fn($i) => ['id' => $i, 'rating' => 's', 'tags' => ['wolf'], 'flags' => ['deleted' => false], 'stats' => ['score' => ['total' => $i], 'fav_count' => 0], 'sources' => [],
+            'files' => ['meta' => ['ext' => 'png'], 'original' => ['url' => $S . $i . '.png', 'width' => 400, 'height' => 400], 'sample' => ['jpg' => $S . 's' . $i . '.png'], 'preview' => ['jpg' => $S . 'p' . $i . '.png'], 'video' => ['has' => false]]], $ids))];
+    }
+    return ($GLOBALS['__bild'])($m, $url, $ip, $hd, $b);
+};
+MOCK);
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); chdir(' . var_export($root, true) . ');'
     . ' if (preg_match("#^/assets/[A-Za-z0-9_./-]+$#", $u) && !str_contains($u, "..") && is_file("." . $u)) { $t = ["js" => "text/javascript", "css" => "text/css", "svg" => "image/svg+xml", "json" => "application/json", "webp" => "image/webp", "png" => "image/png"]; header("Content-Type: " . ($t[pathinfo($u, PATHINFO_EXTENSION)] ?? "application/octet-stream")); readfile("." . $u); exit; }'
-    . ' define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); $GLOBALS["FAKE_FILE"] = ' . var_export($GLOBALS['FAKE_FILE'], true) . '; require "tools/tests/lib/atpc_fake.php";'
+    . ' define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); $GLOBALS["FAKE_FILE"] = ' . var_export($GLOBALS['FAKE_FILE'], true) . '; require "tools/tests/lib/atpc_fake.php"; require ' . var_export($tmp . '/medien.php', true) . ';'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
-    . ' if (in_array($u, ["/ghostsky.php", "/session.php", "/datenschutz.php"], true)) { $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1); exit; } http_response_code(404);');
+    . ' if (in_array($u, ["/ghostsky.php", "/session.php", "/datenschutz.php", "/medien.php"], true)) { $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1); exit; } http_response_code(404);');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '4']);
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);

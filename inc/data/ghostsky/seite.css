@@ -123,12 +123,15 @@ label.gsw-act input[type="file"] { position: absolute; top: 0; left: 0; width: 1
 label.gsw-act:focus-within { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 .gsw-act[hidden] { display: none; }
 #gswAddPart { align-self: flex-start; }
-.gsw-prev { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.gsw-prev { display: flex; flex-direction: column; gap: 10px; }
 .gsw-prev:empty { display: none; }
-.gsw-prev figure { margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.gsw-prev img { width: 100%; height: 120px; object-fit: cover; border-radius: 6px; }
-.gsw-prev input, .gsw-prev progress { width: 100%; box-sizing: border-box; }
-.gsw-prev input { min-height: 28px; font: inherit; font-size: .8125rem; }
+/* Bild links, Beschreibung mehrzeilig über den Rest der Breite */
+.gsw-prev figure { margin: 0; display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 4px 8px; align-items: start; min-width: 0; }
+.gsw-prev img { grid-row: span 2; width: 120px; height: 96px; object-fit: cover; border-radius: 6px; }
+.gsw-prev .gsw-act { justify-self: start; }
+.gsw-prev figure.gsw-vid { grid-template-columns: minmax(0, 1fr); }
+.gsw-prev .gsw-alttext, .gsw-prev progress { width: 100%; box-sizing: border-box; }
+.gsw-prev .gsw-alttext { min-height: 64px; font: inherit; font-size: .8125rem; resize: vertical; }
 .gsw-suggtext { white-space: pre-wrap; margin: 0; }
 .gsw-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
 .gsw-labels { border: 1px solid var(--border-color); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 8px; }
@@ -139,6 +142,12 @@ label.gsw-act:focus-within { outline: 2px solid var(--accent-cyan); outline-offs
 @media (max-width: 1100px) and (min-width: 701px) { .gsw-dlg { right: 0; } }
 @media (max-width: 700px) {
     .gsw-post footer { flex-wrap: wrap; row-gap: 0; }
-    button.gsw-count, .gsw-prev input, .gsw-check { min-width: 44px; min-height: 44px; }
+    button.gsw-count, .gsw-check { min-width: 44px; min-height: 44px; }
 }
-@media (pointer: coarse) { button.gsw-count, .gsw-prev input, .gsw-check { min-width: 44px; min-height: 44px; } }
+@media (pointer: coarse) { button.gsw-count, .gsw-check { min-width: 44px; min-height: 44px; } }
+@media (max-width: 700px) {
+    .gsw-prev figure { grid-template-columns: minmax(0, 1fr); }
+    .gsw-prev img { grid-row: auto; width: 100%; height: 160px; }
+    /* mehr Abstand zwischen den kleinen Knöpfen */
+    .gsw-tools, .gsw-post footer, .gsw-send { gap: 12px; }
+}
