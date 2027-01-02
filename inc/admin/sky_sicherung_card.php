@@ -45,17 +45,25 @@ function skys_download(string $what): array {
     $n = skys_ready() ? skys_newest() : null;
     if (!$n || !in_array($what, ['car', 'json'], true)) throw new InvalidArgumentException('Noch keine Sicherung vorhanden.');
     $day = substr((string)$n['zeit'], 0, 8);
+    // Dateiname mit dem Handle (nur harmlose Zeichen), sonst mit der Kennung – damit die Konten auseinanderzuhalten sind
+    $wer = strtolower((string)skys_cfg()['handle']);
+    if (!preg_match('/^[a-z0-9][a-z0-9.-]{0,199}$/D', $wer) || $wer === 'handle.invalid' || skys_cfg()['did'] !== $n['did']) $wer = skys_id((string)$n['did']);
     $head = fn(string $type, string $name) => ['Content-Type: ' . $type, 'Content-Disposition: attachment; filename="' . $name . '"', 'X-Content-Type-Options: nosniff', 'Cache-Control: private, no-store', 'X-Accel-Buffering: no'];
     if ($what === 'car') {
         $file = $n['base'] . '.car';
         $h = @fopen($file, 'rb');
         if (!$h) throw new InvalidArgumentException('Die Sicherungsdatei ist nicht lesbar.');
-        return [array_merge($head('application/vnd.ipld.car', "bluesky-sicherung-$day.car"), ['Content-Length: ' . (int)fstat($h)['size']]),
+        return [array_merge($head('application/vnd.ipld.car', "bluesky-sicherung-$wer-$day.car"), ['Content-Length: ' . (int)fstat($h)['size']]),
             function (callable $out) use ($h) { while (!feof($h) && ($d = fread($h, 65536)) !== false && $d !== '') $out($d); fclose($h); }];
     }
     try { $car = new SkysCar($n['base'] . '.car', (string)$n['did']); }   // alle Blöcke werden dabei erneut geprüft
     catch (SkysError $e) { throw new InvalidArgumentException($e->getMessage()); }
-    return [$head('application/json; charset=utf-8', "beitraege-$day.json"), fn(callable $out) => skys_posts_json($car, (string)$n['did'], $out)];
+    return [$head('application/json; charset=utf-8', "beitraege-$wer-$day.json"), fn(callable $out) => skys_posts_json($car, (string)$n['did'], $out)];
+}
+
+function skys_gb(string $g): int {
+    if (!preg_match('/^[1-9][0-9]{0,3}$/D', $g) || (int)$g > SKYS_LIMIT_MAX) throw new InvalidArgumentException('Die Grenze muss zwischen 1 und 2000 GB liegen.');
+    return (int)$g;
 }
 
 /** POST skys_do → Meldung. konto_id: leer = „Mein Konto“, sonst Kennung eines weiteren Kontos */
@@ -64,7 +72,9 @@ function admin_skys_post(array $in): string {
     if (!skys_may($me)) return '';   // nichts verraten – auch kein Protokoll-Eintrag (wie bei einer unbekannten Aktion)
     if (!skys_ready()) throw new InvalidArgumentException('Der Server-Teil der Sicherung fehlt – auf dem Server „ghostnode update“ ausführen.');
     $s = fn(string $k) => is_string($in[$k] ?? null) ? trim($in[$k]) : '';
-    $cmd = $s('befehl'); $id = $s('konto_id');
+    // konto_id nie zurechtbiegen: alles außer „fehlt/leer“ muss genau eine bekannte Kennung sein, sonst träfe die Aktion „Mein Konto“
+    $cmd = $s('befehl'); $id = array_key_exists('konto_id', $in) ? $in['konto_id'] : '';
+    if (!is_string($id)) throw new InvalidArgumentException('Dieses Konto gibt es nicht.');
     if ($id !== '' && (!in_array($id, skys_extra_ids(), true) || in_array($cmd, ['pruefen', 'uebernehmen', 'w_pruefen', 'w_uebernehmen', 'alles_loeschen'], true)))
         throw new InvalidArgumentException('Dieses Konto gibt es nicht.');
     try {
@@ -115,9 +125,7 @@ function skys_post_account(string $cmd, Closure $s, array $me): string {
                 skys_request();
                 return 'Auftrag angenommen – der Server beginnt in etwa einer Minute.';
             case 'grenze':
-                $g = $s('limit_gb');
-                if (!preg_match('/^[1-9][0-9]{0,3}$/D', $g) || (int)$g > SKYS_LIMIT_MAX) throw new InvalidArgumentException('Die Grenze muss zwischen 1 und 2000 GB liegen.');
-                skys_cfg_save(['limit_gb' => (int)$g] + $c);
+                skys_cfg_save(['limit_gb' => skys_gb($s('limit_gb'))] + $c);
                 return 'Grenze gespeichert.';
             case 'klein_ok':
                 $n = skys_newest();
@@ -143,7 +151,7 @@ function skys_post_account(string $cmd, Closure $s, array $me): string {
                 exit;
             case 'optionen':
                 if (!$extra) throw new InvalidArgumentException('Unbekannte Aufgabe.');
-                skys_cfg_save(['notiz' => mb_substr($s('notiz'), 0, 60), 'bilder' => $s('bilder') === '1'] + $c);
+                skys_cfg_save(['notiz' => mb_substr($s('notiz'), 0, 60), 'bilder' => $s('bilder') === '1', 'limit_gb' => skys_gb($s('limit_gb'))] + $c);
                 return 'Gespeichert.';
             default:
                 throw new InvalidArgumentException('Unbekannte Aufgabe.');
@@ -172,6 +180,7 @@ function skys_status_html(array $c, array $st, ?array $n, string $dis): string {
             . '<p><span>Größe:</span> <b data-no-i18n>' . e(skys_size(skys_used())) . '</b></p>';
         if (($n['gesperrt'] ?? 0) > 0) $h .= '<p class="muted small"><span>Wegen Minderjährigenschutz nicht geladen:</span> <b data-no-i18n>' . (int)$n['gesperrt'] . '</b></p>';
     }
+    if ($st['zeit_tage'] >= SKYS_STUCK_DAYS) $h .= '<p class="sv-warn small" role="status">' . gn_ui('warnung') . ' Die Prüfung dieses Kontos wird in der Zeit je Lauf nicht fertig – seit mehreren Tagen ohne Fortschritt. So wird es nicht gesichert.</p>';
     if ($st['offen'] > 0) $h .= '<p class="muted small"><span>Noch offene Dateien:</span> <b data-no-i18n>' . (int)$st['offen'] . '</b></p>';
     if ($st['defekt'] > 0) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' <span>Beim Server defekt, nicht gesichert:</span> <b data-no-i18n>' . (int)$st['defekt'] . '</b></p>';
     $aside = count(skys_defect_stands());
@@ -197,8 +206,10 @@ function skys_buttons_html(array $c, ?array $n, string $dis): string {
     return $h;
 }
 function skys_limit_form(array $c, string $dis): string {
-    return skys_form('grenze') . '<label class="gsky-l"><span>' . (skys_current() === '' ? 'Speichergrenze in GB (alle Konten zusammen)' : 'Speichergrenze dieses Kontos in GB') . '</span><input type="number" name="limit_gb" min="1" max="2000" value="' . (int)$c['limit_gb'] . '" required' . $dis . '></label>'
-        . '<button class="btn btn-sm"' . $dis . '>Speichern</button></form>';
+    return skys_form('grenze') . skys_limit_field($c, 'Speichergrenze in GB (alle Konten zusammen)', $dis) . '<button class="btn btn-sm"' . $dis . '>Speichern</button></form>';
+}
+function skys_limit_field(array $c, string $label, string $dis): string {
+    return '<label class="gsky-l"><span>' . $label . '</span><input type="number" name="limit_gb" min="1" max="2000" value="' . (int)$c['limit_gb'] . '" required' . $dis . '></label>';
 }
 function skys_delete_form(string $cmd, string $titel, string $text, string $dis): string {
     return '<details><summary>' . e($titel) . '</summary>' . skys_form($cmd, $titel . '?')
@@ -209,15 +220,15 @@ function skys_delete_form(string $cmd, string $titel, string $text, string $dis)
 function skys_extra_row(string $dis): string {
     $c = skys_cfg(); $st = skys_stand(); $n = skys_newest();
     [$cls, $ui, $status] = $st['abgelehnt'] ? ['sv-bad', 'stopp', 'Abgelehnt'] : (!$c['an'] ? ['sv-warn', 'pause', 'Ausgeschaltet']
-        : ($st['fehler'] !== '' ? ['sv-bad', 'fehler', 'Fehler'] : ($st['geschrumpft'] ? ['sv-warn', 'warnung', 'Bitte prüfen'] : ($st['letzter_ok'] ? ['sv-ok', 'haken', 'Gesichert'] : ['muted', 'sanduhr', 'Wartet']))));
+        : ($st['fehler'] !== '' ? ['sv-bad', 'fehler', 'Fehler'] : ($st['zeit_tage'] >= SKYS_STUCK_DAYS ? ['sv-warn', 'warnung', 'Zu groß'] : ($st['geschrumpft'] ? ['sv-warn', 'warnung', 'Bitte prüfen'] : ($st['letzter_ok'] ? ['sv-ok', 'haken', 'Gesichert'] : ['muted', 'sanduhr', 'Wartet'])))));
     $h = '<div class="gsky-row"><details><summary><b data-no-i18n>' . e($c['notiz'] !== '' ? $c['notiz'] : '@' . $c['handle']) . '</b> · <span class="' . $cls . '">' . gn_ui($ui) . ' <span>' . $status . '</span></span></summary>'
         . '<p><span data-no-i18n>@' . e($c['handle']) . '</span><br><code class="small" data-no-i18n>' . e($c['did']) . '</code></p>';
     if ($c['versteckt']) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' Dieses Konto bittet darum, nicht ohne Anmeldung gezeigt zu werden.</p>';
     $h .= skys_status_html($c, $st, $n, $dis);
     if (!$st['abgelehnt']) $h .= skys_buttons_html($c, $n, $dis);
     $h .= skys_form('optionen') . '<label class="gsky-l"><span>Notizname</span><input type="text" name="notiz" maxlength="60" autocomplete="off" value="' . e($c['notiz']) . '"' . $dis . '></label>'
-        . '<label class="gsky-c"><input type="checkbox" name="bilder" value="1"' . ($c['bilder'] ? ' checked' : '') . $dis . '> <span>Auch Bilder und Videos sichern</span></label><button class="btn btn-sm"' . $dis . '>Speichern</button></form>'
-        . skys_limit_form($c, $dis)
+        . '<label class="gsky-c"><input type="checkbox" name="bilder" value="1"' . ($c['bilder'] ? ' checked' : '') . $dis . '> <span>Auch Bilder und Videos sichern</span></label>'
+        . skys_limit_field($c, 'Speichergrenze dieses Kontos in GB', $dis) . '<button class="btn btn-sm"' . $dis . '>Speichern</button></form>'
         . skys_delete_form('loeschen', 'Konto entfernen', 'Löscht die Sicherung dieses Kontos und nimmt es aus der Liste. Das lässt sich nicht rückgängig machen.', $dis);
     return $h . '</details></div>';
 }

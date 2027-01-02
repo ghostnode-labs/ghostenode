@@ -20,7 +20,7 @@
  *   einstellungen.json  schreibt nur die Webseite      stand.json  schreibt nur der Lauf
  *   repo/<Zeit>.car + <Zeit>.json (Zahlen, genannte Blobs)      blobs/<cid>      auftrag, loeschen  Merker
  * Test-Haken (nur im selben Prozess setzbar): $GLOBALS['__sky_http'], '__skys_now', '__skys_clock', '__skys_sleep', '__skys_free',
- * '__skys_max_blob', '__skys_max_car', '__skys_limit', '__skys_local' (Attrappen-Server auf 127.0.0.1), dazu die von netguard/atproto_oauth.
+ * '__skys_max_blob', '__skys_max_car', '__skys_max_refs', '__skys_max_refs_rec', '__skys_limit', '__skys_local' (Attrappen-Server auf 127.0.0.1), dazu die von netguard/atproto_oauth.
  */
 require_once __DIR__ . '/atproto_oauth.php';
 
@@ -34,6 +34,9 @@ const SKYS_LIMIT_DEF = 20;                  // GB gesamt (Vorgabe)
 const SKYS_LIMIT_MAX = 2000;
 const SKYS_MAX_BLOCK = 4194304;
 const SKYS_MAX_BLOCKS = 2000000;
+const SKYS_MAX_REFS = 500000;              // genannte Bilder/Videos je Datei
+const SKYS_MAX_REFS_REC = 1000;            // … und je Datensatz
+const SKYS_STUCK_DAYS = 3;                 // so viele Tage ohne Fortschritt wegen der Zeit → Hinweis in der Karte
 const SKYS_MAX_ITEMS = 200000;              // Werte je CBOR-Block
 const SKYS_MAX_ALL_ITEMS = 100000000;       // Werte je Datei beim Durchgehen (gegen Rechenzeit-Fallen)
 const SKYS_URL_MAX = 8000;                  // Weiterleitungen mit langer Signatur
@@ -118,7 +121,7 @@ function skys_cfg(): array {
 function skys_cfg_save(array $c): void { skys_write(skys_dir() . '/einstellungen.json', (string)json_encode($c, JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE)); }
 function skys_stand(): array {
     return (skys_read(skys_dir() . '/stand.json') ?? []) + ['letzter_ok' => 0, 'letzter_lauf' => 0, 'fehler' => '', 'fehler_zeit' => 0, 'geschrumpft' => false, 'geschrumpft_zeit' => 0,
-        'ref_n' => null, 'ref_bytes' => null, 'ref_zeit' => '', 'klein_genutzt' => '', 'geprueft_tag' => '', 'fehlversuche' => [], 'defekt' => 0, 'offen' => 0, 'fehlend' => 0, 'zu_gross' => 0, 'blobs_n' => 0, 'bytes' => 0, 'unbenutzt' => [], 'abgelehnt' => false];
+        'ref_n' => null, 'ref_bytes' => null, 'ref_zeit' => '', 'klein_genutzt' => '', 'geprueft_tag' => '', 'fehlversuche' => [], 'defekt' => 0, 'offen' => 0, 'fehlend' => 0, 'zu_gross' => 0, 'blobs_n' => 0, 'bytes' => 0, 'unbenutzt' => [], 'abgelehnt' => false, 'zeit_tage' => 0, 'zeit_tag' => ''];
 }
 function skys_stand_save(array $s): void { skys_write(skys_dir() . '/stand.json', (string)json_encode($s, JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE)); }
 
@@ -210,7 +213,17 @@ function skys_delete(): bool {
 function skys_delete_all(): bool {
     $now = true;
     foreach (array_merge(skys_extra_ids(), ['']) as $id) $now = skys_with($id, 'skys_delete') && $now;
+    foreach (['vorschlag.json', 'lauf.json'] as $f) @unlink(skys_base() . '/' . $f);   // auch während eines Laufs sofort
     return $now;
+}
+/** vorgemerkte Löschungen ausführen (Aufrufer hält die Sperre): weitere Konten zuerst, dann „Mein Konto“ → Zeilen fürs Protokoll */
+function skys_sweep(): array {
+    $done = [];
+    foreach (array_merge(skys_extra_ids(), ['']) as $id)
+        skys_with($id, function () use (&$done) { if (is_file(skys_dir() . '/loeschen')) { skys_wipe(); $done[] = 'Sicherung gelöscht'; } });
+    // nichts mehr da: auch die gemeinsamen Merker weg (z. B. „Alles löschen“, während „Mein Konto“ lief)
+    if (!is_file(skys_base() . '/einstellungen.json') && !skys_extra_ids()) foreach (['auftrag', 'lauf.json', 'vorschlag.json'] as $f) @unlink(skys_base() . '/' . $f);
+    return $done;
 }
 /** Bytes aller Konten */
 function skys_used_extras(string $ohne = ''): int {
@@ -440,6 +453,7 @@ function skys_car_check(string $path, string $did, ?callable $stop = null, ?call
     $z = ['n' => 0, 'posts' => 0, 'likes' => 0, 'follows' => 0];
     $by = ['app.bsky.feed.post' => 'posts', 'app.bsky.feed.like' => 'likes', 'app.bsky.graph.follow' => 'follows'];
     $blobs = []; $no = []; $profil = [];
+    $max = (int)($GLOBALS['__skys_max_refs'] ?? SKYS_MAX_REFS); $maxRec = (int)($GLOBALS['__skys_max_refs_rec'] ?? SKYS_MAX_REFS_REC);
     foreach ($car->records() as [$key, $rec]) {
         if (++$z['n'] % 200 === 0 && $stop && ($why = $stop()) !== '') skys_halt($why);
         $col = strstr($key, '/', true);
@@ -447,8 +461,10 @@ function skys_car_check(string $path, string $did, ?callable $stop = null, ?call
         if ($key === 'app.bsky.actor.profile/self') $profil = $rec;
         $own = [];
         skys_blob_refs($rec, $own);
+        if (count($own) > $maxRec) throw new SkysError('Die CAR-Datei nennt zu viele Bilder und Videos – verworfen.');
         if ($own && $gesperrt && $gesperrt($rec)) $no += array_fill_keys(array_keys($own), true);
         $blobs += $own;
+        if (count($blobs) > $max) throw new SkysError('Die CAR-Datei nennt zu viele Bilder und Videos – verworfen.');
     }
     return ['rev' => $car->rev, 'root' => $car->root()] + $z + ['blobs' => array_diff_key($blobs, $no), 'profil' => $profil, 'gesperrt' => $no];
 }
@@ -896,6 +912,9 @@ function skys_run_one(float $deadline): string {
                 return skys_mono() >= $deadline ? 'zeit' : '';
             }];
         $line = 'gesichert';
+        $voll = $deadline - skys_mono() >= SKYS_EXTRA_SECS - 5;   // hatte dieses Konto seine ganze Zeit?
+        $fortschritt = fn(): array => [skys_newest()['zeit'] ?? '', count((array)glob("$d/blobs/b*"))];
+        $vorher = $fortschritt();
         try {
             if (($n = skys_newest()) && ($n['did'] ?? '') !== $run['did']) throw new SkysError('Im Sicherungsordner liegt die Sicherung eines anderen Kontos – zuerst herunterladen und löschen.');
             skys_verify($run, $st);
@@ -921,8 +940,13 @@ function skys_run_one(float $deadline): string {
             $run['limit'] = skys_limit();
             if ($bilder) skys_run_blobs($run, $st, $want); else { $st['offen'] = 0; $st['fehlend'] = 0; $st['zu_gross'] = 0; $st['defekt'] = 0; }
             $st['abgelehnt'] = false;
-            $st['letzter_ok'] = skys_now(); $st['fehler'] = '';
+            $st['letzter_ok'] = skys_now(); $st['fehler'] = ''; $st['zeit_tage'] = 0;
         } catch (SkysStop $e) {
+            if ($e->getMessage() === 'zeit' && skys_current() !== '') {
+                $heute = gmdate('Ymd', skys_now());
+                if ($fortschritt() !== $vorher) $st['zeit_tage'] = 0;
+                elseif ($voll && $st['zeit_tag'] !== $heute) { $st['zeit_tage']++; $st['zeit_tag'] = $heute; }
+            }
             if ($e->wait >= 0 && skys_current() !== '') $line = 'später weiter';   // weitere Konten: am nächsten Tag
             elseif ($e->wait >= 0) {
                 skys_request('weiter', skys_quiet_until(skys_now() + $e->wait), ['ich']);
@@ -949,9 +973,7 @@ function skys_run(bool $daily = false): string {
     if ($lock === null) return 'läuft schon';
     try {
         $d = skys_base();
-        $done = [];
-        foreach (array_merge([''], skys_extra_ids()) as $id)
-            skys_with($id, function () use (&$done) { if (is_file(skys_dir() . '/loeschen')) { skys_wipe(); $done[] = 'Sicherung gelöscht'; } });
+        $done = skys_sweep();
         $req = skys_request_pending();
         if (!$daily && (!$req || (int)($req['nicht_vor'] ?? 0) > skys_now())) return implode(' · ', $done);
         if (!$daily && ($req['grund'] ?? '') === 'weiter' && ($q = skys_quiet_until(skys_now())) > skys_now()) { @unlink("$d/auftrag"); skys_request('weiter', $q, (array)($req['konten'] ?? ['ich'])); return implode(' · ', $done); }
@@ -971,16 +993,19 @@ function skys_run(bool $daily = false): string {
                 if ($end - skys_mono() < 60) break;   // Gesamtzeit um: die übrigen beim nächsten Lauf
                 if ($n) skys_sleep(SKYS_PAUSE);
             }
+            if (skys_with($id, fn() => is_file(skys_dir() . '/loeschen') || !is_file(skys_dir() . '/einstellungen.json'))) continue;   // gelöscht bzw. vorgemerkt
             $n++;
+            // VOR dem Lauf merken: ein Konto, das den Prozess abschießt, sperrt sonst die nachfolgenden für immer aus
+            if ($id !== '' && $daily) skys_write("$d/lauf.json", (string)json_encode(['reihum' => $id]));
             try {
                 $line = skys_with($id, fn() => skys_run_one($id === '' ? $end : min($end, skys_mono() + SKYS_EXTRA_SECS)));
             } catch (Throwable $e) {   // ein Konto stört die anderen nie
                 error_log('sicherung: ' . get_class($e) . ' ' . basename($e->getFile()) . ':' . $e->getLine());
                 $line = 'Fehler';
             }
-            if ($id !== '' && $daily) skys_write("$d/lauf.json", (string)json_encode(['reihum' => $id]));
             if ($line !== '') $lines[] = $line;
         }
+        $done = array_merge($done, skys_sweep());   // während des Laufs gelöscht
         return implode(' · ', array_merge($done, $lines));
     } finally {
         flock($lock, LOCK_UN); fclose($lock);

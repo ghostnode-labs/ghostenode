@@ -72,10 +72,13 @@ $enable = function (string $k) use ($ID, $KEYS): void {
 };
 
 $runs = max(1, (int)(getenv('GN_SKY_ABLAEUFE') ?: ($argv[1] ?? 100))); $seed0 = (int)($argv[2] ?? 20270101);
+$FEST = [20270267];   // Abläufe, die schon einmal einen Fehler gezeigt haben (589e2bd6) – laufen immer mit
 $violations = []; $seen = ['kill' => 0, 'geloescht_stand' => 0, 'geloescht_blob' => 0, 'geschrumpft' => 0, 'defekt' => 0, 'voll' => 0, 'absicht' => 0, 'alles' => 0, 'stand_weitere' => 0, 'blob_weitere' => 0];
 $fork = function_exists('pcntl_fork') && function_exists('posix_kill');
-for ($run = 0; $run < $runs && count($violations) < 5; $run++) {
-    mt_srand($seed0 + $run);
+$seeds = array_merge($FEST, range($seed0, $seed0 + $runs - 1));
+foreach ($seeds as $run => $seed) {
+    if (count($violations) >= 5) break;
+    mt_srand($seed);
     $dir = "$tmp/$run"; mkdir($dir, 0700); putenv("GN_SKY_SICHERUNG_DIR=$dir");
     $GLOBALS['__skys_now'] = gmmktime(14, 30, 0, 1, 10, 2027);
     $kill = -1; $log = [];
@@ -199,8 +202,8 @@ for ($run = 0; $run < $runs && count($violations) < 5; $run++) {
     $rm($dir);
 }
 $rm($tmp);
-foreach (array_slice($violations, 0, 3) as [$r, $what, $log]) echo "Verstoß in Ablauf $r (Startwert " . ($seed0 + $r) . "): $what\n  " . implode("\n  ", array_slice($log, -12)) . "\n";
-t(!$violations, "Grundregel in $runs zufälligen Abläufen eingehalten");
+foreach (array_slice($violations, 0, 3) as [$r, $what, $log]) echo "Verstoß in Ablauf $r (Startwert " . $seeds[$r] . "): $what\n  " . implode("\n  ", array_slice($log, -12)) . "\n";
+t(!$violations, "Grundregel in $runs zufälligen Abläufen (dazu " . count($FEST) . " feste) eingehalten");
 t($runs < 50 || $fork && $seen['kill'] > 20 && $seen['geloescht_stand'] > 20 && $seen['geloescht_blob'] > 5 && $seen['geschrumpft'] > 20 && $seen['defekt'] > 20 && $seen['voll'] > 20 && $seen['absicht'] > 3 && $seen['alles'] > 3 && $seen['stand_weitere'] > 20 && $seen['blob_weitere'] > 3,
     'die Abläufe haben alles wirklich durchgespielt (' . implode(', ', array_map(fn($k, $v) => "$k $v", array_keys($seen), $seen)) . ')');
 echo "\n" . ($n - $fails) . " von $n ok\n";
