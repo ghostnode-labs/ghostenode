@@ -58,6 +58,10 @@ function af_client_ok(array $p): bool {
     $st['jti'][$b['jti']] = 1; af_state($st);
     return ($b['iss'] ?? '') === $m['client_id'] && ($b['sub'] ?? '') === $m['client_id'] && ($b['aud'] ?? '') === AF_AS && (int)$b['exp'] > time() && (int)$b['exp'] < time() + 120;
 }
+function af_cfg_png(): string {
+    $im = imagecreatetruecolor(40, 20); imagefill($im, 0, 0, imagecolorallocate($im, 200, 100, 50));
+    ob_start(); imagepng($im); return (string)ob_get_clean();
+}
 function af_who(): string { return (string)(af_cfg('who') ?? AF_DID); }
 
 $GLOBALS['__net_resolve'] = fn(string $host) => ['93.184.216.34'];
@@ -84,7 +88,10 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
         if (($proof['nonce'] ?? '') !== 'nonce-as') return af_json(['error' => 'use_dpop_nonce'], 400, ['dpop-nonce' => 'nonce-as']);
         if (!af_client_ok($p)) return af_json(['error' => 'invalid_client'], 401);
         $st = af_state();
-        if ($url === AF_AS . '/par') { $st['par'] = $p; af_state($st); return af_json(['request_uri' => 'urn:ietf:params:oauth:request_uri:beispiel', 'expires_in' => 60], 201); }
+        if ($url === AF_AS . '/par') {
+            $asked = explode(' ', (string)($p['scope'] ?? ''));
+            if (array_diff($asked, explode(' ', atpc_metadata()['scope'])) || (af_cfg('nofine') && str_contains($p['scope'], 'rpc?'))) return af_json(['error' => 'invalid_scope'], 400);
+            $st['par'] = $p; af_state($st); return af_json(['request_uri' => 'urn:ietf:params:oauth:request_uri:beispiel', 'expires_in' => 60], 201); }
         if ($url === AF_AS . '/revoke') { $st['revoked'][] = $p['token'] ?? ''; af_state($st); return af_json([], (int)af_cfg('revoke_code', 200)); }
         $n = (int)($st['n'] ?? 0) + 1;
         if (($p['grant_type'] ?? '') === 'authorization_code') {
@@ -99,6 +106,50 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
         $st['n'] = $n; $st['access'] = 'GEHEIM-ZUGRIFF-' . $n; $st['refresh'] = 'GEHEIM-ERNEUERN-' . $n; af_state($st);
         return af_json(af_cfg('token', []) + ['access_token' => $st['access'], 'refresh_token' => $st['refresh'], 'token_type' => 'DPoP', 'scope' => $st['par']['scope'] ?? 'atproto', 'sub' => af_who(), 'expires_in' => (int)af_cfg('expires_in', 900)]);
     }
+    // öffentlicher Abruf eines eigenen Datensatzes (ohne Token)
+    if ($method === 'GET' && $path === AF_PDS . '/xrpc/com.atproto.repo.getRecord') {
+        parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
+        $k = $q['collection'] . '/' . $q['rkey'];
+        return isset(af_state()['records'][$k]) ? af_json(['uri' => 'at://' . $q['repo'] . '/' . $k, 'cid' => 'cid-' . $q['rkey']]) : af_json(['error' => 'RecordNotFound'], 400);
+    }
+    if (str_starts_with($url, 'https://video.bsky.app/')) {
+        require_once __DIR__ . '/atpc_daten.php';
+        return af_video($method, $url, $headers, $body);
+    }
+    if (str_starts_with($url, 'https://karte.beispiel.de/')) {
+        if (str_ends_with($path, '/bild.png')) return ['code' => 200, 'headers' => ['content-type' => 'image/png'], 'body' => (string)af_cfg_png()];
+        return ['code' => 200, 'headers' => ['content-type' => 'text/html; charset=utf-8'], 'body' => '<html><head><title>egal</title><meta property="og:title" content="' . htmlspecialchars((string)(af_cfg('titel') ?? 'Fuchs & Freunde')) . '"><meta name="description" content="Eine Beschreibung"><meta property="og:image" content="/bild.png"></head></html>'];
+    }
+    if (str_starts_with($url, 'https://um.beispiel.de/')) return ['code' => 302, 'headers' => ['location' => 'http://127.0.0.1/intern'], 'body' => ''];
+    if ($method === 'POST' && str_starts_with($path, AF_PDS . '/xrpc/')) {
+        $nsid = substr($path, strlen(AF_PDS . '/xrpc/'));
+        $proof = af_dpop($headers, 'POST', $path);
+        $tok = substr(af_head($headers, 'Authorization'), 5);
+        $st = af_state();
+        if (!$proof || ($proof['ath'] ?? '') !== af_b64(hash('sha256', $tok, true))) return af_json(['error' => 'InvalidProof'], 401);
+        if (($proof['nonce'] ?? '') !== 'nonce-rs') return af_json(['error' => 'use_dpop_nonce'], 401, ['dpop-nonce' => 'nonce-rs', 'www-authenticate' => 'DPoP error="use_dpop_nonce"']);
+        if ($tok !== ($st['access'] ?? '-')) return af_json(['error' => 'invalid_token'], 401, ['www-authenticate' => 'DPoP error="invalid_token"']);
+        if (af_cfg('rate')) return af_json(['error' => 'RateLimitExceeded'], 429, ['retry-after' => '90']);
+        $GLOBALS['FAKE_LAST'] = $headers;
+        if ($nsid === 'com.atproto.repo.uploadBlob') {
+            $st['blobs'][] = base64_encode($body); af_state($st);
+            return af_json(['blob' => ['$type' => 'blob', 'ref' => ['$link' => 'bafblob' . count($st['blobs'])], 'mimeType' => af_head($headers, 'Content-Type'), 'size' => strlen($body)]]);
+        }
+        $in = (array)json_decode($body, true);
+        $st['writes'][] = [$nsid, $in];
+        if ($nsid === 'com.atproto.repo.createRecord') {
+            $k = $in['collection'] . '/' . $in['rkey'];
+            $st['creates'] = (int)($st['creates'] ?? 0) + 1;
+            if ((int)af_cfg('fail_at') === $st['creates']) { af_state($st); return af_json(['error' => 'InternalServerError'], 500); }
+            if (isset($st['records'][$k])) { af_state($st); return af_json(['error' => 'InvalidSwap', 'message' => 'Record already exists'], 400); }
+            $st['records'][$k] = $in['record']; af_state($st);
+            if ((int)af_cfg('lose_at') === $st['creates']) return ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Zeitüberschreitung'];
+            return af_json(['uri' => 'at://' . $in['repo'] . '/' . $k, 'cid' => 'cid-' . $in['rkey']]);
+        }
+        if ($nsid === 'com.atproto.repo.deleteRecord') unset($st['records'][$in['collection'] . '/' . $in['rkey']]);
+        af_state($st);
+        return af_json([]);
+    }
     if ($method === 'GET' && str_starts_with($path, AF_PDS . '/xrpc/')) {
         $nsid = substr($path, strlen(AF_PDS . '/xrpc/'));
         $proof = af_dpop($headers, 'GET', $path);
@@ -110,6 +161,7 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
         if (af_cfg('rate')) return af_json(['error' => 'RateLimitExceeded'], 429, ['retry-after' => '90']);
         $GLOBALS['FAKE_LAST'] = $headers;
         parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
+        if ($nsid === 'com.atproto.server.getServiceAuth') { $st['service'][] = [$q['aud'], $q['lxm']]; af_state($st); return af_json(['token' => 'DIENST-' . count($st['service'])]); }
         require_once __DIR__ . '/atpc_daten.php';
         $d = af_data($nsid, $q, $url);
         return $d === null ? af_json(['error' => 'NotFound', 'message' => 'not found'], 400) : af_json($d);

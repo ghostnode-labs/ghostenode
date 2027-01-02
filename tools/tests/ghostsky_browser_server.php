@@ -18,7 +18,8 @@ $GLOBALS['FAKE_FILE'] = $tmp . '/fake.json';
 require __DIR__ . '/lib/atpc_fake.php';
 set_setting('site_url', 'https://site-test.de');
 $uid = auth_owner_id() ?: auth_create('betrieb', 'Test-Passwort-123!', 1, 'Test');
-atpc_start($uid, AF_HANDLE, 's');
+$write = ($argv[1] ?? '') === 'schreiben';
+atpc_start($uid, AF_HANDLE, 's', $write);
 atpc_finish($uid, ['state' => af_state()['par']['state'], 'iss' => AF_AS, 'code' => 'CODE-OK'], 's');
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); chdir(' . var_export($root, true) . ');'

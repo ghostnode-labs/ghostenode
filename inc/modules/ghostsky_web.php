@@ -821,7 +821,7 @@ function gsw_composer_html(array $ctx): string {
         . ($ctx['translate'] ? $act('gsw-suggest', 'welt', 'Übersetzen') : '') . $act('gsw-partdel', 'kreuz', 'Teil entfernen') . '</div>'
         . '<div class="gsw-cardrow" hidden><label class="gsw-f"><span>Adresse für die Linkkarte</span><input type="url" class="gsw-cardurl" maxlength="2000" placeholder="https://"></label><p class="gsw-cardinfo gsw-note" data-no-i18n></p></div>'
         . '<div class="gsw-prev"></div><div class="gsw-sugg" hidden><p class="gsw-note">Vorschlag – der Text oben bleibt, bis du ihn übernimmst.</p><p class="gsw-suggtext" data-no-i18n></p>' . $act('gsw-use', 'ok', 'Übernehmen') . '</div></fieldset></template>'
-        . $act('', 'plus', 'Weiteren Teil anfügen" id="gswAddPart')
+        . '<button type="button" class="gsw-act" id="gswAddPart">' . gn_ui('plus') . ' <span>Weiteren Teil anfügen</span></button>'
         . '<div class="gsw-opts"><label class="gsw-f"><span>Sprache (z. B. de)</span><input type="text" id="gswLang" maxlength="3" value="de" autocomplete="off"></label>'
         . '<label class="gsw-f"><span>Wer darf antworten?</span><select id="gswGate"><option value="all">Alle</option><option value="none">Niemand</option><option value="following">Wem ich folge</option><option value="follower">Meine Follower</option><option value="mention">Erwähnte</option>' . $lists . '</select></label>'
         . ($ctx['translate'] ? '<label class="gsw-f"><span>Übersetzen nach</span><select id="gswTarget"><option value="en">Englisch</option><option value="de">Deutsch</option><option value="fr">Französisch</option><option value="ja">Japanisch</option></select></label>' : '')

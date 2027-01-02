@@ -41,6 +41,22 @@ function af_posts(): array {
     $badge = af_post('k1', af_actor(AF_DID, AF_HANDLE, 'Alice Beispiel', ['labels' => [af_label('furry', 'did:plc:dddddddddddddddddddddddd'), af_label('furry', 'did:plc:eeeeeeeeeeeeeeeeeeeeeeee')]]), 'Mit Abzeichen', ['labels' => [af_label('!no-unauthenticated')]]);
     return compact('p1', 'p2', 'p3', 'adult', 'self', 'minor', 'takedown', 'hide', 'muted', 'blocked', 'badge');
 }
+/** Video-Dienst: Grenzen, Hochladen (nur mit Dienst-Token des eigenen Servers), Stand */
+function af_video(string $method, string $url, array $headers, string $body): array {
+    $path = (string)parse_url($url, PHP_URL_PATH);
+    $st = af_state();
+    if ($path === '/xrpc/app.bsky.video.getUploadLimits') return str_starts_with(af_head($headers, 'Authorization'), 'Bearer DIENST-') ? af_json(['canUpload' => !af_cfg('video_voll')]) : af_json(['error' => 'AuthRequired'], 401);
+    if ($method === 'POST' && $path === '/xrpc/app.bsky.video.uploadVideo') {
+        $st['video'] = base64_encode($body); af_state($st);
+        return af_json(['jobStatus' => ['jobId' => 'job1', 'did' => AF_DID, 'state' => 'JOB_STATE_CREATED']]);
+    }
+    if ($path === '/xrpc/app.bsky.video.getJobStatus') {
+        $st['polls'] = (int)($st['polls'] ?? 0) + 1; af_state($st);
+        return $st['polls'] < 3 ? af_json(['jobStatus' => ['jobId' => 'job1', 'state' => 'JOB_STATE_ENCODING', 'progress' => 40]])
+            : af_json(['jobStatus' => ['jobId' => 'job1', 'state' => 'JOB_STATE_COMPLETED', 'blob' => ['$type' => 'blob', 'ref' => ['$link' => 'bafvideo'], 'mimeType' => 'video/mp4', 'size' => 10]]]);
+    }
+    return ['code' => 404, 'headers' => [], 'body' => ''];
+}
 function af_data(string $nsid, array $q, string $url): ?array {
     $P = af_posts();
     $feed = array_map(fn($p) => ['post' => $p], array_values($P));
@@ -88,7 +104,10 @@ function af_data(string $nsid, array $q, string $url): ?array {
             return $a === AF_DID || $a === AF_HANDLE ? $me : af_actor(AF_DID2, AF_HANDLE2, 'Bert', ['viewer' => ['following' => 'at://x'], 'followersCount' => 1]);
         case 'app.bsky.actor.searchActors': return ['actors' => [af_actor(AF_DID2, AF_HANDLE2, 'Bert'), af_actor('did:plc:ffffffffffffffffffffffff', 'nackt.beispiel.de', 'ERWACHSEN-KONTO', ['labels' => [af_label('porn')]])]];
         case 'app.bsky.feed.searchPosts': return ['posts' => [$P['p1'], $P['adult']]];
-        case 'app.bsky.feed.getPosts': return ['posts' => [$P['p1']]];
+        case 'app.bsky.feed.getPosts':
+            $u = (string)($q['uris'] ?? '');
+            foreach ($P as $p) if ($p['uri'] === $u) return ['posts' => [$p]];
+            return ['posts' => [$P['p1']]];
         case 'app.bsky.feed.getPostThread':
             return str_ends_with((string)($q['uri'] ?? ''), '/gibtsnicht') ? null : ['thread' => ['$type' => 'app.bsky.feed.defs#threadViewPost', 'post' => $P['p1'],
                 'parent' => ['$type' => 'app.bsky.feed.defs#notFoundPost', 'uri' => 'at://x', 'notFound' => true],

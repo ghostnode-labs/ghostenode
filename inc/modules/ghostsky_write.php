@@ -524,7 +524,9 @@ function gsw_put(array $ctx, string $coll, string $rkey, array $record, bool $tr
 }
 /** Plan abarbeiten, Stand nach jedem Schritt speichern */
 function gsw_run(array $ctx, string $once, array $plan): array {
-    $save = fn() => atpc_q('UPDATE atpc_pub SET data = ?, updated = ? WHERE user_id = ? AND einmal = ?', [crypto_encrypt('atproto_draft', $plan), atpc_now(), $ctx['uid'], $once]);
+    $save = function () use (&$plan, $ctx, $once): void {   // per Verweis: gespeichert wird der Stand von JETZT
+        atpc_q('UPDATE atpc_pub SET data = ?, updated = ? WHERE user_id = ? AND einmal = ?', [crypto_encrypt('atproto_draft', $plan), atpc_now(), $ctx['uid'], $once]);
+    };
     $total = count($plan['parts']);
     $online = 0;
     try {

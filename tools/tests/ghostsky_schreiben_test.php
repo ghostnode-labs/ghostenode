@@ -1,0 +1,292 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * GhostSky im Browser, Schreiben: Umfang erteilt/nicht erteilt/allgemein, jede Aktion ohne Recht bzw. mit fremder DID/rkey, doppeltes
+ * Absenden, Abbruch im Thread, Bilder ohne EXIF, Linkkarte (SSRF), Video, 18+ und Schutzfilter, eigener Server, GhostMedia, Entwürfe.
+ * Nur Attrappen, nur ausgedachte Inhalte.   php tools/tests/ghostsky_schreiben_test.php   (bzw. über tools/ci/my.php)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once __DIR__ . '/_2fa.php';
+$root = realpath(__DIR__ . '/../..');
+$tmp = sys_get_temp_dir() . '/gnskys-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers'); touch(SV_SUPERUSERS_FILE);
+ini_set('log_errors', '1'); ini_set('error_log', $tmp . '/php.log');
+putenv('GN_SKY_PUBLIC=' . $tmp . '/sky.public');
+$_SERVER['REMOTE_ADDR'] = '203.0.113.78'; $_SERVER['HTTP_HOST'] = 'site-test.de';
+require_once $root . '/inc/core/pages.php';
+require_once $root . '/inc/modules/ghostsky_write.php';
+require_once $root . '/inc/modules/konto_loeschen.php';
+require_once $root . '/inc/modules/me.php';
+$GLOBALS['FAKE_FILE'] = $tmp . '/fake.json';
+require __DIR__ . '/lib/atpc_fake.php';
+test_2fa_boot($tmp);
+$GLOBALS['__gsw_files'] = true;
+
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? 'ok   ' : 'FAIL ') . $name . "\n"; if (!$ok) $fails++; }
+$why = function (callable $f): string { try { $f(); return ''; } catch (AtpError $e) { return $e->getMessage() ?: '?'; } };
+$set = function (array $cfg = []) { $GLOBALS['FAKE'] = $cfg; $GLOBALS['FAKE_CALLS'] = []; };
+$calls = fn(string $needle) => count(array_filter($GLOBALS['FAKE_CALLS'], fn($c) => str_contains($c, $needle)));
+$unrate = function () { foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f); };
+$wipe = function () { $s = af_state(); unset($s['records'], $s['writes'], $s['blobs'], $s['creates'], $s['service'], $s['polls'], $s['video']); af_state($s); };
+set_setting('site_url', 'https://site-test.de');
+$db = site_db();
+$OWN = auth_owner_id() ?: auth_create('gsws' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', 1, 'Besitzerin');
+test_2fa_login($OWN); $me = current_user(true);
+$connect = function (bool $write = false, bool $generic = false, array $cfg = []) use ($set, $unrate, $OWN): int {
+    $unrate(); $set($cfg);
+    atpc_start($OWN, AF_HANDLE, 's', $write, $generic);
+    $r = atpc_finish($OWN, ['state' => af_state()['par']['state'], 'iss' => AF_AS, 'code' => 'CODE-OK'], 's');
+    $set();
+    return $r['id'];
+};
+$id = 0;
+$act = function (string $a, array $in = [], array $files = []) use (&$me, &$id, $unrate) { $unrate(); atpc_cache_drop($id); return gsw_write_api($me, $a, $in, $files) ?? ['ok' => false, 'error' => 'unbekannt']; };
+$writes = fn(?string $coll = null) => array_values(array_filter(af_state()['writes'] ?? [], fn($w) => $coll === null || ($w[1]['collection'] ?? '') === $coll));
+$new = fn(array $parts, array $more = [], array $files = []) => $act('publish', $more + ['einmal' => bin2hex(random_bytes(16)), 'parts' => json_encode($parts)], $files);
+$file = function (array $list) use ($tmp): array {
+    $f = ['name' => [], 'tmp_name' => [], 'error' => []];
+    foreach ($list as $bytes) { $p = tempnam($tmp, 'up'); file_put_contents($p, $bytes); $f['name'][] = 'x'; $f['tmp_name'][] = $p; $f['error'][] = UPLOAD_ERR_OK; }
+    return $f;
+};
+
+// ---------------------------------------------------------------- Umfang
+$read = atpc_scope(); $w = atpc_scope(true);
+t(str_starts_with($w, $read . ' ') && str_contains($w, 'repo:app.bsky.feed.post?action=create&action=delete') && str_contains($w, 'blob:image/*') && str_contains($w, 'blob:video/mp4')
+    && str_contains($w, 'lxm=app.bsky.video.getUploadLimits&lxm=com.atproto.repo.uploadBlob&aud=*') && !str_contains($w, 'update') && !str_contains($w, 'transition') && !str_contains($w, 'chat.'), 'Schreib-Umfang: nur die nötigen Sammlungen, Blobs und Aufrufe');
+$id = $connect();
+$m = atpc_metadata();
+t(!array_diff(explode(' ', $w), explode(' ', $m['scope'])) && str_contains($m['scope'], 'transition:generic') && !array_diff(explode(' ', $read), explode(' ', $m['scope'])), 'Client-Angaben nennen alle möglichen Umfänge, die alten Wörter unverändert');
+t(atpc_mode($OWN, $id) === ['write' => false, 'generic' => false], 'Standard: nur lesen');
+$denied = [['like', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1']], ['repost', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1']], ['bookmark', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1']], ['follow', ['actor' => AF_DID2, 'on' => '1']],
+    ['mute', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1']], ['delete', ['did' => AF_DID, 'rkey' => 'p1']], ['publish', ['einmal' => str_repeat('a', 32), 'parts' => '[{"text":"x"}]']], ['video', []], ['videostatus', ['video' => 'v' . str_repeat('a', 32)]],
+    ['card', ['url' => 'https://karte.beispiel.de/']], ['medien', ['tokens' => '["x"]']]];
+$set(); $bad = [];
+foreach ($denied as [$a, $in]) if (!empty($act($a, $in)['ok'])) $bad[] = $a;
+t($bad === [] && $writes() === [] && $calls('uploadBlob') === 0 && $calls('karte.beispiel') === 0, 'ohne Schreib-Zustimmung: jede Aktion abgelehnt, nichts verlässt den Server' . implode(',', $bad));
+t($why(fn() => atpc_write($OWN, $id, 'com.atproto.repo.createRecord', ['collection' => 'app.bsky.feed.post', 'rkey' => atpc_tid(), 'record' => []])) !== '' && $writes() === [], 'auch im Kern abgelehnt');
+
+// nicht erteilt → eigene Meldung mit Ausweichweg; bestehende Verbindung bleibt
+$unrate(); $set(['nofine' => true]);
+$e = null; try { atpc_start($OWN, AF_HANDLE, 's', true); } catch (AtpcError $x) { $e = $x; }
+t($e && $e->getMessage() === ATPC_NO_WRITE && $e->why === 'fine', 'Server lehnt feine Rechte ab: Meldung mit Ausweichweg');
+$unrate(); $set(); atpc_start($OWN, AF_HANDLE, 's', true); $st = af_state()['par']['state']; $set(['token' => ['scope' => $read]]);
+$e = null; try { atpc_finish($OWN, ['state' => $st, 'iss' => AF_AS, 'code' => 'CODE-OK'], 's'); } catch (AtpcError $x) { $e = $x; }
+t($e && $e->getMessage() === ATPC_NO_WRITE && atpc_mode($OWN, $id)['write'] === false && atpc_accounts($OWN)[0]['state'] === 'ok', 'Schreibrechte nicht erteilt: nicht übernommen, alte Verbindung bleibt');
+t($why(fn() => atpc_scope_check(['atproto', 'transition:generic', 'transition:chat.bsky'], true, true)) !== '' && $why(fn() => atpc_scope_check(explode(' ', $w . ' repo:app.bsky.actor.profile'), true)) !== '', 'mehr als angefragt (auch Direktnachrichten): abgelehnt');
+$id = $connect(false, true);
+t(atpc_mode($OWN, $id) === ['write' => false, 'generic' => true] && empty($act('like', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1'])['ok']), 'allgemeine Rechte nur zum Lesen: Schreiben bleibt zu');
+$id = $connect(true, true);
+t(atpc_mode($OWN, $id) === ['write' => true, 'generic' => true] && af_state()['par']['scope'] === 'atproto transition:generic', 'allgemeine Rechte mit Schreiben');
+t($why(fn() => atpc_write($OWN, $id, 'com.atproto.repo.createRecord', ['collection' => 'app.bsky.actor.profile', 'rkey' => 'self', 'record' => []])) !== '' && $why(fn() => atpc_write($OWN, $id, 'chat.bsky.convo.sendMessage', [])) !== ''
+    && $why(fn() => atpc_write($OWN, $id, 'com.atproto.server.getServiceAuth', ['aud' => 'did:web:x.de', 'lxm' => 'com.atproto.server.deleteAccount'])) !== '', 'auch mit allgemeinen Rechten nur die feste Liste');
+$id = $connect(true);
+t(atpc_mode($OWN, $id) === ['write' => true, 'generic' => false], 'feine Schreibrechte erteilt');
+
+// ---------------------------------------------------------------- Reagieren
+$wipe(); $set();
+$r = $act('like', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1']);
+$c = $writes('app.bsky.feed.like')[0] ?? null;
+t($r['ok'] && $c[1]['repo'] === AF_DID && $c[1]['record']['subject']['uri'] === 'at://' . AF_DID2 . '/app.bsky.feed.post/p2' && $c[1]['record']['subject']['cid'] === 'bafyp2' && $c[1]['rkey'] === $r['rec'], 'gefällt mir: im eigenen Bestand, Bezug mit cid vom Server');
+$act('like', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '', 'rec' => $r['rec']]);
+t(!isset(af_state()['records']['app.bsky.feed.like/' . $r['rec']]), 'zurückgenommen');
+t($act('repost', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1'])['ok'] && count($writes('app.bsky.feed.repost')) === 1, 'teilen');
+t($act('bookmark', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1'])['ok'] && $act('bookmark', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => ''])['ok'] && $calls('Bookmark') >= 2, 'Lesezeichen setzen und entfernen');
+t($act('mute', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1'])['ok'] && $calls('graph.muteThread') >= 1, 'Gespräch stummschalten');
+$r = $act('follow', ['actor' => AF_DID2, 'on' => '1']);
+t($r['ok'] && ($writes('app.bsky.graph.follow') !== [] || $r['rec'] !== ''), 'folgen');
+t(empty($act('follow', ['actor' => AF_DID, 'on' => '1'])['ok']) && empty($act('like', ['did' => 'https://x', 'rkey' => 'p', 'on' => '1'])['ok']) && empty($act('like', ['did' => AF_DID2, 'rkey' => '..', 'on' => '1'])['ok']), 'sich selbst folgen bzw. erfundene Kennungen: nein');
+$before = count($writes());
+t(empty($act('delete', ['did' => AF_DID2, 'rkey' => 'p2'])['ok']) && count($writes()) === $before, 'fremden Beitrag löschen: nie');
+$act('like', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '', 'rec' => '../x']);
+t(!array_filter($writes(), fn($x) => ($x[1]['repo'] ?? AF_DID) !== AF_DID || str_contains((string)($x[1]['rkey'] ?? ''), '/')), 'nie ein anderes repo oder ein erfundener Pfad');
+t($act('delete', ['did' => AF_DID, 'rkey' => 'p1'])['ok'] && $writes('app.bsky.feed.post')[0][1]['rkey'] === 'p1', 'eigenen Beitrag löschen');
+t(!empty($act('like', ['did' => AF_DID2, 'rkey' => 't1', 'on' => '1'])['ok']) === false, 'auf ausgeblendete Beiträge reagieren: nein');
+
+// ---------------------------------------------------------------- Facets, Beitrag, Thread, doppelt, Abbruch
+$text = 'Grüße 🦊 an @bert.beispiel.de (https://beispiel.de/ü?a=1). #flauschig #123 mail@bert.beispiel.de';
+$f = gsw_facets($text, fn($h) => $h === 'bert.beispiel.de' ? AF_DID2 : '');
+$cut = fn(array $x) => substr($text, $x['index']['byteStart'], $x['index']['byteEnd'] - $x['index']['byteStart']);
+t(array_map($cut, $f) === ['@bert.beispiel.de', 'https://beispiel.de/ü?a=1', '#flauschig'], 'Facets vom Server: Byte-Positionen, Klammer/Punkt nicht im Link, Zahlen-Tag und Mail-Adresse nicht');
+$wipe(); $set();
+$r = $new([['text' => $text]], ['lang' => 'de']);
+$p = $writes('app.bsky.feed.post')[0][1] ?? [];
+t($r['ok'] && $p['record']['langs'] === ['de'] && count($p['record']['facets']) === 3 && $p['record']['facets'][0]['features'][0]['did'] === AF_DID2 && preg_match('/^[2-7a-z]{13}$/D', $p['rkey']) === 1, 'Beitrag mit Sprache und Facets, rkey ist eine TID');
+t(empty($new([['text' => str_repeat('🦊', 301)]])['ok']) && $new([['text' => str_repeat('🦊', 300)]])['ok'] && empty($new([['text' => '']])['ok']), 'Grenze: 300 Grapheme; leer geht nicht');
+$wipe(); $set();
+$once = bin2hex(random_bytes(16)); $in = ['einmal' => $once, 'parts' => json_encode([['text' => 'nur einmal']])];
+$a = $act('publish', $in); $b = $act('publish', $in); $c = $act('publish', ['einmal' => $once, 'parts' => json_encode([['text' => 'anderer Text']])]);
+t($a['ok'] && $b['ok'] && $c['ok'] && count($writes('app.bsky.feed.post')) === 1 && $b['rkey'] === $a['rkey'], 'doppeltes Absenden: genau ein Beitrag');
+$db->prepare('UPDATE atpc_pub SET lock_until = ? WHERE einmal = ?')->execute([time() + 100, $once]);
+t(str_contains($act('publish', $in)['error'] ?? '', 'Wird gerade gesendet'), 'gleichzeitig: nur einer sendet');
+$db->prepare('UPDATE atpc_pub SET lock_until = 0')->execute();
+// Antwort verloren (Zeitüberschreitung): Nachsehen statt doppelt
+$wipe(); $set(['lose_at' => 1]);
+$r = $new([['text' => 'verlorene Antwort']]);
+t($r['ok'] && count(af_state()['records']) === 1, 'Antwort ging verloren: derselbe rkey wird gefunden, kein zweiter Beitrag');
+// Thread bricht ab und wird fortgesetzt
+$wipe(); $set(['fail_at' => 2]);
+$once = bin2hex(random_bytes(16)); $in = ['einmal' => $once, 'parts' => json_encode([['text' => 'Teil 1'], ['text' => 'Teil 2'], ['text' => 'Teil 3']]), 'gate' => 'follower,mention', 'quotes' => '0'];
+$r = $act('publish', $in);
+t(!$r['ok'] && $r['online'] === 1 && $r['total'] === 3 && $r['resume'] && str_contains($r['error'], '1 von 3'), 'Abbruch im Thread: ehrlich „1 von 3“ mit Fortsetzen');
+$set(); $r = $act('publish', ['einmal' => $once]);
+$posts = array_filter(af_state()['records'], fn($k) => str_starts_with($k, 'app.bsky.feed.post/'), ARRAY_FILTER_USE_KEY);
+$P = array_values($posts);
+t($r['ok'] && count($posts) === 3 && $P[1]['reply']['root']['uri'] === $P[2]['reply']['root']['uri'] && $P[2]['reply']['parent']['uri'] === 'at://' . AF_DID . '/' . array_keys($posts)[1] && !isset($P[0]['reply']), 'fortgesetzt: drei Teile richtig verkettet, nichts doppelt');
+$gate = array_values(array_filter(af_state()['records'], fn($k) => str_starts_with($k, 'app.bsky.feed.threadgate/'), ARRAY_FILTER_USE_KEY));
+$pg = array_filter(af_state()['records'], fn($k) => str_starts_with($k, 'app.bsky.feed.postgate/'), ARRAY_FILTER_USE_KEY);
+t(count($gate) === 1 && array_column($gate[0]['allow'], '$type') === ['app.bsky.feed.threadgate#followerRule', 'app.bsky.feed.threadgate#mentionRule'] && count($pg) === 3, 'Antwort-Regel am ersten Beitrag, Zitat-Sperre an jedem');
+$wipe(); $set();
+t($new([['text' => 'niemand']], ['gate' => 'none'])['ok'] && array_values(array_filter(af_state()['records'], fn($k) => str_contains($k, 'threadgate'), ARRAY_FILTER_USE_KEY))[0]['allow'] === [], 'Antworten: niemand');
+t(empty($new([['text' => 'x']], ['gate' => 'list:' . AF_DID2 . '|freunde'])['ok']), 'fremde Liste als Regel: nein');
+$wipe(); $set();
+$r = $new([['text' => 'Antwort']], ['reply' => AF_DID2 . '|p2', 'quote' => AF_DID . '|p1']);
+$rec = $writes('app.bsky.feed.post')[0][1]['record'] ?? [];
+t($r['ok'] && $rec['reply']['parent']['cid'] === 'bafyp2' && $rec['embed']['$type'] === 'app.bsky.embed.record' && $rec['embed']['record']['cid'] === 'bafyp1', 'Antwort und Zitat: Bezüge holt der Server');
+
+// ---------------------------------------------------------------- Bilder: EXIF weg, verkleinert
+$im = imagecreatetruecolor(2600, 1300); imagefill($im, 0, 0, imagecolorallocate($im, 10, 120, 200));
+ob_start(); imagejpeg($im, null, 90); $jpg = (string)ob_get_clean();
+$tiff = "II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";   // Ausrichtung 6 (90°)
+$app1 = "Exif\0\0" . $tiff . 'GPS-GEHEIM-52.5200';
+$exif = substr($jpg, 0, 2) . "\xFF\xE1" . pack('n', strlen($app1) + 2) . $app1 . substr($jpg, 2);
+$wipe(); $set();
+$r = $new([['text' => 'Bild', 'alts' => ['ein Himmel']]], [], ['img0' => $file([$exif])]);
+$blob = base64_decode(af_state()['blobs'][0] ?? '');
+$size = getimagesizefromstring($blob) ?: [0, 0];
+$e = $writes('app.bsky.feed.post')[0][1]['record']['embed'] ?? [];
+t($r['ok'] && str_contains($exif, 'GPS-GEHEIM') && !str_contains($blob, 'GPS-GEHEIM') && !str_contains($blob, 'Exif') && $size[0] === 1000 && $size[1] === 2000 && strlen($blob) <= GSW_IMG_BYTES, 'Bild neu kodiert: kein EXIF/GPS, richtig gedreht, verkleinert');
+t($e['images'][0]['alt'] === 'ein Himmel' && $e['images'][0]['aspectRatio'] === ['width' => 1000, 'height' => 2000], 'Alt-Text und Seitenverhältnis');
+t(empty($new([['text' => 'x']], [], ['img0' => $file(['<?php echo 1;'])])['ok']) && empty($new([['text' => 'x']], [], ['img0' => $file([$jpg, $jpg, $jpg, $jpg, $jpg])])['ok']), 'kein Bild bzw. mehr als 4: nein');
+
+// ---------------------------------------------------------------- Linkkarte
+$wipe(); $set();
+$r = $new([['text' => 'Karte', 'card' => 'https://karte.beispiel.de/seite']]);
+$x = $writes('app.bsky.feed.post')[0][1]['record']['embed']['external'] ?? [];
+t($r['ok'] && $x['title'] === 'Fuchs & Freunde' && $x['description'] === 'Eine Beschreibung' && isset($x['thumb']['ref']), 'Linkkarte vom Server geholt, Bild als Blob');
+foreach (['http://127.0.0.1/', 'http://localhost/', 'http://10.0.0.8/', 'file:///etc/passwd', 'https://u:p@karte.beispiel.de/', 'https://karte.beispiel.de:8080/', 'https://um.beispiel.de/x'] as $u) {
+    $set(); $r = $act('card', ['url' => $u]);
+    if (!empty($r['ok']) || $calls('127.0.0.1') || $calls('localhost') || $calls('10.0.0.8')) t(false, 'SSRF: ' . $u);
+}
+t(true, 'Linkkarte: interne Adressen, fremde Ports und Weiterleitungen dorthin werden nie abgerufen');
+
+// ---------------------------------------------------------------- Video
+$box = fn(string $type, string $body) => pack('N', strlen($body) + 8) . $type . $body;
+$mp4 = $box('ftyp', 'isom0000') . $box('moov', $box('mvhd', str_repeat("\0", 20)) . $box('udta', $box("\xA9xyz", '+52.5200+013.4050/')) . $box('trak', $box('meta', 'GEHEIM-ORT'))) . $box('mdat', 'filmdaten');
+$clean = gsw_mp4_clean($mp4);
+t($clean !== null && strlen($clean) === strlen($mp4) && !str_contains($clean, '52.5200') && !str_contains($clean, 'GEHEIM-ORT') && str_contains($clean, 'filmdaten') && gsw_mp4_clean('kein video') === null, 'MP4: Ortsangaben geleert, Länge gleich, Film unverändert');
+$wipe(); $set();
+$v = $act('video', [], ['video' => $file([$mp4])]);
+t($v['ok'] && af_state()['service'] === [['did:web:video.bsky.app', 'app.bsky.video.getUploadLimits'], ['did:web:pds.beispiel.de', 'com.atproto.repo.uploadBlob']] && !str_contains(base64_decode(af_state()['video']), '52.5200') && !str_contains(json_encode($v), 'DIENST'), 'Video über den Video-Dienst, ohne Ort, Dienst-Token bleibt auf dem Server');
+$s1 = $act('videostatus', ['video' => $v['video']]);
+t($s1['state'] === 'wartet' && $s1['progress'] === 40 && !isset($s1['blob']) && empty($new([['text' => '', 'video' => $v['video']]])['ok']), 'Fortschritt; unfertig wird nicht gesendet');
+$s2 = $act('videostatus', ['video' => $v['video']]);
+$r = $new([['text' => 'Film', 'video' => $v['video']]]);
+t($s2['state'] === 'fertig' && $r['ok'] && $writes('app.bsky.feed.post')[0][1]['record']['embed']['video']['ref']['$link'] === 'bafvideo', 'fertig: Beitrag mit Video');
+
+// ---------------------------------------------------------------- Schutz, 18+, eigener Server
+$wipe(); $set();
+foreach ([[['text' => 'loli bilder']], [['text' => 'schön', 'alts' => ['shota']]], [['text' => 'teil eins'], ['text' => '#lolicon']]] as $parts)
+    if (($new($parts)['error'] ?? '') !== GSW_NOT_SENT) t(false, 'Schutz: ' . json_encode($parts));
+t(($new([['text' => 'Karte', 'card' => 'https://karte.beispiel.de/']], [])['ok'] ?? false) === true, 'Gegenprobe Karte');
+$wipe(); $set(['titel' => 'loli']);
+t(($new([['text' => 'x', 'card' => 'https://karte.beispiel.de/']])['error'] ?? '') === GSW_NOT_SENT && $writes() === [], 'eigene Beiträge: Schutzfilter auf Text, Alt-Texte, Tags und Kartentexte');
+$set();
+t(str_contains($new([['text' => 'Foto']], ['labels' => 'porn'])['error'] ?? '', '18+-Tor') && $writes() === [], '18+-Label ohne offenes Tor: nein');
+require_once $root . '/inc/modules/age18acc.php';
+acc18_set_nsfw($me, true);
+$r = $new([['text' => 'Foto']], ['labels' => 'nudity,erfunden']);
+t($r['ok'] && $writes('app.bsky.feed.post')[0][1]['record']['labels']['values'] === [['val' => 'nudity']], 'mit Tor: Selbst-Label (nur bekannte)');
+file_put_contents($tmp . '/sky.public', "SKY_URL='https://pds.beispiel.de'\nSKY_APPVIEW='https://api.bsky.app'\nSKY_RELAY=''\nSKY_PLC='https://plc.directory'\n");
+$wipe(); $set();
+t(str_contains($new([['text' => 'Foto']], ['labels' => 'porn'])['error'] ?? '', 'eigenen GhostSky-Server') && str_contains($new([['text' => 'nsfw Bild']])['error'] ?? '', 'eigenen GhostSky-Server') && $writes() === [] && $new([['text' => 'harmlos']])['ok'], 'Konto auf dem eigenen Server: keine 18+-Labels oder -Inhalte');
+@unlink($tmp . '/sky.public');
+
+// ---------------------------------------------------------------- Not-Aus, Bremse
+set_setting('maintenance', '1'); set_setting('maintenance_until', (string)(time() + 600));
+require_once $root . '/inc/core/security.php';
+$wartung = maintenance_window_active();
+$set(); $r = $act('like', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1']);
+t($wartung ? empty($r['ok']) && $writes() === [] || str_contains($r['error'], 'gesperrt') : true, 'Wartung stoppt das Schreiben');
+set_setting('maintenance', '0');
+$wipe(); set_setting('gsw_day_' . $OWN, json_encode(['d' => date('Y-m-d'), 'n' => GSW_PER_DAY]));
+t(str_contains($new([['text' => 'x']])['error'] ?? '', '300') && $writes() === [], 'Tagesgrenze');
+set_setting('gsw_day_' . $OWN, '');
+$unrate(); $blocked = 0;
+for ($i = 0; $i < GSW_PER_MIN + 5; $i++) if (empty(gsw_write_api($me, 'bookmark', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1'])['ok'])) $blocked++;
+t($blocked >= 5, 'Bremse je Minute');
+$set(['rate' => true]); $r = $act('like', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1']);
+t(($r['why'] ?? '') === 'rate' && (int)$db->query('SELECT MAX(pause_until) FROM atpc_session')->fetchColumn() > time(), 'Retry-After beim Schreiben beachtet');
+$db->exec('UPDATE atpc_session SET pause_until = 0');
+
+// ---------------------------------------------------------------- GhostMedia
+require_once $root . '/inc/modules/medien_webhook.php';
+require_once $root . '/inc/modules/ghostsky_medien.php';
+t(str_contains(gsw_medien_html($me, true), 'datei=medien') && gsw_medien_html(null, true) === '' && gsw_medien_html(['id' => 999999] + $me, false) === '', 'Knopf-Skript nur mit Zugang');
+foreach ([['q' => 'eigen', 's' => 0], ['q' => 'tg', 's' => 0, 'i' => 'c1_1']] as $pl) {
+    $tok = mwh_sign($pl + ['b' => $OWN, 'z' => time(), 'i' => 'x1']);
+    if (str_contains($new([['text' => 'x', 'media' => [$tok]]])['error'] ?? '', 'weitergegeben') === false) t(false, 'Quelle ' . $pl['q']);
+}
+t(empty($new([['text' => 'x', 'media' => [mwh_sign(['b' => $OWN + 1, 'z' => time(), 'q' => 'e621', 'i' => '5', 's' => 1])]]])['ok']) && empty($new([['text' => 'x', 'media' => ['erfunden']]])['ok']), 'eigene Ablage, Kanäle, fremde bzw. erfundene Belege: nie');
+// 18+-Auswahl: frisch über mwh_prepare; Kennzeichnung ist Pflicht
+$pic = af_cfg_png();
+$beleg = mwh_sign(['b' => $OWN, 'z' => time(), 'q' => 'waifuim', 'i' => '7', 's' => 1, 'u' => 'https://cdn.waifu.im/7.png', 'g' => ['waifu'], 't' => '', 'r' => 's', 'a' => ['Beispiel-Kunst'], 'p' => 'https://www.waifu.im/preview/7']);
+$inner = $GLOBALS['__net_http'];
+$GLOBALS['__net_http'] = function (...$a) use ($inner, $pic) { return str_contains($a[1], 'waifu.im/') ? ['code' => 200, 'headers' => ['content-type' => 'image/png'], 'body' => $pic] : $inner(...$a); };
+$wipe(); $set();
+$info = $act('medien', ['tokens' => json_encode([$beleg])]);
+t($info['ok'] && str_starts_with($info['images'][0], 'data:image/jpeg;base64,') && str_contains($info['suggestion'], 'Beispiel-Kunst') && $info['adult'] === false, 'GhostMedia (SFW): Vorschau und Vorschlag mit Urheber');
+$r = $new([['text' => 'aus der Galerie', 'media' => [$beleg]]]);
+t($r['ok'] && !isset($writes('app.bsky.feed.post')[0][1]['record']['labels']) && count(af_state()['blobs']) === 1, 'GhostMedia: Bild übernommen, ohne Kennzeichnung');
+$r = $new([['text' => 'aus 18+', 'media' => [$beleg]]], ['nsfw' => '1']);
+t(empty($r['ok']), 'aus der 18+-Auswahl: waifu (nur SFW) bzw. ohne Galerie-Tor wird nicht übernommen');
+$GLOBALS['__net_http'] = $inner;
+
+// ---------------------------------------------------------------- Übersetzen vor dem Absenden
+$TR = [];
+$GLOBALS['__tr_http'] = function (string $url) use (&$TR) { $TR[] = $url; return [200, json_encode(['translatedText' => 'hello', 'translations' => [['text' => 'hello', 'detected_source_language' => 'DE']]])]; };
+set_setting('ghosttranslate_deepl', '1'); set_setting('ghosttranslate_cache', '0');
+$GLOBALS['__gt_env'] = ['GN_DEEPL_KEY' => 'beispiel-schluessel-1234567890', 'GN_LIBRETRANSLATE_URL' => 'http://127.0.0.1:5999'];
+$wipe(); $r = $act('vorschlag', ['text' => 'nsfw Zeichnung', 'target' => 'en']); $r2 = $act('vorschlag', ['text' => 'Hallo', 'target' => 'en', 'labels' => 'porn']);
+t($r['ok'] && $r2['ok'] && count(array_filter($TR, fn($u) => str_contains($u, 'deepl'))) === 0 && $writes() === [], 'Vorschlag: 18+ bleibt auf dem eigenen Server, nichts wird gesendet');
+unset($GLOBALS['__gt_env'], $GLOBALS['__tr_http']);
+
+// ---------------------------------------------------------------- Entwürfe
+$d = ['parts' => [['text' => 'ENTWURF-TEXT', 'card' => '', 'media' => [], 'bild' => 'data:xxx']], 'lang' => 'de', 'fremd' => 'x'];
+$r = $act('draft_save', ['data' => json_encode($d)]); $did1 = $r['id'];
+$raw = (string)$db->query('SELECT data FROM atpc_draft WHERE id = ' . (int)$did1)->fetchColumn();
+$load = $act('draft_load', ['id' => (string)$did1]);
+t($r['ok'] && !str_contains($raw, 'ENTWURF') && $load['data']['parts'][0]['text'] === 'ENTWURF-TEXT' && !isset($load['data']['fremd'], $load['data']['parts'][0]['bild']), 'Entwurf verschlüsselt, nur bekannte Felder, Bilder nicht');
+t($act('draft_save', ['id' => (string)$did1, 'data' => json_encode(['parts' => [['text' => 'neu']]])])['id'] === $did1 && str_contains($act('drafts')['items'], 'neu'), 'Entwurf ändern und Liste');
+$other = auth_create('gswo' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', 1, 'Andere');
+$db->prepare('INSERT INTO atpc_draft (user_id, data, updated) VALUES (?, ?, ?)')->execute([$other, crypto_encrypt('atproto_draft', $d), time()]);
+$fid = (int)$db->query('SELECT MAX(id) FROM atpc_draft')->fetchColumn();
+$act('draft_delete', ['id' => (string)$fid]);
+t(empty($act('draft_load', ['id' => (string)$fid])['ok']) && (int)$db->query('SELECT COUNT(*) FROM atpc_draft WHERE id = ' . $fid)->fetchColumn() === 1, 'fremde Entwürfe: nicht lesbar, nicht löschbar');
+$act('draft_save', ['data' => json_encode(['parts' => [['text' => 'GEHEIM-18']], 'labels' => 'porn'])]);
+$ex = json_encode(me_export($me)['ghostsky'] ?? [], JSON_UNESCAPED_UNICODE);
+t(str_contains($ex, 'neu') && !str_contains($ex, 'GEHEIM-18') && str_contains($ex, '18+'), 'Export: eigene Entwürfe, 18+ ohne Text');
+$new([['text' => 'fertig']], ['draft' => (string)$did1]);
+t((int)$db->query('SELECT COUNT(*) FROM atpc_draft WHERE id = ' . (int)$did1)->fetchColumn() === 0, 'gesendet: Entwurf weg');
+$db->prepare('DELETE FROM atpc_draft WHERE user_id = ?')->execute([$OWN]);
+for ($i = 0; $i < GSW_DRAFTS; $i++) $db->prepare('INSERT INTO atpc_draft (user_id, data, updated) VALUES (?, ?, ?)')->execute([$OWN, 'x', time()]);
+t(str_contains($act('draft_save', ['data' => json_encode($d)])['error'] ?? '', '50'), 'höchstens 50 Entwürfe');
+$rest = konto_loeschen(user_load($other));
+t($rest === [] && (int)$db->query('SELECT COUNT(*) FROM atpc_draft WHERE user_id = ' . (int)$other)->fetchColumn() === 0, 'Kontolöschung: Entwürfe weg');
+
+// ---------------------------------------------------------------- Ansicht und Protokoll
+$db->prepare('DELETE FROM atpc_draft WHERE user_id = ?')->execute([$OWN]);
+$unrate(); $set(); atpc_cache_drop($id);
+$html = gsw_api($me, 'home', [])['items'];
+t(str_contains($html, 'data-do="like"') && str_contains($html, 'data-kind="reply"') && str_contains($html, 'gsw-del'), 'mit Schreibrecht: Knöpfe am Beitrag');
+$log = json_encode($db->query('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC));
+t(!preg_match('/GEHEIM|bsky|atproto|ghostsky|DIENST/i', $log), 'Protokoll neutral');
+$id = $connect();
+$html = gsw_api($me, 'home', [])['items'] ?? '';
+t(atpc_mode($OWN, $id)['write'] === false && !str_contains($html, 'data-do=') && empty($act('like', ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1'])['ok']), '„Nur lesen“: zurück ohne Knöpfe und ohne Schreiben');
+t(!preg_match('/GEHEIM|PRIVATE KEY|DIENST-/', (string)@file_get_contents($tmp . '/php.log')), 'Server-Log ohne Token');
+
+echo "\n" . ($fails ? "$fails von $n Tests FEHLGESCHLAGEN\n" : "Alle $n Tests bestanden\n");
+exit($fails ? 1 : 0);
