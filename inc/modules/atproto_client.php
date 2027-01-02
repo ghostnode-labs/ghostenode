@@ -712,7 +712,8 @@ function atpc_need(string $nsid, array $body, string $mime): string {
     $c = (string)($body['collection'] ?? '');
     if ($nsid === 'com.atproto.repo.createRecord' || $nsid === 'com.atproto.repo.deleteRecord') {
         $a = $nsid === 'com.atproto.repo.createRecord' ? 'create' : 'delete';
-        return in_array($c, ATPC_COLL, true) || in_array($a, ATPC_ORD_REPO[$c] ?? [], true) ? 'repo:' . $c . ':' . $a : '';
+        // Profil und Live-Status werden nie „angelegt“ (nur putRecord), das Profil nie gelöscht
+        return in_array($c, ATPC_COLL, true) || (in_array($a, ATPC_ORD_REPO[$c] ?? [], true) && !($a === 'create' && isset(ATPC_PUT[$c]) && ATPC_PUT[$c] === 'self')) ? 'repo:' . $c . ':' . $a : '';
     }
     // ändern nur Profil, Live-Status, Listen und Starterpakete
     if ($nsid === 'com.atproto.repo.putRecord') return isset(ATPC_PUT[$c]) && (ATPC_PUT[$c] === '' || ($body['rkey'] ?? '') === ATPC_PUT[$c]) ? 'repo:' . $c . ':update' : '';
