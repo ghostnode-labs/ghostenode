@@ -127,6 +127,8 @@
         opener = document.activeElement;
         st = { einmal: token(), reply: o.reply || '', quote: o.quote || '', nsfw: o.nsfw || '', draft: o.draft || 0, sent: false };
         box.replaceChildren();
+        const side = document.querySelector('.gsw-left');
+        if (side) side.classList.remove('side-open');
         form.querySelectorAll('input[name="label"]').forEach(c => { c.checked = (o.labels || '').split(',').includes(c.value); c.disabled = false; });
         $('gswLang').value = o.lang !== undefined ? o.lang : ((window.GnI18n && window.GnI18n.lang) || 'de');
         $('gswGate').value = o.gate || 'all'; $('gswGate').closest('label').hidden = !!st.reply;
@@ -143,9 +145,12 @@
     }
     async function close() {
         if (dlg.hidden || busy) return;
+        dlg.hidden = true;   // sofort zu, gesichert wird im Hintergrund (die Felder stehen noch)
+        const me = st;
         await save();
         parts().forEach(p => clearTimeout(p._poll));
-        dlg.hidden = true; st = null;
+        if (st !== me) return;
+        st = null;
         if (opener && opener.isConnected) opener.focus();
         if (page.current() === 'drafts') page.reload();
     }

@@ -132,3 +132,87 @@ Hier getrennt, vom Server aber nicht bestätigt – bitte dort in den Einstellun
 Diese Suche ist gesperrt.	This search is blocked.	Cette recherche est bloquée.	この検索はブロックされています。
 Starterpaket ausgeblendet.	Starter pack hidden.	Pack de démarrage masqué.	スターターパックは非表示です。
 Die Adresse der Webseite ist nicht eingerichtet (Haupt-Domain in der Zentrale bzw. GN_SITE_URL).	The website address is not configured (main domain in the control centre or GN_SITE_URL).	L’adresse du site n’est pas configurée (domaine principal dans le centre ou GN_SITE_URL).	サイトのアドレスが設定されていません（管理画面のメインドメインまたはGN_SITE_URL）。
+Dein Bluesky-Konto im Browser – lesen und schreiben.	Your Bluesky account in the browser – read and write.	Ton compte Bluesky dans le navigateur – lecture et écriture.	ブラウザーで使うBlueskyアカウント（閲覧と投稿）。
+Dein Bluesky-Konto im Browser – nur lesen.	Your Bluesky account in the browser – read only.	Ton compte Bluesky dans le navigateur – lecture seule.	ブラウザーで使うBlueskyアカウント（閲覧のみ）。
+Zuerst darf die Verbindung nur lesen: Feeds, Beiträge, Profile, Suche, Listen, Lesezeichen und Mitteilungen. Schreiben erlaubst du danach je Konto. Keine Direktnachrichten.	At first the connection may only read: feeds, posts, profiles, search, lists, bookmarks and notifications. You allow writing later per account. No direct messages.	Au début, la connexion ne peut que lire : fils, publications, profils, recherche, listes, signets et notifications. Tu autorises ensuite l’écriture pour chaque compte. Pas de messages privés.	最初は閲覧のみです：フィード、投稿、プロフィール、検索、リスト、ブックマーク、通知。書き込みは後でアカウントごとに許可します。DMはありません。
+Neuer Beitrag	New post	Nouvelle publication	新しい投稿
+Entwürfe	Drafts	Brouillons	下書き
+Schreiben erlaubt	Writing allowed	Écriture autorisée	書き込み許可済み
+Schreiben erlaubt (allgemeine Rechte)	Writing allowed (general permissions)	Écriture autorisée (droits généraux)	書き込み許可済み（汎用権限）
+Nur lesen	Read only	Lecture seule	閲覧のみ
+Nur lesen (allgemeine Rechte)	Read only (general permissions)	Lecture seule (droits généraux)	閲覧のみ（汎用権限）
+Schreiben erlauben	Allow writing	Autoriser l’écriture	書き込みを許可
+Mit allgemeinen Rechten verbinden	Connect with general permissions	Se connecter avec des droits généraux	汎用権限で接続
+Der Server hat die feinen Rechte nicht erteilt. Mit allgemeinen Rechten erlaubt Bluesky GhostNode mehr, als nötig ist – GhostNode benutzt trotzdem nur die feste Liste seiner Aufrufe, nie Direktnachrichten.	The server did not grant the fine-grained permissions. With general permissions Bluesky allows GhostNode more than needed – GhostNode still uses only its fixed list of calls, never direct messages.	Le serveur n’a pas accordé les droits détaillés. Avec des droits généraux, Bluesky autorise GhostNode à faire plus que nécessaire – GhostNode n’utilise que sa liste fixe d’appels, jamais les messages privés.	サーバーは細かい権限を許可しませんでした。汎用権限ではBlueskyが必要以上の操作を許可しますが、GhostNodeは固定の呼び出し一覧だけを使い、DMは使いません。
+Bluesky hat die Schreibrechte nicht erteilt.	Bluesky did not grant the write permissions.	Bluesky n’a pas accordé les droits d’écriture.	Blueskyは書き込み権限を許可しませんでした。
+Dafür fehlt die Schreib-Berechtigung dieser Verbindung.	This connection lacks write permission for that.	Cette connexion n’a pas le droit d’écriture.	この接続には書き込み権限がありません。
+Gerade ist das Schreiben gesperrt (Not-Aus oder Wartung).	Writing is blocked right now (emergency stop or maintenance).	L’écriture est bloquée (arrêt d’urgence ou maintenance).	現在、書き込みは停止中です（緊急停止またはメンテナンス）。
+Zu viele Änderungen – bitte eine Minute warten.	Too many changes – please wait a minute.	Trop de modifications – patiente une minute.	操作が多すぎます。1分お待ちください。
+Teilen	Repost	Republier	リポスト
+Zitieren	Quote	Citer	引用
+Beitrag löschen	Delete post	Supprimer la publication	投稿を削除
+Gespräch stummschalten	Mute thread	Mettre la conversation en sourdine	スレッドをミュート
+Folgen	Follow	Suivre	フォロー
+Entfolgen	Unfollow	Ne plus suivre	フォロー解除
+Zitat von	Quote of	Citation de	引用元：
+Was gibt es Neues?	What’s new?	Quoi de neuf ?	いまどうしてる？
+Text	Text	Texte	本文
+Bilder	Images	Images	画像
+Video	Video	Vidéo	動画
+Linkkarte	Link card	Carte de lien	リンクカード
+Teil entfernen	Remove part	Retirer la partie	この部分を削除
+Weiteren Teil anfügen	Add another part	Ajouter une partie	続きを追加
+Adresse für die Linkkarte	Address for the link card	Adresse pour la carte de lien	リンクカードのアドレス
+Vorschlag – der Text oben bleibt, bis du ihn übernimmst.	Suggestion – the text above stays until you apply it.	Suggestion – le texte ci-dessus reste tant que tu ne l’appliques pas.	提案です。適用するまで上の本文は変わりません。
+Übernehmen	Apply	Appliquer	適用
+Wer darf antworten?	Who can reply?	Qui peut répondre ?	返信できる人
+Alle	Everyone	Tout le monde	全員
+Niemand	Nobody	Personne	なし
+Wem ich folge	People I follow	Les comptes que je suis	自分がフォロー中
+Meine Follower	My followers	Mes abonnés	自分のフォロワー
+Erwähnte	Mentioned people	Personnes mentionnées	メンションした人
+Übersetzen nach	Translate to	Traduire en	翻訳先
+Englisch	English	Anglais	英語
+Deutsch	German	Allemand	ドイツ語
+Französisch	French	Français	フランス語
+Japanisch	Japanese	Japonais	日本語
+Zitate erlauben	Allow quotes	Autoriser les citations	引用を許可
+Kennzeichnung (18+)	Label (18+)	Étiquette (18+)	ラベル（18+）
+Anzüglich	Suggestive	Suggestif	性的な内容
+Nacktheit	Nudity	Nudité	ヌード
+Pornografie	Pornography	Pornographie	ポルノ
+Drastische Bilder	Graphic media	Images choquantes	過激な画像
+Senden	Send	Envoyer	送信
+Fortsetzen	Continue	Continuer	再開
+Bildbeschreibung (Alt-Text)	Image description (alt text)	Description de l’image (texte alternatif)	画像の説明（代替テキスト）
+Videobeschreibung	Video description	Description de la vidéo	動画の説明
+Entfernen	Remove	Retirer	削除
+Video wird hochgeladen …	Uploading video …	Envoi de la vidéo …	動画をアップロード中…
+Video wird verarbeitet …	Processing video …	Traitement de la vidéo …	動画を処理中…
+Video ist bereit.	Video is ready.	La vidéo est prête.	動画の準備ができました。
+Video wird verarbeitet	Video processing	Traitement de la vidéo	動画を処理中
+Das Video ließ sich nicht verarbeiten.	The video could not be processed.	La vidéo n’a pas pu être traitée.	動画を処理できませんでした。
+Das Video ist noch nicht fertig verarbeitet.	The video is still being processed.	La vidéo est encore en traitement.	動画はまだ処理中です。
+Bilder und Video zusammen gehen nicht.	Images and video cannot be combined.	Impossible de combiner images et vidéo.	画像と動画は同時に添付できません。
+Bilder werden geholt …	Fetching images …	Récupération des images …	画像を取得中…
+Der Text ist zu lang (höchstens 300 Zeichen).	The text is too long (300 characters at most).	Le texte est trop long (300 caractères au maximum).	本文が長すぎます（最大300文字）。
+Bei mindestens einem Bild fehlt die Beschreibung. Noch einmal „Senden“ klicken, um trotzdem zu senden.	At least one image lacks a description. Click “Send” again to send anyway.	Au moins une image n’a pas de description. Clique encore sur « Envoyer » pour envoyer quand même.	説明のない画像があります。このまま送るにはもう一度「送信」を押してください。
+Wird gesendet …	Sending …	Envoi …	送信中…
+Gesendet.	Sent.	Envoyé.	送信しました。
+Diesen Beitrag wirklich löschen?	Really delete this post?	Vraiment supprimer cette publication ?	この投稿を削除しますか？
+Beitrag gelöscht.	Post deleted.	Publication supprimée.	投稿を削除しました。
+Diesen Entwurf löschen?	Delete this draft?	Supprimer ce brouillon ?	この下書きを削除しますか？
+Weiterschreiben	Continue writing	Continuer à écrire	続きを書く
+Löschen	Delete	Supprimer	削除
+Noch keine Entwürfe.	No drafts yet.	Pas encore de brouillons.	下書きはまだありません。
+Verschlüsselt auf unserem Server. Bilder von deinem Gerät werden nicht mitgespeichert.	Encrypted on our server. Images from your device are not stored.	Chiffrés sur notre serveur. Les images de ton appareil ne sont pas enregistrées.	サーバー上で暗号化されます。端末の画像は保存されません。
+In GhostSky posten	Post in GhostSky	Publier dans GhostSky	GhostSkyに投稿
+Höchstens 4 Bilder je Beitrag.	4 images per post at most.	4 images par publication au maximum.	画像は1投稿につき4枚までです。
+Wird nicht gesendet: Der Inhalt verstößt gegen den Schutz Minderjähriger.	Not sent: the content violates the protection of minors.	Non envoyé : le contenu enfreint la protection des mineurs.	送信しません：未成年者保護に反する内容です。
+Auf deinem eigenen GhostSky-Server sind 18+-Inhalte nicht erlaubt.	18+ content is not allowed on your own GhostSky server.	Les contenus 18+ sont interdits sur ton propre serveur GhostSky.	自分のGhostSkyサーバーでは18+の内容は投稿できません。
+Für 18+-Kennzeichnungen muss dein 18+-Tor offen sein.	18+ labels require your 18+ gate to be open.	Les étiquettes 18+ exigent que ton accès 18+ soit ouvert.	18+ラベルには18+の認証が必要です。
+Keine Antwort vom Server – bitte noch einmal versuchen.	No answer from the server – please try again.	Pas de réponse du serveur – réessaie.	サーバーから応答がありません。もう一度お試しください。
+Der Server hat die Änderung abgelehnt.	The server rejected the change.	Le serveur a refusé la modification.	サーバーが変更を拒否しました。
+Wird gerade gesendet – bitte kurz warten.	Already sending – please wait.	Envoi en cours – patiente.	送信中です。お待ちください。
+Das Video ist nicht mehr da – bitte neu hochladen.	The video is gone – please upload again.	La vidéo n’est plus là – renvoie-la.	動画がありません。もう一度アップロードしてください。
+Nur MP4-Videos.	MP4 videos only.	Vidéos MP4 uniquement.	MP4動画のみ対応しています。

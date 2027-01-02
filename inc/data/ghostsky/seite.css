@@ -101,6 +101,7 @@
 @media (pointer: coarse) { .gsw-page .btn, .gsw-who, .gsw-chip, .gsw-act { min-height: 44px; } .gsw-act { min-width: 44px; } }
 
 /* ---------- Schreiben ---------- */
+.gsw-box [hidden] { display: none !important; }
 button.gsw-count { background: transparent; border: 0; border-radius: 6px; font: inherit; font-size: .8125rem; cursor: pointer; min-width: 28px; justify-content: center; padding: 0 4px; }
 button.gsw-count:hover { color: var(--accent-cyan); background: rgba(56, 213, 230, .1); }
 button.gsw-count[aria-pressed="true"] { color: var(--accent-cyan); font-weight: 700; }
