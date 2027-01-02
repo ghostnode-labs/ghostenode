@@ -449,7 +449,7 @@ function gsl_delete_items(array $ctx, string $list, string $cursor): array {
 }
 /** Antwort, solange noch Einträge übrig sind */
 function gsl_delete_rest(int $removed, int $total, string $cursor, string $hint): array {
-    return ['ok' => true, 'done' => false, 'cursor' => $cursor, 'removed' => $removed, 'left' => max(0, $total - $removed),
+    return ['ok' => true, 'done' => false, 'cursor' => $cursor, 'removed' => $removed, 'left' => max(0, $total - $removed), 'hint' => $hint,
         'message' => ($hint !== '' ? $hint . ' ' : '') . $removed . ' Einträge entfernt, noch etwa ' . max(0, $total - $removed) . ' übrig – bitte noch einmal auf „Löschen“ klicken.'];
 }
 function gsl_list_delete(array $ctx, array $in): array {

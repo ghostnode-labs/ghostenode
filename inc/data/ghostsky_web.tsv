@@ -435,3 +435,142 @@ Bei einigen Listen wird der Name hier nicht geladen.	Some list names are not loa
 ausgeblendete Beiträge, höchstens	hidden posts, at most	publications masquées, au maximum	件を非表示中、上限
 Die ältesten 100 wieder einblenden	Show the 100 oldest again	Réafficher les 100 plus anciennes	古い100件を再表示
 Die ältesten 100 ausgeblendeten Beiträge wieder einblenden?	Show the 100 oldest hidden posts again?	Réafficher les 100 plus anciennes publications masquées ?	古い非表示の投稿100件を再表示しますか？
+Das geht nur bei eigenen Listen und Starterpaketen.	This only works with your own lists and starter packs.	Cela n’est possible qu’avec tes propres listes et kits de démarrage.	自分のリストとスターターパックでのみ可能です。
+Bitte die Adresse eines Starterpakets angeben (https://bsky.app/starter-pack/…).	Please enter the address of a starter pack (https://bsky.app/starter-pack/…).	Indique l’adresse d’un kit de démarrage (https://bsky.app/starter-pack/…).	スターターパックのアドレスを入力してください（https://bsky.app/starter-pack/…）。
+Bitte die Adresse einer Liste angeben (https://bsky.app/profile/…/lists/…).	Please enter the address of a list (https://bsky.app/profile/…/lists/…).	Indique l’adresse d’une liste (https://bsky.app/profile/…/lists/…).	リストのアドレスを入力してください（https://bsky.app/profile/…/lists/…）。
+Sperrliste	Moderation list	Liste de modération	モデレーションリスト
+Sperrlisten	Moderation lists	Listes de modération	モデレーションリスト
+Starterpakete	Starter packs	Kits de démarrage	スターターパック
+Starterpaket bearbeiten	Edit starter pack	Modifier le kit de démarrage	スターターパックを編集
+Name	Name	Nom	名前
+Bild entfernen	Remove image	Supprimer l’image	画像を削除
+Sperrlisten dienen zum gemeinsamen Stummschalten oder Blockieren. Liste und Mitglieder sind bei Bluesky öffentlich.	Moderation lists are used to mute or block together. The list and its members are public on Bluesky.	Les listes de modération servent à masquer ou bloquer ensemble. La liste et ses membres sont publics sur Bluesky.	モデレーションリストはまとめてミュートやブロックをするためのものです。リストとメンバーはBlueskyで公開されます。
+Listen sind ein eigener Feed. Liste und Mitglieder sind bei Bluesky öffentlich.	Lists are a feed of their own. The list and its members are public on Bluesky.	Les listes forment leur propre fil. La liste et ses membres sont publics sur Bluesky.	リストは専用のフィードになります。リストとメンバーはBlueskyで公開されます。
+Neue Sperrliste	New moderation list	Nouvelle liste de modération	新しいモデレーションリスト
+Neue Liste	New list	Nouvelle liste	新しいリスト
+Anlegen	Create	Créer	作成
+Sperrliste öffnen (Adresse)	Open moderation list (address)	Ouvrir une liste de modération (adresse)	モデレーションリストを開く（アドレス）
+Eigene Sperrlisten	Your moderation lists	Tes listes de modération	自分のモデレーションリスト
+Eigene Listen	Your own lists	Tes propres listes	自分のリスト
+Noch keine Sperrlisten.	No moderation lists yet.	Pas encore de listes de modération.	モデレーションリストはまだありません。
+Gespeicherte Listen sind gerade nicht abrufbar.	Saved lists cannot be loaded right now.	Les listes enregistrées sont indisponibles pour le moment.	保存したリストを現在読み込めません。
+Gespeicherte Listen	Saved lists	Listes enregistrées	保存したリスト
+Ausgeblendete Sperrliste	Hidden moderation list	Liste de modération masquée	非表示のモデレーションリスト
+Es werden nur die ersten 50 je Art gezeigt.	Only the first 50 of each kind are shown.	Seules les 50 premières de chaque type sont affichées.	各種類の最初の50件のみ表示します。
+Abonnierte Sperrlisten	Subscribed moderation lists	Listes de modération suivies	購読中のモデレーションリスト
+Liste stummschalten	Mute list	Masquer la liste	リストをミュート
+Alle Mitglieder dieser Liste stummschalten?	Mute all members of this list?	Masquer tous les membres de cette liste ?	このリストの全メンバーをミュートしますか？
+Liste blockieren	Block list	Bloquer la liste	リストをブロック
+Alle Mitglieder dieser Liste blockieren? Blockieren ist bei Bluesky öffentlich sichtbar.	Block all members of this list? Blocking is publicly visible on Bluesky.	Bloquer tous les membres de cette liste ? Le blocage est visible publiquement sur Bluesky.	このリストの全メンバーをブロックしますか？ブロックはBlueskyで公開されます。
+Liste löschen	Delete list	Supprimer la liste	リストを削除
+Diese Liste samt ihren Einträgen löschen?	Delete this list and its entries?	Supprimer cette liste et ses entrées ?	このリストと登録内容を削除しますか？
+öffentlich bei Bluesky	public on Bluesky	publique sur Bluesky	Blueskyで公開
+Bearbeiten	Edit	Modifier	編集
+Person hinzufügen (Handle)	Add person (handle)	Ajouter une personne (identifiant)	ユーザーを追加（ハンドル）
+Aus der Liste entfernen	Remove from list	Retirer de la liste	リストから削除
+Liste bearbeiten	Edit list	Modifier la liste	リストを編集
+Listen und ihre Mitglieder sind bei Bluesky öffentlich.	Lists and their members are public on Bluesky.	Les listes et leurs membres sont publics sur Bluesky.	リストとメンバーはBlueskyで公開されます。
+Es werden nicht alle Listen gezeigt.	Not all lists are shown.	Toutes les listes ne sont pas affichées.	すべてのリストは表示されません。
+ausgeblendet	hidden	masqué	非表示
+Diese Person ist schon in der Liste.	This person is already on the list.	Cette personne est déjà dans la liste.	このユーザーはすでにリストにあります。
+Zur Liste hinzugefügt.	Added to the list.	Ajouté à la liste.	リストに追加しました。
+Diese Person ist nicht in der Liste.	This person is not on the list.	Cette personne n’est pas dans la liste.	このユーザーはリストにありません。
+Aus der Liste entfernt.	Removed from the list.	Retiré de la liste.	リストから削除しました。
+Bitte einen Namen angeben.	Please enter a name.	Indique un nom.	名前を入力してください。
+Name: zu lang.	Name: too long.	Nom : trop long.	名前が長すぎます。
+Inzwischen anderswo geändert – nichts überschrieben. Bitte neu öffnen.	Changed elsewhere in the meantime – nothing overwritten. Please open it again.	Modifié ailleurs entre-temps – rien n’a été écrasé. Rouvre-le.	他の場所で変更されたため上書きしていません。開き直してください。
+Liste angelegt.	List created.	Liste créée.	リストを作成しました。
+Keine Antwort – ein Teil kann schon entfernt sein.	No response – part of it may already be removed.	Pas de réponse – une partie est peut-être déjà supprimée.	応答がありません。一部はすでに削除されている可能性があります。
+Bitte das Löschen bestätigen.	Please confirm the deletion.	Confirme la suppression.	削除を確認してください。
+Liste gelöscht.	List deleted.	Liste supprimée.	リストを削除しました。
+Das ist keine Sperrliste.	This is not a moderation list.	Ce n’est pas une liste de modération.	これはモデレーションリストではありません。
+Bitte das Stummschalten bestätigen.	Please confirm muting.	Confirme le masquage.	ミュートを確認してください。
+Diese Liste ist schon stummgeschaltet.	This list is already muted.	Cette liste est déjà masquée.	このリストはすでにミュートしています。
+Diese Liste ist nicht stummgeschaltet.	This list is not muted.	Cette liste n’est pas masquée.	このリストはミュートしていません。
+Liste stummgeschaltet.	List muted.	Liste masquée.	リストをミュートしました。
+Diese Liste ist schon blockiert.	This list is already blocked.	Cette liste est déjà bloquée.	このリストはすでにブロックしています。
+Liste blockiert.	List blocked.	Liste bloquée.	リストをブロックしました。
+Diese Liste ist nicht blockiert.	This list is not blocked.	Cette liste n’est pas bloquée.	このリストはブロックしていません。
+Ein Starterpaket ist öffentlich: Wer es öffnet, kann den Personen darin folgen.	A starter pack is public: anyone who opens it can follow the people in it.	Un kit de démarrage est public : quiconque l’ouvre peut suivre les personnes qu’il contient.	スターターパックは公開されます。開いた人は中のユーザーをフォローできます。
+Neues Starterpaket	New starter pack	Nouveau kit de démarrage	新しいスターターパック
+Starterpaket öffnen (Adresse)	Open starter pack (address)	Ouvrir un kit de démarrage (adresse)	スターターパックを開く（アドレス）
+Noch keine Starterpakete.	No starter packs yet.	Pas encore de kits de démarrage.	スターターパックはまだありません。
+Starterpaket löschen	Delete starter pack	Supprimer le kit de démarrage	スターターパックを削除
+Dieses Starterpaket löschen?	Delete this starter pack?	Supprimer ce kit de démarrage ?	このスターターパックを削除しますか？
+Allen folgen …	Follow all …	Tout suivre …	全員をフォロー …
+Noch niemand in diesem Starterpaket.	Nobody in this starter pack yet.	Personne dans ce kit pour le moment.	このスターターパックにはまだ誰もいません。
+Starterpaket angelegt.	Starter pack created.	Kit de démarrage créé.	スターターパックを作成しました。
+Starterpaket gelöscht.	Starter pack deleted.	Kit de démarrage supprimé.	スターターパックを削除しました。
+Hier ist niemand mehr, dem du folgen kannst.	There is nobody left here to follow.	Il n’y a plus personne à suivre ici.	ここにはフォローできる人がもういません。
+Bitte die Anzahl bestätigen.	Please confirm the number.	Confirme le nombre.	人数を確認してください。
+Die Zahl hat sich geändert – bitte noch einmal bestätigen.	The number has changed – please confirm again.	Le nombre a changé – confirme à nouveau.	人数が変わりました。もう一度確認してください。
+Keine Antwort – ob gefolgt wurde, wird beim nächsten Klick zuerst nachgesehen.	No response – the next click first checks whether the follows went through.	Pas de réponse – au prochain clic, on vérifie d’abord si les abonnements ont été faits.	応答がありません。次のクリックでまずフォローできたかを確認します。
+Ausblenden	Hide	Masquer	非表示
+Warnen	Warn	Avertir	警告
+Aus	Off	Désactivé	オフ
+Diesen Label-Dienst hast du nicht abonniert.	You have not subscribed to this labeler.	Tu n’es pas abonné à ce service de labels.	このラベラーは購読していません。
+Freiwillige Abzeichen von GhostNode für Bluesky-Konten. Welche du selbst trägst, wählst du auf der Abzeichen-Seite.	Optional GhostNode badges for Bluesky accounts. You choose the ones you wear on the badge page.	Badges GhostNode facultatifs pour les comptes Bluesky. Tu choisis les tiens sur la page des badges.	GhostNodeの任意のバッジ（Blueskyアカウント向け）。自分が付けるバッジはバッジページで選びます。
+abonniert	subscribed	abonné	購読中
+nicht abonniert	not subscribed	non abonné	未購読
+Abonnieren	Subscribe	S’abonner	購読する
+Abzeichen wählen	Choose badges	Choisir des badges	バッジを選ぶ
+Label-Dienst nicht abrufbar.	Labeler cannot be loaded.	Service de labels indisponible.	ラベラーを読み込めません。
+Ausgeblendeter Label-Dienst.	Hidden labeler.	Service de labels masqué.	非表示のラベラーです。
+Bluesky-Moderation	Bluesky moderation	Modération Bluesky	Blueskyモデレーション
+immer dabei	always on	toujours actif	常に有効
+18+-Label – wird hier nicht geändert	18+ label – not changed here	Label 18+ – non modifiable ici	18+ラベルはここでは変更しません
+Vorgabe des Dienstes	Labeler default	Réglage du service	ラベラーの初期設定
+Keine eigenen Labels zum Einstellen.	No custom labels to configure.	Aucun label propre à régler.	設定できる独自ラベルはありません。
+Labels einstellen	Configure labels	Régler les labels	ラベルを設定
+Label-Dienste kennzeichnen Konten und Beiträge. Die Einstellungen gelten für dein Konto, auch in der Bluesky-App. Unsere Filter und der Jugendschutz bleiben davon unberührt.	Labelers mark accounts and posts. These settings apply to your account, including in the Bluesky app. Our filters and youth protection are not affected.	Les services de labels marquent des comptes et des publications. Ces réglages s’appliquent à ton compte, y compris dans l’application Bluesky. Nos filtres et la protection des mineurs ne sont pas touchés.	ラベラーはアカウントや投稿にラベルを付けます。設定はBlueskyアプリを含むアカウント全体に適用されます。当サイトのフィルターと青少年保護には影響しません。
+Label-Dienst hinzufügen (Handle)	Add labeler (handle)	Ajouter un service de labels (identifiant)	ラベラーを追加（ハンドル）
+Der Moderationsdienst von Bluesky ist immer dabei und lässt sich nicht ändern.	The Bluesky moderation service is always on and cannot be changed.	Le service de modération de Bluesky est toujours actif et ne peut pas être modifié.	Blueskyのモデレーションサービスは常に有効で、変更できません。
+Dieses Konto ist kein Label-Dienst.	This account is not a labeler.	Ce compte n’est pas un service de labels.	このアカウントはラベラーではありません。
+Zu viele Label-Dienste – bitte zuerst einen abbestellen.	Too many labelers – please unsubscribe one first.	Trop de services de labels – désabonne-toi d’abord d’un.	ラベラーが多すぎます。先に1つ解除してください。
+Diesen Label-Dienst hast du schon abonniert.	You already subscribe to this labeler.	Tu es déjà abonné à ce service de labels.	このラベラーはすでに購読しています。
+Label-Dienst abonniert.	Labeler subscribed.	Service de labels ajouté.	ラベラーを購読しました。
+Label-Dienst abbestellt.	Labeler unsubscribed.	Service de labels retiré.	ラベラーの購読を解除しました。
+Dieses Label lässt sich hier nicht einstellen.	This label cannot be configured here.	Ce label ne peut pas être réglé ici.	このラベルはここでは設定できません。
+30 Minuten	30 minutes	30 minutes	30分
+1 Stunde	1 hour	1 heure	1時間
+2 Stunden	2 hours	2 heures	2時間
+3 Stunden	3 hours	3 heures	3時間
+4 Stunden	4 hours	4 heures	4時間
+Bitte eine vollständige Adresse mit https angeben.	Please enter a complete https address.	Indique une adresse https complète.	https の完全なアドレスを入力してください。
+Diese Adresse wird nicht veröffentlicht: Von dieser Seite ist nur die öffentliche Live-Seite erlaubt, und nichts mit Schlüssel oder Zugangsdaten.	This address will not be published: from this site only the public live page is allowed, and nothing containing a key or credentials.	Cette adresse ne sera pas publiée : de ce site, seule la page live publique est autorisée, et rien contenant une clé ou des identifiants.	このアドレスは公開しません。このサイトで使えるのは公開ライブページのみで、キーや認証情報を含むものは不可です。
+Live-Status	Live status	Statut live	ライブ状態
+Der letzte Live-Status ist abgelaufen.	Your last live status has expired.	Ton dernier statut live a expiré.	前回のライブ状態は期限切れです。
+Du bist gerade nicht als live markiert.	You are not marked as live right now.	Tu n’es pas indiqué en direct pour le moment.	現在ライブ表示になっていません。
+Das Kennzeichen ist öffentlich. Die Bluesky-App zeigt es nur bei bestimmten Zielen (zum Start Twitch) – andere Adressen, auch GhostLive, erscheinen dort vielleicht nicht.	The badge is public. The Bluesky app only shows it for certain destinations (Twitch at launch) – other addresses, including GhostLive, may not appear there.	L’indicateur est public. L’application Bluesky ne l’affiche que pour certaines destinations (Twitch au lancement) – les autres adresses, GhostLive compris, n’y apparaîtront peut-être pas.	この表示は公開されます。Blueskyアプリは一部のリンク先（開始時点ではTwitch）のみ表示します。GhostLiveなど他のアドレスは表示されない場合があります。
+Adresse des Streams	Stream address	Adresse du stream	配信のアドレス
+Titel	Title	Titre	タイトル
+Dauer ab jetzt	Duration from now	Durée à partir de maintenant	今からの時間
+Ändern und ab jetzt verlängern	Change and extend from now	Modifier et prolonger à partir de maintenant	変更して今から延長
+Live setzen	Go live	Passer en direct	ライブにする
+Live beenden	End live	Terminer le direct	ライブを終了
+Status entfernen	Remove status	Supprimer le statut	状態を削除
+Zum Profil	To profile	Vers le profil	プロフィールへ
+Titel: zu lang.	Title: too long.	Titre : trop long.	タイトルが長すぎます。
+Bitte eine Dauer wählen.	Please choose a duration.	Choisis une durée.	時間を選んでください。
+Du bist jetzt als live markiert.	You are now marked as live.	Tu es maintenant indiqué en direct.	ライブ表示にしました。
+Live-Status beendet.	Live status ended.	Statut live terminé.	ライブ状態を終了しました。
+Zu Liste hinzufügen	Add to list	Ajouter à une liste	リストに追加
+Als Feed anheften	Pin as feed	Épingler comme fil	フィードとしてピン留め
+Labeler	Labelers	Services de labels	ラベラー
+Zu einer Sperrliste hinzufügen? Das ist öffentlich und gilt für alle, die die Liste abonniert haben.	Add to a moderation list? This is public and applies to everyone who subscribed to the list.	Ajouter à une liste de modération ? C’est public et cela vaut pour tous ceux qui sont abonnés à la liste.	モデレーションリストに追加しますか？これは公開され、リストを購読している全員に適用されます。
+Diesen Personen jetzt folgen? Folgen ist öffentlich.	Follow these people now? Following is public.	Suivre ces personnes maintenant ? Les abonnements sont publics.	これらのユーザーを今フォローしますか？フォローは公開されます。
+Anzahl jetzt:	Number now:	Nombre maintenant :	今回の人数：
+Insgesamt offen:	Open in total:	Restant au total :	残りの合計：
+Personen gefolgt.	people followed.	personnes suivies.	人をフォローしました。
+Noch offen:	Still open:	Restant :	残り：
+Mitglieder:	Members:	Membres :	メンバー数：
+Diese Person aus der Liste entfernen?	Remove this person from the list?	Retirer cette personne de la liste ?	このユーザーをリストから削除しますか？
+Live-Status jetzt beenden?	End the live status now?	Terminer le statut live maintenant ?	ライブ状態を今終了しますか？
+Diesen Label-Dienst abbestellen?	Unsubscribe from this labeler?	Se désabonner de ce service de labels ?	このラベラーの購読を解除しますか？
+Einträge entfernt:	Entries removed:	Entrées supprimées :	削除した件数：
+noch übrig, etwa:	still left, about:	restant, environ :	残りはおよそ：
+bitte noch einmal auf „Löschen“ klicken.	please click “Delete” again.	clique à nouveau sur « Supprimer ».	もう一度「削除」をクリックしてください。
+Convention-Gast	Convention attendee	Visiteur de convention	イベント参加者
+GhostNode Team	GhostNode team	Équipe GhostNode	GhostNodeチーム
+VRChat Creator	VRChat creator	Créateur VRChat	VRChatクリエイター
+Artist	Artist	Artiste	アーティスト

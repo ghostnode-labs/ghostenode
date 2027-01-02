@@ -823,6 +823,9 @@ function gsw_dict_html(): string {
         $c = array_map('trim', explode("\t", $line));
         if (count($c) === 4) { $out['en'][$c[0]] = $c[1]; $out['fr'][$c[0]] = $c[2]; $out['ja'][$c[0]] = $c[3]; }
     }
+    // eigene Abzeichen von GhostLabels: ihr englischer Name kommt aus der Verwaltung dort
+    try { require_once __DIR__ . '/ghostlabels.php'; if (lbl_conf()) foreach (lbl_own() as $d) if ($d['name_en'] !== '') foreach (['en', 'fr', 'ja'] as $l) $out[$l][$d['name_de']] ??= $d['name_en']; }
+    catch (Throwable $e) { error_log('ghostsky (abzeichen): ' . get_class($e)); }
     return '<script type="application/json" class="gn-dict-extra">' . json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP)
         . '</script><script src="assets/js/dict-extra.js"></script>';
 }
