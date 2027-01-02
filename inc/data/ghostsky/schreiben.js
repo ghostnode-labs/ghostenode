@@ -265,7 +265,7 @@
         } else if (t.classList.contains('gsw-suggest')) {
             const s = q('.gsw-sugg', p);
             t.disabled = true;
-            const j = await call({ act: 'vorschlag', text: q('textarea', p).value, target: $('gswTarget').value, labels: labels() });
+            const j = await call({ act: 'vorschlag', text: q('textarea', p).value, target: $('gswTarget').value, labels: labels(), nsfw: st.nsfw, reply: st.reply, quote: st.quote });
             t.disabled = false;
             if (j.ok) { s.hidden = false; q('.gsw-suggtext', s).textContent = j.text; } else say(j.error);
         } else if (t.classList.contains('gsw-use')) {

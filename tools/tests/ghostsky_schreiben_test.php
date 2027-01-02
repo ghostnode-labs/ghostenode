@@ -369,6 +369,8 @@ t($r['ok'] && !isset($writes('app.bsky.feed.post')[0][1]['record']['labels']) &&
 $r = $new([['text' => 'aus 18+', 'media' => [$beleg]]], ['nsfw' => '1']);
 t(empty($r['ok']), 'aus der 18+-Auswahl: waifu (nur SFW) bzw. ohne Galerie-Tor wird nicht übernommen');
 $GLOBALS['__net_http'] = $inner;
+t(gsw_media_labels([], true) === ['porn'] && gsw_media_labels(['nudity'], true) === ['nudity', 'porn'] && gsw_media_labels(['graphic-media'], true) === ['graphic-media', 'porn']
+    && gsw_media_labels(['sexual'], true) === ['sexual'] && gsw_media_labels(['nudity'], false) === ['nudity'], '18+-Auswahl: „porn“ oder „sexual“ ist Pflicht, sonst wird „porn“ ergänzt');
 
 // ---------------------------------------------------------------- Übersetzen vor dem Absenden
 $TR = [];
@@ -377,6 +379,17 @@ set_setting('ghosttranslate_deepl', '1'); set_setting('ghosttranslate_cache', '0
 $GLOBALS['__gt_env'] = ['GN_DEEPL_KEY' => 'beispiel-schluessel-1234567890', 'GN_LIBRETRANSLATE_URL' => 'http://127.0.0.1:5999'];
 $wipe(); $r = $act('vorschlag', ['text' => 'nsfw Zeichnung', 'target' => 'en']); $r2 = $act('vorschlag', ['text' => 'Hallo', 'target' => 'en', 'labels' => 'porn']);
 t($r['ok'] && $r2['ok'] && count(array_filter($TR, fn($u) => str_contains($u, 'deepl'))) === 0 && $writes() === [], 'Vorschlag: 18+ bleibt auf dem eigenen Server, nichts wird gesendet');
+$TR = []; $set();
+$r = $act('vorschlag', ['text' => 'Mein neues Bild', 'target' => 'en', 'nsfw' => '1']);
+$porn = af_post('p2', af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'Bild'); $porn['labels'] = [['val' => 'porn', 'src' => AF_DID2, 'uri' => $porn['uri'], 'cts' => '2027-01-01T00:00:00Z']];
+$set(['posts' => $porn]); $r2 = $act('vorschlag', ['text' => 'Mein neues Bild', 'target' => 'en', 'quote' => AF_DID2 . '|p2']);
+$set(['posts' => $porn]); $r3 = $act('vorschlag', ['text' => 'schön', 'target' => 'en', 'reply' => AF_DID2 . '|p2']);
+t($r['ok'] && $r2['ok'] && $r3['ok'] && count($TR) === 3 && !array_filter($TR, fn($u) => str_contains($u, 'deepl')), 'Vorschlag: 18+-Auswahl und 18+-Bezug nie an DeepL');
+$TR = []; $set();
+$r = $act('vorschlag', ['text' => 'loli bild', 'target' => 'en']);
+$set(['posts' => af_post('p2', af_actor(AF_DID2, AF_HANDLE2, 'Bert'), '14 year old girl')]); $r2 = $act('vorschlag', ['text' => 'nudes for trade', 'target' => 'en', 'reply' => AF_DID2 . '|p2']);
+t($r['error'] === GSW_NOT_SENT && $r2['error'] === GSW_NOT_SENT && $TR === [], 'Vorschlag: gesperrter Text wird gar nicht übersetzt');
+$set();
 unset($GLOBALS['__gt_env'], $GLOBALS['__tr_http']);
 
 // ---------------------------------------------------------------- Entwürfe

@@ -581,8 +581,7 @@ function gsw_plan(array $ctx, array $in, array $files): array {
         if ($text === '' && !$images && !$fetched && $video === '' && !$c) throw new AtpcError('Ein Beitrag ist leer.');
         $work[] = ['text' => $text, 'images' => array_merge(array_values($images), $fetched), 'alts' => $alts, 'video' => $blob, 'card' => $c];
     }
-    // Aus der 18+-Auswahl ist eine 18+-Kennzeichnung Pflicht
-    if ($adultMedia && !array_intersect($labels, ['porn', 'sexual', 'nudity', 'graphic-media'])) $labels[] = 'porn';
+    $labels = gsw_media_labels($labels, $adultMedia);
     // Antwort- und Zitat-Ziel zuerst holen: eigener Text und Bezug werden GEMEINSAM geprüft („… for trade“ zu einem Kinderbild)
     $reply = null; $quote = null; $refTexts = []; $refTags = [];
     $ref = function (array $p) use (&$refTexts, &$refTags): void {
@@ -648,6 +647,11 @@ function gsw_plan(array $ctx, array $in, array $files): array {
     }
     return ['kind' => 'post', 'parts' => $out, 'reply' => $reply, 'gate' => $replyUri === '' ? $gate : null, 'gateDone' => false,
         'noQuotes' => ($in['quotes'] ?? '1') === '0', 'draft' => (int)($in['draft'] ?? 0)];
+}
+/** Aus der 18+-Auswahl ist eine 18+-Kennzeichnung Pflicht: „Nacktheit“ oder „Drastische Bilder“ allein reichen nicht */
+function gsw_media_labels(array $labels, bool $adult): array {
+    if ($adult && !array_intersect($labels, ['porn', 'sexual'])) $labels[] = 'porn';
+    return $labels;
 }
 /** 'all' → keine Regel (null) · 'none' → niemand · sonst mention,follower,following,list:did|rkey */
 function gsw_gate_in(array $ctx, string $v): ?array {
@@ -834,7 +838,22 @@ function gsw_suggest(array $ctx, array $in): array {
     $text = gsw_text_in($in['text'] ?? '');
     $lang = strtolower(gsw_str($in['target'] ?? 'en'));
     if ($text === '' || !preg_match('/^[a-z]{2}$/D', $lang)) throw new AtpcError('Bitte zuerst einen Text schreiben.');
-    $priv = array_intersect(explode(',', gsw_str($in['labels'] ?? '')), GSW_ADULT) || gsw_adult_words($text);
+    // alles 18+-Nahe (Kennzeichnung, Bilder aus der 18+-Auswahl, 18+-Bezug) bleibt auf dem eigenen Server
+    $priv = array_intersect(explode(',', gsw_str($in['labels'] ?? '')), GSW_ADULT) || ($in['nsfw'] ?? '') === '1';
+    $texts = [$text]; $tags = [];
+    foreach (['reply', 'quote'] as $k) {
+        if (($uri = gsw_ref_in($in[$k] ?? '')) === '') continue;
+        try { $p = gsw_arr(gsw_arr(gsw_get($ctx, 'app.bsky.feed.getPosts', ['uris' => [$uri]])['posts'] ?? null)[0] ?? null); }
+        catch (AtpError $e) { $p = []; }
+        if (!$p) { $priv = true; continue; }   // Bezug unbekannt: vorsichtshalber nur eigener Server
+        $rec = gsw_arr($p['record'] ?? null);
+        $priv = $priv || array_intersect(gsw_post_labels($p), GSW_ADULT);
+        array_push($texts, gsw_str($rec['text'] ?? ''), ...gsw_embed_texts(gsw_arr($p['embed'] ?? null)));
+        array_push($tags, ...gsw_record_tags($rec));
+    }
+    $all = array_values(array_filter(array_merge($texts, $tags), fn($x) => trim((string)$x) !== ''));
+    foreach (array_merge($all, count($all) > 1 ? [implode("\n", $all), implode(' ', $all)] : []) as $s) if (sb_blocked((string)$s)) throw new AtpcError(GSW_NOT_SENT, 'blocked');
+    $priv = $priv || gsw_adult_words(implode(' ', $all));
     try { $r = gt_translate($ctx['user'], ['text' => $text, 'target' => gsw_translate_target($lang), 'source' => '', 'zweck' => $priv ? 'privat' : 'veroeffentlichen',
         'provider' => !$priv && function_exists('gt_plan') ? 'auto' : 'libre']); }
     catch (GtError $e) { throw new AtpcError($e->getMessage()); }
