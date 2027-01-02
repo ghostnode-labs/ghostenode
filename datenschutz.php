@@ -46,6 +46,13 @@ try {
 $bskyShow = false;
 try { require_once __DIR__ . '/inc/modules/nsfwsocial.php'; $bskyShow = nsfw_bsky_access() !== ''; } catch (Throwable $e) { error_log('datenschutz (medien): ' . get_class($e)); }
 
+// ebenso: Lese-Verbindung zu Bluesky-Konten – nur für Personen mit Zugang oder mit noch gespeicherter Verbindung
+$gswShow = false;
+try {
+    $me = current_user();
+    if ($me && empty($me['preview'])) { require_once __DIR__ . '/inc/modules/ghostsky_web.php'; $gswShow = gsw_may($me) || atpc_accounts((int)$me['id']) !== []; }
+} catch (Throwable $e) { error_log('datenschutz (atproto): ' . get_class($e)); }
+
 /** Datenflüsse: [Funktion, Daten, Empfänger/Ort, freiwillig?, Speicherdauer & Schutz] */
 $WEB = [
     ['Aufruf der Webseite', 'IP-Adresse, Zeitpunkt, aufgerufene Adresse, Statuscode, übertragene Datenmenge, Browser-Kennung (User-Agent), ggf. verweisende Seite', 'Server-Protokolle des Webservers (nginx) auf dem eigenen Server ghostnode-labs.dev; Fehlerprotokolle werden zur Abwehr von Angriffen automatisch ausgewertet (fail2ban)', 'technisch notwendig', '14 Tage, dann gelöscht (Protokollverwaltung des Servers); nicht in der täglichen Server-Sicherung enthalten'],
@@ -155,6 +162,7 @@ if ($bskyShow) $DIENSTE[] = ['GhostMedia: GhostSky 18+ (nur einzeln freigeschalt
 
 require_once __DIR__ . '/inc/modules/ghostsky.php';
 if ($skyRow = gsky_datenschutz()) $DIENSTE[] = $skyRow;   // nur wenn GhostSky eingerichtet ist
+if ($gswShow) $DIENSTE[] = gsw_datenschutz();
 require_once __DIR__ . '/inc/modules/ghostlabels.php';
 if ($lblRow = lbl_datenschutz()) $DIENSTE[] = $lblRow;   // nur wenn GhostLabels eingerichtet ist
 

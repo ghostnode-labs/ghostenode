@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// GhostSky im Browser (nur mit Zugang geladen): de	en	fr	ja
+GhostSky	GhostSky	GhostSky	GhostSky
+Dein Bluesky-Konto im Browser – lesen, ohne Schreibrechte.	Your Bluesky account in the browser – read only, without write access.	Ton compte Bluesky dans le navigateur – lecture seule, sans droit d’écriture.	ブラウザーで使うBlueskyアカウント（閲覧のみ、書き込み権限なし）。
+Start	Home	Accueil	ホーム
+Suche	Search	Recherche	検索
+Trends	Trends	Tendances	トレンド
+Mitteilungen	Notifications	Notifications	通知
+Lesezeichen	Bookmarks	Signets	ブックマーク
+Listen	Lists	Listes	リスト
+Mein Profil	My profile	Mon profil	自分のプロフィール
+Bereiche	Sections	Rubriques	メニュー
+Konten und Einstellungen	Accounts and settings	Comptes et réglages	アカウントと設定
+Konten	Accounts	Comptes	アカウント
+Konto verbinden	Connect an account	Connecter un compte	アカウントを接続
+Du meldest dich direkt beim Server deines Kontos an (offizielles OAuth). GhostNode bekommt nie dein Passwort und kein App-Passwort.	You sign in directly on your account’s server (official OAuth). GhostNode never receives your password or an app password.	Tu te connectes directement sur le serveur de ton compte (OAuth officiel). GhostNode ne reçoit jamais ton mot de passe ni un mot de passe d’application.	アカウントのサーバーで直接ログインします（公式OAuth）。GhostNodeがパスワードやアプリパスワードを受け取ることはありません。
+Die Verbindung darf nur lesen: Feeds, Beiträge, Profile, Suche, Listen, Lesezeichen und Mitteilungen. Keine Direktnachrichten, keine Beiträge, keine Likes.	The connection may only read: feeds, posts, profiles, search, lists, bookmarks and notifications. No direct messages, no posting, no likes.	La connexion ne peut que lire : fils, publications, profils, recherche, listes, signets et notifications. Pas de messages privés, pas de publication, pas de j’aime.	接続は閲覧のみです：フィード、投稿、プロフィール、検索、リスト、ブックマーク、通知。DM、投稿、いいねはできません。
+Dein Handle	Your handle	Ton identifiant	ハンドル
+Ich bin einverstanden, dass mein Browser Bilder und Videos direkt von Bluesky lädt (US-Anbieter: Nach dem US CLOUD Act und FISA können US-Behörden auf Daten dieser Firma zugreifen).	I agree that my browser loads images and videos directly from Bluesky (US provider: under the US CLOUD Act and FISA, US authorities can access this company’s data).	J’accepte que mon navigateur charge les images et vidéos directement depuis Bluesky (fournisseur américain : en vertu du CLOUD Act et de la FISA, les autorités américaines peuvent accéder aux données de cette entreprise).	ブラウザーが画像と動画をBlueskyから直接読み込むことに同意します（米国事業者：米国CLOUD法とFISAにより、米国当局がこの会社のデータにアクセスできます）。
+Mit Bluesky verbinden	Connect with Bluesky	Se connecter avec Bluesky	Blueskyと接続
+Verbindung abgelaufen	Connection expired	Connexion expirée	接続の期限切れ
+Bitte neu verbinden:	Please connect again:	Reconnecte-toi :	もう一度接続してください：
+Verbindung trennen	Disconnect	Déconnecter	接続を解除
+Verbindung wirklich trennen?	Really disconnect?	Vraiment déconnecter ?	本当に接続を解除しますか？
+abgelaufen	expired	expiré	期限切れ
+Weiteres Konto verbinden	Connect another account	Connecter un autre compte	別のアカウントを接続
+18+-Beiträge	18+ posts	Publications 18+	18+の投稿
+18+ einschalten	Turn on 18+	Activer le 18+	18+をオン
+18+ ausschalten	Turn off 18+	Désactiver le 18+	18+をオフ
+An: 18+-Beiträge werden gezeigt, der Schutzfilter für Minderjährige läuft immer.	On: 18+ posts are shown, the protection filter for minors always runs.	Activé : les publications 18+ sont affichées, le filtre de protection des mineurs reste toujours actif.	オン：18+の投稿を表示します。未成年保護フィルターは常に動作します。
+Aus: 18+-Beiträge werden weggelassen und nur gezählt.	Off: 18+ posts are left out and only counted.	Désactivé : les publications 18+ sont omises et seulement comptées.	オフ：18+の投稿は表示せず、件数のみ数えます。
+Bluesky ist ein US-Anbieter.	Bluesky is a US provider.	Bluesky est un fournisseur américain.	Blueskyは米国の事業者です。
+Datenschutz	Privacy	Confidentialité	プライバシー
+Großansicht	Large view	Vue agrandie	拡大表示
+Schließen	Close	Fermer	閉じる
+Mehr laden	Load more	Charger plus	さらに読み込む
+Lädt …	Loading …	Chargement …	読み込み中…
+Gerade nicht erreichbar – bitte noch einmal versuchen.	Not reachable right now – please try again.	Injoignable pour le moment – réessaie.	現在接続できません。もう一度お試しください。
+Dafür braucht die Seite JavaScript.	This page needs JavaScript for that.	La page a besoin de JavaScript pour cela.	この機能にはJavaScriptが必要です。
+Folge ich	Following	Abonnements	フォロー中
+Beitrag	Post	Publication	投稿
+Beiträge	Posts	Publications	投稿
+Antworten	Replies	Réponses	返信
+Medien	Media	Médias	メディア
+Gefällt mir	Likes	J’aime	いいね
+Feeds	Feeds	Fils	フィード
+Profil	Profile	Profil	プロフィール
+Personen	People	Personnes	ユーザー
+Liste	List	Liste	リスト
+Feed	Feed	Fil	フィード
+Mitglieder	Members	Membres	メンバー
+Deine Listen	Your lists	Tes listes	あなたのリスト
+Du hast noch keine Listen.	You have no lists yet.	Tu n’as pas encore de listes.	リストはまだありません。
+Noch keine Lesezeichen.	No bookmarks yet.	Pas encore de signets.	ブックマークはまだありません。
+Nur zum Ansehen – sie werden nicht als gelesen markiert.	View only – they are not marked as read.	Consultation seulement – elles ne sont pas marquées comme lues.	閲覧のみです。既読にはしません。
+Keine Mitteilungen.	No notifications.	Aucune notification.	通知はありません。
+Hier ist noch nichts.	Nothing here yet.	Rien ici pour le moment.	まだ何もありません。
+Nichts gefunden.	Nothing found.	Aucun résultat.	見つかりませんでした。
+Gib einen Suchbegriff ein.	Enter a search term.	Saisis un terme de recherche.	検索語を入力してください。
+Suchbegriff	Search term	Terme	検索語
+Sortierung	Sort	Tri	並び順
+Top	Top	Populaires	話題
+Neueste	Latest	Récentes	最新
+Von (Handle)	From (handle)	De (identifiant)	投稿者（ハンドル）
+Sprache (z. B. de)	Language (e.g. de)	Langue (p. ex. fr)	言語（例：ja）
+Ab Datum	From date	Depuis le	開始日
+Bis Datum	Until date	Jusqu’au	終了日
+Suchen	Search	Rechercher	検索
+Suchart	Search type	Type de recherche	検索の種類
+Öffnen	Open	Ouvrir	開く
+Übersetzen	Translate	Traduire	翻訳
+Übersetzung (GhostTranslate)	Translation (GhostTranslate)	Traduction (GhostTranslate)	翻訳（GhostTranslate）
+geteilt von	reposted by	republié par	リポスト：
+Angeheftet	Pinned	Épinglé	固定
+Antwort an	Reply to	Réponse à	返信先：
+Geteilt	Reposts	Republications	リポスト
+Mit Warnhinweis – anzeigen	Has a warning – show	Avec avertissement – afficher	警告あり（表示）
+Dieser Beitrag wurde gelöscht oder ist nicht abrufbar.	This post was deleted or is not available.	Cette publication a été supprimée ou est indisponible.	この投稿は削除されたか、表示できません。
+Blockierter Beitrag.	Blocked post.	Publication bloquée.	ブロックされた投稿です。
+Dieser Beitrag ist ausgeblendet.	This post is hidden.	Cette publication est masquée.	この投稿は非表示です。
+Zitierter Beitrag wurde gelöscht oder gelöst.	The quoted post was deleted or detached.	La publication citée a été supprimée ou détachée.	引用元は削除または解除されました。
+Zitierter Beitrag ist blockiert.	The quoted post is blocked.	La publication citée est bloquée.	引用元はブロックされています。
+Zitierter Beitrag ausgeblendet.	Quoted post hidden.	Publication citée masquée.	引用元は非表示です。
+Zitierten Beitrag öffnen	Open quoted post	Ouvrir la publication citée	引用元を開く
+Starterpaket	Starter pack	Pack de démarrage	スターターパック
+Bild vergrößern	Enlarge image	Agrandir l’image	画像を拡大
+Video (nicht geladen)	Video (not loaded)	Vidéo (non chargée)	動画（未読み込み）
+Video abspielen	Play video	Lire la vidéo	動画を再生
+Du hast dieses Konto blockiert.	You have blocked this account.	Tu as bloqué ce compte.	このアカウントをブロックしています。
+Dieses Konto hat dich blockiert.	This account has blocked you.	Ce compte t’a bloqué.	このアカウントにブロックされています。
+Dieses Profil ist ausgeblendet.	This profile is hidden.	Ce profil est masqué.	このプロフィールは非表示です。
+Diese Liste ist ausgeblendet.	This list is hidden.	Cette liste est masquée.	このリストは非表示です。
+Dieser Feed ist ausgeblendet.	This feed is hidden.	Ce fil est masqué.	このフィードは非表示です。
+Du folgst	You follow	Tu suis	フォロー中
+Folgt dir	Follows you	Te suit	フォローされています
+Stummgeschaltet	Muted	Mis en sourdine	ミュート中
+Follower	followers	abonnés	フォロワー
+folgt	following	abonnements	フォロー
+Neu	New	Nouveau	新着
+Deine angehefteten Feeds sind gerade nicht abrufbar.	Your pinned feeds are not available right now.	Tes fils épinglés sont indisponibles pour le moment.	固定したフィードは現在取得できません。
+Beitrag ausgeblendet	post hidden	publication masquée	件の投稿を非表示
+Beiträge ausgeblendet	posts hidden	publications masquées	件の投稿を非表示
+Eintrag ausgeblendet	entry hidden	élément masqué	件を非表示
+Einträge ausgeblendet	entries hidden	éléments masqués	件を非表示
+gefällt dein Beitrag	liked your post	a aimé ta publication	があなたの投稿にいいねしました
+hat deinen Beitrag geteilt	reposted your post	a republié ta publication	があなたの投稿をリポストしました
+folgt dir	follows you	te suit	があなたをフォローしました
+hat dich erwähnt	mentioned you	t’a mentionné	があなたをメンションしました
+hat dir geantwortet	replied to you	t’a répondu	が返信しました
+hat dich zitiert	quoted you	t’a cité	があなたを引用しました
+ist über dein Starterpaket beigetreten	joined via your starter pack	a rejoint via ton pack de démarrage	があなたのスターターパックから参加しました
+hat dich verifiziert	verified you	t’a vérifié	があなたを認証しました
+hat die Verifizierung zurückgenommen	removed your verification	a retiré ta vérification	が認証を取り消しました
+gefällt ein von dir geteilter Beitrag	liked a post you reposted	a aimé une publication que tu as republiée	があなたがリポストした投稿にいいねしました
+hat einen von dir geteilten Beitrag geteilt	reposted a post you reposted	a republié une publication que tu as republiée	があなたがリポストした投稿をリポストしました
+hat etwas Neues gepostet	posted something new	a publié quelque chose de nouveau	が新しく投稿しました
+ist auch hier	is here too	est aussi là	も参加しています
+Mitteilung	Notification	Notification	通知
+Konto verbunden.	Account connected.	Compte connecté.	アカウントを接続しました。
+Verbindung getrennt.	Disconnected.	Déconnecté.	接続を解除しました。
+Bitte zuerst zustimmen.	Please agree first.	Merci d’accepter d’abord.	先に同意してください。
+Noch kein Konto verbunden.	No account connected yet.	Aucun compte connecté.	接続されたアカウントはありません。
+Unbekannte Aktion.	Unknown action.	Action inconnue.	不明な操作です。
+Die Verbindung ist abgelaufen – bitte neu verbinden.	The connection has expired – please connect again.	La connexion a expiré – reconnecte-toi.	接続の期限が切れました。もう一度接続してください。
+Der Server bremst gerade – bitte in einer Minute noch einmal.	The server is throttling – please try again in a minute.	Le serveur limite les requêtes – réessaie dans une minute.	サーバーが制限中です。1分後にお試しください。
+Zu viele Abrufe – bitte kurz warten.	Too many requests – please wait a moment.	Trop de requêtes – patiente un instant.	リクエストが多すぎます。少しお待ちください。
+Nicht gefunden – vielleicht gelöscht oder nicht erreichbar.	Not found – perhaps deleted or unreachable.	Introuvable – peut-être supprimé ou inaccessible.	見つかりません。削除されたか接続できない可能性があります。
+Dafür hat die Verbindung keine Berechtigung – bitte neu verbinden.	The connection lacks permission for this – please connect again.	La connexion n’a pas l’autorisation – reconnecte-toi.	この操作の権限がありません。接続し直してください。
+Interner Fehler – bitte später erneut versuchen.	Internal error – please try again later.	Erreur interne – réessaie plus tard.	内部エラーです。後でもう一度お試しください。
+Die Anmeldung wurde abgebrochen.	The sign-in was cancelled.	La connexion a été annulée.	ログインは中止されました。
+Die Anmeldung ist fehlgeschlagen.	The sign-in failed.	La connexion a échoué.	ログインに失敗しました。
+Die Anmeldung ist abgelaufen – bitte neu beginnen.	The sign-in expired – please start again.	La connexion a expiré – recommence.	ログインの有効期限が切れました。最初からやり直してください。

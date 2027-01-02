@@ -106,6 +106,7 @@ function page_is_site_owner(?array $u = null): bool {
 
 /** Seiten, die nie im Register auftauchen (Hilfsdateien) */
 const PAGE_IGNORE = ['labelsync.php', 'labels-client.json.php',   // GhostLabels: Schnittstellen
+    'ghostsky.php', 'atproto-cb.php', 'atproto-client.json.php',   // nur mit Zugang (gsw_may) bzw. Schnittstellen – nie im Register, Menü oder in der Suche
     'index.php', 'events.php', 'event.php', 'nexusclubs.php', 'twitchext.php', 'nexuswiki.php', 'wiki.php', 'dashboard.php', 'p.php', 'page.php', 'preview.php', 'vrcx.php', 'widgets.php', 'client.php', 'cron.php',
     // Schnittstellen (keine Seiten): App-APIs, Anmeldung, Sitzungs-Wächter
     'auth-discord.php', 'auth-telegram.php', 'webauthn.php', 'd2auth.php', 'd2chat.php', 'nexuspulse.php', 'nexuslic.php', 'nexusacct.php', 'nexuschat.php', 'gchatapi.php', 'gchat.php', 'gchat-einlass.php', 'gchat-gate.php', 'nexuscomm.php', 'nexuswarn.php', 'toyrelay.php', 'bann.php', 'passwort-neu.php', 'konto-zurueck.php', 'session.php', 'nexusdeck.php', 'search-gate.php', 'vip.php', 'kofi.php', 'media.php',

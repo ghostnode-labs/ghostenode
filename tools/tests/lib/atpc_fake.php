@@ -1,0 +1,118 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Attrappe für GhostSky im Browser: Namensverzeichnis, PDS, Anmeldeserver und App-Ansicht – nur ausgedachte Inhalte und Beispiel-Domains, kein Netz.
+ * Prüft DPoP (Signatur, Nonce, ath), PKCE, den Client-Nachweis gegen die veröffentlichten Angaben und den Erneuerungs-Token nur einmal.
+ * Zustand in $GLOBALS['FAKE_FILE'] (auch über Prozesse hinweg), Verstellungen in $GLOBALS['FAKE'], Abrufe in $GLOBALS['FAKE_CALLS'].
+ */
+const AF_DID = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const AF_DID2 = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
+const AF_HANDLE = 'alice.beispiel.de';
+const AF_HANDLE2 = 'bert.beispiel.de';
+const AF_PDS = 'https://pds.beispiel.de';
+const AF_AS = 'https://auth.beispiel.de';
+$GLOBALS['FAKE'] = $GLOBALS['FAKE'] ?? [];
+$GLOBALS['FAKE_CALLS'] = [];
+
+function af_state(?array $set = null): array {
+    $f = $GLOBALS['FAKE_FILE'];
+    if ($set !== null) file_put_contents($f, json_encode($set), LOCK_EX);
+    return is_file($f) ? (array)json_decode((string)file_get_contents($f), true) : [];
+}
+function af_cfg(string $k, $def = null) { return $GLOBALS['FAKE'][$k] ?? (af_state()['cfg'][$k] ?? $def); }
+function af_unb64(string $s): string { return base64_decode(strtr($s, '-_', '+/')); }
+function af_b64(string $s): string { return rtrim(strtr(base64_encode($s), '+/', '-_'), '='); }
+function af_json($d, int $code = 200, array $h = []): array { return ['code' => $code, 'headers' => ['content-type' => 'application/json'] + $h, 'body' => json_encode($d, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]; }
+/** JWT (ES256) gegen ein JWK prüfen → [kopf, nutzlast] oder null */
+function af_jwt(string $jwt, ?array $jwk = null): ?array {
+    $p = explode('.', $jwt);
+    if (count($p) !== 3) return null;
+    [$a, $b, $c] = $p;
+    $head = json_decode(af_unb64($a), true); $body = json_decode(af_unb64($b), true); $sig = af_unb64($c);
+    $jwk ??= $head['jwk'] ?? null;
+    if (($head['alg'] ?? '') !== 'ES256' || strlen($sig) !== 64 || !$jwk || isset($jwk['d'])) return null;
+    $der = hex2bin('3059301306072a8648ce3d020106082a8648ce3d03010703420004') . af_unb64($jwk['x']) . af_unb64($jwk['y']);
+    $int = function (string $v) { $v = ltrim($v, "\0"); if ($v === '' || ord($v[0]) > 127) $v = "\0" . $v; return "\x02" . chr(strlen($v)) . $v; };
+    $seq = $int(substr($sig, 0, 32)) . $int(substr($sig, 32));
+    return openssl_verify("$a.$b", "\x30" . chr(strlen($seq)) . $seq, "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64) . "-----END PUBLIC KEY-----\n", OPENSSL_ALGO_SHA256) === 1 ? [$head, $body] : null;
+}
+function af_head(array $headers, string $name): string {
+    foreach ($headers as $h) if (stripos($h, $name . ': ') === 0) return substr($h, strlen($name) + 2);
+    return '';
+}
+function af_dpop(array $headers, string $method, string $url): ?array {
+    $r = af_jwt(af_head($headers, 'DPoP'));
+    if (!$r || ($r[0]['typ'] ?? '') !== 'dpop+jwt') return null;
+    $b = $r[1];
+    return ($b['htm'] ?? '') === $method && ($b['htu'] ?? '') === $url && abs(time() - (int)($b['iat'] ?? 0)) < 60 && !empty($b['jti']) ? $b : null;
+}
+/** Client-Nachweis (private_key_jwt) gegen die eigenen veröffentlichten Angaben */
+function af_client_ok(array $p): bool {
+    $m = atpc_metadata();
+    if (!$m || ($p['client_id'] ?? '') !== $m['client_id'] || ($p['client_assertion_type'] ?? '') !== 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer') return false;
+    $r = af_jwt((string)($p['client_assertion'] ?? ''), $m['jwks']['keys'][0]);
+    if (!$r || ($r[0]['kid'] ?? '') !== $m['jwks']['keys'][0]['kid']) return false;
+    $b = $r[1];
+    $st = af_state();
+    if (isset($st['jti'][$b['jti'] ?? ''])) return false;
+    $st['jti'][$b['jti']] = 1; af_state($st);
+    return ($b['iss'] ?? '') === $m['client_id'] && ($b['sub'] ?? '') === $m['client_id'] && ($b['aud'] ?? '') === AF_AS && (int)$b['exp'] > time() && (int)$b['exp'] < time() + 120;
+}
+function af_who(): string { return (string)(af_cfg('who') ?? AF_DID); }
+
+$GLOBALS['__net_resolve'] = fn(string $host) => ['93.184.216.34'];
+$GLOBALS['__atp_dns'] = function (string $name) {
+    return ['_atproto.' . AF_HANDLE => ['did=' . AF_DID], '_atproto.' . AF_HANDLE2 => ['did=' . AF_DID2]][$name] ?? [];
+};
+$GLOBALS['__net_http'] = function (string $method, string $url, string $ip, array $headers, string $body): array {
+    $path = strtok($url, '?');
+    $GLOBALS['FAKE_CALLS'][] = "$method $url";
+    $over = af_cfg('http', []);
+    if (isset($over[$path])) return $over[$path];
+    foreach ([AF_DID => AF_HANDLE, AF_DID2 => AF_HANDLE2] as $did => $h)
+        if ($url === ATP_PLC . '/' . $did) return af_json(['id' => $did, 'alsoKnownAs' => ['at://' . $h], 'service' => [['id' => '#atproto_pds', 'type' => 'AtprotoPersonalDataServer', 'serviceEndpoint' => af_cfg('pds', AF_PDS)]]]);
+    if ($url === AF_PDS . '/.well-known/oauth-protected-resource') return af_json(['authorization_servers' => [AF_AS]]);
+    if ($url === AF_AS . '/.well-known/oauth-authorization-server') return af_json(af_cfg('meta', []) + ['issuer' => AF_AS, 'authorization_endpoint' => AF_AS . '/authorize',
+        'token_endpoint' => AF_AS . '/token', 'revocation_endpoint' => AF_AS . '/revoke', 'pushed_authorization_request_endpoint' => AF_AS . '/par', 'response_types_supported' => ['code'],
+        'grant_types_supported' => ['authorization_code', 'refresh_token'], 'code_challenge_methods_supported' => ['S256'], 'token_endpoint_auth_methods_supported' => ['none', 'private_key_jwt'],
+        'token_endpoint_auth_signing_alg_values_supported' => ['ES256'], 'dpop_signing_alg_values_supported' => ['ES256'], 'scopes_supported' => ['atproto'],
+        'authorization_response_iss_parameter_supported' => true, 'require_pushed_authorization_requests' => true, 'client_id_metadata_document_supported' => true]);
+    if ($method === 'POST' && str_starts_with($url, AF_AS . '/')) {
+        parse_str($body, $p);
+        $proof = af_dpop($headers, 'POST', $url);
+        if (!$proof) return af_json(['error' => 'invalid_dpop_proof'], 400);
+        if (($proof['nonce'] ?? '') !== 'nonce-as') return af_json(['error' => 'use_dpop_nonce'], 400, ['dpop-nonce' => 'nonce-as']);
+        if (!af_client_ok($p)) return af_json(['error' => 'invalid_client'], 401);
+        $st = af_state();
+        if ($url === AF_AS . '/par') { $st['par'] = $p; af_state($st); return af_json(['request_uri' => 'urn:ietf:params:oauth:request_uri:beispiel', 'expires_in' => 60], 201); }
+        if ($url === AF_AS . '/revoke') { $st['revoked'][] = $p['token'] ?? ''; af_state($st); return af_json([], (int)af_cfg('revoke_code', 200)); }
+        $n = (int)($st['n'] ?? 0) + 1;
+        if (($p['grant_type'] ?? '') === 'authorization_code') {
+            $par = $st['par'] ?? [];
+            if (($p['code'] ?? '') !== 'CODE-OK' || af_b64(hash('sha256', (string)($p['code_verifier'] ?? ''), true)) !== ($par['code_challenge'] ?? '-') || ($p['redirect_uri'] ?? '') !== ($par['redirect_uri'] ?? '-')) return af_json(['error' => 'invalid_grant'], 400);
+        } elseif (($p['grant_type'] ?? '') === 'refresh_token') {
+            $st['refreshes'] = (int)($st['refreshes'] ?? 0) + 1;
+            if (($p['refresh_token'] ?? '') !== ($st['refresh'] ?? '-')) { $st['reuse'] = true; $st['refresh'] = '-'; af_state($st); return af_json(['error' => 'invalid_grant'], 400); }
+            if (af_cfg('refresh_dead')) { af_state($st); return af_json(['error' => 'invalid_grant'], 400); }
+            if (af_cfg('refresh_slow')) usleep(600000);
+        } else return af_json(['error' => 'unsupported_grant_type'], 400);
+        $st['n'] = $n; $st['access'] = 'GEHEIM-ZUGRIFF-' . $n; $st['refresh'] = 'GEHEIM-ERNEUERN-' . $n; af_state($st);
+        return af_json(af_cfg('token', []) + ['access_token' => $st['access'], 'refresh_token' => $st['refresh'], 'token_type' => 'DPoP', 'scope' => $st['par']['scope'] ?? 'atproto', 'sub' => af_who(), 'expires_in' => (int)af_cfg('expires_in', 900)]);
+    }
+    if ($method === 'GET' && str_starts_with($path, AF_PDS . '/xrpc/')) {
+        $nsid = substr($path, strlen(AF_PDS . '/xrpc/'));
+        $proof = af_dpop($headers, 'GET', $path);
+        $tok = substr(af_head($headers, 'Authorization'), 5);
+        $st = af_state();
+        if (!$proof || !str_starts_with(af_head($headers, 'Authorization'), 'DPoP ') || ($proof['ath'] ?? '') !== af_b64(hash('sha256', $tok, true))) return af_json(['error' => 'InvalidProof'], 401);
+        if (($proof['nonce'] ?? '') !== 'nonce-rs') return af_json(['error' => 'use_dpop_nonce'], 401, ['dpop-nonce' => 'nonce-rs', 'www-authenticate' => 'DPoP error="use_dpop_nonce"']);
+        if ($tok !== ($st['access'] ?? '-') || af_cfg('access_dead')) return af_json(['error' => 'invalid_token'], 401, ['www-authenticate' => 'DPoP error="invalid_token"']);
+        if (af_cfg('rate')) return af_json(['error' => 'RateLimitExceeded'], 429, ['retry-after' => '90']);
+        $GLOBALS['FAKE_LAST'] = $headers;
+        parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
+        require_once __DIR__ . '/atpc_daten.php';
+        $d = af_data($nsid, $q, $url);
+        return $d === null ? af_json(['error' => 'NotFound', 'message' => 'not found'], 400) : af_json($d);
+    }
+    return ['code' => 404, 'headers' => [], 'body' => ''];
+};

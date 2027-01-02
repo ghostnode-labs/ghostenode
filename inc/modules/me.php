@@ -584,6 +584,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/ghosttranslate.php'; if ($t = gt_export_user($uid)) $out['ghosttranslate'] = $t; } catch (Throwable $e) { /* 🌍 GhostTranslate: nur Zeichenzähler, nie Texte */ }
     try { require_once __DIR__ . '/ghostlive.php'; if ($t = glive_export_user($uid)) $out['ghostlive'] = $t; } catch (Throwable $e) { /* 📺 GhostLive: nur Zeiten */ }
     try { require_once __DIR__ . '/ghostsearch.php'; if ($g = gs_export_user($uid)) $out['ghostsearch'] = $g; } catch (Throwable $e) { error_log('me_export (ghostsearch): ' . get_class($e)); }   // 🔎 nur Zähler und Sitzungs-Zeiten, nie Suchbegriffe
+    try { require_once __DIR__ . '/ghostsky_web.php'; if ($v = gsw_export($uid)) $out['ghostsky'] = $v; } catch (Throwable $e) { error_log('me_export (atproto): ' . get_class($e)); }   // verbundene Konten: nur Handle, Kennung, Datum
     try { require_once __DIR__ . '/ghostlabels.php'; if ($v = lbl_export_user($uid)) $out['ghostlabels'] = $v; } catch (Throwable $e) { error_log('me_export (ghostlabels): ' . get_class($e)); }   // verknüpfte Bluesky-Konten
     try { require_once __DIR__ . '/ghostlinks.php'; $out['kurzlinks'] = gl_export_user($uid); } catch (Throwable $e) { /* 🔗 GhostLinks */ }
     try { require_once __DIR__ . '/upload.php'; $out['uploads'] = upl_export_user($uid); } catch (Throwable $e) { /* 📤 GhostDrop (Liste mit Links, ohne IP-Prüfsummen) */ }

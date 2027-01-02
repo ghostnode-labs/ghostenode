@@ -1,0 +1,83 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/** Ausgedachte Inhalte der Attrappe (Form wie app.bsky.*) – nichts davon ist echt. */
+const AF_CDN = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:cccccccccccccccccccccccc/';
+function af_actor(string $did, string $handle, string $name, array $x = []): array {
+    return $x + ['did' => $did, 'handle' => $handle, 'displayName' => $name, 'avatar' => AF_CDN . 'av-' . substr($handle, 0, 4) . '@jpeg', 'labels' => [], 'viewer' => []];
+}
+function af_post(string $rkey, array $author, string $text, array $x = []): array {
+    $rec = ['$type' => 'app.bsky.feed.post', 'text' => $text, 'createdAt' => '2027-01-01T12:00:00Z'] + ($x['record'] ?? []);
+    unset($x['record']);
+    return $x + ['uri' => 'at://' . $author['did'] . '/app.bsky.feed.post/' . $rkey, 'cid' => 'bafy' . $rkey, 'author' => $author, 'record' => $rec, 'replyCount' => 2, 'repostCount' => 1, 'likeCount' => 7, 'quoteCount' => 0, 'viewer' => [], 'labels' => [], 'indexedAt' => '2027-01-01T12:00:00Z'];
+}
+function af_label(string $val, string $src = 'did:plc:ar7c4by46qjdydhdevvrndac'): array { return ['src' => $src, 'uri' => 'at://x', 'val' => $val, 'cts' => '2027-01-01T00:00:00Z']; }
+function af_facet(string $text, string $part, array $feature): array {
+    $a = strpos($text, $part);
+    return ['index' => ['byteStart' => $a, 'byteEnd' => $a + strlen($part)], 'features' => [$feature]];
+}
+function af_posts(): array {
+    $alice = af_actor(AF_DID, AF_HANDLE, 'Alice Beispiel');
+    $bert = af_actor(AF_DID2, AF_HANDLE2, 'Bert <Fuchs>');
+    $t = 'Grüße 🦊 aus München – siehe https://beispiel.de/a?x=1&y=2 @bert.beispiel.de #flauschig <script>alert(1)</script>';
+    $p1 = af_post('p1', $alice, $t, ['record' => ['facets' => [
+        af_facet($t, 'https://beispiel.de/a?x=1&y=2', ['$type' => 'app.bsky.richtext.facet#link', 'uri' => 'https://beispiel.de/a?x=1&y=2']),
+        af_facet($t, '@bert.beispiel.de', ['$type' => 'app.bsky.richtext.facet#mention', 'did' => AF_DID2]),
+        af_facet($t, '#flauschig', ['$type' => 'app.bsky.richtext.facet#tag', 'tag' => 'flauschig']),
+        ['index' => ['byteStart' => 3, 'byteEnd' => 5], 'features' => [['$type' => 'app.bsky.richtext.facet#link', 'uri' => 'javascript:alert(1)']]],
+    ]], 'embed' => ['$type' => 'app.bsky.embed.images#view', 'images' => [
+        ['thumb' => AF_CDN . 'bild1@jpeg', 'fullsize' => AF_CDN . 'gross1@jpeg', 'alt' => 'Ein Fuchs auf einer Wiese"><img src=x onerror=alert(1)>'],
+        ['thumb' => 'https://boese.beispiel.de/x.jpg', 'fullsize' => 'javascript:alert(1)', 'alt' => 'fremder Rechner']]]]);
+    $p2 = af_post('p2', $bert, 'Ein Video und eine Karte', ['embed' => ['$type' => 'app.bsky.embed.video#view', 'playlist' => 'https://video.bsky.app/watch/did/x/playlist.m3u8', 'thumbnail' => 'https://video.bsky.app/watch/did/x/thumbnail.jpg', 'alt' => 'Video']]);
+    $p3 = af_post('p3', $alice, 'Mit Zitat und Link', ['embed' => ['$type' => 'app.bsky.embed.recordWithMedia#view',
+        'media' => ['$type' => 'app.bsky.embed.external#view', 'external' => ['uri' => 'javascript:alert(2)', 'title' => 'böse Karte', 'description' => 'x']],
+        'record' => ['$type' => 'app.bsky.embed.record#view', 'record' => ['$type' => 'app.bsky.embed.record#viewRecord', 'uri' => 'at://' . AF_DID2 . '/app.bsky.feed.post/q1', 'author' => $bert, 'value' => ['text' => 'Zitierter Text'], 'labels' => [], 'embeds' => []]]]]);
+    $adult = af_post('a1', $bert, 'ERWACHSEN-TEXT nackt', ['labels' => [af_label('porn')]]);
+    $self = af_post('a2', $bert, 'SELBST-TEXT', ['record' => ['labels' => ['$type' => 'com.atproto.label.defs#selfLabels', 'values' => [['val' => 'nudity']]]]]);
+    $minor = af_post('m1', $bert, 'SCHUTZ-TEXT loli', ['labels' => [af_label('sexual')]]);
+    $takedown = af_post('t1', $bert, 'WEG-TEXT', ['labels' => [af_label('!takedown')]]);
+    $hide = af_post('h1', $bert, 'VERSTECKT-TEXT', ['labels' => [af_label('!hide')]]);
+    $muted = af_post('s1', af_actor(AF_DID2, AF_HANDLE2, 'Stumm', ['viewer' => ['muted' => true]]), 'STUMM-TEXT');
+    $blocked = af_post('b1', af_actor(AF_DID2, AF_HANDLE2, 'Block', ['viewer' => ['blockedBy' => true]]), 'BLOCK-TEXT');
+    $badge = af_post('k1', af_actor(AF_DID, AF_HANDLE, 'Alice Beispiel', ['labels' => [af_label('furry', 'did:plc:dddddddddddddddddddddddd'), af_label('furry', 'did:plc:eeeeeeeeeeeeeeeeeeeeeeee')]]), 'Mit Abzeichen', ['labels' => [af_label('!no-unauthenticated')]]);
+    return compact('p1', 'p2', 'p3', 'adult', 'self', 'minor', 'takedown', 'hide', 'muted', 'blocked', 'badge');
+}
+function af_data(string $nsid, array $q, string $url): ?array {
+    $P = af_posts();
+    $feed = array_map(fn($p) => ['post' => $p], array_values($P));
+    $feed[1]['reason'] = ['$type' => 'app.bsky.feed.defs#reasonRepost', 'by' => af_actor(AF_DID, AF_HANDLE, 'Alice Beispiel'), 'indexedAt' => '2027-01-01T13:00:00Z'];
+    $gen = ['uri' => 'at://' . AF_DID2 . '/app.bsky.feed.generator/fuchs', 'displayName' => 'Fuchs-Feed', 'description' => 'Nur Füchse', 'creator' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'labels' => []];
+    $list = ['uri' => 'at://' . AF_DID . '/app.bsky.graph.list/freunde', 'name' => 'Freunde', 'description' => 'Liste', 'creator' => af_actor(AF_DID, AF_HANDLE, 'Alice'), 'labels' => []];
+    $me = af_actor(AF_DID, AF_HANDLE, 'Alice Beispiel', ['description' => "Füchsin 🦊\nZweite Zeile", 'followersCount' => 12, 'followsCount' => 3, 'postsCount' => 44, 'banner' => AF_CDN . 'banner@jpeg']);
+    switch ($nsid) {
+        case 'app.bsky.feed.getTimeline':
+            return ['feed' => ($q['cursor'] ?? '') === 'seite2' ? [['post' => af_post('z1', af_actor(AF_DID, AF_HANDLE, 'Alice'), 'Zweite Seite')]] : $feed, 'cursor' => ($q['cursor'] ?? '') === '' ? 'seite2' : ''];
+        case 'app.bsky.feed.getFeed': case 'app.bsky.feed.getListFeed': case 'app.bsky.feed.getAuthorFeed': case 'app.bsky.feed.getActorLikes':
+            return ['feed' => array_slice($feed, 0, 2)];
+        case 'app.bsky.actor.getPreferences':
+            return ['preferences' => [['$type' => 'app.bsky.actor.defs#savedFeedsPrefV2', 'items' => [
+                ['id' => '1', 'type' => 'timeline', 'value' => 'following', 'pinned' => true], ['id' => '2', 'type' => 'feed', 'value' => $gen['uri'], 'pinned' => true],
+                ['id' => '3', 'type' => 'list', 'value' => $list['uri'], 'pinned' => true], ['id' => '4', 'type' => 'feed', 'value' => 'at://x/y', 'pinned' => true]]]]];
+        case 'app.bsky.feed.getFeedGenerators': return ['feeds' => [$gen]];
+        case 'app.bsky.graph.getList': return ['list' => $list, 'items' => [['uri' => 'at://x', 'subject' => af_actor(AF_DID2, AF_HANDLE2, 'Bert', ['description' => 'Fuchs'])]]];
+        case 'app.bsky.graph.getLists': return ['lists' => [$list]];
+        case 'app.bsky.feed.getActorFeeds': return ['feeds' => [$gen]];
+        case 'app.bsky.unspecced.getPopularFeedGenerators': return ['feeds' => [$gen]];
+        case 'app.bsky.actor.getProfile':
+            $a = (string)($q['actor'] ?? '');
+            return $a === AF_DID || $a === AF_HANDLE ? $me : af_actor(AF_DID2, AF_HANDLE2, 'Bert', ['viewer' => ['following' => 'at://x'], 'followersCount' => 1]);
+        case 'app.bsky.actor.searchActors': return ['actors' => [af_actor(AF_DID2, AF_HANDLE2, 'Bert'), af_actor('did:plc:ffffffffffffffffffffffff', 'nackt.beispiel.de', 'ERWACHSEN-KONTO', ['labels' => [af_label('porn')]])]];
+        case 'app.bsky.feed.searchPosts': return ['posts' => [$P['p1'], $P['adult']]];
+        case 'app.bsky.feed.getPosts': return ['posts' => [$P['p1']]];
+        case 'app.bsky.feed.getPostThread':
+            return str_ends_with((string)($q['uri'] ?? ''), '/gibtsnicht') ? null : ['thread' => ['$type' => 'app.bsky.feed.defs#threadViewPost', 'post' => $P['p1'],
+                'parent' => ['$type' => 'app.bsky.feed.defs#notFoundPost', 'uri' => 'at://x', 'notFound' => true],
+                'replies' => [['post' => $P['p2'], 'replies' => [['post' => $P['p3']]]], ['$type' => 'app.bsky.feed.defs#blockedPost', 'blocked' => true, 'uri' => 'at://y'], ['post' => $P['adult']]]]];
+        case 'app.bsky.bookmark.getBookmarks': return ['bookmarks' => [['item' => $P['p1']], ['item' => ['$type' => 'app.bsky.feed.defs#notFoundPost', 'notFound' => true, 'uri' => 'at://x']]]];
+        case 'app.bsky.notification.listNotifications':
+            return ['notifications' => [
+                ['uri' => 'at://' . AF_DID2 . '/app.bsky.feed.like/l1', 'author' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'reason' => 'like', 'reasonSubject' => $P['p1']['uri'], 'record' => [], 'isRead' => false, 'indexedAt' => '2027-01-01T14:00:00Z'],
+                ['uri' => $P['p2']['uri'], 'author' => af_actor(AF_DID2, AF_HANDLE2, 'Bert'), 'reason' => 'reply', 'record' => ['text' => 'Antwort 🦊'], 'isRead' => true, 'indexedAt' => '2027-01-01T15:00:00Z']]];
+        case 'app.bsky.unspecced.getTrendingTopics': return ['topics' => [['topic' => 'Füchse', 'displayName' => 'Füchse', 'link' => '/search?q=x']], 'suggested' => []];
+    }
+    return null;
+}
