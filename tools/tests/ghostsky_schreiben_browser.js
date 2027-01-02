@@ -10,7 +10,15 @@ const shots = process.argv[2] || '';
 let fails = 0, n = 0;
 const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) fails++; };
 const bild = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="800" height="500" fill="hsl(200,45%,35%)"/></svg>`;
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+// gültiges Bild, das auch der Server lesen kann (8×8, einfarbig)
+const PNG = (() => {
+    const zlib = require('zlib');
+    const crc = buf => { let c = ~0; for (const x of buf) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+    const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(body)); return Buffer.concat([len, body, c]); };
+    const head = Buffer.alloc(13); head.writeUInt32BE(8, 0); head.writeUInt32BE(8, 4); head[8] = 8; head[9] = 2;
+    const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array(8).fill([30, 90, 160]).flat())]);
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(8).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+})();
 
 (async () => {
     const srv = spawn('php', [path.join(__dirname, 'ghostsky_browser_server.php'), 'schreiben'], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -98,6 +106,29 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
             await page.locator('#gswList [data-kind="reply"]').first().click();
             t(await page.locator('#gswReplyLine').isVisible() && await page.locator('#gswGate').isHidden(), `${w}: Antwort ohne Antwort-Regel`);
             await page.locator('#gswClose').click();
+            // Antwort geht verloren → schließen → Entwurf → Fortsetzen: nie still ohne Bild, nichts doppelt
+            await page.evaluate(() => { const f = window.fetch; window.__echt = f; window.fetch = async (u, o) => { const r = await f(u, o); if (o && o.body instanceof FormData && o.body.get('act') === 'publish') { window.fetch = f; throw new TypeError('weg'); } return r; }; });
+            await openNew();
+            await page.locator('.gsw-part .gsw-text').first().fill('Antwort verloren ' + w);
+            await page.locator('.gsw-in-img').first().setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: PNG });
+            await page.locator('.gsw-prev textarea').first().fill('Ein Punkt');
+            await page.locator('#gswSend').click();
+            await page.waitForFunction(() => /Gerade nicht erreichbar/.test(document.getElementById('gswMsg2').textContent));
+            t(await page.locator('#gswSend').textContent() === 'Fortsetzen' && await page.locator('.gsw-prev textarea').first().getAttribute('readonly') !== null, `${w}: Antwort verloren → „Fortsetzen“, Alt-Text nur lesbar`);
+            await page.locator('#gswClose').click();
+            await nav('drafts');
+            await page.locator('.gsw-row', { hasText: 'Antwort verloren' }).locator('.gsw-draft-open').first().click();
+            await page.waitForSelector('#gswCompose:not([hidden])');
+            await page.locator('#gswSend').click();
+            await page.waitForSelector('.gsw-stored');
+            t(/gespeicherten Stand\D*1/.test(await page.locator('.gsw-stored').textContent()) && await page.locator('#gswCompose').isVisible(), `${w}: aus dem Entwurf: erst der gespeicherte Stand mit Bild`);
+            await shot('fortsetzen');
+            await page.locator('#gswSend').click();
+            await page.waitForSelector('#gswCompose', { state: 'hidden' });
+            t(true, `${w}: bestätigt → fertig`);
+            await nav('drafts');
+            t(!(await page.locator('#gswList').textContent()).includes('Antwort verloren'), `${w}: Entwurf danach weg`);
+            await nav('home');
             // Übernahme aus GhostMedia: abgelaufener Beleg → ehrliche Meldung
             await page.evaluate(() => sessionStorage.setItem('gswMedien', JSON.stringify({ tokens: ['kaputt'], nsfw: '' })));
             await page.goto(info.base + '/ghostsky.php?neu=medien');
