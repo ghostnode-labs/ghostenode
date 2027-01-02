@@ -387,6 +387,17 @@ $riesig = ['http' => [AF_PDS . '/xrpc/app.bsky.notification.listNotifications' =
 $r = $view('all', $riesig);
 t(!$r['ok'], 'übergroße Antwort wird abgelehnt');
 
+// ---- Zukunfts-Zeitstempel in der Anzeige
+$wipe(); $db->exec("UPDATE atpc_notify SET seen_at = ''");
+$kommend = ['notes' => [$note('follow', $bert, gmdate('Y-m-d\TH:i:s\Z', $T + 900000))]];
+$r = $view('all', $kommend);
+t(isset($r['seen']) && gsn_ts($r['seen']) <= $T && str_contains($html($r), 'gsw-neu-tag'), 'Zukunft: beim ersten Ansehen neu, gemeldet wird „jetzt“');
+$act('seen', ['at' => $r['seen']], $kommend);
+$r = $view('all', $kommend);
+$unrate(); $set($kommend); atpc_cache_drop($id);
+t(!isset($r['seen']) && !str_contains($html($r), 'gsw-neu-tag') && gsw_api($me, 'badge', [])['count'] === 0 && count($writes('app.bsky.notification.updateSeen')) === 1, '… danach gelesen, kein zweites updateSeen');
+$wipe(); $db->exec("UPDATE atpc_notify SET seen_at = ''");
+
 // ---- Anzeige-Prüfungen
 $eigen = fn(string $text, array $x = []) => af_post('own1', af_actor(AF_DID, AF_HANDLE, 'Alice'), $text, $x);
 $bezug = function (array $own) use ($view, $note, $bert, $html) { return $html($view('all', ['notes' => [$note('like', $bert, '2026-03-01T08:00:00Z', ['reasonSubject' => $own['uri']])], 'extra' => [$own]])); };
