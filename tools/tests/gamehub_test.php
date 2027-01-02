@@ -667,6 +667,8 @@ $origin = ['Origin: http://127.0.0.1:' . $port];
 $dbset = fn(string $k) => (string)site_db()->query("SELECT value FROM settings WHERE key = '" . $k . "'")->fetchColumn();
 $resetRate();
 try {
+    // die Seiten rechnen mit der echten Uhr: Termine relativ zu heute setzen (sonst fallen sie irgendwann aus dem Fenster)
+    foreach ([5 => 20, 6 => -10, 7 => 200] as $q => $tage) $db->prepare('UPDATE games SET rel_date = ? WHERE qid = ?')->execute([(int)gmdate('Ymd', time() + $tage * 86400), $q]);
     // Gast: Start, Suche, Spiel, Titelbild
     $r = http('GET', '/gamehub.php');
     $b = $r['body'];
