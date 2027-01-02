@@ -153,9 +153,10 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . '$p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); chdir(' . var_export($root, true) . '); '
     . 'if ($p === "/__login") { require ' . var_export($root . '/inc/core/pages.php', true) . '; auth_session(); auth_start_session(user_load(' . $H . '), false); echo "ok"; return true; } '
     . '$_SERVER["SCRIPT_NAME"] = "/admin.php"; require ' . var_export($root . '/admin.php', true) . '; return true;');
-$port = random_int(20000, 40000);
+$frei = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($frei, false))[1]; fclose($frei);   // freier Port statt geraten
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, getenv());
-usleep(600000);
+for ($i = 0; $i < 100 && !($c = @fsockopen('127.0.0.1', $port, $en, $es, 1)); $i++) usleep(100000);
+if (!empty($c)) fclose($c);
 $jar = $tmp . '/jar';
 $http = function (string $path, ?array $post = null) use ($port, $jar): string {
     $ch = curl_init('http://127.0.0.1:' . $port . $path);
