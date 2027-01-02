@@ -224,7 +224,7 @@ function skys_extra_row(string $dis): string {
 /** Karte „Weitere Konten“ */
 function skys_extra_card(string $dis): string {
     $ids = skys_extra_ids();
-    $h = '<div class="panel sz-m"><div class="panel-title"><span>// Sicherung: weitere Konten</span></div>'
+    $h = '<div class="panel sz-m skys-kk"><style>.skys-kk details>.gsky-f{margin:14px 0}.skys-kk details>.gsky-acts{margin:8px 0}</style><div class="panel-title"><span>// Sicherung: weitere Konten</span></div>'
         . '<p class="sv-warn small">Nur für dich – nicht weitergeben. Angezeigt werden nur Zahlen.</p>'
         . '<p class="muted small">Nur öffentliche Daten, nicht im Server-Backup. „Mein Konto“ kommt immer zuerst.</p>';
     foreach ($ids as $id) $h .= skys_with($id, fn() => skys_extra_row($dis));
