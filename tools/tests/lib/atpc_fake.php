@@ -142,6 +142,7 @@ $GLOBALS['__net_http'] = function (string $method, string $url, string $ip, arra
         if ($nsid === 'com.atproto.repo.createRecord') {
             $k = $in['collection'] . '/' . $in['rkey'];
             $st['creates'] = (int)($st['creates'] ?? 0) + 1;
+            if ((int)af_cfg('deny_at') === $st['creates']) { af_state($st); return af_json(['error' => 'InvalidRequest'], 400); }
             if ((int)af_cfg('drop_at') === $st['creates']) { af_state($st); return ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Zeitüberschreitung']; }
             if ((int)af_cfg('fail_at') === $st['creates']) { af_state($st); return af_json(['error' => 'InternalServerError'], 500); }
             if (isset($st['records'][$k])) { af_state($st); return af_json(['error' => 'InvalidSwap', 'message' => 'Record already exists'], 400); }

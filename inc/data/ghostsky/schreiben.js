@@ -232,6 +232,7 @@
             return;
         }
         say(j.error || '');
+        if (j.zusatz) { const s = document.createElement('span'); s.textContent = j.zusatz; msg.append(' ', s); }
         // der Server hat schon etwas mit einem anderen Stand: genau den anzeigen und bestätigen lassen
         if (j.stand) {
             st.bestaetigt = j.stand;
@@ -252,6 +253,7 @@
         // Nur Antworten ohne das Feld (z. B. Seite gesperrt) ändern nichts.
         if (j.resume === undefined) return;
         st.partial = !!j.resume;
+        if (!st.partial) delete st.bestaetigt;
         send.textContent = st.partial ? 'Fortsetzen' : 'Senden';
         freeze(st.partial);
         if (st.partial) { dirty = true; save(); }

@@ -167,7 +167,7 @@ function gsw_mp4_clean(string $d): ?string {
     if ($n < 16 || substr($d, 4, 4) !== 'ftyp') return null;
     static $allow = [   // Elternblock => erlaubte Kinder
         '' => ['ftyp', 'moov', 'mdat', 'moof', 'mfra', 'sidx', 'styp'],
-        'moov' => ['mvhd', 'trak', 'mvex'], 'mvex' => ['mehd', 'trex'], 'trak' => ['tkhd', 'tref', 'edts', 'mdia'], 'edts' => ['elst'],
+        'moov' => ['mvhd', 'trak', 'mvex'], 'mvex' => ['mehd', 'trex'], 'trak' => ['tkhd', 'edts', 'mdia'], 'edts' => ['elst'],
         'mdia' => ['mdhd', 'hdlr', 'elng', 'minf'], 'minf' => ['vmhd', 'smhd', 'dinf', 'stbl', 'hdlr', 'nmhd', 'gmhd', 'hmhd', 'sthd'], 'dinf' => ['dref'],
         'stbl' => ['stsd', 'stts', 'stss', 'stps', 'ctts', 'cslg', 'stsc', 'stsz', 'stz2', 'stco', 'co64', 'sgpd', 'sbgp', 'sdtp', 'subs', 'saiz', 'saio'],
         'moof' => ['mfhd', 'traf'], 'traf' => ['tfhd', 'tfdt', 'trun', 'sbgp', 'sgpd', 'sdtp', 'subs', 'saiz', 'saio'], 'mfra' => ['tfra', 'mfro'],
@@ -288,6 +288,7 @@ function gsw_mp4_clean(string $d): ?string {
         $entries = [];
         if (($kind === 'vide' || $kind === 'soun') && $t['stsd']) {
             [$b, $e] = $t['stsd'];
+            $stsdVersion = ord($d[$b]);
             for ($p = $b + 8, $i = 0, $c = $u32($b + 4); $i < $c; $i++, $p += $es) {
                 if ($p + 16 > $e || ($es = $u32($p)) < 16 || $es > $e - $p) return null;
                 $entries[] = [$p, $es, substr($d, $p + 4, 4)];
@@ -313,7 +314,8 @@ function gsw_mp4_clean(string $d): ?string {
                 if ($es < 36) return null;
                 $ver = unpack('n', substr($d, $p + 16, 2))[1];
                 $zero($p + 20, 4);    // Hersteller
-                $at = $p + 36 + ($ver === 1 ? 16 : ($ver === 2 ? 36 : 0));
+                // Zusatzbytes nur bei QuickTime (stsd-Version 0); die ISO-Fassung „Version 1“ hat keine
+                $at = $p + 36 + ($stsdVersion === 0 ? ($ver === 1 ? 16 : ($ver === 2 ? 36 : 0)) : 0);
                 if ($at > $end) return null;
                 $known = ['esds', 'btrt', 'dOps', 'dfLa', 'alac', 'dac3', 'dec3', 'dmlp', 'chnl', 'chan', 'srat', 'pcmC', 'wave'];
             }
@@ -327,7 +329,7 @@ function gsw_mp4_clean(string $d): ?string {
                 }
                 $at += $s;
             }
-            if ($at < $end) $zero($at, $end - $at);   // Rest ohne lesbaren Block
+            if ($at < $end && trim(substr($d, $at, $end - $at), "\0") !== '') return null;   // unlesbarer Rest: nicht raten, ablehnen
         }
     }
     if (!$video) return null;
@@ -778,7 +780,7 @@ function gsw_store(array $ctx, string $once, int &$lock, array $plan): bool {
     return true;
 }
 /** Plan abarbeiten, Stand nach jedem Schritt speichern */
-function gsw_run(array $ctx, string $once, array $plan, int &$lock): array {
+function gsw_run(array $ctx, string $once, array $plan, int &$lock, bool $resuming = false): array {
     $save = function () use (&$plan, &$lock, $ctx, $once): void {   // per Verweis: gespeichert wird der Stand von JETZT
         if (!gsw_store($ctx, $once, $lock, $plan)) throw new AtpcError(GSW_BUSY, 'busy');
     };
@@ -815,13 +817,16 @@ function gsw_run(array $ctx, string $once, array $plan, int &$lock): array {
         $why = $e instanceof AtpcError ? $e->why : '';
         atpc_cache_drop($ctx['acc']);
         if ($why === 'busy') return ['ok' => false, 'error' => GSW_BUSY, 'why' => $why, 'resume' => true];
-        // sicher nichts angekommen: Stand verwerfen, damit ein geänderter Text auch wirklich geändert gesendet wird
-        $resume = $online > 0 || $why === 'unknown';
+        // sicher nichts angekommen: Stand verwerfen, damit ein geänderter Text auch wirklich geändert gesendet wird. Ein schon
+        // gespeicherter Stand bleibt aber (er kann Bilder enthalten, die das Fenster nicht mehr hat) – außer der Server lehnt ihn ab.
+        $resume = $online > 0 || $why === 'unknown' || ($resuming && $why !== 'denied');
         if ($resume) gsw_store($ctx, $once, $lock, $plan);
         else atpc_q('DELETE FROM atpc_pub WHERE user_id = ? AND einmal = ? AND lock_until = ?', [$ctx['uid'], $once, $lock]);
         $rules = $online === $total;   // alle Beiträge da, es fehlte nur noch eine Regel
         $msg = $rules ? 'Die Beiträge sind online, aber die Antwort- oder Zitat-Regel fehlt noch.' : ($online > 0 ? 'Abgebrochen: ' . $online . ' von ' . $total . ' Beiträgen sind online.' : $e->getMessage());
-        return ['ok' => false, 'error' => $msg . ($online > 0 ? ' ' . $e->getMessage() : ''), 'why' => $why, 'online' => $online, 'total' => $total, 'resume' => $resume];
+        // verworfener Stand mit Anhängen: eigene Zeile im Fenster (einzeln, damit sie übersetzt wird)
+        $lost = $resuming && !$resume && array_filter(gsw_plan_media($plan), fn($m) => $m['bilder'] || $m['video']) ? ['zusatz' => 'Bilder und Video bitte neu auswählen.'] : [];
+        return $lost + ['ok' => false, 'error' => $msg . ($online > 0 ? ' ' . $e->getMessage() : ''), 'why' => $why, 'online' => $online, 'total' => $total, 'resume' => $resume];
     }
     gsw_draft_drop($ctx['uid'], $once, (int)$plan['draft']);
     atpc_cache_drop($ctx['acc']);
@@ -889,7 +894,9 @@ function gsw_publish(array $ctx, array $in, array $files): array {
         $keep = $data !== '';   // steht VOR allem, was werfen kann
         if ($data === GSW_ALT_STAND) { throw new AtpcError('Sende-Stand abgelaufen – bitte prüfe, was online ist, und schreib dann einen neuen Beitrag.', 'alt'); }
         if ((int)$row['session_id'] !== $ctx['acc']) {
-            if ($data !== '') { throw new AtpcError('Dieser Beitrag gehört zu einem anderen Konto – bitte dort fortsetzen.', 'konto'); }
+            // dasselbe Bluesky-Konto (DID) neu verbunden: weiter geht's; ein anderes nie. Die Zeile gehört immer zu dieser GhostID.
+            $old = $data !== '' ? atpc_decrypt('atproto_draft', $data) : null;
+            if ($data !== '' && (!is_array($old) || ($old['did'] ?? '') !== $ctx['me'])) throw new AtpcError('Dieser Beitrag gehört zu einem anderen Konto – bitte dort fortsetzen.', 'konto');
             atpc_q('UPDATE atpc_pub SET session_id = ? WHERE user_id = ? AND einmal = ? AND lock_until = ?', [$ctx['acc'], $ctx['uid'], $once, $lock]);
         }
         $print = gsw_input_print($in, $files);
@@ -921,13 +928,14 @@ function gsw_publish(array $ctx, array $in, array $files): array {
             }
         }
         if ($plan === null) {
-            $plan = gsw_plan($ctx, $in, $files) + ['print' => $print];
+            $plan = gsw_plan($ctx, $in, $files) + ['print' => $print, 'did' => $ctx['me']];
+            $data = '';   // neu gebaut, nicht fortgesetzt
             if (strlen((string)json_encode($plan)) > GSW_PLAN_MAX) throw new AtpcError('Der Thread ist zu umfangreich – bitte aufteilen.');
             if (!gsw_store($ctx, $once, $lock, $plan)) return ['ok' => false, 'error' => GSW_BUSY, 'why' => 'busy', 'resume' => true];
             $keep = true;
         } else $open();
         if ((int)($in['draft'] ?? 0) > 0) $plan['draft'] = (int)$in['draft'];   // Entwurf kann erst nach dem ersten Versuch entstanden sein
-        return gsw_run($ctx, $once, $plan, $lock);
+        return gsw_run($ctx, $once, $plan, $lock, $data !== '');
     } finally {
         if (!$keep) atpc_q('DELETE FROM atpc_pub WHERE user_id = ? AND einmal = ? AND lock_until = ?', [$ctx['uid'], $once, $lock]);   // nichts gesendet: korrigieren und neu absenden
         else atpc_q('UPDATE atpc_pub SET lock_until = 0 WHERE user_id = ? AND einmal = ? AND lock_until = ?', [$ctx['uid'], $once, $lock]);
@@ -985,7 +993,8 @@ function gsw_drafts(array $u, string $act, array $in): array {
     if ($act === 'draft_delete') { atpc_q('DELETE FROM atpc_draft WHERE id = ? AND user_id = ?', [$id, $uid]); return ['ok' => true]; }
     if ($act === 'draft_save') {
         $d = gsw_draft_clean(gsw_arr(json_decode(gsw_str($in['data'] ?? ''), true)));
-        $empty = !array_filter($d['parts'], fn($p) => trim($p['text']) !== '' || $p['card'] !== '' || $p['media']);
+        // gibt es zur Kennung einen Sende-Stand, bleibt der Entwurf auch ohne Text: nur über ihn kommt man an den Stand mit Bild zurück
+        $empty = !array_filter($d['parts'], fn($p) => trim($p['text']) !== '' || $p['card'] !== '' || $p['media']) && in_array(gsw_stand($uid, $d['einmal']), ['', GSW_ALT_STAND], true);
         if ($empty) { if ($id) atpc_q('DELETE FROM atpc_draft WHERE id = ? AND user_id = ?', [$id, $uid]); return ['ok' => true, 'id' => 0]; }
         if (strlen((string)json_encode($d)) > GSW_PLAN_MAX) throw new AtpcError('Der Entwurf ist zu umfangreich.');
         $enc = crypto_encrypt('atproto_draft', $d);

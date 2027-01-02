@@ -45,7 +45,7 @@ $plc = ATP_PLC . '/' . AF_DID;
 $clock = 0;                 // vorgestellte Uhr (Token laufen ab, Aufräumen)
 $windows = []; $lineage = 0; $version = 0; $log = []; $broken = []; $count = [];
 // Bilder: die Breite ist die Kennung (das Neu-Kodieren behält sie)
-$picture = 20;
+$picture = 20;   // global (auch für „neu ausgewählt“)
 $png = [];
 $files = function (array $bilder) use (&$png, $tmp): array {
     $o = [];
@@ -76,7 +76,7 @@ $api = function (string $act, array $in, array $f = []) use (&$me, $id, $unrate)
 $newWindow = function () use (&$lineage, $text, $newPictures, $newAlt): array {
     $line = ++$lineage; $parts = []; $bilder = []; $alts = [];
     for ($i = 0, $k = mt_rand(1, 3); $i < $k; $i++) { $parts[] = $text($line, $i); $bilder[$i] = $newPictures(); $alts[$i] = array_map(fn($x) => $newAlt(), $bilder[$i]); }
-    return ['line' => $line, 'parts' => $parts, 'bilder' => $bilder, 'alts' => $alts, 'shown' => null, 'einmal' => bin2hex(random_bytes(16)), 'frozen' => false, 'draft' => 0, 'stand' => '', 'open' => true,
+    return ['line' => $line, 'parts' => $parts, 'bilder' => $bilder, 'alts' => $alts, 'shown' => null, 'braucht' => null, 'einmal' => bin2hex(random_bytes(16)), 'frozen' => false, 'draft' => 0, 'stand' => '', 'open' => true,
         'gate' => mt_rand(0, 3) ? 'all' : 'none', 'quotes' => mt_rand(0, 3) ? '1' : '0'];
 };
 $save = function (array &$w) use ($api): void {
@@ -89,6 +89,8 @@ $send = function (int $wi, string $net = 'ok') use (&$windows, &$log, &$broken, 
     $w = $windows[$wi];
     if (!$w['open']) return;
     $save($w); $windows[$wi]['draft'] = $w['draft'];
+    // „Fortsetzen“ verspricht die Bilder des gespeicherten Stands – auch über spätere Fehler hinweg, bis „Gesendet“
+    if ($w['frozen']) { $w['braucht'] = $w['shown'] ?? array_map('count', $promised[$w['line']] ?? []); $windows[$wi]['braucht'] = $w['braucht']; }
     $parts = [];
     foreach ($w['parts'] as $i => $x) $parts[] = ['text' => $x, 'alts' => $w['alts'][$i] ?? []];
     $in = ['einmal' => $w['einmal'], 'draft' => $w['draft'], 'stand' => $w['stand'], 'weiter' => $w['frozen'] ? '1' : '', 'parts' => json_encode($parts),
@@ -112,7 +114,7 @@ $send = function (int $wi, string $net = 'ok') use (&$windows, &$log, &$broken, 
             if (!in_array($x, $posts(), true)) { $broken[] = '„Gesendet“, aber nicht online: ' . $x; continue; }
             // was das Fenster zeigt: die eigenen Bilder bzw. die vom Server genannte Zahl des gespeicherten Stands
             if ($w['shown'] !== null ? count($there[$x]) !== $w['shown'][$i] : $there[$x] !== ($w['bilder'][$i] ?? [])) $broken[] = 'andere Bilder online als angezeigt: ' . $x;
-            if ($w['frozen'] && $w['shown'] === null && count($there[$x]) < count($promised[$w['line']][$i] ?? [])) $broken[] = 'Bild verloren beim Fortsetzen: ' . $x;
+            if (count($there[$x]) < ($w['braucht'][$i] ?? 0)) $broken[] = 'Bild verloren beim Fortsetzen: ' . $x;
         }
         $windows[$wi]['open'] = false;
         return;
@@ -123,7 +125,12 @@ $send = function (int $wi, string $net = 'ok') use (&$windows, &$log, &$broken, 
     }
     if (!isset($j['resume'])) return;
     $windows[$wi]['frozen'] = $j['resume'];
-    if (!$j['resume']) { $windows[$wi]['shown'] = null; $windows[$wi]['stand'] = ''; }
+    if (!$j['resume']) {
+        // nur wenn der Server den Stand ablehnt (und das sagt), wählt sie die Bilder neu aus
+        if (!empty($j['zusatz'])) { foreach ($w['braucht'] ?? [] as $i => $k) for ($windows[$wi]['bilder'][$i] = [], $windows[$wi]['alts'][$i] = []; $k > 0; $k--) { $windows[$wi]['bilder'][$i][] = ++$GLOBALS['picture']; $windows[$wi]['alts'][$i][] = 'neu'; } $count['abgelehnt_neu'] = ($count['abgelehnt_neu'] ?? 0) + 1; }
+        if (($j['why'] ?? '') === 'denied') $windows[$wi]['braucht'] = null;
+        $windows[$wi]['shown'] = null; $windows[$wi]['stand'] = '';
+    }
     if ($j['resume']) $save($windows[$wi]);
 };
 $check = function () use (&$broken, $posts): void {
@@ -133,7 +140,7 @@ $check = function () use (&$broken, $posts): void {
 };
 $wipe = function () { $s = af_state(); unset($s['records'], $s['writes'], $s['creates'], $s['blobs']); af_state($s); };
 
-$faults = ['keiner', 'keiner', 'keiner', 'fehler', 'verloren', 'nicht_angekommen', 'absturz', 'tot', 'token', 'token_plc', 'plc_mitte', 'nachsehen_weg', 'antwort_weg', 'gesperrt', 'doppelklick', 'zweites_fenster', 'sperre_alt', 'anmeldung_weg'];
+$faults = ['keiner', 'keiner', 'keiner', 'fehler', 'verloren', 'nicht_angekommen', 'absturz', 'tot', 'token', 'token_plc', 'plc_mitte', 'nachsehen_weg', 'antwort_weg', 'bremse', 'abgelehnt', 'verzeichnis_weg_spaeter', 'gesperrt', 'doppelklick', 'zweites_fenster', 'sperre_alt', 'anmeldung_weg'];
 $start = microtime(true);
 $alle = ($argv[3] ?? '') === 'alle'; $found = [];
 for ($run = 0; $run < $runs && ($alle || !$broken); $run++) {
@@ -142,17 +149,26 @@ for ($run = 0; $run < $runs && ($alle || !$broken); $run++) {
     set_setting('gsw_day_' . $OWN, '');
     $wipe(); $log = []; $promised = [];
     $windows = [$newWindow()];
-    for ($step = 0, $steps = mt_rand(3, 9); $step < $steps && !$broken; $step++) {
+    // jeder fünfte Ablauf beginnt gezielt: Bild-Beitrag bleibt stecken → aus dem Entwurf fortsetzen → zweimal vorübergehende Störung möglich
+    $script = [];
+    if (mt_rand(0, 4) === 0) {
+        if (!$windows[0]['bilder'][0]) { $windows[0]['bilder'][0] = [++$picture]; $windows[0]['alts'][0] = ['Alt']; }
+        $later = fn() => ['senden', $pick(['bremse', 'verzeichnis_weg_spaeter', 'keiner'])];
+        $script = [['senden', 'nicht_angekommen'], ['neu_laden', ''], $later(), $later(), ['senden', 'keiner']];
+    }
+    for ($step = 0, $steps = mt_rand(3, 9); ($step < $steps || $script) && !$broken; $step++) {
         $GLOBALS['FAKE'] = []; unset($GLOBALS['__af_hook']);
         $open = array_keys(array_filter($windows, fn($w) => $w['open']));
         $todo = $open ? $pick(['senden', 'senden', 'senden', 'senden', 'aendern', 'alt', 'bild', 'sichern', 'laden', 'laden', 'aufraeumen', 'teil_weg', 'neues_fenster', 'neu_laden', 'neu_laden']) : $pick(['laden', 'neues_fenster', 'aufraeumen']);
         $wi = $open ? $pick($open) : 0;
+        $gezielt = $script && $open ? array_shift($script) : null;
+        if ($gezielt) { $todo = $gezielt[0]; $wi = (int)max($open); } else $script = [];
         if ($todo === 'neues_fenster') { if (count($windows) < 4) $windows[] = $newWindow(); continue; }
         if ($todo === 'aendern') { if (!$windows[$wi]['frozen']) { $i = mt_rand(0, count($windows[$wi]['parts']) - 1); $windows[$wi]['parts'][$i] = $text($windows[$wi]['line'], $i); $log[] = 'F' . $wi . ' ändert Teil ' . $i; } continue; }
-        if ($todo === 'teil_weg') { if (!$windows[$wi]['frozen'] && count($windows[$wi]['parts']) > 1) { array_pop($windows[$wi]['parts']); $n2 = count($windows[$wi]['parts']); unset($windows[$wi]['bilder'][$n2], $windows[$wi]['alts'][$n2]); } continue; }
+        if ($todo === 'teil_weg') { if (!$windows[$wi]['frozen'] && count($windows[$wi]['parts']) > 1) { array_pop($windows[$wi]['parts']); $windows[$wi]['braucht'] = null; $n2 = count($windows[$wi]['parts']); unset($windows[$wi]['bilder'][$n2], $windows[$wi]['alts'][$n2]); } continue; }
         // Alt-Texte ändert auch ein festgehaltenes Fenster (der Server darf sich nicht darauf verlassen, dass sie fest sind)
         if ($todo === 'alt') { $i = mt_rand(0, count($windows[$wi]['parts']) - 1); if (!empty($windows[$wi]['bilder'][$i])) { $windows[$wi]['alts'][$i][0] = $newAlt(); $log[] = 'F' . $wi . ' ändert Alt-Text ' . $i; } continue; }
-        if ($todo === 'bild') { if (!$windows[$wi]['frozen']) { $i = mt_rand(0, count($windows[$wi]['parts']) - 1); $windows[$wi]['bilder'][$i] = $newPictures(); $windows[$wi]['alts'][$i] = array_map(fn($x) => $newAlt(), $windows[$wi]['bilder'][$i]); $log[] = 'F' . $wi . ' andere Bilder ' . $i; } continue; }
+        if ($todo === 'bild') { if (!$windows[$wi]['frozen']) { $i = mt_rand(0, count($windows[$wi]['parts']) - 1); $windows[$wi]['braucht'] = null; $windows[$wi]['bilder'][$i] = $newPictures(); $windows[$wi]['alts'][$i] = array_map(fn($x) => $newAlt(), $windows[$wi]['bilder'][$i]); $log[] = 'F' . $wi . ' andere Bilder ' . $i; } continue; }
         if ($todo === 'sichern') { $save($windows[$wi]); continue; }
         if ($todo === 'aufraeumen') { $clock += 200000; $GLOBALS['__atpc_now'] = time() + $clock; atpc_purge(); $log[] = 'Aufräumen'; continue; }
         // „neu laden“: das festgehaltene Fenster schließen und aus seinem Entwurf fortsetzen
@@ -166,17 +182,18 @@ for ($run = 0; $run < $runs && ($alle || !$broken); $run++) {
             if (empty($j['ok'])) continue;
             $p = array_column($j['data']['parts'], 'text');
             if (!preg_match('/^L(\d+)-/', $p[0], $m)) continue;
-            $w = ['line' => (int)$m[1], 'parts' => $p, 'bilder' => [], 'alts' => [], 'shown' => null, 'einmal' => $j['data']['einmal'] ?: bin2hex(random_bytes(16)), 'frozen' => !empty($j['stand']), 'draft' => $j['id'], 'stand' => '', 'open' => true, 'gate' => $j['data']['gate'], 'quotes' => $j['data']['quotes']];
+            $w = ['line' => (int)$m[1], 'parts' => $p, 'bilder' => [], 'alts' => [], 'shown' => null, 'braucht' => null, 'einmal' => $j['data']['einmal'] ?: bin2hex(random_bytes(16)), 'frozen' => !empty($j['stand']), 'draft' => $j['id'], 'stand' => '', 'open' => true, 'gate' => $j['data']['gate'], 'quotes' => $j['data']['quotes']];
             // „Sende-Stand abgelaufen, bitte prüfen“: sie sieht nach und schreibt, was noch fehlt, neu
             if (!empty($j['hinweis'])) { $w['line'] = ++$lineage; foreach ($w['parts'] as $i => $x) $w['parts'][$i] = $text($w['line'], $i); $count['abgelaufen'] = ($count['abgelaufen'] ?? 0) + 1; }
             $windows[] = $w; $log[] = 'Entwurf geladen → F' . (count($windows) - 1);
             continue;
         }
         // senden
-        $fault = $pick($faults);
+        // festgehaltene Fenster öfter mit vorübergehenden Fehlern, freie öfter mit „erster Beitrag kam nicht an“
+        $fault = $gezielt ? $gezielt[1] : (mt_rand(0, 1) ? $pick($faults) : ($windows[$wi]['frozen'] ? $pick(['bremse', 'verzeichnis_weg_spaeter', 'keiner']) : $pick(['nicht_angekommen', 'antwort_weg', 'keiner'])));
         $count[$fault] = ($count[$fault] ?? 0) + 1;
         $log[] = 'F' . $wi . ': ' . $fault;
-        $at = (int)(af_state()['creates'] ?? 0) + mt_rand(1, 4);   // an welcher Stelle (Beitrag, Regel, Sperre)
+        $at = (int)(af_state()['creates'] ?? 0) + ($fault === 'nicht_angekommen' && ($gezielt || mt_rand(0, 1)) ? 1 : mt_rand(1, 4));   // an welcher Stelle (Beitrag, Regel, Sperre)
         $net = 'ok'; $hit = 0;
         $expire = function () use (&$clock) { $clock += 1000; $GLOBALS['__atpc_now'] = time() + $clock; };
         $other = count($open) > 1 ? $pick(array_values(array_diff($open, [$wi]))) : $wi;
@@ -206,12 +223,16 @@ for ($run = 0; $run < $runs && ($alle || !$broken); $run++) {
             case 'anmeldung_weg': $expire(); $GLOBALS['FAKE'] = ['refresh_dead' => true]; break;
             case 'antwort_weg': $net = 'weg'; if (mt_rand(0, 1)) $GLOBALS['FAKE'] = [$pick(['fail_at', 'lose_at', 'drop_at']) => $at]; break;
             case 'gesperrt': $net = 'gesperrt'; break;
+            case 'bremse': $GLOBALS['FAKE'] = ['rate' => true]; break;
+            case 'abgelehnt': $GLOBALS['FAKE'] = ['deny_at' => $at]; break;
+            case 'verzeichnis_weg_spaeter': $expire(); $GLOBALS['FAKE'] = ['http' => [$plc => ['code' => 500, 'headers' => [], 'body' => '']]]; break;
             case 'doppelklick': $GLOBALS['__af_hook'] = $nested($wi, false); break;
             case 'zweites_fenster': $GLOBALS['__af_hook'] = $nested($other, false); break;
             case 'sperre_alt': $GLOBALS['__af_hook'] = $nested(mt_rand(0, 1) ? $wi : $other, true); break;
         }
         $send($wi, $net);
         unset($windows[-1]);
+        $db->exec('UPDATE atpc_session SET pause_until = 0');
         if ($fault === 'tot') $db->exec('UPDATE atpc_pub SET lock_until = 0');
         if ($fault === 'anmeldung_weg' && atpc_accounts($OWN)[0]['state'] !== 'ok') { $GLOBALS['FAKE'] = []; atpc_start($OWN, AF_HANDLE, 's', true); $unrate(); $id2 = atpc_finish($OWN, ['state' => af_state()['par']['state'], 'iss' => AF_AS, 'code' => 'CODE-OK'], 's')['id']; if ($id2 !== $id) $broken[] = 'Testaufbau: andere Konto-Nummer'; }
         $check();
