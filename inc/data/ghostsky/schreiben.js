@@ -15,6 +15,7 @@
     const say = t => { msg.textContent = t || ''; };
     async function call(data) {
         const body = data instanceof FormData ? data : new URLSearchParams(data);
+        body.set('konto', form.dataset.konto || '');   // das Konto dieser Seite, nicht das zuletzt gespeicherte
         try {
             const r = await fetch('ghostsky.php', { method: 'POST', body, headers: { Accept: 'application/json' }, credentials: 'same-origin' });
             return await r.json();

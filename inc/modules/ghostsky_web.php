@@ -812,8 +812,9 @@ function gsw_composer_html(array $ctx): string {
     if (!gsw_write_own_server($ctx)) foreach (['sexual' => 'Anzüglich', 'nudity' => 'Nacktheit', 'porn' => 'Pornografie', 'graphic-media' => 'Drastische Bilder'] as $k => $n)
         $labels .= '<label class="gsw-check"><input type="checkbox" name="label" value="' . $k . '"> <span>' . $n . '</span></label>';
     $act = fn(string $cls, string $icon, string $text) => '<button type="button" class="gsw-act ' . $cls . '">' . gn_ui($icon) . ' <span>' . $text . '</span></button>';
-    return '<div class="gsw-dlg" id="gswCompose" hidden role="dialog" aria-modal="true" aria-labelledby="gswCT"><form class="gsw-box" id="gswForm" novalidate>'
-        . '<h2 id="gswCT">Neuer Beitrag</h2><p class="gsw-note" id="gswReplyLine" hidden><span>Antwort an</span> <b data-no-i18n></b></p><p class="gsw-note" id="gswQuoteLine" hidden><span>Zitat von</span> <b data-no-i18n></b></p>'
+    $row = atpc_load($ctx['uid'], $ctx['acc']);
+    return '<div class="gsw-dlg" id="gswCompose" hidden role="dialog" aria-modal="true" aria-labelledby="gswCT"><form class="gsw-box" id="gswForm" data-konto="' . (int)$ctx['acc'] . '" novalidate>'
+        . '<h2 id="gswCT">Neuer Beitrag</h2><p class="gsw-note gsw-as"><span>Senden als</span> <b data-no-i18n>' . e((string)$row['handle'] !== '' ? '@' . $row['handle'] : (string)$row['did']) . '</b></p><p class="gsw-note" id="gswReplyLine" hidden><span>Antwort an</span> <b data-no-i18n></b></p><p class="gsw-note" id="gswQuoteLine" hidden><span>Zitat von</span> <b data-no-i18n></b></p>'
         . '<div id="gswParts"></div><template id="gswPartT"><fieldset class="gsw-part"><legend class="gsw-sr">Beitrag</legend>'
         . '<textarea rows="4" aria-label="Text" placeholder="Was gibt es Neues?"></textarea><p class="gsw-cnt" aria-live="polite">0 / 300</p>'
         . '<div class="gsw-tools"><label class="gsw-act">' . gn_ui('bild') . ' <span>Bilder</span><input type="file" class="gsw-in-img" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label>'

@@ -45,7 +45,7 @@ $clock = 0;                 // vorgestellte Uhr (Token laufen ab, Aufräumen)
 $windows = []; $lineage = 0; $version = 0; $log = []; $broken = []; $count = [];
 $posts = function (): array { $o = []; foreach (af_state()['records'] ?? [] as $k => $r) if (str_starts_with($k, 'app.bsky.feed.post/')) $o[$k] = (string)$r['text']; return $o; };
 $text = function (int $line, int $i) use (&$version): string { return 'L' . $line . '-p' . $i . '-v' . (++$version); };
-$api = function (string $act, array $in) use (&$me, $id, $unrate) { $unrate(); atpc_cache_drop($id); return gsw_write_api($me, $act, $in, []); };
+$api = function (string $act, array $in) use (&$me, $id, $unrate) { $unrate(); atpc_cache_drop($id); return gsw_write_api($me, $act, $in + ['konto' => $id], []); };
 $newWindow = function () use (&$lineage, $text): array {
     $line = ++$lineage; $parts = [];
     for ($i = 0, $k = mt_rand(1, 3); $i < $k; $i++) $parts[] = $text($line, $i);

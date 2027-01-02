@@ -765,6 +765,8 @@ function gsw_write_run(array $u, string $act, array $in, array $files): array {
         if ($act === 'drafts' || str_starts_with($act, 'draft_')) return gsw_drafts($u, $act, $in);
         $acc = gsw_account((int)$u['id']);
         if (!$acc) return ['ok' => false, 'error' => 'Noch kein Konto verbunden.'];
+        // die Seite nennt das Konto, das sie anzeigt: nie unter einem inzwischen gewechselten senden
+        if ($act !== 'vorschlag' && (int)($in['konto'] ?? 0) !== $acc) return ['ok' => false, 'error' => 'Konto wurde gewechselt – bitte Seite neu laden.', 'why' => 'konto'];
         $ctx = gsw_ctx($u, $acc);
         if ($act !== 'vorschlag') gsw_need_write($ctx);
         $r = match ($act) {

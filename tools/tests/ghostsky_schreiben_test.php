@@ -43,7 +43,7 @@ $connect = function (bool $write = false, bool $generic = false, array $cfg = []
     return $r['id'];
 };
 $id = 0;
-$act = function (string $a, array $in = [], array $files = []) use (&$me, &$id, $unrate) { $unrate(); atpc_cache_drop($id); return gsw_write_api($me, $a, $in, $files) ?? ['ok' => false, 'error' => 'unbekannt']; };
+$act = function (string $a, array $in = [], array $files = []) use (&$me, &$id, $unrate) { $unrate(); atpc_cache_drop($id); return gsw_write_api($me, $a, $in + ['konto' => $id], $files) ?? ['ok' => false, 'error' => 'unbekannt']; };
 $writes = fn(?string $coll = null) => array_values(array_filter(af_state()['writes'] ?? [], fn($w) => $coll === null || ($w[1]['collection'] ?? '') === $coll));
 $new = fn(array $parts, array $more = [], array $files = []) => $act('publish', $more + ['einmal' => bin2hex(random_bytes(16)), 'parts' => json_encode($parts)], $files);
 $file = function (array $list) use ($tmp): array {
@@ -185,6 +185,14 @@ $GLOBALS['__af_any'] = function (string $url) use (&$second, $db, $act, $in) {
 $first = $act('publish', $in); $fresh();
 t($second['ok'] && empty($first['ok']) && $first['resume'] === true && count(array_filter(array_keys(af_state()['records']), fn($k) => str_starts_with($k, 'app.bsky.feed.post/'))) === 1, 'abgelaufene Sperre: nur wer sie hat, sendet – ein Beitrag');
 $db->exec('DELETE FROM atpc_pub'); $db->exec('DELETE FROM atpc_draft');
+
+// ---------------------------------------------------------------- Konto der Seite (Prüfung M2)
+$wipe(); $set(); $bad = [];
+foreach (['publish' => ['einmal' => str_repeat('e', 32), 'parts' => '[{"text":"falsches Konto"}]'], 'like' => ['did' => AF_DID2, 'rkey' => 'p2', 'on' => '1'], 'delete' => ['did' => AF_DID, 'rkey' => 'p1'], 'follow' => ['actor' => AF_DID2, 'on' => '1']] as $a => $in)
+    foreach ([$id + 99, 0] as $k) { $r = $act($a, ['konto' => $k] + $in); if (!empty($r['ok']) || ($r['why'] ?? '') !== 'konto') $bad[] = $a; }
+t($bad === [] && $writes() === [], 'Seite mit anderem Konto: nichts wird geschrieben' . implode(',', $bad));
+$ctx = gsw_ctx($me, $id); atpc_cache_drop($id);
+t(str_contains($h = gsw_composer_html($ctx), 'data-konto="' . $id . '"') && str_contains($h, 'Senden als') && str_contains($h, '@' . AF_HANDLE), 'Fenster zeigt „Senden als @handle“ und trägt die Konto-Nummer');
 $wipe(); $set();
 t($new([['text' => 'niemand']], ['gate' => 'none'])['ok'] && array_values(array_filter(af_state()['records'], fn($k) => str_contains($k, 'threadgate'), ARRAY_FILTER_USE_KEY))[0]['allow'] === [], 'Antworten: niemand');
 t(empty($new([['text' => 'x']], ['gate' => 'list:' . AF_DID2 . '|freunde'])['ok']), 'fremde Liste als Regel: nein');
